@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.FeeRows;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -243,11 +245,31 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(billingmasterDao);
     }
 
+    @ParameterizedTest
+    @CsvSource({"MSP,2026-05-15,10.00", "MSP,2026-06-01,12.00", "Pri,2026-02-28,20.00", "Pri,2026-12-01,25.00"})
+    void shouldStageTheDisplayedFee_whenContinuingWithDatedPrices(String type, String day, String price) throws Exception {
+        openBillForPatient(patient("9000000001", ""));
+        registerMock(BillingServiceDao.class, FeeRows.schedule());
+        var groups = createAndRegisterMock(BillingBCDao.class);
+        when(groups.findBillingServices("BC", "Group1", "GP")).thenReturn(List.of(
+                new Object[]{"00100", "FAKE", "10.00", ""}, new Object[]{"00100", "FAKE", "12.00", ""}));
+        var shown = new BillingFormData().getServiceList("Group1", "GP", "BC", java.time.LocalDate.parse(day), "Pri".equals(type));
+        assertThat(shown).extracting(BillingFormData.BillingService::getPrice).containsExactly(price);
+
+        BillingCreateBilling2Action action = continueBill(type);
+        action.setXml_other1(shown[0].getServiceCode());
+        action.setXml_other1_unit("1");
+        action.setXml_appointment_date(day);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(BcBillStaging.resume(request).getBillItem()).extracting(BillingItem::getDispPrice).containsExactly(price);
+    }
+
     /** Even with the warnings confirmed: a bill whose price is not known cannot be made. */
     @Test
     void shouldReturnToTheBillFormNamingTheCode_whenItsPriceIsNotAnAmount() throws Exception {
         String key = openBillForPatient(patient("9000000001", ""));
         BillingService mistyped = new BillingService();
+        mistyped.setRegion("BC");
         mistyped.setServiceCode("FAKE1");
         mistyped.setValue("12,50");
         mistyped.setGstFlag(false);

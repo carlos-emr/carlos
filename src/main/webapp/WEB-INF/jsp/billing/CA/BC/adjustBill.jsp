@@ -817,12 +817,13 @@
         </tr>
     </table>
     <%
-        BillingService billService = bcd.getBillingCodeByCode(allFields.getProperty("billingCode"), billingmaster.getServiceDateAsDate());
+        BillingService billService = bcd.feeOfBill(allFields.getProperty("billingCode"),
+                MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype()), billingmaster.getServiceDateAsDate());
         String billValue = "0.00";
         boolean gstFlag = false;
         if (billService != null) {
             billValue = billService.getValue() != null ? billService.getValue() : "0.00";
-            gstFlag = billService.getGstFlag();
+            gstFlag = Boolean.TRUE.equals(billService.getGstFlag());
         }
     %>
     <table width="100%" border=1>
@@ -846,7 +847,7 @@
                        value="<fmt:message key='billing.billingCorrection.btnSearchUpdate'/>"/>
             </td>
             <td width="50%" class="bCellData">
-                <span id="description"><carlos:encode value='<%= billform.getServiceDesc(allFields.getProperty("billingCode"), billRegion) %>' context="html"/></span>
+                <span id="description"><carlos:encode value='<%= billService == null ? "" : billService.getDescription() %>' context="html"/></span>
                 ($<span id="valueDisplay"><carlos:encode value='<%= billValue %>' context="html"/></span>)
                 <input type="hidden" value="<carlos:encode value='<%= billValue %>' context="htmlAttribute"/>" id="billValue"/>
                 <input type="hidden" value="<%=gstFlag%>" id="isGst"/>

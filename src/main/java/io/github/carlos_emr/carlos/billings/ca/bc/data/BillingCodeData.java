@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import java.util.Date;
 import java.util.List;
 
@@ -160,7 +161,12 @@ public final class BillingCodeData implements Comparable {
     }
 
     public boolean addBillingCode(String code, String desc, String val) {
-        boolean retval = true;
+        billingServiceDao.persist(newCode(code, desc, val, new Date()));
+        return true;
+    }
+
+    /** Construct an open-ended BC service with the clinic defaults. */
+    public static BillingService newCode(String code, String desc, String val, Date from) {
         BillingService billingService = new BillingService();
 
         billingService.setServiceCompositecode("");
@@ -168,47 +174,20 @@ public final class BillingCodeData implements Comparable {
         billingService.setDescription(desc);
         billingService.setValue(val);
         billingService.setPercentage("");
-        billingService.setBillingserviceDate(new Date());
+        billingService.setBillingserviceDate(from);
         // Open-ended, as Ontario's add stores it; a NULL end date breaks the code's Edit page.
         billingService.setTerminationDate(ConversionUtils.fromDateString(OPEN_ENDED_TERMINATION_DATE));
         billingService.setRegion("BC");
         billingService.setAnaesthesia("00");
         billingService.setGstFlag(false);
         billingService.setSliFlag(false);
-        billingServiceDao.persist(billingService);
-        return retval;
+        return billingService;
     }
 
-    public boolean updateBillingCodePrice(String code, String val) {
-        boolean retval = true;
-        BillingService billingservice = billingServiceDao.searchBillingCode(code, "BC");
-        billingservice.setBillingserviceNo(0);
-        billingservice.setBillingserviceDate(new Date());
-        billingservice.setValue(val);
-        billingServiceDao.merge(billingservice);
-        return retval;
-    }
-
-
-    public BillingService getBillingCodeByCode(String code, Date date) {
-        List list = billingServiceDao.findBillingCodesByCode(code, BillingServiceDao.BC, date, 1);
-
-        //List list = codeSearch("select * from billingservice where service_code like '" +code + "'" );
-        if (list == null || list.size() == 0) {
-            return null;
-        }
-        return (BillingService) list.get(0);
-
-    }
-
-
-    public BillingService getBillingCodeByCode(String code) {
-        List list = billingServiceDao.findBillingCodesByCode(code, "BC");
-        //List list = codeSearch("select * from billingservice where service_code like '" +code + "'" );
-        if (list == null || list.size() == 0) {
-            return null;
-        }
-        return (BillingService) list.get(0);
+    /** Exact schedule row for Adjust Bill. Code searches remain prefix-based. */
+    public BillingService feeOfBill(String code, boolean privateBill, Date serviceDay) {
+        return new BcFeeResolver(billingServiceDao).feeOfBill(code, privateBill, BcFeeResolver.dayOf(serviceDay))
+                .orElse(null);
     }
 
     /**

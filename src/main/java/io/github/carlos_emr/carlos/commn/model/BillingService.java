@@ -311,4 +311,12 @@ public class BillingService extends AbstractModel<Integer> implements Serializab
         return copy;
     }
 
+    /** Start a new price period with the same service metadata and a generated identity. */
+    public BillingService nextFee(String price, Date from) {
+        BillingService next = copyOf(this);
+        next.billingserviceNo = null;
+        next.value = price;
+        next.billingserviceDate = new Date(from.getTime());
+        return next;
+    }
 }

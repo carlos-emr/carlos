@@ -68,12 +68,12 @@ class BcPrivateBillGstNoteJspIntegrationTest {
         when(patients.getDemographic(any(), anyString())).thenReturn(patient);
         when(patients.getDemographic(any(), anyInt())).thenReturn(patient);
         BillingService taxable = new BillingService();
+        taxable.setRegion("BC");
         taxable.setServiceCode("AFAKE1");
         taxable.setDescription("FAKE taxable service");
         taxable.setValue("80.00");
         taxable.setGstFlag(true);
         BillingServiceDao services = mock(BillingServiceDao.class);
-        when(services.findByServiceCodes(any())).thenReturn(List.of(taxable));
         when(services.findByServiceCode("AFAKE1")).thenReturn(List.of(taxable));
         GstSettingsService gst = mock(GstSettingsService.class);
         when(gst.getCurrentPercent()).thenReturn(new BigDecimal("5"));

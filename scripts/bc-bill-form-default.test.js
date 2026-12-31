@@ -19,7 +19,7 @@ test('the BC bill form falls back to an installed billing form when no setting n
   assert.ok(src.includes(selection), 'the page must resolve its preference against installed billing forms');
   const at = src.indexOf(selection);
   assert.ok(at > src.indexOf('defaultBillingForm = bean.getBillForm();'), 'resolve after the bill overrides defaults');
-  assert.ok(at < src.indexOf('bean.getBillRegion(), new Date()), demo);'), 'the code table is read before the fallback');
+  assert.ok(at < src.indexOf('bean.getBillRegion(), feeDay, privateBill), demo);'), 'the code table is read before the fallback');
 });
 
 test('the Billing form list compares the chosen form null-safely', () => {

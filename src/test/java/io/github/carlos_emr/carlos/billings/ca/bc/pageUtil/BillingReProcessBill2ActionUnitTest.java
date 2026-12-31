@@ -460,10 +460,12 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         var action = edit("P");
         action.setServiceDate(date);
         var fees = createAndRegisterMock(BillingServiceDao.class);
-        when(fees.findFirstPrice("A12345")).thenReturn(fee);
         var service = new BillingService();
+        service.setRegion("BC");
+        service.setServiceCode("A12345");
+        service.setValue(fee);
         service.setGstFlag(taxable);
-        when(fees.findGst(eq("A12345"), any())).thenReturn(List.of(service));
+        when(fees.findByServiceCode("A12345")).thenReturn(fee == null ? List.of() : List.of(service));
         when(createAndRegisterMock(GstSettingsService.class).getCurrentPercent()).thenReturn(new BigDecimal("5"));
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
             assertThat(submitCurrent(action)).isEqualTo(ActionSupport.SUCCESS);

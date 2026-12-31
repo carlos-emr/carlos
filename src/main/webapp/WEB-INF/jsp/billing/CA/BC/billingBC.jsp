@@ -63,6 +63,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager,io.github.carlos_emr.carlos.billings.ca.bc.MSP.ServiceCodeValidationLogic" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.PaymentType" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
@@ -303,10 +304,16 @@
         }
     }
 
+    // A table reload carries the visible type, even when the physician defaults to Private.
+    String shownType = "none".equals(alternateProvider) || bean.getBillType() == null ? frmType : bean.getBillType();
+    boolean privateBill = "Pri".equals(shownType) && request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED) == null;
+    String serviceDate = StringUtils.defaultIfEmpty(bean.getServiceDate(), bean.getApptDate());
+    java.time.LocalDate feeDay = BcFeeResolver.dayOf(serviceDate);
+
     // set up the selected billing form
-    BillingFormData.BillingService[] billlist1 = lgc.filterServiceCodeList(billform.getServiceList("Group1", bean.getBillForm(), bean.getBillRegion(), new Date()), demo);
-    BillingFormData.BillingService[] billlist2 = lgc.filterServiceCodeList(billform.getServiceList("Group2", bean.getBillForm(), bean.getBillRegion(), new Date()), demo);
-    BillingFormData.BillingService[] billlist3 = lgc.filterServiceCodeList(billform.getServiceList("Group3", bean.getBillForm(), bean.getBillRegion(), new Date()), demo);
+    BillingFormData.BillingService[] billlist1 = lgc.filterServiceCodeList(billform.getServiceList("Group1", bean.getBillForm(), bean.getBillRegion(), feeDay, privateBill), demo);
+    BillingFormData.BillingService[] billlist2 = lgc.filterServiceCodeList(billform.getServiceList("Group2", bean.getBillForm(), bean.getBillRegion(), feeDay, privateBill), demo);
+    BillingFormData.BillingService[] billlist3 = lgc.filterServiceCodeList(billform.getServiceList("Group3", bean.getBillForm(), bean.getBillRegion(), feeDay, privateBill), demo);
 
     HashMap<String, String> assocCodeMap = new HashMap<>();
     fillDxcodeList(billlist1, assocCodeMap);
@@ -316,12 +323,6 @@
     String group1Header = billform.getServiceGroupName("Group1", bean.getBillForm());
     String group2Header = billform.getServiceGroupName("Group2", bean.getBillForm());
     String group3Header = billform.getServiceGroupName("Group3", bean.getBillForm());
-
-    if (frmType != null && frmType.equals("Pri")) {
-        billform.setPrivateFees(billlist1);
-        billform.setPrivateFees(billlist2);
-        billform.setPrivateFees(billlist3);
-    }
 
     // set up the form data elements
     BillingFormData.BillingPhysician[] billphysician = billform.getProviderList();
@@ -1167,24 +1168,53 @@
                 });
             });
 
-            /* New billing form selection method*/
-            jQuery(document).on('change', "#selectBillingForm", function (event, origin) {
-                let selectedValue = this.value;
-                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&xml_provider=none&billRegion=BC&billForm=' + encodeURIComponent(selectedValue);
-                jQuery("#billingFormTableWrapper").load(url + " #billingFormTable", function () {
-                    // if the selected billing type is private, then change the billing type to private. Not after a
-                    // physician reload: the server chose the bill type then, and kept one the page carried.
-                    if (selectedValue === 'PRI' && origin !== 'physicianReload') {
-                        let billTypeSelect = document.getElementById('xml_billtype');
-                        if (billTypeSelect && billTypeSelect.value !== 'Pri') {
-                            // Private because of the form, not chosen: the next physician's reload drops it.
-                            billTypeSelect.value = 'Pri';
-                            billTypeSelect.dataset.carry = 'false';
-                        }
-                    }
+            // Only the most recent selection may replace the table. Read the ticks when the response arrives.
+            let feeRequest;
+            function refreshFees(selectedValue) {
+                if (feeRequest) feeRequest.abort();
+                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&xml_provider=none&billRegion=BC&billForm=' + encodeURIComponent(selectedValue)
+                    + '&billType=' + encodeURIComponent(document.getElementById('xml_billtype').value)
+                    + '&appointment_date=' + encodeURIComponent(document.getElementById('xml_appointment_date').value);
+                let wrapper = jQuery('#billingFormTableWrapper');
+                wrapper.attr('aria-busy', 'true');
+                wrapper.hide();
+                jQuery('#feeRetry').hide();
+                jQuery('#bcBillingForm :submit').prop('disabled', true);
+                feeRequest = jQuery.get(url).done(function (html) {
+                    let table = jQuery('<div>').append(jQuery.parseHTML(html)).find('#billingFormTable');
+                    if (!table.length) return;
+                    let checked = new Set(wrapper.find('input[name="service"]:checked').map((_, box) => box.value).get());
+                    table.find('input[name="service"]').each((_, box) => { box.checked = checked.has(box.value); });
+                    wrapper.empty().append(table).show().removeAttr('aria-busy');
+                    jQuery('#bcBillingForm :submit').prop('disabled', false);
                     getDxInformation();
                     bindDxJSONEvents();
+                }).always(function () {
+                    if (wrapper.attr('aria-busy')) jQuery('#feeRetry').show();
                 });
+            }
+
+            jQuery('#feeRetry').on('click', function () {
+                refreshFees(document.getElementById('selectBillingForm').value);
+            });
+
+            jQuery(document).on('change', "#selectBillingForm", function (event, origin) {
+                let selectedValue = this.value;
+                if (selectedValue === 'PRI' && origin !== 'physicianReload') {
+                    let billTypeSelect = document.getElementById('xml_billtype');
+                    if (billTypeSelect && billTypeSelect.value !== 'Pri') {
+                        // Private because of the form, not chosen: the next physician's reload drops it.
+                        billTypeSelect.value = 'Pri';
+                        billTypeSelect.dataset.carry = 'false';
+                    }
+                }
+                refreshFees(selectedValue);
+            });
+
+            jQuery(document).on('change', '#xml_billtype, #xml_appointment_date', function () {
+                // gotoPrivate already triggered the form change.
+                if (this.id === 'xml_billtype' && this.value === 'Pri') return;
+                refreshFees(document.getElementById('selectBillingForm').value);
             });
 
             /*
@@ -1397,6 +1427,7 @@
                     jQuery(element).removeClass('is-invalid');
                 },
                 submitHandler: function (form) {
+                    if (jQuery('#billingFormTableWrapper').attr('aria-busy')) return false;
                     // The times as shown, even if the picker's change event has not fired yet (#6937).
                     copyShownServiceTime(document.getElementById("serviceStartTime"));
                     copyShownServiceTime(document.getElementById("serviceEndTime"));
@@ -1550,10 +1581,6 @@
                         thisForm.setXml_encounter("8");
                     }
 
-                    String serviceDate = bean.getServiceDate();
-                    if (serviceDate == null || serviceDate.isEmpty()) {
-                        serviceDate = bean.getApptDate();
-                    }
                     thisForm.setXml_appointment_date(serviceDate);
 
                     if (bean.getBillType() != null) {
@@ -2411,6 +2438,9 @@
                     <td>
 
 
+                        <button type="button" id="feeRetry" class="btn btn-warning" style="display:none">
+                            <fmt:message key="encounter.Index.btnRetryLoadNotes"/>
+                        </button>
                         <div id="billingFormTableWrapper">
                             <table id="billingFormTable">
                                 <tr>

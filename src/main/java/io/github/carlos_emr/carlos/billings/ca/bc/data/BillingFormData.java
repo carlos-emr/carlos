@@ -40,7 +40,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.entities.BillingStatusType;
 import io.github.carlos_emr.carlos.entities.PaymentType;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
+import java.time.LocalDate;
 
 import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -130,16 +131,22 @@ public class BillingFormData {
         return result.toArray(new BillingService[result.size()]);
     }
 
-    public BillingService[] getServiceList(String serviceGroup, String serviceType, String billRegion, Date billingDate) {
-        String billReferenceDate = UtilDateUtilities.DateToString(billingDate);
-
-        List<BillingService> result = new ArrayList<BillingService>();
-        BillingBCDao dao = SpringUtils.getBean(BillingBCDao.class);
-        List<Object[]> services = dao.findBillingServices(billRegion, serviceGroup, serviceType, billReferenceDate);
-        for (Object[] s : services) {
-            result.add(new BillingService(s));
+    /** Keep the configured order, even when a code has several prices or only future-dated fees. */
+    public BillingService[] getServiceList(String group, String type, String region, LocalDate day, boolean privateBill) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (BillingService service : getServiceList(group, type, region)) {
+            codes.add(service.getServiceCode());
         }
-        return result.toArray(new BillingService[result.size()]);
+        if (codes.isEmpty()) {
+            return new BillingService[0];
+        }
+        BcFeeResolver fees = BcFeeResolver.forGroup(SpringUtils.getBean(BillingServiceDao.class), codes, privateBill);
+        List<BillingService> result = new ArrayList<>();
+        for (String code : codes) {
+            fees.feeOfBill(code, privateBill, day).ifPresent(fee ->
+                    result.add(new BillingService(code, fee.getDescription(), fee.getValue(), fee.getPercentage())));
+        }
+        return result.toArray(BillingService[]::new);
     }
 
     /**
@@ -445,16 +452,7 @@ public class BillingFormData {
         return "";
     }
 
-    public void setPrivateFees(BillingFormData.BillingService[] svc) {
-        BillingServiceDao dao = SpringUtils.getBean(BillingServiceDao.class);
 
-        for (int i = 0; i < svc.length; i++) {
-            String serviceCode = "A" + svc[i].getServiceCode();
-
-            for (io.github.carlos_emr.carlos.commn.model.BillingService b : dao.findByServiceCode(serviceCode))
-                svc[i].price = b.getValue();
-        }
-    }
 
     /**
      * Returns a list of InjuryLocation instances

@@ -53,7 +53,8 @@
 
 
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.BillingServiceDao,io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.commn.model.*" %>
-<%BillingServiceDao billingServiceDao = (BillingServiceDao) SpringUtils.getBean(BillingServiceDao.class); %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver" %>
+<% BcFeeResolver fees = new BcFeeResolver(SpringUtils.getBean(BillingServiceDao.class)); %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
@@ -373,7 +374,7 @@
                         <%
                             List<HashMap> list = (List) request.getAttribute("codes");
                             for (HashMap h : list) {
-                                BillingService thisCode = billingServiceDao.searchBillingCode((String) h.get("code"), "BC");
+                                BillingService thisCode = fees.feeOn((String) h.get("code"), java.time.LocalDate.now()).orElse(null);
                                 String oldFee = "---";
                                 String classStyle = "newCode";
                                 String selected = "checked";

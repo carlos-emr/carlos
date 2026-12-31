@@ -69,6 +69,7 @@ class BillReceiptContentJspIntegrationTest {
         when(lines.getBillingmasterByBillingNo(40)).thenReturn(List.of(BILL_LINE));
         BillingServiceDao services = mock(BillingServiceDao.class);
         BillingService service = new BillingService();
+        service.setRegion("BC");
         service.setGstFlag(false);
         when(services.findByServiceCode(any())).thenReturn(List.of(service));
         ClinicDAO clinics = mock(ClinicDAO.class);
