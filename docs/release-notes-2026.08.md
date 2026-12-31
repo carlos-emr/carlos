@@ -884,6 +884,13 @@ omitted by a partial correction. Those readings remain in the earlier report/PDF
 Acknowledgement files all older versions resolved for that transaction and preserves
 prior acknowledgement audit data. Unlink remains a single-report operation.
 
+Chronic disease (CDM) reports include readings throughout the last selected day.
+Guideline and abnormal range reports use each patient's latest observation in the
+period, breaking ties by entry time. A result such as `>90` counts as above 60
+but cannot establish a range. Text such as `negative` still counts toward the
+patient total but cannot meet a numeric guideline. Percentages may change when
+you rerun a report.
+
 CDM report tabs keep their own definitions through conversion/validation errors and
 corrected resubmission. Invalid or expired forms refuse the report with a recovery
 message instead of using another tab's group. Lab history and graph access now

@@ -40,10 +40,12 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.function.Predicate;
 
 public class RptCheckGuideline {
 
-    /** Numeric binding prevents VARCHAR readings from being compared lexicographically. */
+    /** Parse the complete value. A textual result must never be coerced to zero. */
     static BigDecimal numericValue(String value) {
         if (value == null) {
             return null;
@@ -54,8 +56,6 @@ public class RptCheckGuideline {
             return null;
         }
     }
-
-
 
     public RptCheckGuideline() {
     }
@@ -83,79 +83,80 @@ public class RptCheckGuideline {
         return 0;
     }
 
-    /*****************************************************************************************
-     * Check if the data stored met guideline
-     *
-     * @return boolean
-     ******************************************************************************************/
-    public boolean isNumericValueMetGuideline(double dataEntry, String guideline, String aboveBelow) {
-
-        MiscUtils.getLogger().debug("this is a numeric value");
-        boolean passAllTests = false;
-
-        if (aboveBelow.compareTo(">") == 0) {
-            if (dataEntry >= Double.parseDouble(guideline)) {
-                passAllTests = true;
-                MiscUtils.getLogger().debug("Pass double test");
-            } else {
-                passAllTests = false;
-            }
-        } else if (aboveBelow.compareTo("<") == 0) {
-            if (dataEntry <= Double.parseDouble(guideline)) {
-                passAllTests = true;
-                MiscUtils.getLogger().debug("Pass double test");
-            } else {
-                passAllTests = false;
-            }
+    /**
+     * A one-sided result establishes a strict comparison only in its own direction.
+     * At the threshold itself, e.g. {@code >60} proves above 60, but {@code >=60} does not.
+     */
+    public static Predicate<String> numericGuideline(String comparator, String guideline) {
+        if (!">".equals(comparator) && !"<".equals(comparator)) {
+            throw new IllegalArgumentException("Unsupported CDM guideline comparator");
         }
-        return passAllTests;
+        BigDecimal threshold = numericValue(guideline);
+        return reading -> {
+            if (reading == null || threshold == null) {
+                return false;
+            }
+            String value = reading.trim();
+            boolean bounded = value.startsWith(comparator);
+            boolean inclusive = value.startsWith(comparator + "=");
+            if (bounded) {
+                value = value.substring(inclusive ? 2 : 1);
+            }
+            BigDecimal number = numericValue(value);
+            if (number == null) {
+                return false;
+            }
+            int comparison = number.compareTo(threshold);
+            if (comparison == 0) {
+                return bounded && !inclusive;
+            }
+            return ">".equals(comparator) ? comparison > 0 : comparison < 0;
+        };
     }
 
-    /*****************************************************************************************
-     * Check if the the blood pressure stored met guideline
-     *
-     * @return boolean
-     ******************************************************************************************/
+    /** Only an exact result can establish both strict bounds. */
+    public static Predicate<String> numericRange(String lower, String upper) {
+        BigDecimal low = numericValue(lower);
+        BigDecimal high = numericValue(upper);
+        return reading -> {
+            BigDecimal number = numericValue(reading);
+            return number != null && low != null && high != null
+                    && number.compareTo(low) > 0 && number.compareTo(high) < 0;
+        };
+    }
+
+    /** Each value represents one patient, including results that cannot establish a match. */
+    static String percentage(List<String> readings, Predicate<String> matches) {
+        double total = readings.size();
+        double count = readings.stream().filter(matches).count();
+        double percent = total == 0 ? 0 : Math.round(count / total * 100);
+        return "(" + count + "/" + total + ") " + percent;
+    }
+
+    /** Both components must satisfy the existing inclusive blood pressure threshold. */
     public boolean isBloodPressureMetGuideline(String dataEntry, String guideline, String aboveBelow) {
-
-        MiscUtils.getLogger().debug("this is blood pressure");
-
-        int slashIndex = guideline.indexOf("/");
-        int dataSlashIndex = dataEntry.indexOf("/");
-        boolean passAllTests = false;
-
-        if (slashIndex >= 0 && dataSlashIndex >= 0) {
-            String systolic = guideline.substring(0, slashIndex);
-            String diastolic = guideline.substring(slashIndex + 1);
-            String systolicData = dataEntry.substring(0, dataSlashIndex);
-            String diastolicData = dataEntry.substring(dataSlashIndex + 1);
-
-            int iGuidelineSystolic = Integer.parseInt(systolic);
-            int iGuidelineDiastolic = Integer.parseInt(diastolic);
-            int iDataSystolic = Integer.parseInt(systolicData);
-            int iDataDiastolic = Integer.parseInt(diastolicData);
-
-            MiscUtils.getLogger().debug("guideline Systolic: " + iGuidelineSystolic + " dataSystolic: " + iDataSystolic);
-            MiscUtils.getLogger().debug("guideline Diastolic: " + iGuidelineDiastolic + " dataDiastolic: " + iDataDiastolic);
-            if (aboveBelow.compareTo("<") == 0) {
-                if (iDataSystolic <= iGuidelineSystolic && iDataDiastolic <= iGuidelineDiastolic) {
-                    passAllTests = true;
-                    MiscUtils.getLogger().debug("pass this BP test");
-                } else {
-                    passAllTests = false;
-                    MiscUtils.getLogger().debug("fail this BP test");
-                }
-            } else if (aboveBelow.compareTo(">") == 0) {
-                if (iDataSystolic >= iGuidelineSystolic && iDataDiastolic >= iGuidelineDiastolic) {
-                    passAllTests = true;
-                    MiscUtils.getLogger().debug("pass this BP test");
-                } else {
-                    passAllTests = false;
-                    MiscUtils.getLogger().debug("fail this BP test");
-                }
-            }
+        if (dataEntry == null || guideline == null) {
+            return false;
         }
-        return passAllTests;
+        int slash = dataEntry.indexOf('/');
+        int separator = guideline.indexOf('/');
+        if (slash < 0 || separator < 0) {
+            return false;
+        }
+        try {
+            int systolic = Integer.parseInt(dataEntry.substring(0, slash));
+            int diastolic = Integer.parseInt(dataEntry.substring(slash + 1));
+            int targetSystolic = Integer.parseInt(guideline.substring(0, separator));
+            int targetDiastolic = Integer.parseInt(guideline.substring(separator + 1));
+            return switch (aboveBelow) {
+                case "<" -> systolic <= targetSystolic && diastolic <= targetDiastolic;
+                case ">" -> systolic >= targetSystolic && diastolic >= targetDiastolic;
+                default -> false;
+            };
+        } catch (NumberFormatException _) {
+            // Malformed imported results still count in the denominator.
+            return false;
+        }
     }
 
     /*****************************************************************************************

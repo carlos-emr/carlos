@@ -74,7 +74,7 @@ public class RptMeasurementsData {
      * exclusive upper bound is therefore midnight of the day after the end date (#4549).
      * A null result from parsing (unparseable input) stays null, as before.
      */
-    private static Date dayAfter(String endDate) {
+    public static Date dayAfter(String endDate) {
         Date end = ConversionUtils.fromDateString(endDate);
         if (end == null) {
             return null;

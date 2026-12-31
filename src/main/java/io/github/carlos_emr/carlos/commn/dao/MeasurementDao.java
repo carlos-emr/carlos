@@ -293,23 +293,15 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
 
     public Measurement findByDemographicNoTypeAndDate(Integer demo, String type, java.util.Date date);
 
-    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date to,
+    /** Observations in [from, toExclusive) for a CDM frequency count. */
+    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date toExclusive,
                                                                          String type, String instruction);
 
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType, String mInstrc);
-
-    public List<Measurement> findByDemographicNoTypeAndDate(Integer demographicNo, Date createDate,
-                                                            String measurementType, String mInstrc);
-
-    public List<Object[]> findByDemoNoDateTypeMeasuringInstrAndDataField(Integer demographicNo, Date dateEntered,
-                                                                         String measurementType, String mInstrc, String upper, String lower);
-
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType);
-
-    public List<Measurement> findByDemoNoDateAndType(Integer demoNo, Date createDate, String type);
-
-    public List<Object[]> findByDemoNoDateTypeAndDataField(Integer demographicNo, Date dateEntered, String type,
-                                                           String upper, String lower);
+    /**
+     * One value per patient observed in [from, toExclusive), latest observation first
+     * with ties broken by entry time then ID. A null instruction includes all instructions.
+     */
+    List<String> findLatestObservedValues(Date from, Date toExclusive, String type, String instruction);
 
     /**
      * Returns every measuring instruction stored on readings of the given measurement types, in

@@ -149,16 +149,24 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldCompareNumericBounds_whenReadingHasTwoDigitsAndAfternoonTimestamp() {
-        Date entered = java.sql.Timestamp.valueOf("2026-03-04 14:30:12");
-        createAndPersistWithCreateDate(DEMO_NO, "A1C", "10", today, entered);
+    void shouldRankWithinPeriodAndInstruction_whenEntriesAreLateOrTied() {
+        Date start = java.sql.Timestamp.valueOf("2026-01-01 00:00:00");
+        Date lastDay = java.sql.Timestamp.valueOf("2026-06-30 09:15:00");
+        Date end = java.sql.Timestamp.valueOf("2026-07-01 00:00:00");
+        createAndPersistWithCreateDate(DEMO_NO, "A1C", "0.065", lastDay, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO, "A1C", "0.096", start, end);
+        createAndPersistWithCreateDate(DEMO_NO, "A1C", "outside", end, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO_2, "A1C", "first", start, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO_2, "A1C", "0.068", start, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO_2, "A1C", "entered earlier", start, start);
+        createAndPersistWithInstruction(DEMO_NO_2, "A1C", "other", lastDay, "Other");
 
-        assertThat(measurementDao.findByDemoNoDateTypeMeasuringInstrAndDataField(
-                DEMO_NO, entered, "A1C", "", "11", "9")).hasSize(1);
-        assertThat(measurementDao.findByDemoNoDateTypeAndDataField(
-                DEMO_NO, entered, "A1C", "11", "9")).hasSize(1);
-        assertThat(measurementDao.findByDemoNoDateTypeAndDataField(
-                DEMO_NO, entered, "A1C", "9", "1")).isEmpty();
+        assertThat(measurementDao.findLatestObservedValues(start, end, "A1C", ""))
+                .containsExactlyInAnyOrder("0.065", "0.068");
+        assertThat(measurementDao.findLatestObservedValues(start, end, "A1C", null))
+                .containsExactlyInAnyOrder("0.065", "other");
+        assertThat(measurementDao.findByDemoNoTypeDateAndMeasuringInstruction(DEMO_NO, start, end, "A1C", ""))
+                .extracting(Measurement::getDataField).containsExactlyInAnyOrder("0.065", "0.096");
     }
 
     @Test
