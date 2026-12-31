@@ -1357,4 +1357,12 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         field.setAccessible(true);
         field.set(null, null);
     }
+
+    @Test
+    void shouldDenyResend_whenStoredFaxPatientIsLocked() {
+        stubResendSource().setDemographicNo(101);
+        assertThatThrownBy(() -> manager.resendFax(loggedInInfo, "123", "+442079460100"))
+                .isInstanceOf(SecurityException.class);
+        verify(manager, never()).saveFaxJob(any(), any(FaxJob.class));
+    }
 }

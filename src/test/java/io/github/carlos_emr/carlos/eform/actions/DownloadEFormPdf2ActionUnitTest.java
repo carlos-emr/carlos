@@ -99,6 +99,7 @@ class DownloadEFormPdf2ActionUnitTest {
         lenient().when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         lenient().when(demographicManager.getDemographicFormattedName(any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn("Doe, Jane");
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(true);
         EFormData eFormData = new EFormData();
         eFormData.setDemographicId(123);
         lenient().when(eFormDataDao.find(42)).thenReturn(eFormData);
@@ -260,5 +261,24 @@ class DownloadEFormPdf2ActionUnitTest {
         assertThat(request.getAttribute("errorMessage")).asString().contains("multiline field", "enlarge");
         assertThat(request.getAttribute("eFormPDF")).isNull();
         assertThat(request.getAttribute("renderApproval")).isNull();
+    }
+
+    @Test
+    void shouldRefusePdf_whenPatientIsLocked() {
+        request.setParameter("fdid", "42");
+        request.setParameter("demographicNo", "123");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(renderApprovalService, documentAttachmentManager);
+    }
+
+    @Test
+    void shouldRefusePdf_whenFormRoleIsRestricted() {
+        request.setParameter("fdid", "42");
+        request.setParameter("demographicNo", "123");
+        eFormDataDao.find(42).setRoleType("mentalhealth");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform.mentalhealth", "r", null)).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(renderApprovalService, documentAttachmentManager);
     }
 }

@@ -1324,13 +1324,12 @@ public class NotesService extends AbstractServiceImpl {
 //				session.setAttribute("newNote", "true");
 //				//session.setAttribute("issueStatusChanged", "false");
 
-                //String encType
-                String apptDate = getString(jsonobject, "apptDate");
-                String reason = getString(jsonobject, "reason");
-                String appointmentNo = getString(jsonobject, "appointmentNo");
-                note = caseManagementMgr.makeNewNote(providerNo, "" + demographicNo, encType, appointmentNo, loggedInInfo.getLocale());
-                //note = caseManagementMgr.makeNewNote(providerNo, ""+demographicNo, bean, encType, apptDate, reason, loggedInInfo.locale);
-//				note = this.makeNewNote(providerNo, demono, request);				
+                try {
+                    note = caseManagementMgr.makeNewNote(providerNo, String.valueOf(demographicNo), encType,
+                            getString(jsonobject, "appointmentNo"), loggedInInfo.getLocale());
+                } catch (IllegalArgumentException invalidAppointment) {
+                    throw new RestBadRequestException("Invalid appointment for this patient");
+                }
             }
         }
 

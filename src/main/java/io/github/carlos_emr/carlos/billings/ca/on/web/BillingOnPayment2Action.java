@@ -37,10 +37,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Conditional-POST gate for {@code billing/CA/ON/billingONPayment.jsp}. The
  * JSP renders the Payment Received Report (RA billing, premium payments,
- * 3rd-party billing). The original JSP enforced {@code _tasks r} via
- * {@code <security:oscarSec reverse="true">} and computed
- * {@code isTeamBillingOnly} / {@code isThisProviderOnly} flags inline; this
- * action mirrors those checks and additionally builds the
+ * 3rd-party billing). Invoice-only readers see their own payments. The action builds the
  * {@link BillingOnPaymentViewModel} via
  * {@link BillingOnPaymentViewModelAssembler} so the JSP can read pre-resolved
  * records instead of doing 9 inline {@code SpringUtils.getBean} lookups.
@@ -70,8 +67,10 @@ public class BillingOnPayment2Action extends ActionSupport {
         if (loggedInInfo == null) {
             throw new SecurityException("missing session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tasks", "r", null)) {
-            throw new SecurityException("missing required sec object (_tasks)");
+        boolean clinic = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null);
+        if (!clinic && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.invoices", "r", null)) {
+            throw new SecurityException("missing required invoice administration privilege (_admin.invoices)");
         }
 
         // Self-posting form: require POST when submit-action params are present;
@@ -84,13 +83,7 @@ public class BillingOnPayment2Action extends ActionSupport {
         }
 
         boolean isTeamBillingOnly = securityInfoManager.hasPrivilege(loggedInInfo, "_team_billing_only", "r", null);
-        // _admin / _admin.billing override _admin.invoices, mirroring the
-        // <security:oscarSec> stacking the JSP used: invoices grants
-        // single-provider-only mode, but the broader admin objects re-open
-        // the dropdown to all billable providers.
-        boolean isThisProviderOnly = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.invoices", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null);
+        boolean isThisProviderOnly = !clinic;
 
         try {
             BillingOnPaymentViewModel model = billingONPaymentAssembler.assemble(

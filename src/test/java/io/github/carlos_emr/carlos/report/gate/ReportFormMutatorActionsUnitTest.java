@@ -329,10 +329,21 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                 .hasMessage("missing required sec object (_report)");
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(true);
+        var snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(securityInfoManager.readOnlySnapshot(org.mockito.Mockito.eq(loggedInInfo),
+                org.mockito.Mockito.anyCollection())).thenReturn(snapshot);
+        for (int patient : new int[]{101, 102}) {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", Integer.toString(patient))).thenReturn(true);
+            when(snapshot.hasPrivilege("_demographic", "w", Integer.toString(patient))).thenReturn(true);
+        }
+        when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
         request.setParameter("setName", "DiabetesSet");
         request.setParameter("delete", "Delete");
         request.setParameter("demoNo", new String[]{"101", "102"});
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
+            assertThatThrownBy(() -> new DemographicSetEligibility2Action().execute()).isInstanceOf(SecurityException.class);
+            assertThat(sets.constructed()).isEmpty();
+            when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(true);
             assertThat(new DemographicSetEligibility2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "101");
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "102");
