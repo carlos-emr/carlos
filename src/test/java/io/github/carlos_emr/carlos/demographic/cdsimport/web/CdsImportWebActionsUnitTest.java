@@ -28,7 +28,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsImportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsUploadImportCommand;
@@ -136,11 +135,10 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var action =
                 new ViewCdsSourceFieldsController(
                         new CdsWebService(access), assembler);
-        ViewCdsSourceFieldsForm form = new ViewCdsSourceFieldsForm();
-        form.setDemographicNo(17);
-        form.setCategory("Immunizations");
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("model")).isSameAs(model);
+        var page = new org.springframework.ui.ExtendedModelMap();
+        assertThat(action.show(new ViewCdsSourceFieldsForm(17, "Immunizations", null, null), request, response, page))
+                .isEqualTo("demographic/cdsSourceFields");
+        assertThat(page.get("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         org.mockito.Mockito.verify(assembler).assemble(actor, 17, "Immunizations", "", "");
     }
@@ -156,10 +154,9 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var action =
                 new ViewCdsSourceFieldsController(
                         new CdsWebService(access), assembler);
-        ViewCdsSourceFieldsForm form = new ViewCdsSourceFieldsForm();
-        form.setDemographicNo(17);
-        form.setCategory("Immunizations");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.show(
+                        new ViewCdsSourceFieldsForm(17, "Immunizations", null, null), request, response,
+                        new org.springframework.ui.ExtendedModelMap()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("chart denied");
     }
@@ -192,11 +189,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var action =
                 new CdsSourceFieldContentController(
                         new CdsWebService(access), source);
-        CdsSourceFieldContentForm form = new CdsSourceFieldContentForm();
-        form.setDemographicNo(17);
-        form.setCategory("Immunizations");
-        form.setFieldId(id);
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        action.download(new CdsSourceFieldContentForm(17, "Immunizations", id), request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition")).contains(id + ".bin");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

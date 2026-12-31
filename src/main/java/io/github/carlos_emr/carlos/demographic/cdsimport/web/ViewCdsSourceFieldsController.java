@@ -21,15 +21,12 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsSourceFieldsViewModelAssembler;
 import java.util.Set;
 
-import org.springframework.validation.BindingResult;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
@@ -37,42 +34,34 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /** Clinical category source values require patient read authorization independently of import operator access. */
-@PageController
-public class ViewCdsSourceFieldsController extends PageSupport {
-    private final transient CdsSourceFieldsViewModelAssembler assembler;
-    private final transient CdsWebService web;
+@Controller
+public class ViewCdsSourceFieldsController {
+    private final CdsSourceFieldsViewModelAssembler assembler;
+    private final CdsWebService web;
 
-    public ViewCdsSourceFieldsController(
-            CdsWebService web,
-            CdsSourceFieldsViewModelAssembler assembler) {
+    public ViewCdsSourceFieldsController(CdsWebService web, CdsSourceFieldsViewModelAssembler assembler) {
         this.web = web;
         this.assembler = assembler;
     }
 
+    /** The links of the chart lead here. The right for the patient and the category is checked by the assembler. */
     @GetMapping("/demographic/cdsSourceFields")
     @RequiresPrivilege("_demographic")
-    @Outcome(name = "input", status = 400)
-    @Outcome(view = "/WEB-INF/jsp/demographic/cdsSourceFields.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ViewCdsSourceFieldsForm form, BindingResult problems, PageMessages messages) throws Exception {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return INPUT;
-        }
+    public String show(@ModelAttribute ViewCdsSourceFieldsForm form, HttpServletRequest request, HttpServletResponse response,
+            Model model) throws Exception {
         try {
             var actor = web.authenticated(request);
-            web.readOnlyParameters(
-                    request, Set.of("demographicNo", "category", "after", "reviewAfter"));
-            request.setAttribute(
-                    "model",
-                    assembler.assemble(actor, form.getDemographicNo(), form.getCategory(), form.getAfter(), form.getReviewAfter()));
+            web.readOnlyParameters(request, Set.of("demographicNo", "category", "after", "reviewAfter"));
+            model.addAttribute("model",
+                    assembler.assemble(actor, form.demographicNo(), form.category(), form.after(), form.reviewAfter()));
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
-            return SUCCESS;
+            return "demographic/cdsSourceFields";
         } catch (SecurityException failure) {
             throw failure;
         } catch (Exception failure) {
             web.failure(response, failure);
-            return NONE;
+            return null;
         }
     }
 }

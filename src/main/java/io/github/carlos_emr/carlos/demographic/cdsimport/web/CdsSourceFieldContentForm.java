@@ -24,37 +24,14 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 /**
  * The fields of a request to {@link CdsSourceFieldContentController}.
  *
+ * @param demographicNo Integer the patient, 0 (nobody) when the request names none
+ * @param category String the category of the record, as the import names it
+ * @param fieldId String the opaque number of the stored value
  * @since 2026-12-29
  */
-public class CdsSourceFieldContentForm {
+public record CdsSourceFieldContentForm(Integer demographicNo, String category, String fieldId) {
 
-    private Integer demographicNo = 0;
-    private String category;
-    private String fieldId;
-
-    public void setDemographicNo(Integer value) {
-        if (value != null) {
-            demographicNo = value;
-        }
-    }
-
-    public void setCategory(String value) {
-        category = value;
-    }
-
-    public void setFieldId(String value) {
-        fieldId = value;
-    }
-
-    public String getCategory() {
-        return category;
-    }
-
-    public Integer getDemographicNo() {
-        return demographicNo;
-    }
-
-    public String getFieldId() {
-        return fieldId;
+    public CdsSourceFieldContentForm {
+        demographicNo = demographicNo == null ? 0 : demographicNo;
     }
 }

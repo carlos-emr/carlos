@@ -62,8 +62,8 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
                 Stream.of(CdsUploadController.class, CdsImportRunController.class)
                         .flatMap(CdsImportActionPrivilegesUnitTest::handlers),
                 Stream.of(
-                        Arguments.of(ViewCdsSourceFieldsController.class, "execute", false),
-                        Arguments.of(CdsSourceFieldContentController.class, "execute", false)));
+                        Arguments.of(ViewCdsSourceFieldsController.class, "show", false),
+                        Arguments.of(CdsSourceFieldContentController.class, "download", false)));
     }
 
     /** Every handler of an operator's controller, so that a new one cannot be forgotten here. */
