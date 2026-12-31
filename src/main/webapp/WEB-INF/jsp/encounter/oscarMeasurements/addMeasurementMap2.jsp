@@ -78,24 +78,6 @@
             return true;
         }
 
-
-        <%String outcome = request.getParameter("outcome");
-        if (outcome != null){
-            if (outcome.equals("success")){
-                %>
-        alert("Successfully updated the measurement mappings");
-        <%
-    }else if (outcome.equals("failedcheck")){
-        %>
-        alert("Unable to update measurement mappings: A message is already mapped to the specified code for that message type");
-        <%
-    }else{
-        %>
-        alert("Failed to update the measurement mappings");
-        <%
-    }
-}%>
-
     </script>
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
 </head>

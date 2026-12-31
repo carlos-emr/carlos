@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -211,5 +214,18 @@ class MeasurementMapControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter(fields[i], fields[i + 1]);
         }
         return request;
+    }
+
+    /** A link could make the page report a change that nobody made. */
+    @Test
+    void shouldTakeNoResult_fromTheAddress() throws Exception {
+        Path pages = Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements");
+        List<Path> mapping = new ArrayList<>();
+        try (var found = Files.newDirectoryStream(pages, "*MeasurementMap*.jsp")) {
+            found.forEach(mapping::add);
+        }
+
+        assertThat(mapping).hasSizeGreaterThan(4)
+                .allSatisfy(page -> assertThat(Files.readString(page)).doesNotContain("getParameter(\"outcome\")"));
     }
 }

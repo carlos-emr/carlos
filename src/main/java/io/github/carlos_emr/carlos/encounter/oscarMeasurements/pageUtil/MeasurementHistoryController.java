@@ -30,7 +30,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
-import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -45,12 +44,9 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementHistoryPersister;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -66,15 +62,13 @@ public class MeasurementHistoryController {
 
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementTypeDao measurementTypeDao;
-    private final MeasurementDao measurementDao;
-    private final MeasurementsDeletedDao measurementsDeletedDao;
+    private final MeasurementHistoryPersister persister;
 
     public MeasurementHistoryController(SecurityInfoManager securityInfoManager, MeasurementTypeDao measurementTypeDao,
-            MeasurementDao measurementDao, MeasurementsDeletedDao measurementsDeletedDao) {
+            MeasurementHistoryPersister persister) {
         this.securityInfoManager = securityInfoManager;
         this.measurementTypeDao = measurementTypeDao;
-        this.measurementDao = measurementDao;
-        this.measurementsDeletedDao = measurementsDeletedDao;
+        this.persister = persister;
     }
 
     /** @param historyPage which page of the readings, the newest first; the first is 0 */
@@ -106,8 +100,7 @@ public class MeasurementHistoryController {
     }
 
     /**
-     * Deletes the ticked readings and keeps a copy of each. A reading of another patient stops the request before
-     * anything is deleted.
+     * Deletes the ticked readings.
      *
      * @param ticked the numbers of the readings; without a tick only 0, which no reading has
      * @param type   the history that the readings were ticked in; without it the page closes itself
@@ -118,15 +111,9 @@ public class MeasurementHistoryController {
                          @RequestParam(name = "deleteCheckbox", defaultValue = "0") List<Integer> ticked,
                          @RequestParam(required = false) String type) {
         String patient = patient(request, user, "d");
-        List<Measurement> readings = ticked.stream().map(measurementDao::find).filter(Objects::nonNull).toList();
-        if (readings.stream().anyMatch(reading -> !patient.equals(String.valueOf(reading.getDemographicId())))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        for (Measurement reading : readings) {
-            measurementsDeletedDao.persist(new MeasurementsDeleted(reading));
-            measurementDao.remove(reading.getId());
+        for (Integer reading : persister.delete(Integer.parseInt(patient), ticked)) {
             LogAction.addLog(user.getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_MEASUREMENT,
-                    String.valueOf(reading.getId()), request.getRemoteAddr(), patient);
+                    String.valueOf(reading), request.getRemoteAddr(), patient);
         }
         return type == null ? "encounter/oscarMeasurements/close"
                 : "redirect:" + LocalAddress.of("/encounter/oscarMeasurements/SetupDisplayHistory")
