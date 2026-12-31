@@ -250,6 +250,7 @@ jobs:
         with:
           ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Start dev container (Maven cache restore-only)
         uses: ./.github/actions/dev-container
@@ -418,6 +419,38 @@ jobs:
             target/ci-permission-reports/coverage/jacoco.xml
           if-no-files-found: error
           retention-days: 14
+
+      - name: Report the measured Java coverage records for review
+        env:
+          MEASURED_COMMIT: dbe18bceafea05d2b4e77bdd52fa92de6524d34f
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:src/main/java)" = "$(git rev-parse "$MEASURED_COMMIT:src/main/java")"
+          PYTHONPATH=scripts/coverage "$RUNNER_TEMP/h2-report-venv/bin/python" - <<'PY'
+          import json, os, shutil, tempfile
+          from pathlib import Path
+          from coverage_policy import measure_from_jacoco
+          sources = [
+              "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSavedFormXml.java",
+              "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java",
+              "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ImageRenderingServlet.java",
+              "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
+          ]
+          with tempfile.TemporaryDirectory() as tmp:
+              root = shutil.copytree("scripts/coverage", Path(tmp) / "coverage")
+              measure_from_jacoco(root / "release-coverage-floors.json",
+                                  Path("target/site/jacoco/jacoco.xml"), sources,
+                                  "JDK 25 H2 on GitHub Actions run " + os.environ["GITHUB_RUN_ID"],
+                                  head=os.environ["MEASURED_COMMIT"])
+              hashes = set()
+              for source in sources:
+                  record = json.loads((root / "floors" / (source + ".json")).read_text())
+                  hashes.add(record["evidenceSha256"])
+                  print("Measured floor " + json.dumps(record))
+              for digest in sorted(hashes):
+                  evidence = json.loads((root / "evidence" / (digest + ".json")).read_text())
+                  print("Measured evidence " + json.dumps(evidence))
+          PY
 
   tests:
     # Gate both parallel Java verification jobs under the established required
