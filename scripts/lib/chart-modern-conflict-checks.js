@@ -9,6 +9,7 @@ const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks')
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const { observeOwnedReload, provenReloadAborts } = require('./chart-reload-witness');
 const { retireOwnedChartPages } = require('./owned-chart-page-cleanup');
+const { pauseLockRenewal } = require('./chart-lock-cleanup');
 const q = h.sqlString;
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
 const LOCK_COLUMNS = ['id', 'session_id', 'ip_address', 'provider_no', 'note_id', 'demographic_no', 'lock_acquired'];
@@ -84,7 +85,7 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
   };
   try {
     await s.step('a real modern autosave409 retains raw text and the last acknowledged draft', async () => {
-      await pause(chart); await pause(otherChart);
+      await pause(chart); await pause(otherChart); await pauseLockRenewal(s.context.pages());
       await autosave(chart, `${s.marker}-modern409 acknowledged baseline`);
       await pause(chart);
       form = await formIdentity(chart);
@@ -185,9 +186,11 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
         const dialogs = await h.withExpectedDialogs(chart, async () => {
           await chart.locator(NOTE).press('ArrowLeft'); await loaded;
         });
-        h.assert(dialogs.length === 1 && dialogs[0].text === `${form.message}\n Do you wish to reopen the chart now?`,
+        // The browser asks a second time when the editor holds text beyond the acknowledged draft (#7849).
+        h.assert(dialogs.length >= 1 && dialogs.length <= 2 && dialogs.slice(1).every(d => d.type === 'beforeunload')
+          && dialogs[0].type === 'confirm' && dialogs[0].text === `${form.message}\n Do you wish to reopen the chart now?`,
           'Accepted modern reopen did not use exactly its actual copy-first confirmation');
-        await waitForNavbars(chart, 30000); await pause(chart);
+        await waitForNavbars(chart, 30000); await pause(chart); await pauseLockRenewal([chart]);
         const reopened = await formIdentity(chart);
         h.assert(reopened.timeOrigin !== form.timeOrigin && reopened.url === form.url
           && reopened.patient === patient && reopened.program === form.program && reopened.token === form.token,

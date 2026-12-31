@@ -23,6 +23,7 @@
 'use strict';
 const h = require('./playwright-harness');
 const { csrfTokenPresent } = require('./playwright-ui');
+const { pauseLockRenewal } = require('./chart-lock-cleanup');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 
 const q = h.sqlString;
@@ -140,6 +141,7 @@ async function checkIssueDeleteAuthorization(s, { fixture, patient, program, app
         caseIssueId = `${issueId}:${/data-catalog-issue-id="(\d+)"/.exec(ownedInputs[0])[1]}`;
       } finally { await editor.dispose(); }
       const baseline = readPatientState(sql, patient);
+      await pauseLockRenewal(s.context.pages());
       const locks = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note_lock WHERE demographic_no=${patient} ORDER BY id`));
       const refused = await context.request.post(endpoint, {
         form: { method: 'issueDelete', caseIssueId, demographicNo: patient, chartContext: token,

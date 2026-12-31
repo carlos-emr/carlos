@@ -69,8 +69,10 @@ const providerNo = process.env.FORM_PROVIDER_NO || '999998';
 
 // Forms that carry the assets this check is about. formcaregiver is the page reported in
 // #3727; the others carry the same pattern, which is why the fix swept every form/*.jsp
-// rather than only the reported one. formannualfemaleprint is here because its images are
-// assembled inside a JSP declaration, a shape the other three do not have.
+// rather than only the reported one. formannualfemaleprint is here because its images were
+// assembled inside a JSP declaration. Since #7661 the pictures come with the package of the form, and no
+// form page builds a reference in a declaration any more; formmmse and formannualfemaleprint have their
+// style sheets below /form/ left.
 //
 // This list is a sample and cannot prove the sweep was complete. scripts/form-asset-paths.test.js
 // resolves every reference in every form JSP statically for that.
@@ -170,10 +172,11 @@ legacyHarness.runLegacyCheck('form-asset-paths',async({cancellation})=>{
         failures.push(`${form.name}: bare relative asset reference "${raw}" resolves against <base>, not /form/`);
       }
 
+      // The pictures of a form come only with its package now (#7661), so a form can have a style sheet as its only asset.
       const resolved = await page.evaluate(() => Array.from(
-        document.querySelectorAll('script[src], img[src]'),
-        (el) => el.src,
-      ).filter((src) => /\/form\/(formScripts\.js|graphics\/)/.test(src)));
+        document.querySelectorAll('script[src], img[src], link[href]'),
+        (el) => el.src || el.href,
+      ).filter((src) => /\/form\/(formScripts\.js|graphics\/|[A-Za-z0-9_-]+\.css)/.test(src)));
     cancellation?.throwIfCancelled();
       // Per form, not in aggregate. One form that renders contributes dozens of assets, so a
       // total would stay comfortably nonzero while another route quietly served a 200 login

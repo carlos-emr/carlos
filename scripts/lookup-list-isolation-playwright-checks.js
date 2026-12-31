@@ -149,11 +149,16 @@ async function workflow(s) {
     for(const item of items)h.assert(options.filter(o=>o.value===expectedValue(list,item)&&o.text===item.label&&(list.name!=='reasonCode'||o.id===item.value)).length===1,'Consumer lost exact lookup value/label/list identity: '+list.name);
     for(const item of absent) {
       const matches=options.filter(o=>o.value===expectedValue(list,item));
-      // The provider and the patient keep the identity they were saved with; it is no choice for anybody else.
+      // The provider, the patient and the consultation keep the identity they were saved with; it is no choice for anybody else.
       const stored=list.name==='practitionerNoType'?sql.value(`SELECT practitionerNoType FROM provider WHERE provider_no=${q(fixture.providerNo)}`)
-        :list.name==='phu'?sql.value(`SELECT value FROM demographicExt WHERE demographic_no=${patient} AND key_val='PHU'`):null;
+        :list.name==='phu'?sql.value(`SELECT value FROM demographicExt WHERE demographic_no=${patient} AND key_val='PHU'`)
+        :list.name==='consultApptInst'?refs.field(request,'appointmentInstructions'):null;
       const currentRetired=stored===item.value;
-      if(currentRetired) {
+      if(currentRetired&&list.name==='consultApptInst') {
+        // The consultation shows the stored instruction by its label alone: without the option, the next Update would clear it.
+        h.assert(matches.length===1&&matches[0].selected&&matches[0].text===item.label,
+          'Stored retired instruction must remain selected in its own consultation: '+list.name);
+      }else if(currentRetired) {
         h.assert(matches.length===1&&matches[0].retired&&matches[0].selected
           &&matches[0].text.startsWith(item.label+' (')&&matches[0].text.endsWith(')'),
           'Stored retired identity must remain selected and visibly marked inactive: '+list.name);
@@ -181,10 +186,13 @@ async function workflow(s) {
         const list=lists[i],item=items[i],{page,select}=await consumer(list);
         await select.selectOption(expectedValue(list,item));
         if(i===0) {
+          // The saved appointment loads the schedule behind it again; a new document has no such mark.
+          await s.schedule.evaluate(()=>{window.carlosBeforeSave=true;});
           const pending=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/appointment/UpdateRecord'));
           const [,response]=await settleOperations([page.locator('#updateButton').click(),pending]);
           h.assert(response.status()===200,'Appointment lookup selection was refused');
           await expectValue(sql,`SELECT reasonCode FROM appointment WHERE appointment_no=${appointment} AND demographic_no=${patient}`,item.id,'Appointment did not store lookup item ID');
+          await s.schedule.waitForFunction(()=>!window.carlosBeforeSave);await s.schedule.waitForLoadState('load');
           if(!page.isClosed())await page.close();
         }else if(i===1) {
           await referralsUI.save(page,'update',referralsUI.UPDATED);await page.close();

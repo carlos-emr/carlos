@@ -413,6 +413,8 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
     const prevDate = await popup.locator('#prevDate').inputValue();
     cancellation?.throwIfCancelled();
     assert(/^\d{4}-\d{2}-\d{2}$/.test(prevDate), `prevention date defaulted to "${prevDate}"`);
+    // The saved window loads the page behind it again; a new document has no such mark.
+    await index.evaluate(() => { window.carlosBeforeSave = true; });
     const [saveResponse] = await Promise.all([
       popup.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/prevention/AddPrevention'), { timeout: 30000 }),
       popup.locator('form[action$="/prevention/AddPrevention"] input[type="submit"], form[action$="/prevention/AddPrevention"] button[type="submit"]').first().click(),
@@ -439,7 +441,8 @@ legacyHarness.runLegacyCheck('prevention-brand-picker',async({cancellation})=>{
 
     // 4. Listed on the Preventions page. The popup reloads its opener on the
     // way out, so let that settle and then navigate the page fresh.
-    await index.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+    await index.waitForFunction(() => !window.carlosBeforeSave, null, { timeout: 30000 });
+    await index.waitForLoadState('load', { timeout: 30000 });
     cancellation?.throwIfCancelled();
     await index.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     cancellation?.throwIfCancelled();

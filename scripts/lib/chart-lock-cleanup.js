@@ -60,6 +60,20 @@ async function releaseChartLocks(context, baseUrl, pages = context.pages()) {
   }
 }
 
+// An open editor renews its own note lock about once a minute (NoteLockLease, #6992). A check that compares whole
+// lock rows stops that first, as it stops the autosave timer: then only what it asks about can change them.
+async function pauseLockRenewal(pages) {
+  for (const page of pages) {
+    // Only charts are asked: the schedule beside them reloads itself, and can do so during the question.
+    if (page.isClosed() || !new URL(page.url()).pathname.endsWith('/CaseManagementEntry')) continue;
+    if (!await page.evaluate(() => typeof noteLockRenewalTimer !== 'undefined')) continue;
+    await page.evaluate(() => clearInterval(noteLockRenewalTimer));
+    // A renewal that has begun asks the session heartbeat before it touches the lock: give it the time to end.
+    // A document younger than one renewal period has not begun any.
+    await page.waitForFunction(() => performance.now() < NOTE_LOCK_RENEWAL_MS || Date.now() - noteLockRenewedAt > 10000);
+  }
+}
+
 async function closeBrowserWithChartCleanup(browser, baseUrl) {
   try {
     for (const context of browser.contexts()) await releaseChartLocks(context, baseUrl);
@@ -68,4 +82,4 @@ async function closeBrowserWithChartCleanup(browser, baseUrl) {
   }
 }
 
-module.exports = { releaseChartLocks, closeBrowserWithChartCleanup };
+module.exports = { releaseChartLocks, pauseLockRenewal, closeBrowserWithChartCleanup };

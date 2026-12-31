@@ -283,10 +283,16 @@ async function workflow(s){
       consumeRefusalDiagnostics(s.recorder,expiredMark,observed);
     });
     await s.step('the native expired heartbeat closes the old chart and returns its schedule to login',async()=>{
-      const after=failureMark(s.recorder);held.release('note');held.release('heartbeat');
-      const beat=await held.wait(r=>r.kind==='heartbeat'&&r.state==='acknowledged'&&JSON.parse(r.body.toString()).valid===false,90000);
-      h.assert(beat.status===200,'Native expired heartbeat failed');
-      await waitUntil(()=>chart.isClosed(),'expired clinical chart closure',75000);await original.schedule.locator('#username').waitFor({timeout:75000});
+      const after=failureMark(s.recorder);
+      // The pending text goes beyond the acknowledged draft, so the browser asks before the window goes (#7849).
+      const questions=await h.withExpectedDialogs(chart,async()=>{
+        held.release('note');held.release('heartbeat');
+        const beat=await held.wait(r=>r.kind==='heartbeat'&&r.state==='acknowledged'&&JSON.parse(r.body.toString()).valid===false,90000);
+        h.assert(beat.status===200,'Native expired heartbeat failed');
+        await waitUntil(()=>chart.isClosed(),'expired clinical chart closure',75000);
+      });
+      h.assert(questions.length===1&&questions[0].type==='beforeunload',`The expired chart did not ask exactly once before the unsaved text was lost (${questions.map(d=>d.type).join(',')||'no question'})`);
+      await original.schedule.locator('#username').waitFor({timeout:75000});
       for(const page of original.context.pages())if(!page.isClosed()&&await page.locator('#username').count()){
         const body=(await page.content())+'\n'+await page.locator('body').innerText();
         h.assert(unauthenticatedSecrets.every(text=>!body.includes(text)),'Login/error page exposed patient identity or saved/draft/pending clinical text');

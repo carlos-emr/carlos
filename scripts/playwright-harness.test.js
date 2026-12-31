@@ -1496,6 +1496,32 @@ test('shouldIgnoreRequestFailures_whenTheTeardownLogoutAbandonsALoad', async () 
   assert.throws(() => assertStrictPage(recorder), /1 JavaScript-layer problem/);
 });
 
+test('shouldIgnoreTheScriptOfTheLoginPage_whenTheTeardownLogoutIsSlow', async () => {
+  // The login page was rendered for the old session, so it asks for the script of a signed-in page; by then the
+  // session has ended and the answer is the login page. Any other page, and the time before the close, still count.
+  const browser = fakeClosingBrowser();
+  const recorder = createRecorder();
+  harness.logoutOnClose(browser, logoutConfig, { log: warnings(), logout: async () => {} });
+  const context = await browser.newContext({ session: 'S1' });
+  const page = fakePage();
+  page.context = () => context;
+  wireStrictPage(page, 'reader', recorder, { baseline: [] });
+  const refuseScriptOn = async (path) => {
+    page.url = () => `https://host/carlos${path}`;
+    await page.emit('response', response({ url: 'https://host/carlos/index', status: 200, contentType: 'text/html', resourceType: 'script' }));
+    await page.emit('console', consoleMessage('error', `script refused on ${path}`));
+  };
+
+  await refuseScriptOn('/index');
+  await context.close();
+  await refuseScriptOn('/provider/providercontrol');
+  await refuseScriptOn('/index');
+
+  assert.equal(recorder.badResponses.length, 2);
+  assert.deepEqual(recorder.consoleIssues.map((entry) => entry.text),
+    ['script refused on /index', 'script refused on /provider/providercontrol']);
+});
+
 test('shouldStillCloseTheBrowser_whenALogoutThrows', async () => {
   const browser = fakeClosingBrowser();
   const log = warnings();

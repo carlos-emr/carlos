@@ -330,6 +330,13 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     sql.execute(`INSERT INTO encounterForm (form_value,form_name,form_table,hidden)
       SELECT ${h.sqlString(value)},${h.sqlString(name)},${h.sqlString(form.table)},COALESCE(MAX(hidden),0)+1 FROM encounterForm`);
   }
+  // CARLOS keeps the Discharge Summary out of its lists since V1.0.59.104, whatever a registration calls it. A clinic's own
+  // inventory can list it again, so this run does the same for the time it needs the menu entry.
+  if (chosen.some(form => form.key === 'DS')) {
+    const listed = sql.value("SELECT listed FROM native_form_source WHERE source_key='formDischargeSummary'");
+    s.cleanup(() => sql.execute(`UPDATE native_form_source SET listed=${h.sqlString(listed)} WHERE source_key='formDischargeSummary'`));
+    sql.execute("UPDATE native_form_source SET listed='listed' WHERE source_key='formDischargeSummary'");
+  }
   // FIXTURE, not an assertion: the Mental Health referral warns about a patient who is not rostered. The
   // warning is the form's behaviour; a rostered fixture lets the check reach the form's own controls.
   sql.execute(`UPDATE demographic SET roster_status='RO' WHERE demographic_no=${patient} AND last_name=${h.sqlString(marker)}`);

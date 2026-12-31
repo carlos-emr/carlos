@@ -10894,11 +10894,7 @@
         "DOCUMENT_DIR"
       ],
       "fixtures": "Seeds one row per chart domain for the owned patient; creates three throwaway logins (receptionist, nurse, er_clerk); needs pdftotext (SKIPs without Poppler); cleanup removes every owned row and asserts it.",
-      "notes": "Expected to FAIL at the last step 'the E-Chart print hands only the sections a role holds the object for': OscarChartPrint returns the prescriptions and allergies sections to a nurse who holds neither _rx nor _allergy (finding 343, tracked in #4223). The receptionist without _eChart is no longer served the chart PDF. Steps 1-5 pass.",
-      "expectedFailure": {
-        "finding": 343,
-        "step": "the E-Chart print hands only the sections a role holds the object for (lists every section that leaks)"
-      }
+      "notes": "The last step holds finding 343 closed: since #7244 OscarChartPrint leaves the prescriptions and allergies sections out for a nurse who holds neither _rx nor _allergy. A receptionist without _eChart is not served the chart PDF."
     },
     {
       "name": "authz-read-record-by-id",

@@ -1179,11 +1179,14 @@ function rows(s, ctx) {
         const response = await captured.request.response().catch(() => null);
         const text = response ? await response.text().catch(() => '') : '';
         lastAnswer = { status: () => (response ? response.status() : 0), text: async () => text, headers: () => (response ? response.headers() : {}) };
-        takeKnownNoise(s.recorder, 'imagefile=stamps.js');
         // The browser logged the WAF's page as a failed document load; that is this row's failure, already counted.
         if (response && h.isWafPage(response.status(), text)) takeKnownNoise(s.recorder, `/${route}`);
         return captured;
-      } finally { await closeAll([page]); }
+      } finally {
+        await closeAll([page]);
+        // The answer is the saved letter: it asks for the missing script again, at any time until the page is closed.
+        takeKnownNoise(s.recorder, 'imagefile=stamps.js');
+      }
     }
 
     return {

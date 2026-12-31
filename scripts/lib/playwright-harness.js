@@ -858,7 +858,8 @@ function wireStrictPage(page, label, recorder, options = {}) {
     // displayImage.do?imagefile=stamps.js failure in issue #3313 item 3, where
     // the editor never came up and the popup was an error page by the time the
     // check looked at it.
-    if (strictSignals && status < 400 && resourceType === 'script' && /^\s*text\/html/i.test(contentType)) {
+    if (strictSignals && status < 400 && resourceType === 'script' && /^\s*text\/html/i.test(contentType)
+      && !sentToLoginByTeardown(page)) {
       recorder.badResponses.push({
         label: wiring.label, status, method: 'GET', url: responseUrl, contentType, resourceType, reason: 'script served as text/html',
       });
@@ -921,7 +922,7 @@ function wireStrictPage(page, label, recorder, options = {}) {
     recorder.requestFailures.push(entry);
   });
   page.on('console', (message) => {
-    if (!isSevereConsoleMessage(message)) {
+    if (!isSevereConsoleMessage(message) || sentToLoginByTeardown(page)) {
       return;
     }
     const text = message.text();
@@ -1227,6 +1228,16 @@ function isTearingDown(page) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether the page shows the login page because the teardown logout sent it there (see requestfailed in wireStrictPage).
+ *
+ * A server that needs longer than 500 ms for the logout still renders that login page for the old session, with the
+ * script that only signed-in pages carry, and then answers the script with the login page. Nothing the check did.
+ */
+function sentToLoginByTeardown(page) {
+  return isTearingDown(page) && typeof page.url === 'function' && new URL(page.url()).pathname.endsWith('/index');
 }
 
 /**

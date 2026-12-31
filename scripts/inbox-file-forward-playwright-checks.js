@@ -128,8 +128,14 @@ async function setMode(inbox, mode) {
   await toggle.waitFor({ state: 'attached', timeout: TIMEOUT });
   // A CHECKED #btnViewMode2 is preview mode: its label then offers "List mode".
   if (await toggle.isChecked() !== (mode === 'preview')) await inbox.locator('#btnViewModeLabel').click();
-  if (mode === 'preview') await inbox.locator('#inboxViewItems').waitFor({ state: 'attached', timeout: TIMEOUT });
-  else await inbox.locator('#inboxhubListModeTableBody').waitFor({ state: 'attached', timeout: TIMEOUT });
+  if (mode === 'preview') {
+    // Only the list has the "load more" button that settle() asks for (#7713). The cards load while they are scrolled to.
+    await inbox.locator('#inboxViewItems').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await inbox.waitForFunction(() => !window.isFetchingData, null, { timeout: TIMEOUT });
+    h.assert(!await inbox.locator('#ajaxErrorToast').isVisible(), 'Inbox preview failed to load');
+    return;
+  }
+  await inbox.locator('#inboxhubListModeTableBody').waitFor({ state: 'attached', timeout: TIMEOUT });
   await settle(inbox, TIMEOUT);
 }
 

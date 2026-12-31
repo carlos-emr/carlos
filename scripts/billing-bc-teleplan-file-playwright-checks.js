@@ -192,7 +192,9 @@ async function workflow(s) {
       (SELECT GROUP_CONCAT(billingstatus ORDER BY billingmaster_no) FROM billingmaster WHERE billingmaster_no IN (${masters})),
       (SELECT GROUP_CONCAT(status ORDER BY billing_no) FROM billing WHERE demographic_no=${patient}))`);
   const untouched = '0|0|0|O,O,O,O|O,O,O,O';
-  const files = () => JSON.stringify(fs.readdirSync(dir).sort());
+  // The server makes a private staging folder here when it first opens the directory (#7207). What is in it counts: a refused batch
+  // must leave nothing behind.
+  const files = () => JSON.stringify(fs.readdirSync(dir, { recursive: true }).filter(name => name !== '.carlos-bc-teleplan').sort());
   const originalFiles = files();
   function assertUnchanged() {
     h.assert(counts() === untouched, 'A simulation or refused generation changed billing, batch, link or log rows');

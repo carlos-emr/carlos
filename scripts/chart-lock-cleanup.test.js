@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { releaseChartLocks, closeBrowserWithChartCleanup } = require('./lib/chart-lock-cleanup');
+const { releaseChartLocks, pauseLockRenewal, closeBrowserWithChartCleanup } = require('./lib/chart-lock-cleanup');
 const base = new URL('https://127.0.0.1/carlos');
 
 test('cleanup never evaluates another application or sends its token to a redirect', async () => {
@@ -190,3 +190,22 @@ for (const [field, value] of [['patient', 'invalid'], ['note', 'invalid'], ['tok
     assert.deepEqual(f.submitted, []);
   });
 }
+
+test('lock renewal stops in open editors only, once a renewal on its way has had time to end', async () => {
+  const vm = require('node:vm');
+  const cleared = [], settled = [];
+  const page = (globals, closed = false) => {
+    const realm = vm.createContext({ clearInterval: id => cleared.push(id), Date: { now: () => 100000 }, ...globals });
+    const run = async fn => vm.runInContext(`(${fn})()`, realm);
+    return { isClosed: () => closed, url: () => `${base}/CaseManagementEntry?method=setUpMainEncounter`, evaluate: run,
+      waitForFunction: async fn => { settled.push(await run(fn)); } };
+  };
+  const reloading = { isClosed: () => false, url: () => `${base}/provider/providercontrol?view=0`,
+    evaluate: async () => { throw new Error('Execution context was destroyed, most likely because of a navigation'); } };
+  const editor = (timer, renewedAt, age) => page({ noteLockRenewalTimer: timer, noteLockRenewedAt: renewedAt,
+    NOTE_LOCK_RENEWAL_MS: 45000, performance: { now: () => age } });
+  await pauseLockRenewal([page({ noteLockRenewalTimer: 1 }, true), page({}), reloading,
+    editor(2, 95000, 200000), editor(3, 80000, 200000), editor(4, 95000, 5000)]);
+  assert.deepEqual(cleared, [2, 3, 4]);
+  assert.deepEqual(settled, [false, true, true]);
+});
