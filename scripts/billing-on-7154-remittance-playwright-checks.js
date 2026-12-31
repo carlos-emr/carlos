@@ -596,11 +596,11 @@ async function e3(s) {
   const posted = new URLSearchParams(answer.request().postData());
   check(answer.status() === 200 && posted.get('xml_vdate') === start && posted.get('numDays') === '56', 'OBEC did not accept the specified window');
   await admin.locator('#dynamic-content #obecForm:not([data-submitted])').waitFor();
-  const created = admin.locator('#dynamic-content .alert-success a[href*="/servlet/OscarDownload"]');
+  const created = admin.locator('#dynamic-content .alert-success a[href*="/oscarReport/ObecDownload"]');
   check(await created.count() === 1, 'OBEC did not issue a download');
   const href = new URL(await created.getAttribute('href'), admin.url());
   const name = href.searchParams.get('filename');
-  check(OBEC_NAME.test(name) && href.searchParams.get('homepath') === 'obecdownload' && !initial.has(name) && !originalOutbox.has(name),
+  check(OBEC_NAME.test(name) && !initial.has(name) && !originalOutbox.has(name),
     'OBEC download did not identify a newly generated file');
   const [download] = await Promise.all([admin.waitForEvent('download'), created.click()]);
   const stream = await download.createReadStream();

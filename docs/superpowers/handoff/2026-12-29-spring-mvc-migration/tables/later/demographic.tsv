@@ -58,3 +58,5 @@ oscarReport/reportByTemplate/actions/(?:rbtAddToGroup|remFromGroup|delGroup)	*	*
 report/ViewReportResult	*	*	. && ^status \d+->(?:400|404)$	demographic-16	the file has an address of its own; a filter or a report that does not exist
 report/ViewReportFilter	*	*	. && ^status \d+->(?:404|405)$	demographic-16	a report that does not exist; the page is opened by links
 report/View(?:ReportFilter|ReportResult)	*	body	.	demographic-16	the pages without Java; two buttons with an address each
+# demographic-18, the file for the overnight check of health cards
+oscarReport/obec	*	*	. && ^status \d+->(?:400|405)$	demographic-18	a link with a date makes no file

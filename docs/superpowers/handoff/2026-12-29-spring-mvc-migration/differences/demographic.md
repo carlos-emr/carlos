@@ -74,6 +74,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `ConfiguredReportControllerUnitTest`, `ConfiguredReportPagesJspIntegrationTest`, `ReportBusyPageJspIntegrationTest`, `RptFormQueryTest`, `scripts/report-typed-queries-playwright-checks.js`.
 - demographic-17 `/patientlistbyappt` (list of the patients with an appointment). A page controller in the place of a servlet, at the same address, with the same right, file and answers. A missing right and a failure show the general
   page for a refusal or an error. Test: `PatientAppointmentListControllerUnitTest`.
+- demographic-18 `/oscarReport/obec` and `/oscarReport/ObecDownload` (file for the overnight check of health cards). The file comes from an address of its own instead of `/servlet/OscarDownload?homepath=obecdownload`, with the same right
+  (`_report` read), only for the session that made it, and with the same headers and audit entry; the old key answers 400. A link with a date shows 400 (405 before) and still makes no file. A refused or missing file shows the general page.
+  Tests: `ObecControllerUnitTest`, `ObecFileServiceUnitTest`, `StoredFileDownloadUnitTest`, `OscarDownloadUnitTest`, `scripts/report-obec-file-playwright-checks.js`, `scripts/direct-response-contract-playwright-checks.js`.
 - demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,

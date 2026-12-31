@@ -33,8 +33,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.sql.Date;
-import java.util.List;
-import java.util.Properties;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -47,28 +45,21 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.data.ObecData;
 import io.github.carlos_emr.carlos.report.gate.PatientAppointmentListController;
 import io.github.carlos_emr.carlos.report.service.PatientAppointmentExportService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.ProviderServiceReportUIBean;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Unit tests enforcing explicit upper bounds across reporting endpoints:
  * {@link ProviderServiceReportUIBean} month span,
- * {@link ObecController} {@code numDays} cap and {@link ObecData} {@link StringBuilder} output,
  * and {@link PatientAppointmentExportService} date-span and spool row/byte caps (source #6660, consolidated in #6882).
  *
  * @since 2026-12-06
@@ -87,7 +78,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        request = new MockHttpServletRequest("POST", "/oscarReport/obec");
+        request = new MockHttpServletRequest("POST", "/patientlistbyappt");
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -108,49 +99,6 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ProviderServiceReportUIBean.validateDateRange(null, Date.valueOf("2026-01-01")))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {-5, 0, 91, 3650})
-    @DisplayName("ObecController rejects numDays outside [1, MAX_NUM_DAYS] with HTTP 400")
-    void shouldRejectOutOfRangeNumDays_inObecController(int days) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)).thenReturn(true);
-        ObecController action = newController(ObecController.class);
-        ObecForm form = new ObecForm();
-        PageMessages messages = PageRequests.messages();
-        form.setXml_vdate("2026-08-01");
-        form.setNumDays(days);
-
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(PageSupport.INPUT);
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(messages.errors()).isNotEmpty();
-    }
-
-    @Test
-    @DisplayName("ObecData.generateOBEC builds exact OBEC01 fixed-width records via StringBuilder")
-    void shouldBuildFixedWidthObecRecords_withStringBuilder() {
-        OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
-        Demographic d1 = new Demographic();
-        d1.setHin("1234567890");
-        d1.setVer("AB");
-        Demographic d2 = new Demographic();
-        d2.setHin("987654");
-        d2.setVer(null);
-        when(apptDao.findAppointments(any(), any()))
-                .thenReturn(List.of(new Object[]{null, d1}, new Object[]{null, d2}));
-
-        String[] capturedContent = new String[1];
-        ObecData obecData = new ObecData() {
-            @Override
-            public String writeFile(String value1, Properties pp) {
-                capturedContent[0] = value1;
-                return "OBEC_TEST.TXT";
-            }
-        };
-
-        String filename = obecData.generateOBEC("2026-08-01", "2026-08-08", new Properties());
-        assertThat(filename).isEqualTo("OBEC_TEST.TXT");
-        assertThat(capturedContent[0]).isEqualTo("OBEC011234567890AB\r\nOBEC01987654      \r");
     }
 
     @ParameterizedTest

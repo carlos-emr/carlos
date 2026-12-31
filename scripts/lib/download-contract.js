@@ -252,7 +252,7 @@ function judgeBlocked(res, { label, forbidden = [], statuses = [400, 403, 405] }
 /**
  * Marker file names in the shape the application itself writes, so a fix that limits a download key to the
  * files the application generates for it still serves the control and refuses everything else:
- *   obec  `OBECE` + 13 digits + `.TXT`   (ObecData.writeFile: "OBECE" + System.currentTimeMillis() + ".TXT")
+ *   obec  `OBECE` + 13 digits + `.TXT`   (ObecFileService.write: "OBECE" + the time in milliseconds + ".TXT")
  *   ohip  `H` + month letter + 6 digits + `.` + 3 digits   (OhipReportGenerationService.buildFilenames: "H"
  *         + monthCode + provider or group number + "." + the zero-padded batch count)
  * The digits come from the run marker, so the names are unique to the run; the obec timestamp starts with 9

@@ -22,11 +22,8 @@
 package io.github.carlos_emr.carlos.report.gate;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
-import io.github.carlos_emr.carlos.report.pageUtil.ObecForm;
 import io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,7 +67,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         previousBillRegion = CarlosProperties.getInstance().getProperty("billregion");
-        request = new MockHttpServletRequest("GET", "/oscarReport/obec");
+        request = new MockHttpServletRequest("GET", "/oscarReport/RptFluBilling");
         response = new MockHttpServletResponse();
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
@@ -120,17 +117,6 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
         String result = newController(RptFluBillingController.class).execute(request, response, null);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-    }
-
-    @Test
-    @DisplayName("ObecController should return 404 under BC billing profile")
-    void shouldReturn404_whenObecRequestedInBcRegion() throws Exception {
-        CarlosProperties.getInstance().setProperty("billregion", "BC");
-
-        String result = newController(ObecController.class).execute(request, response, new ObecForm(), PageRequests.noProblems(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

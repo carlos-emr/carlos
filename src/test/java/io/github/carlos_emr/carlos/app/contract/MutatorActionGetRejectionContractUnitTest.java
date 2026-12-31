@@ -1049,10 +1049,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // write access.
                     // Focused method/privilege tests: ViewIncomingDocumentsControllerUnitTest.
                     "io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocumentsController",
-                    // OBEC report: the bare page permits GET; Create Report (a Begin Date) writes
-                    // the OBEC file and must be
-                    // a POST. Covered by ObecControllerMethodGuardUnitTest.
-                    "io.github.carlos_emr.carlos.report.pageUtil.ObecController",
                     // Message view (#4133): viewing permits GET; linkMsgDemo=true writes a
                     // msgDemoMap row and
                     // must be a POST. Covered by MsgViewMessageControllerUnitTest.
