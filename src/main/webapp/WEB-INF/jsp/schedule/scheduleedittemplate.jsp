@@ -170,7 +170,10 @@
                                     boolean bEdit = request.getParameter("dboperation") != null && request.getParameter("dboperation").equals(opEdit) ? true : false;
 
                                     if (bEdit) {
-                                        for (ScheduleTemplate st : scheduleTemplateDao.findByProviderNoAndName(request.getParameter("providerid"), request.getParameter("name"))) {
+                                        // A provider without a template has nothing in the list that could be opened.
+                                        List<ScheduleTemplate> chosen = scheduleTemplateDao.findByProviderNoAndName(request.getParameter("providerid"), request.getParameter("name"));
+                                        bEdit = !chosen.isEmpty();
+                                        for (ScheduleTemplate st : chosen) {
                                             myTempBean.setScheduleTemplateBean(st.getId().getProviderNo(), st.getId().getName(), st.getSummary(), st.getTimecode());
                                         }
                                     } else if (isNameRefused) {

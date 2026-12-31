@@ -191,6 +191,16 @@ class ScheduleEditTemplateJspIntegrationTest {
         assertThat(names()).containsExactly("P:FAKE Existing");
     }
 
+    /** The button Edit is there before a provider has a template, and the list beside it is empty then. */
+    @Test
+    void shouldShowAnEmptyForm_whenThereIsNoTemplateToEdit() throws Exception {
+        Document page = server.request(PAGE).parameter("providerid", PROVIDER).parameter("providername", "FAKE owner")
+                .parameter("dboperation", "Edit").post().render(_ -> { }).assertOk().document();
+
+        assertThat(page.select("form[name=addtemplatecode] input[name=name]").val()).isEmpty();
+        assertThat(page.select("form[name=addtemplatecode] input[name^=timecode]")).hasSize(96);
+    }
+
     private static Document post(String owner, String name, String operation, String summary) throws Exception {
         JspRenderServer.Request request = server.request(PAGE).parameter("providerid", owner)
                 .parameter("providername", "FAKE owner").parameter("name", name).parameter("summary", summary)
