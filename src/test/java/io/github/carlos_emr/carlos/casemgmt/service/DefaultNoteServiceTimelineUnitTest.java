@@ -102,8 +102,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
             List<Long> ids = call.getArgument(0);
             return new ArrayList<>(ids.stream().map(bodies::get).toList());
         });
-        when(notes.getTimelineEditors(anyList())).thenAnswer(call -> {
-            Map<Long, List<Provider>> result = new HashMap<>();
+        when(notes.getTimelineEditorNames(anyList())).thenAnswer(call -> {
+            Map<Long, List<String>> result = new HashMap<>();
             for (var selected : call.<List<CaseManagementNote>>getArgument(0)) result.put(selected.getId(), List.of());
             return result;
         });
@@ -295,6 +295,11 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     void shouldKeepEachGroupLinkSeparate_whenALocalNoteHasTheSameId() {
         var shared = addLocal(7, "group", TIE, PROVIDER, 1);
         shared.setNote("Shared body");
+        var editor = new Provider();
+        editor.setLastName("Shared");
+        editor.setFirstName("Author");
+        shared.setEditors(List.of(editor));
+        when(notes.getTimelineEditorNames(anyList())).thenReturn(Map.of(7L, List.of("Local, Author")));
         shareIntoTheChart(7, 7);
         var local = addLocal(7, "local", TIE, PROVIDER, 1);
         when(notes.getNotes(List.of(7L))).thenReturn(List.of(shared)).thenReturn(List.of(local));
@@ -304,6 +309,9 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 7", "Shared body", "Shared body");
         assertThat(result).extracting(NoteDisplay::isGroupNote).containsExactly(false, true, true);
+        assertThat(result.getFirst().getEditorNames()).containsExactly("Local, Author");
+        assertThat(result.get(1).getEditorNames()).containsExactly("Shared, Author");
+        assertThat(result.get(2).getEditorNames()).containsExactly("Shared, Author");
         assertThat(result).extracting(NoteDisplay::isReadOnly).containsExactly(false, true, true);
         assertThat(result).extracting(NoteDisplay::hasNewerRevision).containsExactly(false, true, true);
         assertThat(result).extracting(NoteDisplay::getLocation).containsExactly("local", "707", "707");
@@ -691,19 +699,22 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         var link = new CaseManagementIssue();
         link.setIssue(definition);
         List<Long> editorNoteIds = new ArrayList<>();
-        when(notes.getTimelineEditors(anyList())).thenAnswer(call -> {
+        when(notes.getTimelineEditorNames(anyList())).thenAnswer(call -> {
             for (var note : call.<List<CaseManagementNote>>getArgument(0)) editorNoteIds.add(note.getId());
-            return Map.of(selected.getId(), List.of(author));
+            return Map.of(selected.getId(), List.of(author.getFormattedName()));
         });
         when(notes.getTimelineIssues(List.of(8L))).thenReturn(Map.of(8L, List.of(link)));
         var page = select().getNotes();
         assertThat(page).hasSize(1);
+        page.get(0).getEditorNames().clear();
         assertThat(page.get(0).getEditorNames()).containsExactly(author.getFormattedName());
+        assertThat(selected.getEditors()).isEmpty();
+        verify(notes, never()).getTimelineEditors(anyList());
         assertThat(page.get(0).containsIssue("MedHistory")).isTrue();
         assertThat(page.get(0).containsIssue("OMeds")).isFalse();
         assertThat(page.get(0).isCpp()).isTrue();
         assertThat(editorNoteIds).containsExactly(8L);
-        verify(notes).getTimelineEditors(anyList());
+        verify(notes).getTimelineEditorNames(anyList());
         verify(notes).getTimelineIssues(List.of(8L));
         verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
     }

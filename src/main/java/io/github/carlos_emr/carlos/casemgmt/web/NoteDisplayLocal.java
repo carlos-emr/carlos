@@ -58,6 +58,7 @@ public class NoteDisplayLocal implements NoteDisplay {
     private boolean isCpp = false;
 
     private final List<CaseManagementIssue> caseManagementIssues;
+    private final List<String> timelineEditorNames;
 
     public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote) {
         this(loggedInInfo, caseManagementNote, caseManagementNote.getId() == null ? List.of()
@@ -66,6 +67,13 @@ public class NoteDisplayLocal implements NoteDisplay {
 
     /** Build a display from the issue associations already read for the authorized page. */
     public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote, List<CaseManagementIssue> issues) {
+        this(loggedInInfo, caseManagementNote, issues, null);
+    }
+
+    /** Keep page-specific names on the display, separate from the note's full provider list. */
+    public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote,
+                            List<CaseManagementIssue> issues, List<String> editorNames) {
+        this.timelineEditorNames = editorNames;
         this.caseManagementNote = caseManagementNote;
         this.caseManagementIssues = issues;
         this.isCpp = calculateIsCpp();
@@ -227,6 +235,7 @@ public class NoteDisplayLocal implements NoteDisplay {
     }
 
     public ArrayList<String> getEditorNames() {
+        if (timelineEditorNames != null) return new ArrayList<>(timelineEditorNames);
         ArrayList<String> editorNames = new ArrayList<String>();
 
         for (Provider provider : caseManagementNote.getEditors())
