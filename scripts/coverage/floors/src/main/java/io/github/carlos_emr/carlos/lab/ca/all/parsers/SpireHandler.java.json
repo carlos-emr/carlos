@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/SpireHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 13,
-    "lines": 92.3076923076923,
-    "instructions": 94.1747572815534,
+    "lines": 92.85714285714286,
+    "instructions": 94.44444444444444,
     "branches": 85.0,
-    "sourceBlob": "476c2558c7788365892f16afb5b3c658eed41cec"
+    "executableLines": 14,
+    "sourceBlob": "87bced16f770c2009b24872feab16b1c6ae0bae0"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "b4d7ba489450ba77301dcc6dbce024fe98beb0868fc44b871472a329083ba363"
 }
