@@ -409,7 +409,7 @@ async function workflow(s) {
   const restrictions = () => sql.rows(`SELECT providerNo FROM MyGroupAccessRestriction WHERE myGroupNo=${G} ORDER BY providerNo`).map(r => r[0]);
   async function accessControl(restrict) {
     frame = await openItem(admin, 'GroupNoAcl', 'select#chosen_group');
-    // Choosing a group re-renders the page for it (onChange submits method=setGroupNo).
+    // Choosing a group opens the page for it.
     await submitIn(admin, frame, () => frame.locator('select#chosen_group').selectOption(group));
     // The page offers only active providers (PMmodule ProviderDao.getActiveProviders: status 1, and a
     // provider number not starting with "-"). Not "exactly", in either direction: that list is cached for
@@ -441,8 +441,8 @@ async function workflow(s) {
     h.assert(await groupOption() === 1, 'The un-restricted group did not return to the day sheet');
   });
   await s.step('a GET carrying the Access Control save is refused with 405 and stores nothing', async () => {
-    const params = new URLSearchParams({ method: 'save', chosen_group: group, data: s.provider });
-    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/admin/GroupNoAcl?${params}`), { maxRedirects: 0 });
+    const params = new URLSearchParams({ chosen_group: group, data: s.provider });
+    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/admin/GroupNoAclSave?${params}`), { maxRedirects: 0 });
     h.assert(response.status() === 405, `A GET Access Control save answered ${response.status()}, not 405`);
     h.assert(restrictions().length === 0, 'A refused GET stored a restriction');
   });

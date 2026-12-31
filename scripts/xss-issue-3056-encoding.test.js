@@ -126,7 +126,7 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='<%=\s*String\.valueOf\(role\.getId\(\)\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*role\.getName\(\)\s*%>'\s*\/>/);
 
   const groupAcl = read('src/main/webapp/WEB-INF/jsp/admin/groupnoacl.jsp');
-  assert.match(groupAcl, /<carlos:encode\s+value='<%=\s*provider\.getLastName\(\)\s*%>'\s*\/>,\s*<carlos:encode\s+value='<%=\s*provider\.getFirstName\(\)\s*%>'\s*\/>/);
+  assert.match(groupAcl, /<carlos:encode\s+value='\${provider\.lastName}'\s*\/>,\s*<carlos:encode\s+value='\${provider\.firstName}'\s*\/>/);
 });
 
 test('#5837 formGrowth0_36.jsp encodes JS dateOfBirth and all persisted form inputs', () => {
