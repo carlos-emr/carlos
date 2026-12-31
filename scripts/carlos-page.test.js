@@ -171,6 +171,14 @@ test('each part starts once with its settings', async () => {
   assert.deepEqual(await seen(), [2, 3]);
 });
 
+test('a part that cannot start is reported and does not keep the others from starting', async () => {
+  await open('<p data-start="bad"></p><p id="good" data-start="good"></p>',
+    `carlosPage.start('bad', () => { throw new Error('no settings'); });
+     carlosPage.start('good', (part) => seen.push(part.id));`);
+  assert.deepEqual(await seen(), ['good']);
+  assert.deepEqual(problems, ['no settings']);
+});
+
 test('a part that is loaded later brings its script file and starts', async () => {
   const late = `carlosPage.start('late', (part) => seen.push(part.id));
     carlosPage.on('click', {'late.press': () => seen.push('pressed')});`;

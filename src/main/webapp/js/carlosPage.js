@@ -100,7 +100,12 @@
             const done = started.get(part) || new Set();
             if (!starters.has(name) || done.has(name)) continue;
             started.set(part, done.add(name));
-            starters.get(name)(part);
+            try {
+                starters.get(name)(part);
+            } catch (failure) {
+                // Shown like an error that nobody has caught. The other parts can still be used.
+                reportError(failure);
+            }
         }
     }
 
