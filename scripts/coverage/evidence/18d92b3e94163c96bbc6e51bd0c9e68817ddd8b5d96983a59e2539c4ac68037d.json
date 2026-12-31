@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1eab89032d992fe69b06661d32a664f5a4e40976",
+  "comparisonSha256": "0ab338e325e6775bb1f2a53a725ce5a6ad806f0b751ec5335fb27722daf060ea",
+  "baselineCommit": "d4c73b6f5c9fbcc0932eec0b11be3c0f3531d814",
+  "baselineSourceTree": "1eab89032d992fe69b06661d32a664f5a4e40976",
+  "baselineReportSha256": "ab0722ee440dfba5d254bef66b9136ea8784d7860025b0ea14ac5e3df99b7740",
+  "baselineTestReportsSha256": "b89a51ed4f93797fcb87a79f1b073391a79616ffb1b70f4d2005e1eaae9cdc71",
+  "baselineLane": "Focused BC billing regressions on release/2026.08 at ceff3c1a901, 43 test classes, 1713 tests, 1622 passed, 91 MariaDB cases skipped, 0 failed, JDK 25, JaCoCo 0.8.16. Changed lines against currentMain. Higher prior floors retained. This run covers source freshness only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 275,
+      "lines": 45.81818181818182,
+      "instructions": 49.26829268292683,
+      "branches": 55.223880597014926,
+      "sourceBlob": "444df6f0ac16545696da8f0190ad20c9a4b43ded"
+    }
+  }
+}
