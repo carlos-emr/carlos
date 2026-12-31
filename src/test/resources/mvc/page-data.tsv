@@ -7,6 +7,7 @@
 #
 # controller	takes: name:type (first letter in either case)	gives: name
 io.github.carlos_emr.carlos.admin.web.LoginRecordController	b_ExpireSet:Integer b_LocalLockSet:Integer b_RemoteLockSet:Integer conPassword:String date_ExpireDate:String enableMfa:String forcePasswordReset:String keyword:String lockFlagsEditable:String password:String pin:String provider_no:String securityVersion:String security_no:String user_name:String	-
+io.github.carlos_emr.carlos.admin.web.LoginRecordController	b_ExpireSet:String b_LocalLockSet:String b_RemoteLockSet:String conPassword:String date_ExpireDate:String enableMfa:String forcePasswordReset:String keyword:String lockFlagsEditable:String password:String pin:String provider_no:String search_mode:String securityVersion:String security_no:String user_name:String	-
 io.github.carlos_emr.carlos.admin.web.VaccineLotController	lotnr:String prevention:String	-
 io.github.carlos_emr.carlos.appointment.gate.ViewEditAppointmentWriteController	appointment_no:String	-
 io.github.carlos_emr.carlos.appt.status.web.AppointmentStatusController	active:Integer apptColor:String apptDesc:String id:Integer replaceLegacyColor:boolean	-

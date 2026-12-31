@@ -29,7 +29,7 @@
 <c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
 <carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title><fmt:message key="admin.securitysearchresults.title"/></title>
@@ -47,19 +47,19 @@
     <div name="alert" style="display:none;" class="alert alert-danger"></div>
     <div class="card card-body bg-body-tertiary">
         <form method="post" action="${ctx}/admin/SecuritySearchResults" name="searchprovider">
-            <table style="width:100%">
+            <table role="presentation" style="width:100%">
                 <tr>
-                    <td style="text-align:right; vertical-align:middle"><b><i><fmt:message key="admin.securitysearchrecordshtm.msgCriteria"/></i></b>&nbsp;&nbsp;
+                    <td style="text-align:right; vertical-align:middle"><b id="criteria"><i><fmt:message key="admin.securitysearchrecordshtm.msgCriteria"/></i></b>&nbsp;&nbsp;
                     </td>
                     <td style="white-space: nowrap;">
-                        <input type="radio" name="search_mode" value="search_username">
-                        <fmt:message key="admin.securityrecord.formUserName"/></td>
+                        <input type="radio" name="search_mode" value="search_username" aria-labelledby="by-user-name">
+                        <span id="by-user-name"><fmt:message key="admin.securityrecord.formUserName"/></span></td>
                     <td style="white-space: nowrap;">
                         <input type="radio" checked name="search_mode"
-                               value="search_providerno"> <fmt:message key="admin.securityrecord.formProviderNo"/></td>
+                               value="search_providerno" aria-labelledby="by-provider-no"> <span id="by-provider-no"><fmt:message key="admin.securityrecord.formProviderNo"/></span></td>
                     <td style="vertical-align:middle; text-align:left">
                         <div class="input-group" name="keywordwrap">
-                            <input type="text" name="keyword" class="form-control" maxlength="100" data-start="focus">
+                            <input type="text" name="keyword" class="form-control" maxlength="100" aria-labelledby="criteria" data-start="focus">
                             <button type="submit" name="button" class="btn input-group-text" style="height:30px; width:30px;">
                                 <i class="fa-solid fa-magnifying-glass"
                                    title="<fmt:message key="admin.securitysearchrecordshtm.btnSearch"/>"></i></button>
@@ -72,7 +72,7 @@
             </table>
         </form>
     </div>
-    <table style="width:100%">
+    <table role="presentation" style="width:100%">
         <tr>
             <td style="text-align:left"><i><fmt:message key="admin.search.keywords"/></i>:
                 <carlos:encode value="${page.keyword}"/>

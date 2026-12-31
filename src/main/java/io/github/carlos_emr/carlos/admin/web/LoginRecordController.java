@@ -270,7 +270,7 @@ public class LoginRecordController {
         try {
             int number = Integer.parseInt(StringUtils.trimToEmpty(value));
             return number > 0 ? number : null;
-        } catch (NumberFormatException notANumber) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }
