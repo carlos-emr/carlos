@@ -21,8 +21,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
-import java.nio.file.attribute.FileTime;
-import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
@@ -33,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -60,6 +60,8 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String ACCEPTED = "IEDTS0001";
     private static final String REFUSED = "EEDTS0056";
+    private static final BigInteger FIRST_ID = BigInteger.valueOf(71);
+    private static final BigInteger SECOND_ID = BigInteger.valueOf(72);
 
     @TempDir
     Path folder;
@@ -93,7 +95,7 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
         when(service.upload(anyList())).thenAnswer(call -> {
             UploadData upload = call.<List<UploadData>>getArgument(0).getFirst();
             types.add(upload.getResourceType());
-            return answer(BigInteger.valueOf(70 + types.size()), ACCEPTED);
+            return answer(types.size() == 1 ? FIRST_ID : SECOND_ID, ACCEPTED);
         });
         when(service.submit(anyList()))
                 .thenAnswer(call -> answer(call.<List<BigInteger>>getArgument(0).getFirst(), ACCEPTED));
@@ -148,6 +150,48 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
         assertThat(run().getFiles().getFirst().getAnswer()).isEqualTo("Synthetic answer");
         assertThat(names(outbox)).hasSize(2);
         verify(service, never()).submit(anyList());
+    }
+
+    @Test
+    void shouldCallAFileSent_onlyWhenTheMinistryAcceptsItsSubmission() throws Exception {
+        doReturn(answer(FIRST_ID, REFUSED)).doReturn(answer(SECOND_ID, ACCEPTED)).when(service).submit(anyList());
+        start();
+        upload();
+
+        assertThat(submit()).containsExactly(State.NOT_SUBMITTED, State.WAITING);
+        assertThat(run().getFiles().getFirst().getAnswer()).isEqualTo("Synthetic answer");
+
+        assertThat(upload()).containsExactly(State.NOT_SUBMITTED, State.UPLOADED);
+        assertThat(names(sent)).as("an upload alone hands nothing in").isEmpty();
+        assertThat(submit()).containsExactly(State.NOT_SUBMITTED, State.SUBMITTED);
+
+        assertThat(names(outbox)).containsExactly("HA123456.001");
+        assertThat(names(sent)).containsExactly("OBECE123.TXT");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "empty", "two", "nullEntry", "otherResource", "noResult"})
+    void shouldEndWithTheFileInTheOutbox_whenItsSubmissionIsNotConfirmed(String receipt) throws Exception {
+        ResourceResult reply = answer(FIRST_ID, ACCEPTED);
+        switch (receipt) {
+            case "none" -> reply = null;
+            case "empty" -> reply.getResponse().clear();
+            case "two" -> reply.getResponse().addAll(answer(FIRST_ID, ACCEPTED).getResponse());
+            case "nullEntry" -> reply.getResponse().set(0, null);
+            case "otherResource" -> reply = answer(SECOND_ID, ACCEPTED);
+            default -> reply.getResponse().getFirst().setResult(null);
+        }
+        doReturn(reply).when(service).submit(anyList());
+        start();
+        upload();
+
+        assertThat(submit()).containsExactly(State.UPLOADED, State.WAITING);
+
+        verify(service).submit(List.of(FIRST_ID));
+        assertThat(messages.errors()).hasSize(1);
+        assertThat(run().getCurrent()).as("the page asks for no further step").isNull();
+        assertThat(names(outbox)).containsExactly("HA123456.001", "OBECE123.TXT");
+        assertThat(names(sent)).isEmpty();
     }
 
     @Test

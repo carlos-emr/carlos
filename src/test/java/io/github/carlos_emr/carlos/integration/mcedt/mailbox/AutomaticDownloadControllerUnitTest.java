@@ -242,6 +242,28 @@ class AutomaticDownloadControllerUnitTest extends CarlosUnitTestBase {
         assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt");
     }
 
+    @Test
+    void shouldFetchOnlyTheSecondFileAgain_whenItFailedAfterTheFirst() throws Exception {
+        Mailbox mailbox = mailboxes.get(FIRST_NUMBER).holds(2, 1).withoutContent(2);
+
+        Page failed = openAndDownloadAll();
+
+        assertThat(failed.errors()).singleElement().asString().contains("FAKE2.txt");
+        assertThat(failed).extracting(Page::saved, Page::listed).containsExactly(1, 2);
+        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
+        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=1");
+
+        mailbox.withoutContent(0);
+        assertThat(open().next()).isEqualTo(BigInteger.TWO);
+        Page last = next();
+
+        assertThat(last.errors()).isEmpty();
+        assertThat(last).extracting(Page::saved, Page::listed).containsExactly(1, 1);
+        assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt");
+        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=2");
+        verify(mailbox.delegate).download(List.of(BigInteger.ONE));
+    }
+
     /** Ministry names have a month but no year, so a name can come back. */
     @Test
     void shouldKeepEveryFile_whenTheMinistryUsesANameAgain() throws Exception {
