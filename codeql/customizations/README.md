@@ -33,6 +33,19 @@ boundary"*, so sanitizing them could mask real findings.
 | `Customizations.qll` | The sanitizer (`PathValidationUtilsSanitizer extends PathInjectionSanitizer`). The `Customizations.qll` filename is the convention the standard library picks up. |
 | `qlpack.yml` | Declares the library pack `carlos-emr/carlos-codeql-customizations` (depends on `codeql/java-all`). |
 
+## It has no effect with CodeQL 2.27.7
+
+The standard queries take `Customizations` from the pack `codeql/java-all` itself. A library pack beside them is not on
+their library path, so nothing reads this file. Two checks that need no scan:
+
+- `codeql resolve library-path --query=<java-queries>/Security/CWE/CWE-022/TaintedPath.ql --additional-packs=codeql/customizations`
+  does not list this directory.
+- With a syntax error in `Customizations.qll`, a query still compiles.
+
+So do these checks before you follow the steps below or add another class here. What works in default setup, without
+publishing anything, are the model files in `.github/codeql/extensions/carlos-java-models`. They can name sources,
+sinks, summaries and barriers, but not a rule such as "every accessor of a form record".
+
 ## Activating it (this repo uses CodeQL **default setup**)
 
 Default setup cannot run a local `.qll`, so publish this pack and reference it by name.
