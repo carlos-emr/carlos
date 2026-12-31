@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.admin.service;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -38,6 +39,9 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.FileSortByDate;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.StoredFileDownload;
+import io.github.carlos_emr.carlos.utility.StoredFileDownload.OpenFile;
 
 /**
  * Finds the backups that something outside CARLOS has put into the directory {@code backup_path}.
@@ -88,6 +92,29 @@ public class BackupFileLoader {
         List<BackupFile> files = Arrays.stream(stored).sorted(BackupFileLoader::newestFirst)
                 .map(file -> new BackupFile(file.getName(), file.length())).toList();
         return new Backups(files, null, configured);
+    }
+
+    public boolean isConfigured() {
+        return StringUtils.isNotBlank(configuredDirectory());
+    }
+
+    /**
+     * Opens a backup for sending. The caller has found {@link #isConfigured()}, and closes the file.
+     *
+     * @param name the result of {@link #requireName(String)}
+     * @throws FileNotFoundException if there is no such file, or none that can be read
+     */
+    public OpenFile open(String name) throws FileNotFoundException {
+        File directory = new File(configuredDirectory());
+        return StoredFileDownload.open(directory, PathValidationUtils.validatePath(name, directory).toPath());
+    }
+
+    /**
+     * @return the name a backup can have for what a request asks for
+     * @throws io.github.carlos_emr.carlos.utility.FileValidationException if it is no plain name of a file
+     */
+    public String requireName(String requested) {
+        return PathValidationUtils.validateStrictFileName(requested);
     }
 
     private static int newestFirst(File one, File other) {

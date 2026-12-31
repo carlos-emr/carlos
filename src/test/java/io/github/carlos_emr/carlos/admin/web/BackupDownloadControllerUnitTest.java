@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -11,23 +13,31 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.service.BackupFileLoader;
 import io.github.carlos_emr.carlos.admin.service.BackupFileLoader.BackupFile;
 import io.github.carlos_emr.carlos.admin.service.BackupFileLoader.Backups;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -38,20 +48,36 @@ import static org.mockito.Mockito.when;
 class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String PAGE = "/admin/ViewAdminBackupDownload";
+    private static final String DOWNLOAD = "/servlet/BackupDownload";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
-    private final BackupFileLoader backups = mock(BackupFileLoader.class);
+    private final BackupFileLoader backups = spy(new BackupFileLoader());
     private PageServletFixture servlet;
+    private String configuredBefore;
+
+    @TempDir
+    private Path directory;
 
     @BeforeEach
     void startServlet() {
+        configuredBefore = CarlosProperties.getInstance().getProperty("backup_path");
+        configure(directory.toString());
         servlet = PageServletFixture.with(rights, BackupDownloadController.class,
                 () -> new BackupDownloadController(backups));
     }
 
     @AfterEach
     void stopServlet() {
+        configure(configuredBefore);
         servlet.close();
+    }
+
+    private static void configure(String path) {
+        if (path == null) {
+            CarlosProperties.getInstance().remove("backup_path");
+        } else {
+            CarlosProperties.getInstance().setProperty("backup_path", path);
+        }
     }
 
     private void grant(String object) {
@@ -63,7 +89,7 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
     void shouldListTheBackups_withEitherRight(String object) throws Exception {
         grant(object);
         Backups stored = new Backups(List.of(new BackupFile("FAKE.sql", 10)), null, "/FAKE");
-        when(backups.list()).thenReturn(stored);
+        doReturn(stored).when(backups).list();
         MockHttpServletRequest request = servlet.signedIn("GET", PAGE);
 
         assertThat(servlet.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/adminbackupdownload.jsp");
@@ -85,5 +111,93 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = servlet.send(servlet.signedIn("POST", PAGE));
 
         assertThat(response.getStatus()).isEqualTo(405);
+    }
+
+    private MockHttpServletResponse download(String filename) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("GET", DOWNLOAD);
+        if (filename != null) {
+            request.setParameter("filename", filename);
+        }
+        return servlet.send(request);
+    }
+
+    private void verifyAuditedDownloads(int times) {
+        logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq("BackupDownload"),
+                eq("Authorized download requested")), times(times));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin", "_admin.backup"})
+    void shouldSendTheBackup_withEitherRight(String object) throws Exception {
+        grant(object);
+        byte[] content = {0, 1, (byte) 255, 10};
+        Files.write(directory.resolve("FAKE-backup.sql"), content);
+
+        MockHttpServletResponse response = download("FAKE-backup.sql");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).containsExactly(content);
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(response.getContentLengthLong()).isEqualTo(content.length);
+        assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"FAKE-backup.sql\"");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verifyAuditedDownloads(1);
+    }
+
+    @Test
+    void shouldSendNothing_withoutTheRight() throws Exception {
+        Files.write(directory.resolve("FAKE-backup.sql"), new byte[] {1});
+
+        MockHttpServletResponse response = download("FAKE-backup.sql");
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verifyNoInteractions(backups);
+        verifyAuditedDownloads(0);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {" ", "///", ".env", "../FAKE-backup.sql", "..\\FAKE-backup.sql", "/tmp/FAKE-backup.sql",
+            "FAKE\0backup.sql", "FAKE-backup.jsp"})
+    void shouldAnswerBadRequest_toANameNoBackupCanHave(String filename) throws Exception {
+        grant("_admin");
+
+        MockHttpServletResponse response = download(filename);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verifyAuditedDownloads(0);
+    }
+
+    @Test
+    void shouldAnswerNotFound_whenTheBackupIsGone() throws Exception {
+        grant("_admin");
+
+        MockHttpServletResponse response = download("FAKE-missing.sql");
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyAuditedDownloads(1);
+    }
+
+    @Test
+    void shouldAnswerNotFound_whenTheDirectoryIsGone() throws Exception {
+        grant("_admin");
+        configure(directory.resolve("FAKE-missing").toString());
+
+        assertThat(download("FAKE-backup.sql").getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void shouldAnswerServiceUnavailable_withoutADirectory() throws Exception {
+        grant("_admin");
+        configure("  ");
+
+        assertThat(download("FAKE-backup.sql").getStatus()).isEqualTo(503);
+
+        verifyAuditedDownloads(0);
     }
 }

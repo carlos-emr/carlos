@@ -49,12 +49,24 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.admin.service.BackupFileLoader;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.StoredFileDownload;
+import io.github.carlos_emr.carlos.utility.StoredFileDownload.OpenFile;
 
 /**
  * Administration &gt; Database/Document Download: the backups in the directory {@code backup_path}.
@@ -75,5 +87,32 @@ public class BackupDownloadController {
     public String show(Model model) {
         model.addAttribute("backups", backups.list());
         return "admin/adminbackupdownload";
+    }
+
+    /** Sends one of the files that the page lists. The audit log names whoever asks, also for a file that is gone. */
+    @GetMapping("/servlet/BackupDownload")
+    public void send(@RequestParam String filename, LoggedInInfo user, HttpServletResponse response) throws IOException {
+        String name;
+        try {
+            name = backups.requireName(filename);
+        } catch (FileValidationException _) {
+            // A name that no backup can have is a mistake in the request, not a refused right.
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid filename parameter.");
+            return;
+        }
+        if (!backups.isConfigured()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Backup storage is not configured.");
+            return;
+        }
+        LogAction.addLogSynchronous(user, "BackupDownload", "Authorized download requested");
+        try (OpenFile backup = backups.open(name)) {
+            response.setHeader("Cache-Control", "no-store");
+            StoredFileDownload.send(response, backup);
+        }
+    }
+
+    @ExceptionHandler
+    public void reportMissing(FileNotFoundException missing, HttpServletResponse response) throws IOException {
+        response.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
     }
 }

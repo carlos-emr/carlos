@@ -150,6 +150,7 @@ class WebXmlServletMappingUnitTest {
             /eform/createpdf,                              pdfCreatorEform
             /patientlistbyappt,                            PatientListByAppt
             /servlet/OscarDownload,                        OscarDownload
+            /servlet/BackupDownload,                       pages
             /servlet/unknown,                              pages
             /ws/rs/consults,                               jaxrServer
             /ws/unknown,                                   pages
