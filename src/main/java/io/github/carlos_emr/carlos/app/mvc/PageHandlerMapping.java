@@ -20,9 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.lang3.ArrayUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.http.HttpMethod;
@@ -40,20 +37,17 @@ import org.springframework.web.util.ServletRequestPathUtils;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 
 /**
  * Finds the one handler method that declares an address.
  *
  * <p>An address belongs to the method it is written on and to nothing else: not to the class, not
  * to a subclass that inherits the method. A request is told apart by its address and HTTP method
- * only; {@link PageDeclaration} has the rules.</p>
+ * only; {@link PageDeclaration} has the rules, and {@link RetiredParameterInterceptor} looks at {@code params}.</p>
  *
  * @since 2026-12-28
  */
 final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
-
-    private static final Logger LOGGER = LogManager.getLogger(PageHandlerMapping.class);
 
     /** Every method an address without a declared method accepts. TRACE never reaches a page. */
     private static final Set<RequestMethod> ANY_METHOD =
@@ -130,7 +124,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         RequestMethod[] methods = declared.method().length == 0
                 ? supported.toArray(RequestMethod[]::new) : declared.method();
         RequestMappingInfo address = RequestMappingInfo.paths(declared.path()).methods(methods)
-                .params(declared.params()).options(options).build();
+                .options(options).build();
         accepted.put(address, supported);
         OnlyInProvince only = handlerType.getAnnotation(OnlyInProvince.class);
         if (only != null) {
@@ -183,14 +177,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
                 || HttpMethod.HEAD.matches(request.getMethod()) && !accepted.get(info).contains(RequestMethod.HEAD)) {
             return null;
         }
-        RequestMappingInfo match = super.getMatchingMapping(info, request);
-        return match == null || hasRetiredValue(info, request) ? null : match;
-    }
-
-    /** Spring looks only at the first value, but an address and its form can each bring one. */
-    private static boolean hasRetiredValue(RequestMappingInfo info, HttpServletRequest request) {
-        return info.getParamsCondition().getExpressions().stream().anyMatch(retired -> retired.getValue() != null
-                && ArrayUtils.contains(request.getParameterValues(retired.getName()), retired.getValue()));
+        return super.getMatchingMapping(info, request);
     }
 
     /**
@@ -233,12 +220,6 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             Set<String> allowed = allowedMethods(request);
             if (HttpMethod.OPTIONS.matches(request.getMethod())) {
                 response.setHeader("Allow", String.join(", ", allowed) + ", OPTIONS");
-            } else if (allowed.contains(request.getMethod())) {
-                // Address and method are right, so the request has a parameter that is declared as
-                // retired. Going on without it would do something else than the caller meant.
-                LOGGER.warn("Refused a request to {} with a parameter the address no longer takes",
-                        LogSafe.sanitize(PagePath.of(request)));
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             } else {
                 response.setHeader("Allow", String.join(", ", allowed));
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

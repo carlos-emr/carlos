@@ -59,6 +59,7 @@ class PageServletConfiguration {
                 new BrowserPolicyInterceptor(mapping),
                 new AccessInterceptor(pages),
                 new LanguageInterceptor(mapping, localeResolver),
+                new RetiredParameterInterceptor(),
                 new FormInterceptor(mapping),
                 new OneIdProviderChangeInterceptor());
         return mapping;

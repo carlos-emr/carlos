@@ -6,7 +6,13 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.io.IOException;
@@ -50,6 +56,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -179,6 +186,18 @@ class StandardControllerUnitTest {
             messages.addErrorText("It did not work.");
             return "admin/clinicAdmin";
         }
+    }
+
+    /** Takes some parameters no longer, and not everybody may use it. */
+    @Controller
+    @RequiresPrivilege("_admin")
+    public static class Restricted {
+
+        @GetOrPostMapping(value = "/restricted", params = {"!method", "kind!=old"})
+        public void show(HttpServletResponse response) throws IOException {
+            response.getWriter().write("shown");
+        }
+
     }
 
     /** Answers its exceptions, one in each way. */
@@ -418,7 +437,7 @@ class StandardControllerUnitTest {
         if (retired != null) {
             request.addParameter(retired, "FAKE-Patient");
         }
-        try (LogCapture log = LogCapture.forLogger(PageHandlerMapping.class)) {
+        try (LogCapture log = LogCapture.forLogger(RetiredParameterInterceptor.class)) {
             MockHttpServletResponse response = pages.send(request);
 
             assertThat(response.getStatus()).isEqualTo(status);
@@ -443,6 +462,42 @@ class StandardControllerUnitTest {
         assertThat(pages.send(request).getStatus()).isEqualTo(status);
         assertThat(last == null ? null : last.seen).isEqualTo(status == 200 ? "ran" : null);
     }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"GET, same-origin, no", "POST, same-origin, no", "POST, cross-site, yes", "GET, -, no"})
+    @DisplayName("should refuse a request without looking at its parameters when its sender may not make it")
+    void shouldReadNoParameter_beforeTheRight(String method, String sender, String hasRight) throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn("yes".equals(hasRight));
+        try (PageServletFixture restricted = PageServletFixture.with(rights, Restricted.class, Restricted::new)) {
+            MockHttpServletRequest request = spy(restricted.signedIn(method, "/restricted"));
+            request.addParameter("method", "FAKE");
+            if (sender != null) {
+                request.addHeader("Sec-Fetch-Site", sender);
+            }
+
+            assertThat(restricted.send(request).getStatus()).isEqualTo(403);
+            assertThat(mockingDetails(request).getInvocations()).extracting(call -> call.getMethod().getName())
+                    .doesNotContain("getParameter", "getParameterValues", "getParameterMap", "getParameterNames");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a parameter that the address no longer takes when the user has the right")
+    void shouldRefuseRetiredParameter_afterTheRight() throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
+        try (PageServletFixture restricted = PageServletFixture.with(rights, Restricted.class, Restricted::new)) {
+            MockHttpServletRequest retired = restricted.signedIn("GET", "/restricted");
+            retired.addParameter("method", "FAKE");
+            MockHttpServletRequest other = restricted.signedIn("GET", "/restricted");
+            other.addParameter("kind", "new");
+
+            assertThat(restricted.send(retired).getStatus()).isEqualTo(400);
+            assertThat(restricted.send(other).getContentAsString()).isEqualTo("shown");
+        }
+    }
+
 
     static Stream<Arguments> mistakes() {
         return Stream.of(
