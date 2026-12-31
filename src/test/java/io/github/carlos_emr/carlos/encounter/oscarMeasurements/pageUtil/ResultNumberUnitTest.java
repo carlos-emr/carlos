@@ -1,15 +1,6 @@
 /*
- * Copyright (c) 2026 CARLOS EMR Project. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-or-later
- *
- * This software is published under the GNU Affero General Public License.
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
- * as published by the Free Software Foundation; either version 3
- * of the License, or (at your option) any later version.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
