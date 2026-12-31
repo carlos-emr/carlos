@@ -225,16 +225,10 @@ class MeasurementPatientMatchMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldKeepNumericBoundsAndTimestampBindings_whenReadingMeasurements() {
+    void shouldKeepTimestampBindings_whenReadingMeasurements() {
         int id = seed("lab_no", LAB);
         transaction(em -> {
             MeasurementDaoImpl measurements = dao(em);
-            assertThat(measurements.findByDemoNoDateTypeMeasuringInstrAndDataField(
-                    PREVIOUS, ENTERED, "GLU", "FAKE fasting", "6", "5")).hasSize(1);
-            assertThat(measurements.findByDemoNoDateTypeAndDataField(
-                    PREVIOUS, ENTERED, "GLU", "6", "5")).hasSize(1);
-            assertThat(measurements.findByDemoNoDateTypeAndDataField(
-                    PREVIOUS, ENTERED, "GLU", "5", "1")).isEmpty();
             assertThat(measurements.findByValue("lab_no", LAB)).extracting(Measurement::getId).containsExactly(id);
             assertThat(measurements.getDatesForMeasurements(PREVIOUS, new String[]{"GLU"}))
                     .extracting(Date::getTime).containsExactly(OBSERVED.getTime());

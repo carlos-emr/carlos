@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.report.oscarMeasurements.service;
 
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.Date;
 import java.util.List;
@@ -31,12 +30,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Frequency;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Guideline;
@@ -45,13 +41,10 @@ import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -71,9 +64,8 @@ class CdmReportCalculatorUnitTest {
     private static final int NO_READING = 125;
 
     private final MeasurementDao measurements = mock(MeasurementDao.class);
-    private final FormsDao queries = mock(FormsDao.class);
     private final CdmReportDefinitionLoader definitions = mock(CdmReportDefinitionLoader.class);
-    private final CdmReportCalculator reports = new CdmReportCalculator(measurements, queries, definitions);
+    private final CdmReportCalculator reports = new CdmReportCalculator(measurements, definitions);
 
     @BeforeEach
     void setUp() {
@@ -118,46 +110,15 @@ class CdmReportCalculatorUnitTest {
     }
 
     @Test
-    void shouldUseAFixedOperatorAndABoundGuideline_inEveryStatement() {
-        assertThat(List.of(CdmReportCalculator.SQL_MET_ABOVE, CdmReportCalculator.SQL_MET_ABOVE_WITH_INSTRUCTION))
-                .allMatch(sql -> sql.endsWith(" AND dataField > :guideline"));
-        assertThat(List.of(CdmReportCalculator.SQL_MET_BELOW, CdmReportCalculator.SQL_MET_BELOW_WITH_INSTRUCTION))
-                .allMatch(sql -> sql.endsWith(" AND dataField < :guideline"));
-        assertThat(List.of(CdmReportCalculator.SQL_MET_ABOVE_WITH_INSTRUCTION,
-                CdmReportCalculator.SQL_MET_BELOW_WITH_INSTRUCTION))
-                .allMatch(sql -> sql.contains(" AND measuringInstruction = :measuringInstruction "));
-        assertThat(List.of(CdmReportCalculator.SQL_MET_ABOVE, CdmReportCalculator.SQL_MET_BELOW))
-                .noneMatch(sql -> sql.contains("measuringInstruction"));
-    }
+    void shouldCountOnlyTheFirstNumber_whenSeveralWereEnteredAtTheSameTime() {
+        threePatients("WT", "10", "9");
 
-    @ParameterizedTest
-    @CsvSource({">, " + CdmReportCalculator.SQL_MET_ABOVE + ", " + CdmReportCalculator.SQL_MET_ABOVE_WITH_INSTRUCTION,
-            "<, " + CdmReportCalculator.SQL_MET_BELOW + ", " + CdmReportCalculator.SQL_MET_BELOW_WITH_INSTRUCTION})
-    void shouldBindNumbersAndFullTimestamps_whenReadingsAreNumbers(String comparator, String all, String instructed) {
-        latest("WT", FITS, ONLY_THE_SECOND_FITS);
-        when(queries.runParameterizedNativeQuery(eq(all), eq(Map.of("dateEntered", ENTERED, "demographicNo", FITS,
-                "measurementType", "WT", "guideline", new BigDecimal("9"))))).thenReturn(found("10"));
-        when(queries.runParameterizedNativeQuery(eq(instructed), eq(Map.of("dateEntered", ENTERED, "demographicNo",
-                ONLY_THE_SECOND_FITS, "measurementType", "WT", "measuringInstruction", INSTRUCTION, "guideline",
-                new BigDecimal("9"))))).thenReturn(found("10"));
-
-        assertThat(reports.metGuideline(row("WT", List.of(INSTRUCTION), new Guideline(comparator, " 9 "))))
-                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 2, false), new CdmReportShare("", 1, 2, false));
-
-        verify(queries, times(4)).runParameterizedNativeQuery(anyString(), anyMap());
-    }
-
-    @Test
-    void shouldAskForTheBounds_whenReadingsInTheRangeAreNumbers() {
-        latest("WT", FITS, ONLY_THE_SECOND_FITS, NO_READING);
-        when(measurements.findByDemoNoDateTypeMeasuringInstrAndDataField(FITS, ENTERED, "WT", INSTRUCTION, "9", "3"))
-                .thenReturn(found("5"));
-        when(measurements.findByDemoNoDateTypeAndDataField(any(), eq(ENTERED), eq("WT"), eq("9"), eq("3")))
-                .thenAnswer(call -> call.<Integer>getArgument(0) == NO_READING ? List.of() : found("5"));
-
-        assertThat(reports.inRange(row("WT", List.of(INSTRUCTION), new Range("3", "9"))))
-                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 2, 3, false));
-        verifyNoInteractions(queries);
+        assertThat(reports.metGuideline(row("WT", List.of(INSTRUCTION), new Guideline(">", " 9 "))))
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
+        assertThat(reports.metGuideline(row("WT", List.of(INSTRUCTION), new Guideline("<", "9.5"))))
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
+        assertThat(reports.inRange(row("WT", List.of(INSTRUCTION), new Range("9", "11"))))
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
     }
 
     /** One patient whose first value fits, one of whom only the second fits, and one without a value. */
@@ -223,10 +184,6 @@ class CdmReportCalculatorUnitTest {
 
     private static <T> CdmReportRow<T> row(String type, List<String> instructions, T asked) {
         return new CdmReportRow<>(type, instructions, "2025-01-01", "2026-01-01", asked);
-    }
-
-    private static List<Object[]> found(String value) {
-        return List.<Object[]>of(new Object[] {value});
     }
 
     private void latest(String type, Integer... patients) {

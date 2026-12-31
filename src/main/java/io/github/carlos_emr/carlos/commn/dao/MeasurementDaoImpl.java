@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.zone.ZoneOffsetTransition;
@@ -49,7 +48,6 @@ import java.util.stream.Collectors;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementOffsets;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
@@ -1044,23 +1042,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         return query.getResultList();
     }
 
-    @NativeSql("measurements")
-    @Override
-    public List<Object[]> findByDemoNoDateTypeMeasuringInstrAndDataField(Integer demographicNo, Date dateEntered,
-                                                                         String measurementType, String mInstrc, String upper, String lower) {
-        String sql = "SELECT dataField FROM measurements " + "WHERE dateEntered = ?1"
-                + " AND demographicNo = ?2" + " AND type = ?3"
-                + " AND measuringInstruction = ?4" + " AND dataField < ?5" + " AND dataField > ?6";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, dateEntered);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, measurementType);
-        query.setParameter(4, mInstrc);
-        query.setParameter(5, new BigDecimal(upper.trim()));
-        query.setParameter(6, new BigDecimal(lower.trim()));
-        return query.getResultList();
-    }
-
     @Override
     public List<Object[]> findLastEntered(Date from, Date until, String measurementType) {
         Query query = createQuery("SELECT m.demographicId, MAX(m.createDate)", "m",
@@ -1077,22 +1058,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         query.setParameter(1, createDate);
         query.setParameter(2, demoNo);
         query.setParameter(3, type);
-        return query.getResultList();
-    }
-
-    @NativeSql("measurements")
-    @Override
-    public List<Object[]> findByDemoNoDateTypeAndDataField(Integer demographicNo, Date dateEntered, String type,
-                                                           String upper, String lower) {
-        String sql = "SELECT dataField FROM measurements WHERE dateEntered = ?1"
-                + " AND demographicNo = ?2" + " AND type = ?3" + " AND dataField < ?4"
-                + " AND dataField > ?5";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, dateEntered);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, type);
-        query.setParameter(4, new BigDecimal(upper.trim()));
-        query.setParameter(5, new BigDecimal(lower.trim()));
         return query.getResultList();
     }
 

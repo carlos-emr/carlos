@@ -302,15 +302,9 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     public List<Measurement> findByDemographicNoTypeAndDate(Integer demographicNo, Date createDate,
                                                             String measurementType, String mInstrc);
 
-    public List<Object[]> findByDemoNoDateTypeMeasuringInstrAndDataField(Integer demographicNo, Date dateEntered,
-                                                                         String measurementType, String mInstrc, String upper, String lower);
-
     public List<Object[]> findLastEntered(Date from, Date until, String measurementType);
 
     public List<Measurement> findByDemoNoDateAndType(Integer demoNo, Date createDate, String type);
-
-    public List<Object[]> findByDemoNoDateTypeAndDataField(Integer demographicNo, Date dateEntered, String type,
-                                                           String upper, String lower);
 
     /**
      * Returns every measuring instruction stored on readings of the given measurement types, in

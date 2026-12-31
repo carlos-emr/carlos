@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
-import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -61,7 +60,8 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 
@@ -87,7 +87,7 @@ class CdmReportPagesIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
-    private static final FormsDao REPORTS = mock(FormsDao.class);
+    private static final MeasurementDao MEASUREMENTS = mock(MeasurementDao.class);
 
     @BeforeAll
     static void start() throws Exception {
@@ -107,8 +107,7 @@ class CdmReportPagesIntegrationTest {
         when(plan.getValidation()).thenReturn("18");
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         when(types.findByTypeDisplayName("Asthma Action Plan")).thenReturn(List.of(plan));
-        MeasurementDao measurements = mock(MeasurementDao.class);
-        when(measurements.findDistinctMeasuringInstructionsByTypes(anyCollection()))
+        when(MEASUREMENTS.findDistinctMeasuringInstructionsByTypes(anyCollection()))
                 .thenReturn(Map.of(TYPE, List.of("Yes/No")));
 
         SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -116,10 +115,10 @@ class CdmReportPagesIntegrationTest {
 
         server = JspRenderServer.builder(directory).grantRole("doctor", "x", security)
                 .controller(CdmReportController.class, () -> {
-                    CdmReportDefinitionLoader definitions = new CdmReportDefinitionLoader(groups, types, measurements,
+                    CdmReportDefinitionLoader definitions = new CdmReportDefinitionLoader(groups, types, MEASUREMENTS,
                             mock(ValidationsDao.class));
                     return new CdmReportController(definitions, new CdmReportFormParser(definitions),
-                            new CdmReportCalculator(measurements, REPORTS, definitions));
+                            new CdmReportCalculator(MEASUREMENTS, definitions));
                 })
                 .start();
     }
@@ -152,7 +151,7 @@ class CdmReportPagesIntegrationTest {
         assertThat(browser.page.select("[role=alert] li").eachText()).contains("The date of " + TYPE + " is invalid");
         assertThat(browser.form.selectFirst("[name=" + date + "]").val()).isEqualTo("FAKE <b>day");
         assertThat(browser.form.selectFirst("[name=" + row + "]").hasAttr("checked")).isTrue();
-        verifyNoInteractions(REPORTS);
+        assertNothingWasCounted();
     }
 
     @Test
@@ -172,7 +171,13 @@ class CdmReportPagesIntegrationTest {
         assertThat(browser.form.selectFirst("[name=exactly]").val()).isEqualTo("two");
         assertThat(browser.form.selectFirst("[name=moreThan]").val()).isEqualTo("3");
         assertThat(browser.form.selectFirst("[name=frequencyCheckbox]").hasAttr("checked")).isTrue();
-        verifyNoInteractions(REPORTS);
+        assertNothingWasCounted();
+    }
+
+    private static void assertNothingWasCounted() {
+        verify(MEASUREMENTS, never()).findByCreateDate(any(), any());
+        verify(MEASUREMENTS, never()).findLastEntered(any(), any(), any());
+        verify(MEASUREMENTS, never()).findLastEntered(any(), any(), any(), any());
     }
 
     private static String quoted(String name) {

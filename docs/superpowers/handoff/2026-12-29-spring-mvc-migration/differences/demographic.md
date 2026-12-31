@@ -138,3 +138,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   one such text ended the whole report on the error page. Decimals and blanks (`120.0 / 80.0`) are read. Test: `MeasurementGuidelineUnitTest`, `CdmReportCalculatorUnitTest`.
 - demographic-35 `/oscarReport/oscarMeasurements/…` (chronic disease reports). The end date is a whole day for the readings, too. Before, a reading with a time of day on the last day of the period (laboratory results, imports) was
   missing in "met guideline" and "abnormal range", and its patient was counted among those with fewer tests in "frequency". Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.
+- demographic-36 `/oscarReport/oscarMeasurements/…` (chronic disease reports). A result with a comparison sign counts only where the bound itself decides: `>90` is above 60, not below it, and in no range; `<0.05` is below 7.
+  Any other text, such as `negative`, `72 kg` or `7,2`, meets no guideline and no range that asks for a number. Before, the database took a text that does not begin with a digit for 0, so an eGFR of `>90` counted as below 60, and it
+  read `72 kg` as 72 and `7,2` as 7. The patient counts among those with a reading in every case. Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.

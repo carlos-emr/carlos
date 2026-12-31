@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.report.oscarMeasurements.service;
 
 import java.math.BigDecimal;
+import java.util.stream.Stream;
 
 /** Compares a stored reading with the guideline of a chronic disease report. */
 public final class MeasurementGuideline {
@@ -37,8 +38,7 @@ public final class MeasurementGuideline {
     }
 
     /**
-     * Reads a number. It is bound as one: as a text, the database would compare it with the readings letter by
-     * letter.
+     * Reads a number.
      *
      * @return the number, or {@code null} if the text is none
      */
@@ -50,6 +50,50 @@ public final class MeasurementGuideline {
             return new BigDecimal(value.trim());
         } catch (NumberFormatException _) {
             return null;
+        }
+    }
+
+    /**
+     * Whether a reading is above or below the number of the guideline.
+     *
+     * <p>Laboratories also report a bound: {@code >90}, {@code >=60}, {@code <0.05}. It counts where it settles the
+     * question for every value that it stands for, so {@code >90} is above 60, and neither above nor below 100. A text
+     * that is neither a number nor such a bound, for example {@code negative}, meets nothing.</p>
+     *
+     * @param comparator {@code >} or {@code <}
+     */
+    static boolean isNumberMet(String reading, String guideline, String comparator) {
+        MeasuredNumber measured = MeasuredNumber.of(reading);
+        BigDecimal asked = number(guideline);
+        if (measured == null || asked == null) {
+            return false;
+        }
+        int compared = measured.value().compareTo(asked);
+        return switch (comparator) {
+            case CdmReportRow.Guideline.ABOVE -> (compared > 0 && !measured.isUpperBound())
+                    || (compared == 0 && ">".equals(measured.sign()));
+            case CdmReportRow.Guideline.BELOW -> (compared < 0 && !measured.isLowerBound())
+                    || (compared == 0 && "<".equals(measured.sign()));
+            default -> false;
+        };
+    }
+
+    /** @param sign the comparison before the number, empty if there is none */
+    private record MeasuredNumber(String sign, BigDecimal value) {
+
+        private static MeasuredNumber of(String text) {
+            String reading = text == null ? "" : text.trim();
+            String sign = Stream.of(">=", "<=", ">", "<").filter(reading::startsWith).findFirst().orElse("");
+            BigDecimal value = number(reading.substring(sign.length()));
+            return value == null ? null : new MeasuredNumber(sign, value);
+        }
+
+        private boolean isLowerBound() {
+            return sign.startsWith(">");
+        }
+
+        private boolean isUpperBound() {
+            return sign.startsWith("<");
         }
     }
 

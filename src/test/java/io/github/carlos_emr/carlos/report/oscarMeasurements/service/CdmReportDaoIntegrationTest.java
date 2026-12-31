@@ -13,14 +13,12 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Frequency;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Guideline;
@@ -28,6 +26,7 @@ import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -44,13 +43,12 @@ class CdmReportDaoIntegrationTest extends CarlosTestBase {
     private static final String TYPE = "FKNR";
     private static final String INSTRUCTION = "FAKE instruction";
     private static final int PATIENT = 7_910_001;
+    private static final int COLLEAGUE = 7_910_002;
     private static final String FIRST_DAY = "1951-01-01";
     private static final String LAST_DAY = "1951-06-30";
 
     @Autowired
     private MeasurementDao measurements;
-    @Autowired
-    private FormsDao queries;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -60,7 +58,7 @@ class CdmReportDaoIntegrationTest extends CarlosTestBase {
     void setUp() {
         CdmReportDefinitionLoader definitions = mock(CdmReportDefinitionLoader.class);
         when(definitions.isNumeric(TYPE)).thenReturn(true);
-        reports = new CdmReportCalculator(measurements, queries, definitions);
+        reports = new CdmReportCalculator(measurements, definitions);
     }
 
     @ParameterizedTest
@@ -77,8 +75,29 @@ class CdmReportDaoIntegrationTest extends CarlosTestBase {
                 .containsExactly(new CdmTestFrequency(INSTRUCTION, 1, counted, counted, 1 - counted));
     }
 
+    /** MariaDB takes a text that does not begin with a digit for 0, and H2 refuses to compare it with a number. */
+    @ParameterizedTest
+    @CsvSource({"7.2, 0, 1, 1", "' 7.2 ', 0, 1, 1", "95, 1, 0, 0", "60, 0, 0, 0", ">90, 1, 0, 0", "> 60, 1, 0, 0",
+            ">=60, 0, 0, 0", ">5, 0, 0, 0", "<0.05, 0, 1, 0", "<60, 0, 1, 0", "<=60, 0, 0, 0", "<90, 0, 0, 0",
+            "negative, 0, 0, 0", "'', 0, 0, 0", "7.2 mmol/L, 0, 0, 0", "120/80, 0, 0, 0"})
+    void shouldCompareOnlyWhatIsANumber_withTheGuideline(String value, int above, int below, int between) {
+        store(PATIENT, value, "1951-03-01 08:00:00", "1951-03-01 09:00:00");
+        store(COLLEAGUE, "61", "1951-03-01 08:00:00", "1951-03-01 09:00:00");
+
+        assertThat(metAbove("60")).extracting(CdmReportShare::met, CdmReportShare::patients)
+                .containsExactly(tuple(above + 1, 2), tuple(above + 1, 2));
+        assertThat(metBelow("60")).extracting(CdmReportShare::met, CdmReportShare::patients)
+                .containsExactly(tuple(below, 2), tuple(below, 2));
+        assertThat(inRange("1", "60")).extracting(CdmReportShare::met, CdmReportShare::patients)
+                .containsExactly(tuple(between, 2), tuple(between, 2));
+    }
+
     private List<CdmReportShare> metAbove(String value) {
         return reports.metGuideline(row(new Guideline(Guideline.ABOVE, value)));
+    }
+
+    private List<CdmReportShare> metBelow(String value) {
+        return reports.metGuideline(row(new Guideline(Guideline.BELOW, value)));
     }
 
     private List<CdmReportShare> inRange(String lower, String upper) {

@@ -33,15 +33,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Predicate;
 
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Frequency;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Guideline;
@@ -57,23 +54,11 @@ public class CdmReportCalculator {
 
     private static final String BLOOD_PRESSURE = "BP";
 
-    private static final String MET_PREFIX = "SELECT dataField FROM measurements WHERE dateEntered = :dateEntered"
-            + " AND demographicNo = :demographicNo AND type = :measurementType";
-    private static final String WITH_INSTRUCTION = " AND measuringInstruction = :measuringInstruction";
-    // Constant SQL per operator: the operator can't be a bind parameter, and request data must
-    // never be concatenated into the statement.
-    static final String SQL_MET_ABOVE_WITH_INSTRUCTION = MET_PREFIX + WITH_INSTRUCTION + " AND dataField > :guideline";
-    static final String SQL_MET_BELOW_WITH_INSTRUCTION = MET_PREFIX + WITH_INSTRUCTION + " AND dataField < :guideline";
-    static final String SQL_MET_ABOVE = MET_PREFIX + " AND dataField > :guideline";
-    static final String SQL_MET_BELOW = MET_PREFIX + " AND dataField < :guideline";
-
     private final MeasurementDao measurements;
-    private final FormsDao queries;
     private final CdmReportDefinitionLoader definitions;
 
-    public CdmReportCalculator(MeasurementDao measurements, FormsDao queries, CdmReportDefinitionLoader definitions) {
+    public CdmReportCalculator(MeasurementDao measurements, CdmReportDefinitionLoader definitions) {
         this.measurements = measurements;
-        this.queries = queries;
         this.definitions = definitions;
     }
 
@@ -90,7 +75,8 @@ public class CdmReportCalculator {
                     first(readings(row, reading, instruction),
                             v -> MeasurementGuideline.isBloodPressureMet(v, value, comparator)));
             case NUMBER -> shares(row, false, (reading, instruction) ->
-                    numberMeets(row.type(), reading, instruction, row.asked()));
+                    first(readings(row, reading, instruction),
+                            v -> MeasurementGuideline.isNumberMet(v, value, comparator)));
             case ANSWER -> shares(row, true, (reading, instruction) ->
                     first(readings(row, reading, instruction), v -> MeasurementGuideline.isAnswerMet(v, value)));
         };
@@ -104,11 +90,10 @@ public class CdmReportCalculator {
                     first(readings(row, reading, instruction), v ->
                             MeasurementGuideline.isBloodPressureMet(v, upper, Guideline.BELOW)
                                     && MeasurementGuideline.isBloodPressureMet(v, lower, Guideline.ABOVE)));
-            case NUMBER -> shares(row, false, (reading, instruction) -> !(instruction == null
-                    ? measurements.findByDemoNoDateTypeAndDataField(reading.patient(), reading.entered(), row.type(),
-                            upper, lower)
-                    : measurements.findByDemoNoDateTypeMeasuringInstrAndDataField(reading.patient(),
-                            reading.entered(), row.type(), instruction, upper, lower)).isEmpty());
+            case NUMBER -> shares(row, false, (reading, instruction) ->
+                    first(readings(row, reading, instruction), v ->
+                            MeasurementGuideline.isNumberMet(v, upper, Guideline.BELOW)
+                                    && MeasurementGuideline.isNumberMet(v, lower, Guideline.ABOVE)));
             case ANSWER -> shares(row, true, (reading, instruction) ->
                     first(readings(row, reading, instruction), v -> MeasurementGuideline.isAnswerMet(v, upper)));
         };
@@ -198,19 +183,5 @@ public class CdmReportCalculator {
     /** Of several readings that were entered at the same time the first one decides, so a patient counts once. */
     private static boolean first(List<Measurement> readings, Predicate<String> meets) {
         return !readings.isEmpty() && meets.test(readings.getFirst().getDataField());
-    }
-
-    private boolean numberMeets(String type, LastEntry last, String instruction, Guideline asked) {
-        boolean above = Guideline.ABOVE.equals(asked.comparator());
-        // Keep the full entry timestamp; formatting it as a date loses readings that were not taken at midnight.
-        Map<String, Object> values = new HashMap<>(Map.of("dateEntered", last.entered(),
-                "demographicNo", last.patient(), "measurementType", type,
-                "guideline", MeasurementGuideline.number(asked.value())));
-        String sql = above ? SQL_MET_ABOVE : SQL_MET_BELOW;
-        if (instruction != null) {
-            values.put("measuringInstruction", instruction);
-            sql = above ? SQL_MET_ABOVE_WITH_INSTRUCTION : SQL_MET_BELOW_WITH_INSTRUCTION;
-        }
-        return !queries.runParameterizedNativeQuery(sql, values).isEmpty();
     }
 }
