@@ -33,7 +33,7 @@
  *                       save-on-switch (noteTxt) name arguments no row here posts
  *   1020, 1050, 1060, 1070, 1080  signature and eForm-editor routes whose arguments are data URIs and HTML documents, not prose
  *   1046-1049, 1088-1090  label layouts and the Host header rule: not prose
- *   1101-1103, 1106, 1110-1112, 1114, 1115, 1119, 1121, 1122, 1124, 1127-1133, 1138-1139, 1142
+ *   1101-1103, 1106, 1110-1112, 1114, 1115, 1119, 1121, 1122, 1124, 1127-1133, 1138-1139, 1142, 1194, 1195, 1197
  *                       prose routes outside this plan's route list, still open for a later row
  */
 
@@ -76,20 +76,20 @@ const FACTS = {
     rules: ['1108'], route: 'rx/writeScriptUpdateSpecialInstruction', method: 'POST', args: ['specialInstruction'],
   },
   // Leaving the name field posts customName to rx/writeScriptSaveCustomName (the staged copy only, nothing is
-  // stored yet). Rule 1108 covers both the `name` that rx/writeScriptNewCustomDrug stages and this `customName`.
+  // stored yet). The `name` that rx/writeScriptNewCustomDrug stages first has a rule of its own, 1194.
   'rx-custom-drug-name': {
     title: 'Rx custom drug name (renamed in its own box)',
     corpusStep: 'Rx custom drug name (renamed in its own box): the clinical corpus is accepted by /rx/writeScriptSaveCustomName',
     outcome: 'accepted',
-    rules: ['1108'], route: 'rx/writeScriptSaveCustomName', method: 'POST', args: ['name', 'customName'],
+    rules: ['1196'], route: 'rx/writeScriptSaveCustomName', method: 'POST', args: ['customName'],
   },
   // Save Only posts drugName_<n>, stored as drugs.customName; its numeric exclusion complements the staging rule.
   'rx-custom-drug-save': {
     title: 'Rx custom drug name (staged from the search box, then Save Only)',
     corpusStep: 'Rx custom drug name (staged from the search box, then Save Only): the clinical corpus saves through /rx/writeScriptSaveAllDrugs and lands exactly',
-    rules: ['1108'], afterCrs: ['!ARGS:/^(?-i:drugName_[0-9]+)\\z/'],
+    rules: [], afterCrs: ['!ARGS:/^(?-i:drugName_[0-9]+)\\z/'],
     afterCrsTags: ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php'],
-    route: 'rx/writeScriptSaveAllDrugs', method: 'POST', args: ['name'],
+    route: 'rx/writeScriptSaveAllDrugs', method: 'POST', args: ['drugName_<n>'],
   },
   'rx-update-script': {
     title: 'Rx sig (parsed on blur, then Save Only)',

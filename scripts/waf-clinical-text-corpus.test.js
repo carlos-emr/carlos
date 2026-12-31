@@ -457,6 +457,18 @@ test('shouldKeepOtherArgumentsAndMethodsInspected_forLetterAndCustomName', () =>
     }
   }
   assert.equal(familiesUnhooked('rx/writeScriptSaveCustomName', 'customName').has('attack-xss'), false);
+  // Each operation of a card or a reason lets the one text through that it reads.
+  const texts = {writeScriptNewCustomDrug: 'name', writeScriptChangeToCustomDrug: 'customDrugName',
+    writeScriptSaveCustomName: 'customName', writeScriptUpdateSpecialInstruction: 'specialInstruction',
+    writeScriptSaveAllDrugs: undefined, addDrugReason: 'comments', archiveDrugReason: 'archiveReason'};
+  for (const workspace of ['rx', 'carlosrx']) {
+    for (const [operation, own] of Object.entries(texts)) {
+      for (const text of Object.values(texts).filter(Boolean)) {
+        const route = `${workspace}/${operation}`;
+        assert.equal(familiesUnhooked(route, text).has('attack-rfi'), text === own, `${route} ${text}`);
+      }
+    }
+  }
 });
 
 test('shouldExcludeOnlyNumericCardNamesAndObservedFamilies_forSaveOnly', () => {

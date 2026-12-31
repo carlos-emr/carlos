@@ -68,13 +68,14 @@ class ClinicalProseWafExclusionRegressionTest {
     private static final Path FORM_PROSE_EXCLUSIONS = resolveProjectPath(
             Path.of("debian", "assets", "modsecurity", "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf"));
     /**
-     * The routes that post the per-row prose fields of {@link #PER_ROW_PROSE_PATTERNS} (the Rx card
-     * fields post to rx/writeScriptSaveAllDrugs, which has its own survey row). Their names carry a row counter,
-     * so they have no route rule of their own, but their bodies carry prose all the same.
+     * The routes that post the per-row prose fields of {@link #PER_ROW_PROSE_PATTERNS} and
+     * {@link #RX_CARD_PROSE_PATTERNS}. Their names carry a row counter, so they have no route rule
+     * of their own, but their bodies carry prose all the same.
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
+            "rx/writeScriptSaveAllDrugs", "carlosrx/writeScriptSaveAllDrugs",
             "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke");
     /**
      * The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, FHIR
@@ -155,11 +156,15 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1106", "/carlos/web/dashboard/display/AssignTickler", "POST",
                         List.of("messageAppend", "comments")),
                 Arguments.of("1107", "/carlos/rx/writeScript", "POST", List.of("special", "customName")),
-                Arguments.of("1108", "/carlos/(?:rx/writeScriptNewCustomDrug|rx/writeScriptChangeToCustomDrug|rx/writeScriptSaveCustomName"
-                                + "|rx/writeScriptUpdateSpecialInstruction|rx/writeScriptSaveAllDrugs"
-                                + "|carlosrx/writeScriptNewCustomDrug|carlosrx/writeScriptChangeToCustomDrug|carlosrx/writeScriptSaveCustomName"
-                                + "|carlosrx/writeScriptUpdateSpecialInstruction|carlosrx/writeScriptSaveAllDrugs)", "POST",
-                        List.of("specialInstruction", "customDrugName", "name", "customName")),
+                // One rule for each operation: none lets a name through that another operation reads.
+                Arguments.of("1108", "/carlos/(?:rx/writeScriptUpdateSpecialInstruction|carlosrx/writeScriptUpdateSpecialInstruction)",
+                        "POST", List.of("specialInstruction")),
+                Arguments.of("1194", "/carlos/(?:rx/writeScriptNewCustomDrug|carlosrx/writeScriptNewCustomDrug)", "POST",
+                        List.of("name")),
+                Arguments.of("1195", "/carlos/(?:rx/writeScriptChangeToCustomDrug|carlosrx/writeScriptChangeToCustomDrug)", "POST",
+                        List.of("customDrugName")),
+                Arguments.of("1196", "/carlos/(?:rx/writeScriptSaveCustomName|carlosrx/writeScriptSaveCustomName)", "POST",
+                        List.of("customName")),
                 Arguments.of("1109", "/carlos/(?:rx/writeScriptParseInstructions|carlosrx/writeScriptParseInstructions)", "POST",
                         List.of("instruction")),
                 Arguments.of("1110", "/carlos/(?:rx/discontinueDrug|carlosrx/discontinueDrug)", "POST", List.of("comment", "reason", "drugSpecial")),
@@ -170,7 +175,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1112", "/carlos/(?:rx/updateFavorite2|carlosrx/updateFavorite2)", "POST",
                         List.of("special", "customName", "favoriteName")),
                 Arguments.of("1113", "/carlos/(?:rx/addAllergy|carlosrx/addAllergy)", "POST", List.of("reactionDescription")),
-                Arguments.of("1114", "/carlos/(?:rx/addDrugReason|rx/archiveDrugReason|carlosrx/addDrugReason|carlosrx/archiveDrugReason)", "POST", List.of("comments", "archiveReason")),
+                Arguments.of("1114", "/carlos/(?:rx/addDrugReason|carlosrx/addDrugReason)", "POST", List.of("comments")),
+                Arguments.of("1197", "/carlos/(?:rx/archiveDrugReason|carlosrx/archiveDrugReason)", "POST", List.of("archiveReason")),
                 Arguments.of("1115", "/carlos/(?:rx/addPharmacy|rx/savePharmacy|carlosrx/addPharmacy|carlosrx/savePharmacy)", "POST",
                         List.of("pharmacyNotes", "pharmacyName", "pharmacyAddress")),
                 Arguments.of("1116", "/carlos/encounter/MeasurementData", "POST", List.of("instruction")),

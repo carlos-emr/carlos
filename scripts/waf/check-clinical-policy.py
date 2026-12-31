@@ -150,6 +150,9 @@ SMUGGLING_SHAPES = (
 # fields the save (eform/addEForm) posts. Every argument stays fully inspected, 921110 included;
 # only a match that spans two fields of the raw body is skipped, as on the save.
 SAME_FORM_ROUTES = ("eform/efmPrintPDF", "eform/efmPrintPDF.do")
+# The Save of all cards of a prescription is listed for the same reason. Its numbered fields are
+# exempt by name in the AFTER-CRS file, but not from the protocol rules.
+RX_SAVE_ROUTES = ("rx/writeScriptSaveAllDrugs", "carlosrx/writeScriptSaveAllDrugs")
 # Ordinary text that the 2026.08.0 second-pass sweep found refused on fields with no
 # exclusion: a line, or a clause after ";" or "&", beginning with an everyday word CRS also
 # knows as a command (932110/932115), and a value beginning with a lower-case "head" or
@@ -785,8 +788,8 @@ def body_smuggling_targets(repo):
 
     The route list is read from the rule itself, so a route added there without a
     prose argument here (or the reverse) stops the run instead of passing untested.
-    SAME_FORM_ROUTES have no excluded argument; they must be listed and are tested
-    on their own.
+    SAME_FORM_ROUTES and RX_SAVE_ROUTES have no argument that is excluded from 921110;
+    they must be listed and are tested on their own.
     """
     before = (repo / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
     rule = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/\(\?:([^()"]+)\)\(\?:\[;\?\]\|\$\)" \\\n'
@@ -795,10 +798,11 @@ def body_smuggling_targets(repo):
         raise ValueError("exclusion 1099 is missing or changed shape")
     # The rule escapes the dot of an OSCAR 19 ".do" alias.
     routes = [route.replace("\\.", ".") for route in rule[1].split("|")]
-    missing = [route for route in SAME_FORM_ROUTES if route not in routes]
+    body_only = SAME_FORM_ROUTES + RX_SAVE_ROUTES
+    missing = [route for route in body_only if route not in routes]
     if missing:
         raise ValueError(f"exclusion 1099 no longer lists {', '.join(missing)}")
-    routes = [route for route in routes if route not in SAME_FORM_ROUTES]
+    routes = [route for route in routes if route not in body_only]
     # The routes whose prose argument is selected by another argument, or whose prose
     # names carry a row number, so no route rule names them literally.
     special = {
@@ -1180,25 +1184,42 @@ def build_cases(phrases, corpus, repo=ROOT):
     post_line, next_line = SMUGGLING_SHAPES[1][1].split("\n", 1)
     cases.append(request_case("body-smuggling-eform-addEForm-across-fields", 6910, "/carlos/eform/addEForm",
                               "notes2", "\n" + next_line, extra=(("notes", post_line),)))
-    for route in SAME_FORM_ROUTES:
+    # The same holds for the save of a prescription: a comment under directions.
+    for route, query, first, second in (
+            *((route, "?submit=graph", "notes", "notes2") for route in SAME_FORM_ROUTES),
+            *((route, "", "instructions_522730", "rxComment_522730") for route in RX_SAVE_ROUTES)):
         slug = route.replace("/", "-").replace(".", "-")
-        target = f"/carlos/{route}?submit=graph"
+        target = f"/carlos/{route}{query}"
         for shape, value in SMUGGLING_SHAPES:
             last_line, next_line = value.split("\n", 1)
-            across = (("notes", last_line),)
-            cases.append(request_case(f"body-smuggling-{slug}-{shape}-across-fields", 6910, target, "notes2",
+            across = ((first, last_line),)
+            cases.append(request_case(f"body-smuggling-{slug}-{shape}-across-fields", 6910, target, second,
                                       "\n" + next_line, extra=across))
-        across = (("notes", post_line),)
+        across = ((first, post_line),)
         next_value = "\n" + next_line
-        cases.append(request_case(f"body-smuggling-{slug}-one-field", 6910, target, "notes",
+        cases.append(request_case(f"body-smuggling-{slug}-one-field", 6910, target, first,
                                   SMUGGLING_SHAPES[1][1], **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-route-Evil", 6910,
-                                  f"/carlos/{route}Evil?submit=graph", "notes2", next_value,
+                                  f"/carlos/{route}Evil{query}", second, next_value,
                                   extra=across, **smuggling))
-        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, "notes2", next_value,
+        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, second, next_value,
                                   "PUT", extra=across, **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
                                   **smuggling))
+
+    # Each of these operations takes one text. The text of its neighbours is refused there.
+    for operations in ((("writeScriptUpdateSpecialInstruction", "specialInstruction"),
+                        ("writeScriptNewCustomDrug", "name"), ("writeScriptChangeToCustomDrug", "customDrugName"),
+                        ("writeScriptSaveCustomName", "customName")),
+                       (("addDrugReason", "comments"), ("archiveDrugReason", "archiveReason"))):
+        for workspace in ("rx", "carlosrx"):
+            for operation, own in operations:
+                target = f"/carlos/{workspace}/{operation}"
+                cases.append(request_case(f"rx-own-text-{workspace}-{operation}", 7678, target, own, RFI))
+                for _, other in operations:
+                    if other != own:
+                        cases.append(request_case(f"rx-own-text-{workspace}-{operation}-{other}", 7678, target, other,
+                                                  RFI, **inbound))
 
     # Messenger: Reply, Reply All, Forward and Delete post the message page's form to addresses of
     # their own, which read the message from the database and have no exclusion. The page
@@ -1265,9 +1286,11 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest", "activeText", "inactiveText"), ()),
         # Fields added to existing rules.
         ("/carlos/encounter/RequestConsultation", ("address",), ()),
-        ("/carlos/rx/archiveDrugReason", ("archiveReason",), ()),
-        ("/carlos/carlosrx/addDrugReason", ("comments",), ()),
-        ("/carlos/carlosrx/archiveDrugReason", ("archiveReason",), ()),
+        *[(f"/carlos/{workspace}/{operation}", (field,), ()) for workspace in ("rx", "carlosrx")
+          for operation, field in (("addDrugReason", "comments"), ("archiveDrugReason", "archiveReason"),
+                                   ("writeScriptUpdateSpecialInstruction", "specialInstruction"),
+                                   ("writeScriptNewCustomDrug", "name"),
+                                   ("writeScriptChangeToCustomDrug", "customDrugName"))],
         *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
           for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],
         ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
