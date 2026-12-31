@@ -17,15 +17,23 @@ for (const contextPath of ['', '/carlos', '/clinic/carlos']) {
     let submitted;
     let confirmation;
     const document = {getElementById: id => values[id]};
+    let saved = true;
     const context = vm.createContext({document, getSelectListValue: select => select.value,
       alert: text => { confirmation = text; },
-      jQuery: {post(url, params, done) { submitted = {url, params}; done({}); }}});
+      jQuery: {post(url, params, done) {
+        submitted = {url, params};
+        if (saved) done();
+        return {fail(failed) { if (!saved) failed(); }};
+      }}});
     vm.runInContext(update, context);
     context.updateMatchingProcessionalSpecialist();
     assert.equal(submitted.url, `${contextPath}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist`);
     assert.equal(submitted.params.serviceName, 'owned-service');
     assert.equal(submitted.params.professionalSpecialistId, '42');
     assert.equal(confirmation, 'Changes saved.');
+    saved = false;
+    context.updateMatchingProcessionalSpecialist();
+    assert.equal(confirmation, 'The change was not saved.');
     vm.runInContext(create, context);
     assert.equal(document.location, `${contextPath}/admin/ViewKeygenCreateKey`);
   });
