@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlotLoader;
 import io.github.carlos_emr.carlos.appointment.service.RecurringAppointmentService;
 import io.github.carlos_emr.carlos.appointment.service.RecurringAppointmentService.Operation;
 import io.github.carlos_emr.carlos.appointment.web.AppointmentForm;
@@ -85,16 +86,15 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(List.of(booking));
         MyGroupDao members = mock(MyGroupDao.class);
         when(members.search_groupprovider("FAKE-group")).thenReturn(List.of(provider("101"), provider("102")));
+        AppointmentGroupSlotLoader slots =
+                new AppointmentGroupSlotLoader(appointments, members, mock(ScheduleDateDao.class));
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp",
                         "/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp",
                         "/WEB-INF/jsp/appointment/appointmentGroupResult.jsp")
                 .grantRole("doctor", "x", rights)
-                .bean(OscarAppointmentDao.class, appointments)
-                .bean(MyGroupDao.class, members)
-                .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
                 .controller(RepeatBookingController.class, () -> new RepeatBookingController(repeats, rights))
-                .controller(AppointmentGroupController.class, () -> new AppointmentGroupController(groups))
+                .controller(AppointmentGroupController.class, () -> new AppointmentGroupController(groups, slots))
                 .start();
     }
 

@@ -49,8 +49,13 @@
  */
 package io.github.carlos_emr.carlos.appointment.web;
 
+import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
+import java.util.Date;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * An appointment as the Add Appointment or Edit Appointment form sends it, also through the pages for a group and for
@@ -76,5 +81,35 @@ public record AppointmentForm(Integer appointment_no, String appointmentVersion,
     /** @return 0 for a booking without a patient */
     public int patient() {
         return demographic_no == null ? 0 : demographic_no;
+    }
+
+    /** The day of the appointment; a text that names none ends the request with status 400. */
+    public Date day() {
+        return known(ConversionUtils.fromDateString(appointment_date));
+    }
+
+    /** The time at which it begins, as in 09:00 or 9:00am; a text that names none ends the request with status 400. */
+    public Date start() {
+        return time(start_time);
+    }
+
+    /** As {@link #start()}, for the time at which it ends. */
+    public Date end() {
+        return time(end_time);
+    }
+
+    private static Date time(String text) {
+        try {
+            return known(ConversionUtils.fromTimeStringNoSeconds(MyDateFormat.getTimeXX_XX_XX(StringUtils.defaultString(text))));
+        } catch (NumberFormatException unreadable) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no time", unreadable);
+        }
+    }
+
+    private static Date known(Date value) {
+        if (value == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no date or time");
+        }
+        return value;
     }
 }

@@ -45,18 +45,6 @@ public final class ViewAppointmentController extends PageSupport {
         return execute();
     }
 
-    @GetOrPostMapping("/appointment/appointmentviewrecordcard")
-    @Outcome(view = "/WEB-INF/jsp/appointment/appointmentviewrecordcard.jsp")
-    public String appointmentviewrecordcard() throws Exception {
-        return execute();
-    }
-
-    @GetOrPostMapping("/appointment/printappointment")
-    @Outcome(view = "/WEB-INF/jsp/appointment/printappointment.jsp")
-    public String printappointment() throws Exception {
-        return execute();
-    }
-
     /**
      * Checks {@code _appointment r} then permits GET, HEAD, or POST.
      *

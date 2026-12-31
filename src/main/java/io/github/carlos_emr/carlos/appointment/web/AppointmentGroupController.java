@@ -52,10 +52,13 @@ package io.github.carlos_emr.carlos.appointment.web;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlotLoader;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -89,13 +92,20 @@ public class AppointmentGroupController {
     }
 
     private final AppointmentGroupService groups;
+    private final AppointmentGroupSlotLoader slots;
 
-    public AppointmentGroupController(AppointmentGroupService groups) {
+    public AppointmentGroupController(AppointmentGroupService groups, AppointmentGroupSlotLoader slots) {
         this.groups = groups;
+        this.slots = slots;
     }
 
     @PostMapping(value = "/appointment/appointmentgrouprecords", params = "!groupappt")
-    public String show() {
+    public String show(@ModelAttribute AppointmentForm form, HttpServletRequest request, Model model) {
+        ProviderPreference preference = (ProviderPreference) request.getSession()
+                .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
+        model.addAttribute("group", preference.getMyGroupNo());
+        model.addAttribute("slot", slots.load(form, preference.getMyGroupNo()));
+        model.addAttribute("stored", form.appointment_no() != null);
         return "appointment/appointmentgrouprecords";
     }
 

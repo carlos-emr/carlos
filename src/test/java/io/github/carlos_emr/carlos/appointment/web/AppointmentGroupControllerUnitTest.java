@@ -17,10 +17,14 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlot;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlotLoader;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import java.util.List;
 import java.util.UUID;
@@ -56,6 +60,7 @@ class AppointmentGroupControllerUnitTest {
     private final MockHttpSession session = new MockHttpSession();
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final AppointmentGroupService groups = mock(AppointmentGroupService.class);
+    private final AppointmentGroupSlotLoader slots = mock(AppointmentGroupSlotLoader.class);
     private final AtomicInteger runs = new AtomicInteger();
     private PageServletFixture servlet;
     private MockHttpServletRequest last;
@@ -64,7 +69,10 @@ class AppointmentGroupControllerUnitTest {
     void startServlet() {
         when(rights.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         PageServletFixture.signIn(session);
-        servlet = PageServletFixture.with(rights, AppointmentGroupController.class, () -> new AppointmentGroupController(groups));
+        servlet = PageServletFixture.with(rights, AppointmentGroupController.class, () -> new AppointmentGroupController(groups, slots));
+        ProviderPreference preference = new ProviderPreference();
+        preference.setMyGroupNo("FAKE-group");
+        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference);
         onAction(stored -> {
             stored.run();
             return true;
@@ -138,10 +146,13 @@ class AppointmentGroupControllerUnitTest {
     @Test
     void shouldShowThePageWithoutUsingItsToken_forTheFormThatOpensIt() throws Exception {
         String token = issue();
+        AppointmentGroupSlot slot = new AppointmentGroupSlot("2031-05-14", "09:00", "09:14", "FAKE-Patient,Pat", List.of());
+        when(slots.load(any(), eq("FAKE-group"))).thenReturn(slot);
 
         MockHttpServletResponse response = press("", token);
 
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp");
+        assertThat(last.getAttribute("slot")).isSameAs(slot);
         assertThat(verdictOf(token)).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
         verifyNoInteractions(groups);
     }

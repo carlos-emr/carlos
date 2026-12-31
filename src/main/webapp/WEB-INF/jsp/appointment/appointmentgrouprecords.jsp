@@ -44,37 +44,15 @@
     }
 %>
 
-<%@page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
-<%@page import="io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict" %>
-<%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleDate" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%
-    OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-    ScheduleDateDao scheduleDateDao = SpringUtils.getBean(ScheduleDateDao.class);
-%>
-<%
-    String curProvider_no = request.getParameter("provider_no");
-    ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-    String mygroupno = providerPreference.getMyGroupNo();
-    boolean bEdit = request.getParameter("appointment_no") != null ? true : false;
-%>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.util.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
-<%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@ page import="io.github.carlos_emr.MyDateFormat" %>
+<%@ page import="java.util.Enumeration" %>
+<%@ page import="io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="org.owasp.csrfguard.CsrfGuard" %>
+<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlot" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -160,75 +138,9 @@
                value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.APPOINTMENT_GROUP, null) %>' context="htmlAttribute"/>">
 
         <%
-            Properties otherAppt = new Properties();
-            String eApptDate = request.getParameter("appointment_date");
-            String eStartTime = MyDateFormat.getTimeXX_XX_XX(request.getParameter("start_time"));
-            String eEndTime = MyDateFormat.getTimeXX_XX_XX(request.getParameter("end_time"));
-            String eName = request.getParameter("keyword");
-
-            if (bEdit) {
-                Appointment appt = appointmentDao.find(Integer.parseInt(request.getParameter("appointment_no")));
-                if (appt != null) {
-                    eApptDate = ConversionUtils.toDateString(appt.getAppointmentDate());
-                    eStartTime = ConversionUtils.toTimeStringNoSeconds(appt.getStartTime());
-                    eEndTime = ConversionUtils.toTimeStringNoSeconds(appt.getEndTime());
-                    // A program can book time through the web service without a name.
-                    eName = appt.getName() == null ? "" : appt.getName();
-                }
-            }
-
-            String temp = "";
-            String appt = "";
-            String dotStr = "";
-            boolean bOne = false;
-            boolean bTwo = false;
-
-            List<Appointment> otherAppts = appointmentDao.search_otherappt(ConversionUtils.fromDateString(eApptDate), ConversionUtils.fromTimeStringNoSeconds(eStartTime), ConversionUtils.fromTimeStringNoSeconds(eEndTime),
-                    ConversionUtils.fromTimeStringNoSeconds(eStartTime), ConversionUtils.fromTimeStringNoSeconds(eStartTime));
-
-            for (Appointment other : otherAppts) {
-                bOne = false;
-                bTwo = false;
-
-                if (eStartTime.equals(String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getStartTime()))) && eEndTime.equals(String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getEndTime()))) &&
-                        eName.equals(other.getName() == null ? "" : other.getName())) {
-                    if (other.getDemographicNo() != 0) {
-                        bOne = true;
-                    } else {
-                        bTwo = true;
-                    }
-                }
-                if (other.getDemographicNo() != 0) dotStr = "";
-                else dotStr = ".";
-
-                if (bOne) otherAppt.setProperty(other.getProviderNo() + "one", "checked");
-                if (bTwo) otherAppt.setProperty(other.getProviderNo() + "two", "checked");
-                if (bOne || bTwo) {
-                    otherAppt.setProperty(other.getProviderNo() + "apptno", String.valueOf(other.getId()));
-                    otherAppt.setProperty(other.getProviderNo() + "apptversion", other.getEditVersion());
-                    appt += "<b>" + String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getStartTime())).substring(0, 5) + "-" + String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getEndTime())).substring(0, 5) + "|"
-                            + dotStr + SafeEncode.forHtml(other.getName() == null ? "" : other.getName()) + "</b>|";
-                } else {
-                    appt += String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getStartTime())).substring(0, 5) + "-" + String.valueOf(ConversionUtils.toTimeStringNoSeconds(other.getEndTime())).substring(0, 5) + "|"
-                            + dotStr + SafeEncode.forHtml(other.getName() == null ? "" : other.getName()) + "|";
-                }
-
-                if (!String.valueOf(other.getProviderNo()).equals(temp)) {
-                    otherAppt.setProperty(other.getProviderNo() + "appt", appt);
-                    temp = String.valueOf(other.getProviderNo());
-                    appt = "";
-                } else {
-                    if (otherAppt.getProperty(other.getProviderNo() + "appt") != null)
-                        appt = otherAppt.getProperty(other.getProviderNo() + "appt") + "<br>" + appt;
-                    otherAppt.setProperty(other.getProviderNo() + "appt", appt);
-                    appt = "";
-                }
-            }
-
-
             String csrfTokenName = CsrfGuard.getInstance().getTokenName();
-            for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-                temp = e.nextElement().toString();
+            for (Enumeration<String> e = request.getParameterNames(); e.hasMoreElements(); ) {
+                String temp = e.nextElement();
                 if (temp.equals("search_mode") || temp.equals("chart_no") || temp.equals(csrfTokenName)
                         || temp.equals(FormSubmissionGuard.PARAMETER))
                     continue;
@@ -238,11 +150,11 @@
 
         <div class="d-flex justify-content-between align-items-center bg-light border rounded p-2 mb-2">
             <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-secondary"><carlos:encode value='<%= eApptDate == null ? "" : eApptDate %>' context="html"/></span>
-                <span class="badge bg-info text-dark"><carlos:encode value='<%= eStartTime == null ? "" : eStartTime %>' context="html"/> - <carlos:encode value='<%= eEndTime == null ? "" : eEndTime %>' context="html"/></span>
-                <span class="fw-bold"><carlos:encode value='<%= UtilMisc.toUpperLowerCase(eName == null ? "" : eName) %>' context="html"/></span>
+                <span class="badge bg-secondary"><carlos:encode value="${slot.date}"/></span>
+                <span class="badge bg-info text-dark"><carlos:encode value="${slot.start} - ${slot.end}"/></span>
+                <span class="fw-bold"><carlos:encode value='<%= UtilMisc.toUpperLowerCase(((AppointmentGroupSlot) request.getAttribute("slot")).name()) %>'/></span>
             </div>
-            <span class="badge bg-primary"><fmt:message key="appointment.appointmentgrouprecords.legendGroup"/> <carlos:encode value='<%= mygroupno %>' context="html"/></span>
+            <span class="badge bg-primary"><fmt:message key="appointment.appointmentgrouprecords.legendGroup"/> <carlos:encode value="${group}"/></span>
         </div>
 
         <div class="d-flex gap-3 mb-2 small">
@@ -261,61 +173,43 @@
             </tr>
             </thead>
             <tbody>
-            <%
-
-                int i = 0;
-                boolean bDefProvider = false;
-                boolean bAvailProvider = false;
-                boolean bLooperCon = false;
-
-                List<Provider> gps = myGroupDao.search_groupprovider(mygroupno);
-                for (int j = 0; j < 2; j++) {
-                    for (Provider provider : gps) {
-                        i++;
-
-
-                        ScheduleDate sd = scheduleDateDao.findByProviderNoAndDate(provider.getProviderNo(), ConversionUtils.fromDateString(request.getParameter("appointment_date")));
-
-                        bAvailProvider = (sd != null) ? true : false;
-                        if (bAvailProvider == bLooperCon) continue;
-
-                        bDefProvider = curProvider_no.equals(provider.getProviderNo()) ? true : false;
-            %>
-            <tr class="<%=bDefProvider?"provider-current":(bAvailProvider?"provider-available":"provider-unavailable")%>">
-                <td class="text-end"><carlos:encode value='<%= provider.getFormattedName() %>' context="html"/></td>
+            <c:forEach var="line" items="${slot.lines}" varStatus="row">
+            <c:set var="current" value="${line.provider.providerNo eq param.provider_no}"/>
+            <c:set var="own" value="${line.own()}"/>
+            <tr class="${current ? 'provider-current' : line.available ? 'provider-available' : 'provider-unavailable'}">
+                <td class="text-end"><carlos:encode value="${line.provider.formattedName}"/></td>
                 <td class="text-center">
-                    <input type="checkbox" class="form-check-input" name="one<%=i%>"
-                           value="<%=i%>"
-                        <%=bEdit ? (otherAppt.getProperty(provider.getProviderNo()+"one")
-		!= null ? otherAppt.getProperty(provider.getProviderNo()+"one") : "") : (bDefProvider? "checked":"")%>
+                    <input type="checkbox" class="form-check-input" name="one${row.count}" value="${row.count}"
+                           ${(stored ? line.bookedForThePatient() : current) ? 'checked' : ''}
                            onclick="onCheck(this)">
-                    <input type="hidden" name="provider_no<%=i%>" value="<carlos:encode value='<%= provider.getProviderNo() %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="last_name<%=i%>" value="<carlos:encode value='<%= provider.getLastName() %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="first_name<%=i%>" value="<carlos:encode value='<%= provider.getFirstName() %>' context="htmlAttribute"/>">
-                    <% if (otherAppt.getProperty(provider.getProviderNo() + "apptno") != null) {%>
-                    <input type="hidden" name="appointment_no<%=i%>"
-                           value="<%=otherAppt.getProperty(provider.getProviderNo()+"apptno")%>">
+                    <input type="hidden" name="provider_no${row.count}" value="${carlos:forHtmlAttribute(line.provider.providerNo)}">
+                    <input type="hidden" name="last_name${row.count}" value="${carlos:forHtmlAttribute(line.provider.lastName)}">
+                    <input type="hidden" name="first_name${row.count}" value="${carlos:forHtmlAttribute(line.provider.firstName)}">
+                    <c:if test="${not empty own}">
+                    <input type="hidden" name="appointment_no${row.count}" value="${own.appointmentNo}">
                     <%-- The version this row was listed at; a group edit refuses a row changed since. --%>
-                    <input type="hidden" name="<%= AppointmentEditConflict.ROW_PARAMETER_PREFIX %><%=i%>"
-                           value="<carlos:encode value='<%= otherAppt.getProperty(provider.getProviderNo() + "apptversion", "") %>' context="htmlAttribute"/>">
-                    <% } %>
+                    <input type="hidden" name="<%= AppointmentEditConflict.ROW_PARAMETER_PREFIX %>${row.count}"
+                           value="${carlos:forHtmlAttribute(own.version)}">
+                    </c:if>
                 </td>
                 <td class="text-center">
-                    <input type="checkbox" class="form-check-input" name="two<%=i%>"
-                           value="<%=i%>"
-                        <%=bEdit ? (otherAppt.getProperty(provider.getProviderNo()+"two")
-		!= null ? otherAppt.getProperty(provider.getProviderNo()+"two") : "") : ""%>
+                    <input type="checkbox" class="form-check-input" name="two${row.count}" value="${row.count}"
+                           ${line.bookedWithoutPatient() ? 'checked' : ''}
                            onclick="onCheck(this)">
                 </td>
-                <td><%=otherAppt.getProperty(provider.getProviderNo() + "appt")
-                        != null ? otherAppt.getProperty(provider.getProviderNo() + "appt") : ""%>
+                <td>
+                    <%-- A dot before the name marks a booking without the record of a patient. --%>
+                    <c:forEach var="booking" items="${line.bookings}" varStatus="position">
+                        <c:if test="${not position.first}"><br></c:if>
+                        <c:set var="text" value="${booking.start}-${booking.end}|${booking.withPatient ? '' : '.'}${booking.name}"/>
+                        <c:choose>
+                            <c:when test="${booking.own}"><b><carlos:encode value="${text}"/></b>|</c:when>
+                            <c:otherwise><carlos:encode value="${text}"/>|</c:otherwise>
+                        </c:choose>
+                    </c:forEach>
                 </td>
             </tr>
-            <%
-                    }
-                    bLooperCon = true;
-                }
-            %>
+            </c:forEach>
             </tbody>
             <tfoot>
             <tr class="table-light">
@@ -333,7 +227,8 @@
 
         <div class="d-flex justify-content-between align-items-center mt-3">
             <div>
-                <% if (bEdit) { %>
+                <c:choose>
+                <c:when test="${stored}">
                 <fmt:message key="appointment.appointmentgrouprecords.btnGroupUpdate" var="btnGroupUpdate"/>
                 <fmt:message key="appointment.appointmentgrouprecords.btnGroupCancel" var="btnGroupCancel"/>
                 <fmt:message key="appointment.appointmentgrouprecords.msgDeleteConfirmation" var="msgDeleteConfirmation"/>
@@ -348,11 +243,13 @@
                        formaction="<%=request.getContextPath() %>/appointment/appointmentgrouprecordsDelete"
                        onclick="return confirm('${carlos:forJavaScriptAttribute(msgDeleteConfirmation)}');"
                        value="${carlos:forHtmlAttribute(btnGroupDelete)}">
-                <% } else { %>
+                </c:when>
+                <c:otherwise>
                 <fmt:message key="appointment.appointmentgrouprecords.btnAddGroupAppt" var="btnAddGroupAppt"/>
                 <input type="submit" class="btn btn-primary btn-sm"
                        value="${carlos:forHtmlAttribute(btnAddGroupAppt)}">
-                <% } %>
+                </c:otherwise>
+                </c:choose>
                 <fmt:message key="global.btnBack" var="btnBack"/>
                 <input type="button" class="btn btn-secondary btn-sm"
                        value="${carlos:forHtmlAttribute(btnBack)}"
