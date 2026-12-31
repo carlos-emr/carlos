@@ -169,7 +169,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.login.UploadLoginTextController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImage", File.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileName", String.class),
