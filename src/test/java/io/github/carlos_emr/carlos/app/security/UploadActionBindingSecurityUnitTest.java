@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.app.security;
 
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import org.junit.jupiter.api.DisplayName;
@@ -71,6 +72,8 @@ class UploadActionBindingSecurityUnitTest {
     @Test
     @DisplayName("should never accept a file as the value of a field")
     void shouldFillNoFile_fromAnyRequest() {
+        assertThat(PageControllers.all()).extracting(Class::getName).as("the controller of every address")
+                .containsAll(PageRoutes.all().stream().map(PageRoutes.Route::controller).toList());
         assertThat(PageControllers.all()).allSatisfy(type ->
                 assertThat(FormFields.of(type).values()).as(type.getName())
                         .doesNotContain(File.class, Path.class, UploadedFile.class));
