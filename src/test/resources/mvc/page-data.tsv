@@ -110,9 +110,9 @@ io.github.carlos_emr.carlos.commn.web.EpisodeController	episode.code:String epis
 io.github.carlos_emr.carlos.commn.web.PageMonitoringController	pageId:String timeout:int	-
 io.github.carlos_emr.carlos.commn.web.SitesManageController	site.address:String site.bgColor:String site.city:String site.fax:String site.name:String site.phone:String site.postal:String site.providerIdFrom:Integer site.providerIdTo:Integer site.province:String site.shortName:String site.siteId:Integer site.siteLogoDesc:String site.siteLogoId:Integer site.siteUrl:String site.status:byte	site
 io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController	id:String keyword:String	-
-io.github.carlos_emr.carlos.decisionSupport.web.DSGuidelineController	demographic_no:String guidelineId:int method:String provider_no:String	-
 io.github.carlos_emr.carlos.decision.AnnualReviewController	checklist:String formId:int patient:int revision:String	-
 io.github.carlos_emr.carlos.decision.AntenatalPlannerController	checklist:String formId:int patient:int	-
+io.github.carlos_emr.carlos.decisionSupport.web.DSGuidelineController	demographic_no:String guidelineId:int method:String provider_no:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportControlController	expectedRevision:Long operation:String runId:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportDownloadController	artifact:String runId:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController	runId:String	-
@@ -268,9 +268,6 @@ io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController	sql:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController	favoriteName:String id:String newName:String newQuery:String query:String toDelete:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController	requestId:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptViewAllQueryByExamplesController	endDate:String sql:String startDate:String	-
-io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	assignedToProviders:String newMessage:String parentAjaxId:String priority:PRIORITY status:STATUS ticklerNo:Integer ticklerVersion:String xml_appointment_date:String	-
-io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	activeText:List inactiveText:List suggestionValueFormat:String	-
-io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController	checkbox:List demoview:String parentAjaxId:String scheduleNav:String sort_column:String sort_order:String ticklerRendered:String updateParent:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleCreateDateController	alternate:String avail_hour:String avail_hourB:String available:String day_of_week:String day_of_weekB:String delta:int eday:Integer emonth:Integer eyear:Integer month:Integer providerNo:String provider_name:String provider_no:String sday:Integer smonth:Integer syear:Integer year:Integer	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleDateFinalController	provider_no:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleDatePopupController	provider_no:String	-
@@ -282,6 +279,9 @@ io.github.carlos_emr.carlos.schedule.web.ScheduleHolidaySettingController	day:Li
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController	providerNo:String provider_name:String provider_no:String start:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController	bookinglimit:Integer code:String color:String confirm:String description:String duration:String	-
 io.github.carlos_emr.carlos.scratch.ScratchController	historyDay:String id:int limit:int offset:int scratchpad:String	-
+io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	assignedToProviders:String newMessage:String parentAjaxId:String priority:PRIORITY status:STATUS ticklerNo:Integer ticklerVersion:String xml_appointment_date:String	-
+io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	activeText:List inactiveText:List suggestionValueFormat:String	-
+io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController	checkbox:List demoview:String parentAjaxId:String scheduleNav:String sort_column:String sort_order:String ticklerRendered:String updateParent:String	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController	message:String selectedWL2:String selectedWL:String wlChangedName:String wlNewName:String	-
 io.github.carlos_emr.carlos.www.ClinicMessageController	carlosFormSubmission:String done:String expiryDate:String expiryTime:String id:Integer message:String siteId:Integer	-
 io.github.carlos_emr.carlos.www.IssueAdminController	carlosFormSubmission:String code:String description:String id:Long role:String saved:boolean	-

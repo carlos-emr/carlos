@@ -1500,7 +1500,7 @@ class HttpMethodGuardFilterUnitTest {
                 assertThat(logs.messages()).hasSize(1);
                 assertThat(logs.messages().get(0))
                         .contains("/form/select")
-                        .contains("(write parameter delete)")
+                        .contains("(write parameter forward)")
                         .doesNotContain("FAKE-VALUE-NOT-LOGGED");
             }
         }
