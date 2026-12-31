@@ -480,7 +480,7 @@ class RxPatientWriteAuthorizationUnitTest {
     static Stream<Arguments> readPaths() {
         List<String> reads = List.of("viewScript.preview",
                 "writeScript.listPreviousInstructions", "writeScript.getInstructionsAutocomplete",
-                "writeScript.checkNoStashItem", "writeScript.iterateStash", "writeScript.edit",
+                "writeScript.iterateStash", "writeScript.page",
                 "stash.setStashIndex", "stash.edit");
         return reads.stream().flatMap(read -> Stream.of(
                 Arguments.of(read, "patient read"), Arguments.of(read, "record access")));
@@ -507,13 +507,8 @@ class RxPatientWriteAuthorizationUnitTest {
             };
             case "writeScript.listPreviousInstructions" -> () -> newController(RxWriteScriptController.class).listPreviousInstructions(request, response);
             case "writeScript.getInstructionsAutocomplete" -> () -> newController(RxWriteScriptController.class).getInstructionsAutocomplete(request, response);
-            case "writeScript.checkNoStashItem" -> () -> newController(RxWriteScriptController.class).checkNoStashItem(request, response);
             case "writeScript.iterateStash" -> () -> newController(RxWriteScriptController.class).iterateStash(request);
-            case "writeScript.edit" -> () -> {
-                RxWriteScriptController action = newController(RxWriteScriptController.class);
-                action.setAction("edit");
-                action.execute(request, response, new RxScriptForm());
-            };
+            case "writeScript.page" -> () -> newController(RxWriteScriptController.class).execute(request, response);
             case "stash.setStashIndex" -> () -> newController(RxStashController.class).setStashIndex(request, response);
             case "stash.edit" -> () -> {
                 RxStashController action = newController(RxStashController.class);
@@ -610,11 +605,9 @@ class RxPatientWriteAuthorizationUnitTest {
             case "chooseDrug":
                 return () -> newController(RxChooseDrugController.class).execute(request, response);
             case "writeScript.updateAndPrint":
-                return () -> {
-                    RxWriteScriptController action = newController(RxWriteScriptController.class);
-                    action.setAction("updateAndPrint");
-                    action.execute(request, response, new RxScriptForm());
-                };
+                request.setParameter("action", "updateAndPrint");
+                request.setParameter("draftRevision_" + cardKey, bean.getStashItem(0).getDraftRevision());
+                return () -> newController(RxWriteScriptController.class).execute(request, response);
             case "rePrescribe.represcribe":
                 return () -> {
                     RxRePrescribeController action = newController(RxRePrescribeController.class);
@@ -695,6 +688,6 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("specialInstruction", "take with food");
         request.setParameter("elementId", "repeats_" + cardKey);
         request.setParameter("propertyValue", "1");
-        return () -> newController(RxWriteScriptController.class).execute(request, response, new RxScriptForm());
+        return () -> newController(RxWriteScriptController.class).execute(request, response);
     }
 }

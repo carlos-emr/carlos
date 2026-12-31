@@ -22,7 +22,6 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -155,15 +154,14 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          return header.getId().toString();
                      }))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var signature = mock(PrescriptionSignatureStampService.class);
-            newController(RxWriteScriptController.class, signature).saveCustomName(request, new MockHttpServletResponse());
+            newController(RxWriteScriptController.class).saveCustomName(request, new MockHttpServletResponse());
             assertThat(card.getQuantity()).isEqualTo("14");
             request.setParameter("drugName_1", "Metformin 1000 mg");
             request.setParameter("draftRevision_1", card.getDraftRevision());
             request.setParameter("calculationAck_1", "1");
             request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", "14");
-            assertThat(newController(RxWriteScriptController.class, signature).updateSaveAllDrugs(request, new MockHttpServletResponse())).isEqualTo("refresh");
+            assertThat(newController(RxWriteScriptController.class).updateSaveAllDrugs(request, new MockHttpServletResponse())).isEqualTo("refresh");
 
             template.executeWithoutResult(status -> {
                 Drug row = entityManager.createQuery("from Drug", Drug.class).getSingleResult();
@@ -244,7 +242,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          entityManager.persist(header);
                          return header.getId().toString();
                      }))) {
-            var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
+            var action = newController(RxWriteScriptController.class);
 
             var failure = assertThatThrownBy(() -> action.persistStash(request, info, bean))
                     .isInstanceOf(RxStashSaveService.PrescriptionSaveException.class)
@@ -334,7 +332,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          entityManager.persist(header);
                          return header.getId().toString();
                      }))) {
-            var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
+            var action = newController(RxWriteScriptController.class);
             String firstRevision = firstCard.getDraftRevision();
             String secondRevision = secondCard.getDraftRevision();
 

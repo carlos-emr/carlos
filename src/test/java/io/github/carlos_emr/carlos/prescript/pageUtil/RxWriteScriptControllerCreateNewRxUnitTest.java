@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
@@ -111,8 +110,6 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     @Mock
     private DrugDao mockDrugDao;
     @Mock
-    private PrescriptionSignatureStampService mockSignatureStampService;
-    @Mock
     private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest request;
@@ -164,7 +161,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "4242");
         request.setParameter("drugId", DRUG_ID);
 
-        action = newController(RxWriteScriptController.class, mockSignatureStampService);
+        action = newController(RxWriteScriptController.class);
     }
 
     @AfterEach
@@ -296,7 +293,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         otherRequest.setParameter("randomId", "5151");
         otherRequest.setParameter("name", "FAKE CUSTOM DRUG");
         storeDefaultQuantity(otherRequest, "999997", null);
-        RxWriteScriptController other = newController(RxWriteScriptController.class, mockSignatureStampService);
+        RxWriteScriptController other = newController(RxWriteScriptController.class);
 
         // The first card waits for DrugRef; the second one is staged completely in that gap.
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,

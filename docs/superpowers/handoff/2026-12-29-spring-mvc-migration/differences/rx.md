@@ -100,6 +100,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - `PharmacyInfoDao.searchPharmacyByNameAddressCity`, `searchPharmacyByCity`, `getPharmacyByRecordID` and the two writes with single values: the pages filter the list in the browser. The five methods of the former
   `RxPharmacyData` that called them are gone.
 - `RxDrugRef.getLastUpdateTime`.
+- The second way to change and save one staged prescription in `RxWriteScriptController`, with its 37 form fields (`RxScriptForm`): the operation of the form had to be `update`, `updateAddAnother` or `updateAndPrint`,
+  and a request with one of these words is answered before that code: `updateAndPrint` says whether the earlier save was stored, the others are refused with 409. What the user gets for an old form is unchanged.
 
 ## Addresses that go
 

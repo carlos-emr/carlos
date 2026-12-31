@@ -62,21 +62,14 @@ final class RxSaveRefusals {
      * the prescriber it is saved would drop the correction, so it gets its own refusal, which says
      * that the earlier version was saved and the changes were not.
      *
-     * @param legacyForm   whether the full-page form asked, which shows a page instead of reading JSON
      * @param receipt      the draft's receipt
      * @param sameContent  whether the saved draft stored exactly what this request carries
      * @param acknowledged the saved cards' current revisions when the page keeps them, else {@code null}
      */
-    static void reportReceipt(HttpServletRequest request, HttpServletResponse response, boolean legacyForm,
-            RxSubmissionReceiptService.Receipt receipt, boolean sameContent, Map<String, String> acknowledged)
-            throws IOException {
+    static void reportReceipt(HttpServletResponse response, RxSubmissionReceiptService.Receipt receipt,
+            boolean sameContent, Map<String, String> acknowledged) throws IOException {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         boolean saved = "SAVED".equals(receipt.outcome());
-        if (legacyForm) {
-            reportLegacyRecovery(request, response, !saved ? "oscarRx.pendingSubmission"
-                    : sameContent ? "oscarRx.saveAlreadySaved" : "oscarRx.saveEarlierVersionSaved");
-            return;
-        }
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("error", !saved ? "RX_SAVE_OUTCOME_UNKNOWN" : sameContent ? "RX_ALREADY_SAVED" : "RX_SAVED_EARLIER_VERSION");
         if (saved) answer.put("scriptId", receipt.scriptId());

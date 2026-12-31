@@ -53,7 +53,7 @@ class ReturnedOutcomesUnitTest {
             integration.mcedt.mailbox.DownloadController#mcedtDownload cancel
             prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
             prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
-            prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
+            prescript.pageUtil.RxWriteScriptController#updateScript newRx, refresh
             provider.web.ProviderPropertyController#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
             provider.web.ProviderPropertyController#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
             genCppSingleLine, genDashboardPrefs, genDefaultDocQueue, genDisplayDocumentAs, genEDocBrowserInDocumentReport, \

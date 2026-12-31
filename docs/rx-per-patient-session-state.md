@@ -48,7 +48,7 @@ the Rx module. Every Rx write also authorises the specific patient it changes th
   refuse (the `rx/viewScript` signature stamp).
 
 It runs before any side effect on: stash staging, editing, removal and clearing; saves
-(`updateSaveAllDrugs`, `updateAndPrint`, the `rx/viewScript` save/stamp POST); re-prescribing;
+(`updateSaveAllDrugs`, the `rx/viewScript` save/stamp POST); re-prescribing;
 delete, discontinue and long-term toggles; favourites from a staged card; the signature link
 (`saveDigitalSignature`, which also requires the script to belong to the window's patient);
 allergy add, delete, re-activate and reorder; drug reasons; and the encounter append. The Rx view

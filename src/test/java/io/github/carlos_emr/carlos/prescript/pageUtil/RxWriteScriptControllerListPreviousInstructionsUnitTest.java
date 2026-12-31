@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -82,8 +81,6 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
     @Mock
     private RxManager mockRxManager;
     @Mock
-    private PrescriptionSignatureStampService mockSignatureStampService;
-    @Mock
     private LoggedInInfo mockLoggedInInfo;
     @Mock
     private HttpServletRequest mockRequest;
@@ -130,7 +127,7 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
         // The package-private constructor, not the Struts no-arg one: the latter resolves the
         // signature-stamp service from the Spring context, which a unit test has no business
         // standing up for a read-only history lookup.
-        action = newController(RxWriteScriptController.class, mockSignatureStampService);
+        action = newController(RxWriteScriptController.class);
     }
 
     @AfterEach

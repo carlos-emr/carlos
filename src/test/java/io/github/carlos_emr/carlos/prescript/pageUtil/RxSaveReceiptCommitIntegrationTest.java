@@ -143,7 +143,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
         RxSessionBeanResolver.register(request.getSession(), bean);
         var security = authorizeEndpoint("w", "_rx");
         when(security.isAllowedAccessToPatientRecord(info, 1001)).thenReturn(true);
-        var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
+        var action = newController(RxWriteScriptController.class);
         assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
@@ -183,6 +183,8 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
         String token = RxSubmissionReceiptService.fingerprint(java.util.Map.of("123", originalRevision));
         var request = new MockHttpServletRequest("POST", "/rx/WriteScript");
         request.addParameter("demographicNo", "1001"); request.addParameter("draftRevision_123", originalRevision);
+        // What the retired full-page form sent; the save of the cards does not read it.
+        request.addParameter("action", "updateAndPrint");
         var response = new MockHttpServletResponse();
         var info = mock(LoggedInInfo.class); when(info.getLoggedInProviderNo()).thenReturn("999998");
         var security = mock(SecurityInfoManager.class); registerMock(SecurityInfoManager.class, security);
@@ -216,7 +218,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                 fault.commitBeforeThrow = !failedCommit && !"intent-rollback".equals(scenario);
                 fault.remaining.set(intentFailure ? 1 : 2); // Intent commits normally; clinical COMMIT then loses its acknowledgement.
             }
-            var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
+            var action = newController(RxWriteScriptController.class);
             assertThatThrownBy(() -> action.persistStash(request, info, bean)).isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
             if (intentFailure || beginFailure) {
                 assertThat(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN")).isNull();
@@ -277,7 +279,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             if (!auditFailure && !rollbackOnly) {
                 final var replayResponse = new org.springframework.mock.web.MockHttpServletResponse();
                 // A page controller is made for each request.
-                var replayAction = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
+                var replayAction = newController(RxWriteScriptController.class);
                 request.setParameter("draftRevision_123", card.getDraftRevision());
                 var newer = new RxPrescriptionData.Prescription(0, "999998", 1001);
                 newer.setRandomId(456); newer.setSpecial("Unsaved newer draft");
@@ -309,9 +311,8 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var legacyResponse = new MockHttpServletResponse();
             // Even a malformed container context cannot escape the encoded recovery href.
             request.setContextPath("/carlos\" onclick=\"alert(1)");
-            var legacy = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
-            legacy.setAction("updateAndPrint");
-            assertThat(legacy.execute(request, legacyResponse, new RxScriptForm())).isEqualTo(PageSupport.NONE);
+            var legacy = newController(RxWriteScriptController.class);
+            assertThat(legacy.execute(request, legacyResponse)).isEqualTo(PageSupport.NONE);
             assertThat(legacyResponse.getStatus()).isEqualTo(409);
             assertThat(legacyResponse.getContentType()).startsWith("text/html");
             assertThat(legacyResponse.getContentAsString()).contains("already saved").doesNotContain("RX_ALREADY_SAVED");
@@ -342,7 +343,13 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                     em.persist(header); return header.getId().toString();
                 }));
 
-        SavedDraft() {
+        /** Whether the retired full-page form sent the draft: its button is part of what it sent. */
+        private final boolean retiredForm;
+
+        SavedDraft() { this(false); }
+
+        SavedDraft(boolean retiredForm) {
+            this.retiredForm = retiredForm;
             try {
                 scriptId = save();
             } catch (RuntimeException | Error failure) {
@@ -363,7 +370,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             when(security.isAllowedAccessToPatientRecord(info, 1001)).thenReturn(true);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(info);
             var request = submission("1 tab PO OD");
-            return Integer.parseInt(newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class)).persistStash(request, info, bean));
+            return Integer.parseInt(newController(RxWriteScriptController.class).persistStash(request, info, bean));
         }
 
         /** The rendered form as the browser posts it; only the directions vary between posts. */
@@ -374,13 +381,14 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             request.addParameter("drugName_123", "Synthetic receipt medication");
             request.addParameter("instructions_123", instructions);
             request.addParameter("rxPharmacyId", "");
+            if (retiredForm) request.addParameter("action", "updateAndPrint");
             return request;
         }
 
         /** Posts {@code request} to the AJAX save in a fresh request-scoped action. */
         com.fasterxml.jackson.databind.JsonNode replay(MockHttpServletRequest request, RxSessionBean staged) throws Exception {
             var response = new MockHttpServletResponse();
-            var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
+            var action = newController(RxWriteScriptController.class);
             if (staged == null) {
                 // No Rx bean: the answer comes from durable, ownership-scoped evidence alone.
                 assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(PageSupport.NONE);
@@ -396,26 +404,12 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             return new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         }
 
-        /** Posts {@code request} to the legacy Save & Print form action. */
+        /** Posts {@code request} as the retired full-page form did. */
         MockHttpServletResponse legacyReplay(MockHttpServletRequest request) throws Exception {
             var response = new MockHttpServletResponse();
-            var legacy = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
-            legacy.setAction("updateAndPrint");
-            assertThat(legacy.execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
+            var legacy = newController(RxWriteScriptController.class);
+            assertThat(legacy.execute(request, response)).isEqualTo(PageSupport.NONE);
             return response;
-        }
-
-        /** Posts {@code request} to the programmatic save entry point with the workspace resolved. */
-        com.fasterxml.jackson.databind.JsonNode saveDrug(MockHttpServletRequest request) throws Exception {
-            var response = new MockHttpServletResponse();
-            var action = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
-            try (var resolver = mockStatic(RxSessionBeanResolver.class)) {
-                resolver.when(() -> RxSessionBeanResolver.resolve(request)).thenReturn(bean);
-                resolver.when(() -> RxSessionBeanResolver.isRequestForBeanPatient(request, bean)).thenReturn(true);
-                action.saveDrug(request, response);
-            }
-            assertThat(response.getStatus()).isEqualTo(409);
-            return new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         }
 
         /** Everything a second save would add to. */
@@ -489,7 +483,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
     }
 
     @Test void shouldRenderEarlierVersionRecovery_whenTheLegacyFormResubmitsEditedFields() throws Exception {
-        try (var saved = new SavedDraft()) {
+        try (var saved = new SavedDraft(true)) {
             String before = saved.storedRows();
             var messages = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
 
@@ -510,7 +504,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
     }
 
     @Test void shouldTreatTheDrugMethodAsContent_whenTheLegacyFormIsResubmitted() throws Exception {
-        try (var saved = new SavedDraft()) {
+        try (var saved = new SavedDraft(true)) {
             // On the legacy form "method" is the drug's method (Take, Apply, ...), not SearchDrug3's
             // search filter, so there a change to it is a change to the prescription.
             var otherMethod = saved.submission("1 tab PO OD"); otherMethod.addParameter("method", "Apply");
@@ -521,20 +515,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             assertThat(page.select("p[role=alert]").text()).isEqualTo(messages.getString("oscarRx.saveEarlierVersionSaved"));
             // The same field on the SearchDrug3 save is its search filter and changes nothing.
             assertThat(saved.replay(otherMethod, null).path("error").asText()).isEqualTo("RX_ALREADY_SAVED");
-        }
-    }
-
-    @Test void shouldTellReplayFromEdit_whenTheProgrammaticSaveSeesASavedDraft() throws Exception {
-        try (var saved = new SavedDraft()) {
-            String before = saved.storedRows();
-
-            var unchanged = saved.saveDrug(saved.submission("1 tab PO OD"));
-            var edited = saved.saveDrug(saved.submission("2 tabs PO BID"));
-
-            assertThat(unchanged.path("error").asText()).isEqualTo("RX_ALREADY_SAVED");
-            assertThat(edited.path("error").asText()).isEqualTo("RX_SAVED_EARLIER_VERSION");
-            assertThat(edited.path("scriptId").asInt()).isEqualTo(saved.scriptId);
-            assertThat(saved.storedRows()).isEqualTo(before);
         }
     }
 
@@ -580,7 +560,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             try (var access = mockStatic(io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess.class)) {
                 access.when(() -> io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess
                         .resolveForWrite(any(), eq(inlineRequest), eq("_rx"), eq("w"))).thenReturn(saved.bean);
-                assertThat(newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class)).updateProperty(inlineRequest, inlineResponse)).isNull();
+                assertThat(newController(RxWriteScriptController.class).updateProperty(inlineRequest, inlineResponse)).isNull();
             }
             assertThat(saved.card.getDuration()).isEqualTo("14");
             assertThat(saved.card.getCalculationSequence()).isEqualTo(1);

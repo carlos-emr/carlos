@@ -1068,27 +1068,6 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should neither save nor archive when the stash is empty")
-    void shouldSkipSaveAndArchival_whenStashEmpty() {
-        RxSessionBean bean = stageReRxSession(1001);
-        bean.getReRxDrugIdList().add("3003");
-        addRequestParameter("demographicNo", "1001");
-
-        try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.saveDrug(getMockRequest(), mockResponse);
-
-            logAction.verifyNoInteractions();
-        }
-
-        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
-        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
-        verify(mockDrugDao, never()).merge(any(Drug.class));
-        assertThat(getMockRequest().getAttribute("scriptId")).isNull();
-        // The ReRx selection survives so the prescriber can still stage it.
-        assertThat(bean.getReRxDrugIdList()).containsExactly("3003");
-    }
-
-    @Test
     @DisplayName("should archive the re-prescribed sources once and clear the ReRx list when the stash is persisted")
     void shouldArchiveSourcesAndClearReRxList_whenStashPersisted() {
         // persistStash is the one persistence every save path uses (updateSaveAllDrugs,
