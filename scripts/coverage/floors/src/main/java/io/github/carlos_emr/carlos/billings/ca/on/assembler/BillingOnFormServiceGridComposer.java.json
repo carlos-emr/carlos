@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormServiceGridComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 145,
-    "lines": 72.41,
-    "instructions": 73.03,
-    "branches": 70.37,
-    "sourceBlob": "4109f99ecc7bbf4ab5ad87d821057f076ee1d020"
+    "executableLines": 139,
+    "lines": 85.61151079136691,
+    "instructions": 86.11111111111111,
+    "branches": 76.47058823529412,
+    "sourceBlob": "230fdc6ebb0ce3745ee81028fdf46d50907f106a"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d162fe1189402b52ae74e8df1e9587dc4de2432062422d47942380fc7894541"
 }
