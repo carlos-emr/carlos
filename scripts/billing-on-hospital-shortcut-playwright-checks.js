@@ -271,8 +271,8 @@ async function workflow(s) {
     h.assert(PAGE1.test(new URL(page1.url()).pathname), 'The popup is not the shortcut page-1 route');
     const form = page1.locator('form[name="titlesearch"]');
     await form.waitFor();
-    h.assert((await form.getAttribute('action')).endsWith('/billing/CA/ON/BillingShortcutPg2Save'),
-      'Page 1 does not post to the shortcut save route');
+    h.assert(CONFIRMATION.test(await form.getAttribute('action')),
+      'Page 1 does not post to the Confirmation');
     h.assert((await page1.locator('body').innerText()).includes(marker), 'Page 1 does not name the open patient');
     await ui.csrfTokenPresent(page1, { selector: 'form[name="titlesearch"] input[name="CSRF-TOKEN"]' });
   });
