@@ -37,7 +37,7 @@ test('shouldReloadTheSelectedNote_whenAnotherNoteWasSelectedAfterTheRxFlow', () 
   assert.deepEqual(params.getAll('forceNote'), ['true']);
   assert.equal(params.has('openingNote'), false);
   assert.equal(params.get('demographicNo'), '2');
-  assert.equal(params.get('method'), 'edit');
+  assert.equal(params.has('method'), false);
 });
 
 test('shouldReopenTheOpeningNote_whenTheEditorStillHoldsIt', () => {

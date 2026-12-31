@@ -2,10 +2,10 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementCPP;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -244,47 +244,41 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(billing.get("start_time")).isIn(before, after);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "submitChangeDiagnosis"})
-    void shouldPrepareRequestOwnedBillingAfterSaveOrDiagnosisDispatchReturnsView(String method) throws Exception {
-        List<MockHttpServletRequest> completedRequests = new ArrayList<>();
-        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
-        when(manager.isClientInProgramDomain("999998", "202")).thenReturn(true);
+    @Test
+    void shouldSendTheBillingLinkOfItsOwnPatient_whenAnIssueChangeShowsTheEditorAgain() throws Exception {
+        CaseManagementIssueDAO patientIssues = createAndRegisterMock(CaseManagementIssueDAO.class);
+        when(manager.canWriteIssue(any(), any(), anyInt())).thenReturn(true);
+        List<MockHttpServletRequest> completed = new ArrayList<>();
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             for (String patient : new String[]{"101", "202"}) {
-                ChartProgramContext.remember(request(patient), "7");
                 MockHttpServletRequest request = request(patient);
-                request.setParameter("method", method);
-                // These handlers populate "from" before returning the full editor view.
-                request.setAttribute("from", "casemgmt");
-                CaseManagementEntryController action = action(request);
-                // Persistence and diagnosis changes have separate coverage; execute's lifecycle is real.
-                if (method.equals("save")) doReturn("view").when(action).save(any(), any());
-                else doReturn("view").when(action).submitChangeDiagnosis(any(), any(), any());
-                assertThat(request.getAttribute("billing_url")).isNull();
-                assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("view");
-                if (method.equals("save")) verify(action).save(any(), any());
-                else verify(action).submitChangeDiagnosis(any(), any(), any());
-                verify(action, never()).edit(any(), any());
-                assertThat(billingParameters(request)).containsEntry("demographic_no", patient)
-                        .doesNotContainKey("demographic_name")
-                        .containsEntry("appointment_no", patient.equals("101") ? "9001" : "9002");
+                Issue catalogue = new Issue();
+                catalogue.setId(51L);
+                CaseManagementIssue issue = new CaseManagementIssue();
+                issue.setId(Long.valueOf(patient));
+                issue.setDemographic_no(Integer.valueOf(patient));
+                issue.setIssue(catalogue);
+                issue.setIssue_id(catalogue.getId());
+                when(patientIssues.findById(issue.getId())).thenReturn(issue);
+                CheckBoxBean listed = new CheckBoxBean();
+                listed.setIssue(issue);
+                CaseManagementEntryFormBean editor = new CaseManagementEntryFormBean();
+                editor.setIssueCheckList(new ArrayList<>(List.of(listed)));
+                session.setAttribute("caseManagementEntryForm" + patient, editor);
+                request.setParameter("caseIssueId", patient + ":51");
+                request.setParameter("issueResolved", "true");
+
+                assertThat(action(request).issueChange(request, response)).isEqualTo("view");
+
                 assertThat(session.getAttribute("billing_url")).isNull();
-                completedRequests.add(request);
+                completed.add(request);
             }
         }
-        assertThat(billingParameters(completedRequests.get(0))).containsEntry("demographic_no", "101")
+        assertThat(billingParameters(completed.get(0))).containsEntry("demographic_no", "101")
                 .doesNotContainKey("demographic_name").containsEntry("appointment_no", "9001");
-        if (method.equals("save")) {
-            verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "7");
-            verify(manager).hasAccessRight("note-read-only", "access", "999998", "202", "7");
-            verify(manager).isClientInProgramDomain("999998", "101");
-            verify(manager).isClientInProgramDomain("999998", "202");
-            verifyNoMoreInteractions(manager);
-        } else {
-            verifyNoInteractions(manager);
-        }
+        assertThat(billingParameters(completed.get(1))).containsEntry("demographic_no", "202")
+                .doesNotContainKey("demographic_name").containsEntry("appointment_no", "9002");
     }
 
     @Test
@@ -541,7 +535,9 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
 
         assertThat(entry.cancel(request, response)).isEqualTo("windowClose");
 
-        if ("no-id".equals(state)) verify(manager).deleteTmpSave("999998", "101", "0");
+        // An editor that names no draft has none, and leaves those of other editors alone.
+        verify(manager, never()).deleteTmpSave(any(), any(), any());
+        if ("no-id".equals(state)) verify(manager, never()).discardTmpSave(any(), any(), any(), anyInt());
         else verify(manager).discardTmpSave("999998", "101", "0", 42);
         if ("discarded".equals(state)) assertThat(form.selectedDraftId()).isNull();
         else assertThat(form.selectedDraftId()).isEqualTo("replaced".equals(state) ? 43 : 42);
@@ -1232,6 +1228,56 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             verify(manager).getEditors(rendered.getCaseNote());
         }
         assertThat(original.getIssues()).as("the note being edited elsewhere keeps its issues").containsExactly(patientIssue);
+    }
+
+    /** Two diagnoses of different coding systems can have the same code. */
+    @Test
+    void shouldTickTheIssueOfTheNote_whenAnotherDiagnosisHasTheSameCode() throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        session.setAttribute("newCaseManagement", "false");
+        List<CaseManagementIssue> issues = java.util.stream.LongStream.of(8, 9).mapToObj(diagnosis -> {
+            Issue catalogue = new Issue();
+            catalogue.setId(diagnosis);
+            catalogue.setCode("250");
+            CaseManagementIssue issue = new CaseManagementIssue();
+            issue.setId(diagnosis + 70);
+            issue.setIssue_id(diagnosis);
+            issue.setIssue(catalogue);
+            return issue;
+        }).toList();
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("FAKE note about the second diagnosis");
+        original.setHistory("FAKE history");
+        original.getIssues().add(issues.getLast());
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        doAnswer(call -> {
+            for (CaseManagementIssue issue : issues) {
+                CheckBoxBean box = new CheckBoxBean();
+                box.setIssue(issue);
+                box.getIssueDisplay().code = "250";
+                call.<List<CheckBoxBean>>getArgument(2).add(box);
+            }
+            return null;
+        }).when(issueLists).addLocalIssues(any(), any(), any(), any(), anyBoolean(), any());
+
+        try (var props = mockStatic(CarlosProperties.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit(request, response)).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) session.getAttribute(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getIssueCheckList()).extracting(box -> box.getIssue().getIssue_id() + " " + box.getChecked())
+                .containsExactly("8 off", "9 on");
     }
 
     /** The include-issues setting of the locked note does not follow into the new note. */

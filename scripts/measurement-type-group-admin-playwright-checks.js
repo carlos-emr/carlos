@@ -29,6 +29,7 @@ const h = require('./lib/playwright-harness');
 const {clickOpensPopupOrNavigates} = require('./lib/playwright-ui');
 const {revealAuditLink} = require('./lib/playwright-link-audit');
 const {runWorkflow} = require('./lib/workflow-session');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 const ROUTE = '/encounter/oscarMeasurements/';
 
@@ -40,7 +41,7 @@ function consumeUnloadBeacons(recorder, mark) {
   for (let i = recorder.requestFailures.length - 1; i >= mark; i--) {
     const entry = recorder.requestFailures[i];
     if (entry.resourceType === 'ping' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')
+        && isLeavingBeacon(entry.url)
         && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
       recorder.requestFailures.splice(i, 1);
     }

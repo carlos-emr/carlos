@@ -18,11 +18,10 @@ const h = require('./lib/playwright-harness');
 const b = require('./lib/boundary-values');
 const { runWorkflow } = require('./lib/workflow-session');
 const { noteContents, waitVisible } = require('./echart-note-lifecycle-playwright-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const NOTE = 'textarea[name="caseNote_note"]';
-const isEntry = method => response => response.request().method() === 'POST'
-  && /\/CaseManagementEntry(\?|$)/.test(response.url())
-  && new URLSearchParams(response.request().postData() || '').get('method') === method;
+const isEntry = method => response => isNotePost(response.request(), method);
 
 async function openSavedNoteEditor(chart, noteId) {
   h.assert(/^[1-9]\d*$/.test(String(noteId)), 'The saved note has no valid identity');

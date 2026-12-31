@@ -23,6 +23,7 @@
 'use strict';
 const h = require('./playwright-harness');
 const { expectValue } = require('./workflow-session');
+const { noteOperation } = require('./chart-note-addresses');
 
 async function checkAutosaveTimeout(s, { chart, patient, otherPatient, isAutosave, drafts, autosave, pause }) {
   await s.step('a stalled autosave times out visibly and releases the guard for a real retry', async () => {
@@ -31,7 +32,7 @@ async function checkAutosaveTimeout(s, { chart, patient, otherPatient, isAutosav
     const text = `${s.marker}-native-timeout-retry`;
     await chart.locator('textarea[name="caseNote_note"]').fill(text);
     const before = { failures: new Set(s.recorder.requestFailures), console: new Set(s.recorder.consoleIssues) };
-    const match = url => url.pathname.endsWith('/CaseManagementEntry');
+    const match = url => noteOperation(url.href) === 'saveDraft';
     const ownedAutosave = request => {
       if (!isAutosave(request)) return false;
       const fields = new URLSearchParams(request.postData() || '');

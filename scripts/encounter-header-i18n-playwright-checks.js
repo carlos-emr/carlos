@@ -84,6 +84,7 @@ const {
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
+const { noteOperation } = require('./lib/chart-note-addresses');
 
 /*
  * Supported languages plus an unsupported first preference with a French fallback.
@@ -195,7 +196,7 @@ function parseInitialHeader(html) {
 
 function isChartNavigation(request) {
   // An initial popup navigation may exist before Playwright can associate its frame.
-  return request.isNavigationRequest() && new URL(request.url()).pathname.endsWith('/CaseManagementEntry');
+  return request.isNavigationRequest() && noteOperation(request.url()) === 'openChart';
 }
 
 async function readInitialChartHeader(requests, chartPage) {

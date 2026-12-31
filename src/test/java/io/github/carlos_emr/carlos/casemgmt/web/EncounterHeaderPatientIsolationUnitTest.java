@@ -105,13 +105,12 @@ class EncounterHeaderPatientIsolationUnitTest {
     @Test
     @DisplayName("should name the requested chart while the session still holds another window's chart")
     void shouldReturnRequestedPatient_whenSessionBeanBelongsToAnotherChart() {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/CaseManagementEntry");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/CaseManagementEntrySetUpMainEncounter");
         request.setSession(new MockHttpSession());
         EctSessionBean otherWindow = new EctSessionBean();
         otherWindow.demographicNo = "202";
         request.getSession().setAttribute("EctSessionBean", otherWindow);
         EncounterPatientContext.rememberEncounter(request, otherWindow);
-        request.setParameter("method", "setUpMainEncounter");
         request.setParameter("demographicNo", "101");
 
         assertThat(EncounterPatientContext.requireDemographicNo(request)).isEqualTo("101");
@@ -120,7 +119,7 @@ class EncounterHeaderPatientIsolationUnitTest {
     @Test
     @DisplayName("should refuse a banner request that names no patient instead of borrowing the session's")
     void shouldRejectBannerRequest_whenNoPatientIsNamed() {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/CaseManagementEntry");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/CaseManagementEntrySetUpMainEncounter");
         request.setSession(new MockHttpSession());
         EctSessionBean otherWindow = new EctSessionBean();
         otherWindow.demographicNo = "202";

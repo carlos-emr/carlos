@@ -211,15 +211,16 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
 
     @Override
     public void saveAndUpdateCaseIssues(List<CaseManagementIssue> issuelist) {
-        for (CaseManagementIssue cmi : issuelist) {
-            CaseManagementIssue stored = cmi.getId() == null || cmi.getId() <= 0 || entityManager().contains(cmi)
-                    ? null : entityManager().find(CaseManagementIssue.class, cmi.getId());
-            if (stored != null) {
-                if (stored.getIssue_id() != cmi.getIssue_id()) org.hibernate.Hibernate.initialize(stored.getIssue());
-                cmi.takeOver(stored);
-            }
-            write(cmi);
-        }
+        // Locked, because the transaction may have read the row before another one has replaced its diagnosis. In the order of
+        // the ids: two editors that list the same issues then never wait for each other.
+        issuelist.stream().filter(cmi -> cmi.getId() != null && cmi.getId() > 0 && !entityManager().contains(cmi))
+                .sorted(java.util.Comparator.comparing(CaseManagementIssue::getId)).forEach(cmi -> {
+                    CaseManagementIssue stored = findForUpdate(cmi.getId());
+                    if (stored == null) return;
+                    if (stored.getIssue_id() != cmi.getIssue_id()) org.hibernate.Hibernate.initialize(stored.getIssue());
+                    cmi.takeOver(stored);
+                });
+        issuelist.forEach(this::write);
     }
 
     @Override

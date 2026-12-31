@@ -72,6 +72,7 @@
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 const { settleOperations } = require('./graceful-signal-cancellation');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 // Long enough to wrap several times in an 84-column editor at any chart width.
 const LONG_PARAGRAPH_WORDS = 90;
@@ -149,8 +150,7 @@ async function typeInto(editor, text) {
 
 async function clickAndExpectSave(chart, selector, method) {
   const [response] = await Promise.all([
-    chart.waitForResponse((r) => r.request().method() === 'POST' && /\/CaseManagementEntry/.test(r.url())
-      && new URLSearchParams(r.request().postData() || '').get('method') === method, { timeout: 30000 }),
+    chart.waitForResponse((r) => isNotePost(r.request(), method), { timeout: 30000 }),
     chart.locator(selector).first().click(),
   ]);
   h.assert(response.status() < 400, `${method} returned HTTP ${response.status()}`);
@@ -218,8 +218,7 @@ function submittedBreaks(value) {
  * ordering; other editor probes wait here so they can inspect the completed form state.
  */
 async function openEditorAndSettle(chart, open) {
-  const isPost = (r, method) => r.request().method() === 'POST' && /\/CaseManagementEntry/.test(r.url())
-    && new URLSearchParams(r.request().postData() || '').get('method') === method;
+  const isPost = (r, method) => isNotePost(r.request(), method);
   const issueList = chart.waitForResponse((r) => isPost(r, 'edit'), { timeout: 30000 });
   const issuesPanel = chart.waitForResponse((r) => /\/encounter\/displayIssues/.test(r.url()), { timeout: 30000 });
   // Settle both waits together: awaiting one while the other is pending lets a second timeout
@@ -236,8 +235,7 @@ async function openEditorAndSettle(chart, open) {
  * closes itself when it is done.
  */
 async function signAndSave(chart, typed) {
-  const posted = chart.waitForRequest((r) => r.method() === 'POST' && /\/CaseManagementEntry/.test(r.url())
-    && new URLSearchParams(r.postData() || '').get('method') === 'saveAndExit', { timeout: 30000 });
+  const posted = chart.waitForRequest((r) => isNotePost(r, 'saveAndExit'), { timeout: 30000 });
   const closed = chart.waitForEvent('close', { timeout: 30000 }).then(() => true).catch(() => false);
   await clickAndExpectSave(chart, '#signSaveImg', 'saveAndExit');
   const postedNote = new URLSearchParams((await posted).postData() || '').get('caseNote_note') || '';
@@ -251,12 +249,10 @@ async function saveWithDelayedIssues(chart, open, prepare, save, { preserveEdito
   let releaseEdit; let releasePanel; let saves = 0;
   const editGate = new Promise(resolve => { releaseEdit = resolve; });
   const panelGate = new Promise(resolve => { releasePanel = resolve; });
-  const method = request => new URLSearchParams(request.postData() || '').get('method');
-  const isEdit = request => request.method() === 'POST' && /\/CaseManagementEntry/.test(request.url())
-    && method(request) === 'edit';
+  const isEdit = request => isNotePost(request, 'edit');
   const isPanel = request => /\/encounter\/displayIssues/.test(request.url());
   const record = request => {
-    if (/\/CaseManagementEntry/.test(request.url()) && ['save', 'saveAndExit', 'ajaxsave'].includes(method(request))) saves++;
+    if (['save', 'saveAndExit', 'saveBeforeSwitch'].some(operation => isNotePost(request, operation))) saves++;
   };
   const delay = async route => {
     if (isEdit(route.request())) await editGate;
@@ -397,7 +393,7 @@ async function workflow(session, { legacyOnly = false } = {}) {
           previousEditor = await activeEditor(chart).getAttribute('id');
           await typeInto(activeEditor(chart), text);
         },
-        () => clickAndExpectSave(chart, '#newNoteImg', 'ajaxsave'),
+        () => clickAndExpectSave(chart, '#newNoteImg', 'saveBeforeSwitch'),
         { preserveEditor: true });
       await chart.waitForFunction(oldId => {
         const editor = document.querySelector('#encMainDiv textarea[name="caseNote_note"]');
@@ -415,8 +411,7 @@ async function workflow(session, { legacyOnly = false } = {}) {
     const issuesBefore = await chart.locator('#noteIssues').innerHTML();
     let intercepted = 0;
     const failSave = async route => {
-      const method = new URLSearchParams(route.request().postData() || '').get('method');
-      if (method === 'ajaxsave') {
+      if (isNotePost(route.request(), 'saveBeforeSwitch')) {
         intercepted++;
         await route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Controlled missing save acknowledgement</p>' });
       } else await route.continue();
@@ -424,7 +419,7 @@ async function workflow(session, { legacyOnly = false } = {}) {
     await chart.route('**/CaseManagementEntry*', failSave);
     try {
       const dialogs = await h.withExpectedDialogs(chart, async () => {
-        await clickAndExpectSave(chart, '#newNoteImg', 'ajaxsave');
+        await clickAndExpectSave(chart, '#newNoteImg', 'saveBeforeSwitch');
         await chart.waitForFunction(() => !noteSwitchSavePending);
       });
       h.assert(intercepted === 1, 'The failure control must intercept exactly one save');
@@ -440,7 +435,7 @@ async function workflow(session, { legacyOnly = false } = {}) {
       await chart.unroute('**/CaseManagementEntry*', failSave);
     }
     const dialogs = await h.withExpectedDialogs(chart, async () => {
-      await clickAndExpectSave(chart, '#newNoteImg', 'ajaxsave');
+      await clickAndExpectSave(chart, '#newNoteImg', 'saveBeforeSwitch');
       await chart.waitForFunction(oldId => {
         const editor = document.querySelector('#encMainDiv textarea[name="caseNote_note"]');
         return editor && editor.id !== oldId && issueUpdatesPending === 0;
@@ -509,7 +504,7 @@ async function workflow(session, { legacyOnly = false } = {}) {
     // submitted from it.
     const url = new URL(`${session.config.baseUrl}/CaseManagementEntry`);
     url.search = new URLSearchParams({
-      method: 'edit', from: 'casemgmt', noteId: first.noteId, demographicNo: patient, providerNo: session.provider,
+      from: 'casemgmt', noteId: first.noteId, demographicNo: patient, providerNo: session.provider,
     }).toString();
     await settleMasterRecord(session);
     const [page] = await Promise.all([

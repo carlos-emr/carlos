@@ -23,7 +23,7 @@
 <%--
   Purpose: Displays the filtered provider or patient tickler queue.
   Features: Filters and updates ticklers, opens attachments, and edits linked
-  clinical notes. Note saves POST to CaseManagementEntry; a failed save keeps
+  clinical notes. Note saves POST to CaseManagementEntryTicklerNoteSave; a failed save keeps
   the editor open and displays the localized failure message.
   Parameters: demoview selects a patient; providerview, assignedTo, mrpview,
   ticklerview, xml_vdate and xml_appointment_date filter the queue.
@@ -617,9 +617,8 @@
             function saveNoteDialog() {
                 jQuery.ajax({
                     type: 'POST',
-                    url: ctx + '/CaseManagementEntry',
+                    url: ctx + '/CaseManagementEntryTicklerNoteSave',
                     data: {
-                        method: "ticklerSaveNote",
                         noteId: document.getElementById('tickler_note_noteId').value,
                         value: document.getElementById('tickler_note').value,
                         demographicNo: document.getElementById('tickler_note_demographicNo').value,

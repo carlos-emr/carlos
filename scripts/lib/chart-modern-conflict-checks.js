@@ -55,7 +55,7 @@ const formIdentity = chart => chart.evaluate(() => {
   const form = document.forms.caseManagementEntryForm;
   return { patient: String(demographicNo), provider: String(providerNo), program: String(case_program_id),
     noteId: String(form.elements.noteId.value), token: form.elements.chartContext.value,
-    csrf: CarlosAjax.getCsrfToken(), endpoint: new URL(chartActionUrl('/CaseManagementEntry'), location.href).href,
+    csrf: CarlosAjax.getCsrfToken(), endpoint: new URL(noteActionUrl('releaseNoteLock'), location.href).href,
     message: draftSaveConflictMessage, timeOrigin: performance.timeOrigin, url: location.href };
 });
 
@@ -147,7 +147,7 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
           if (request.frame().page() !== chart || request.method() !== 'POST' || request.url() !== form.endpoint) {
             releaseErrors.push('Native release left its owned page or signed endpoint');
           } else if (item.bodyAvailable && !(same([...fields.keys()].sort(),
-            ['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo']) && fields.get('method') === 'releaseNoteLock'
+            ['CSRF-TOKEN', 'demographicNo', 'noteId', 'providerNo'])
             && fields.get('demographicNo') === patient && fields.get('providerNo') === s.provider
             && fields.get('noteId') === form.noteId && fields.get('CSRF-TOKEN') === form.csrf)) {
             releaseErrors.push('Native release payload differs from the owned form');

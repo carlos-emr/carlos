@@ -90,7 +90,8 @@ public interface CaseManagementIssueDAO extends io.github.carlos_emr.carlos.comm
 
     /**
      * Saves the issues that an editor lists. Of an issue that is stored already, only the status is written that the editor has
-     * changed: the diagnosis is that of the row, see {@link CaseManagementIssue#takeOver}.
+     * changed: the diagnosis is that of the row, see {@link CaseManagementIssue#takeOver}. The rows stay locked until the
+     * transaction ends.
      *
      * <p>Note saves pass every issue the editor lists, changed or not. An issue whose own values
      * are unchanged is not written and keeps its {@code update_date}.</p>

@@ -160,7 +160,7 @@
                             <c:when
                                     test="${(!note.signed) and (requestScope.readonly=='false')}">
                                 <c:url
-                                        value="/CaseManagementEntry?method=edit&from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                        value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                         var="notesURL"/>
                                 <img src="${carlos:forHtmlAttribute(ctx)}/images/edit_white.png"
                                      title="Edit/Sign Note" style="cursor: pointer"
@@ -169,7 +169,7 @@
                             <c:when
                                     test="${note.signed and param.providerNo eq note.providerNo}">
                                 <c:url
-                                        value="/CaseManagementEntry?method=edit&from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                        value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                         var="notesURL"/>
                                 <img src="${carlos:forHtmlAttribute(ctx)}/images/edit_white.png"
                                      title="Edit Note" style="cursor: pointer"
@@ -243,14 +243,14 @@
                                     <td width="93%"><c:if
                                             test="${(!note.signed) and (requestScope.readonly=='false')}">
                                         <c:url
-                                                value="/CaseManagementEntry?method=edit&from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                                value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                                 var="notesURL"/>
                                         <input type="button" value="Edit and Sign"
                                                onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')">
                                     </c:if> <c:if
                                             test="${note.signed and param.providerNo eq note.providerNo}">
                                         <c:url
-                                                value="/CaseManagementEntry?method=edit&from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                                value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                                 var="notesURL"/>
                                         <input type="button" value="Edit This Note"
                                                onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')">

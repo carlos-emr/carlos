@@ -504,7 +504,7 @@
     </div>
 </div>
 <%-- Insert smart note templates here --%>
-<form name="caseManagementEntryForm" id="caseManagementEntryForm" action="<%=request.getContextPath()%>/CaseManagementEntry" method="post">
+<form name="caseManagementEntryForm" id="caseManagementEntryForm" action="<%=request.getContextPath()%>/CaseManagementEntrySave" method="post">
         <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
         <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
         <% } %>
@@ -546,7 +546,6 @@
     <input type="hidden" name="providerview" value="<carlos:encode value='<%= provView %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="toBill" id="toBill" value="false">
     <input type="hidden" name="from" value="casemgmt">
-    <input type="hidden" name="method" value="save">
     <input type="hidden" name="change_diagnosis" value="${carlos:forHtmlAttribute(change_diagnosis)}">
     <input type="hidden" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(changeDiagnosisIssueId)}">
     <input type="hidden" name="newIssueId" id="newIssueId">
@@ -690,6 +689,6 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-9VAUjSDo7hHODvayCyb3a7FXrfMmoBACNQzhMOyDhsgT19x7yOlSvwuuatXRGtbH"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-8zZgkO/s8KcrWJdrakMPdY9A/Z5anXt591k7vArAqwz/cd7wrF5bmU+rbbtDh2oY"></script>
 <%-- Only a fully rendered panel may replace the live editor. --%>
 <!--carlos-chart-panel-end-->

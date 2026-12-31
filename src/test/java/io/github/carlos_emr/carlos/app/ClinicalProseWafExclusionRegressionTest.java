@@ -244,7 +244,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 // The message box of the eReferral page.
                 Arguments.of("1186", "/carlos/ereferral/sendMessage", "POST", List.of("messageText")),
                 Arguments.of("1143", "/carlos/(?:casemgmt/ViewForward|encounter/chartspace)", "GET", List.of("reason")),
-                Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")),
+                Arguments.of("1144", "/carlos/CaseManagementEntrySetUpMainEncounter", "GET", List.of("reason")),
                 // The chart page asks for its notes with the parameters it was opened with.
                 Arguments.of("1189", "/carlos/CaseManagementEntry", "POST", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
@@ -318,10 +318,19 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1087", "/carlos/saveLabMacroPreferences", "POST", List.of("labMacroJSON.value")));
     }
 
+    /**
+     * The addresses of the chart's editor that get the text of a note. The locks, the search for issues, what the search page
+     * sends and the release of the editor do not get it, and stay fully inspected.
+     */
+    private static final List<String> NOTE_TEXT_ROUTES = Stream.of("", "IssueNoteSave", "Save", "SaveBeforeSwitch",
+                    "SaveAndExit", "SaveDraft", "DiscardDraft", "AddNewIssue", "IssueAssign", "IssueReplace", "ChangeDiagnosis",
+                    "IssueDelete", "IssueChange", "Print", "TicklerNoteSave")
+            .map(operation -> "CaseManagementEntry" + operation).toList();
+
     /** Routes whose prose rides a GET query string; everything else must chain to POST. */
     private static final List<String> GET_ROUTES = List.of(
             "/carlos/encounter/IncomingEncounter", "/carlos/tickler/ListTicklers",
-            "/carlos/(?:casemgmt/ViewForward|encounter/chartspace)", "/carlos/CaseManagementEntry");
+            "/carlos/(?:casemgmt/ViewForward|encounter/chartspace)", "/carlos/CaseManagementEntrySetUpMainEncounter");
 
     @ParameterizedTest(name = "rule {0}: {2} {1}")
     @MethodSource({"exemptedProseRoutes", "exemptedProseRoutesOutsideSurvey"})
@@ -533,9 +542,7 @@ class ClinicalProseWafExclusionRegressionTest {
         assertThat(routes).as("1099 lists each route once").hasSameSizeAs(routeList);
 
         Set<String> expected = new HashSet<>();
-        expected.add("CaseManagementEntry");
-        // The print window sends the open editor along, with its unsaved text.
-        expected.add("CaseManagementEntryPrint");
+        expected.addAll(NOTE_TEXT_ROUTES);
         expected.add("eform/addEForm");
         // The Rourke Baby Record 2014 eForm posts the same form to the growth-graph print as to the save.
         expected.add("eform/efmPrintPDF");
@@ -586,14 +593,14 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("encounter reason should only be exempted on the unique setup operation")
-    void shouldLimitEncounterReason_toUniqueSetupOperation() throws IOException {
-        String rule = readExclusionRule("1144");
-        assertThat(rule)
-                .contains("SecRule &ARGS:method \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:method \"@streq setUpMainEncounter\"");
-        assertThat(rule.indexOf("SecRule ARGS:method"))
-                .isLessThan(rule.indexOf("ctl:ruleRemoveTargetByTag"));
+    @DisplayName("the text of a note should be exempted exactly where the chart sends its note form")
+    void shouldExemptNoteText_onlyWhereTheChartSendsIt() throws IOException {
+        Matcher uri = Pattern.compile("SecRule REQUEST_URI \"@rx \\^/carlos/\\(\\?:([^()\"]+)\\)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
+                .matcher(readExclusionRule("1010"));
+
+        assertThat(uri.find()).isTrue();
+        assertThat(uri.group(1).split("\\|")).containsExactlyInAnyOrderElementsOf(NOTE_TEXT_ROUTES);
+        assertThat(readExclusionRule("1144")).doesNotContain("ARGS:method");
     }
 
     @Test

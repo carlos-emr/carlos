@@ -100,7 +100,7 @@ test('reading the token through the helper and sending it by beacon is inside th
   const beacon = `
     <html><body><script>
       var t = CarlosAjax.getCsrfToken();
-      navigator.sendBeacon('/carlos/CaseManagementEntry', new Blob(['method=releaseNoteLock&CSRF-TOKEN=' + t]));
+      navigator.sendBeacon('/carlos/CaseManagementEntryReleaseNoteLock', new Blob(['noteId=0&CSRF-TOKEN=' + t]));
     </script></body></html>`;
   const verdict = auditSource('beacon.jsp', beacon);
   assert.ok(verdict, 'a beacon carrying the helper-read token is judged');

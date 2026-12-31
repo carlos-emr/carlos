@@ -297,7 +297,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         doReturn("").when(action).getDemoAge(anyString());
         doReturn("").when(action).getDemoDOB(anyString());
 
-        assertThat(action.addNewIssue(request)).isEqualTo("IssueSearch");
+        assertThat(action.addNewIssue(request, response)).isEqualTo("IssueSearch");
 
         assertThat(form.getCaseNote_note()).isEqualTo("Edited FAKE note");
         assertThat(form.getCaseNote().getObservation_date()).isEqualTo(STORED_DATE);
@@ -306,9 +306,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepThePostedEncounterTypeOnTheSelectedNoteOnly_whenRefreshingIssues(boolean hasNote) throws Exception {
-        var posted = new CaseManagementNote();
-        posted.setEncounter_type("office");
-        action.setCaseNote(posted);
+        request.setParameter("caseNote.encounter_type", "office");
         if (!hasNote) form.setCaseNote(null);
 
         assertThat(addIssue()).isEqualTo("view");
@@ -322,7 +320,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         stubPatientDisplay();
         var found = new CheckIssueBoxBean();
         found.getIssue().setId(52L);
-        action.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
+        form.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
         request.setParameter("issueId", "52");
         return action.issueAdd(request, response, PageRequests.messages());
     }
@@ -421,7 +419,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
                 assertThat(form.getIssueCheckList()).containsExactly(entry);
                 assertThat(entry.getIssue().isCertain()).isTrue();
                 assertThat(entry.getIssueDisplay().getCertain()).isEqualTo("certain");
-                verify(manager).saveIssueStatus(same(entry.getIssue()));
+                verify(manager).saveIssueStatus(argThat(saved -> saved.getId() == 71L && saved.isCertain()));
                 verify(manager, never()).deleteUnusedIssue(any());
             } else {
                 verify(manager).deleteUnusedIssue(entry.getIssue());

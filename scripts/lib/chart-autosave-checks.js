@@ -24,11 +24,10 @@
 const h = require('./playwright-harness');
 const { expectValue } = require('./workflow-session');
 const { checkLegacyFullFormIsolation } = require('./legacy-full-form-save-checks');
+const { isNotePost, noteAddress, noteOperation, openNewClassicNote } = require('./chart-note-addresses');
 
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
-const isAutosave = request => request.method() === 'POST'
-  && new URL(request.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(request.postData() || '').get('method') === 'autosave';
+const isAutosave = request => isNotePost(request, 'saveDraft');
 
 let failureSequence = 0;
 /** A real database failure restricted to one owned patient's exact draft and provider. */
@@ -69,15 +68,12 @@ DELIMITER ;`);
 async function checkLegacyAutosave(s, { patient, chartContext, opener = s.schedule }) {
   const { context, config, sql, provider, marker, recorder } = s;
   h.assert(/^[1-9]\d*$/.test(patient) && chartContext, 'Legacy autosave needs an owned chart context');
-  const url = h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
-    method: 'edit', note_edit: 'new', from: 'casemgmt', demographicNo: patient,
-    providerNo: provider, chartContext, forceNote: 'true',
-  })}`);
   let editor;
   await s.step('the legacy note editor reports an actual autosave failure and saves retained text on retry', async () => {
     const opened = context.waitForEvent('page');
     opened.catch(() => {}); // Preserve the original rejection while allowing fixture cleanup.
-    await opener.evaluate(target => { window.open(target, '_blank'); }, url);
+    await openNewClassicNote(opener, h.appUrl(config.baseUrl, noteAddress('edit')), { from: 'casemgmt',
+      demographicNo: patient, providerNo: provider, chartContext, forceNote: 'true' });
     editor = await opened;
     await editor.locator(NOTE).waitFor({ state: 'visible' });
     h.assert(await editor.locator('input[name="chartContext"]').inputValue() === chartContext,
@@ -133,7 +129,7 @@ async function checkLegacyAutosave(s, { patient, chartContext, opener = s.schedu
       AND provider_no=${h.sqlString(provider)} ORDER BY id DESC LIMIT 1`, retryText,
     'Legacy retry did not save the retained clinical text');
     const acknowledged = JSON.stringify(sql.rows(draftQuery));
-    const match = address => address.pathname.endsWith('/CaseManagementEntry');
+    const match = address => noteOperation(address.href) === 'saveDraft';
     let loginPages = 0;
     const expired = route => {
       if (!isAutosave(route.request())) return route.continue();
@@ -172,7 +168,7 @@ async function checkLegacyAutosave(s, { patient, chartContext, opener = s.schedu
       } finally { await editor.unroute(match, handler); }
       // Only the 409 just fulfilled and its Chromium resource diagnostic are this probe's own evidence.
       recorder.badResponses = recorder.badResponses.filter(entry => before.responses.has(entry)
-        || !(entry.method === 'POST' && entry.status === 409 && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')));
+        || !(entry.method === 'POST' && entry.status === 409 && noteOperation(entry.url) === 'saveDraft'));
       recorder.consoleIssues = recorder.consoleIssues.filter(entry => before.console.has(entry)
         || !/^Failed to load resource:.*409/.test(entry.text));
       return editor.evaluate(() => ({ stopped: legacyAutosaveStopped, scheduled: legacyAutosaveTimer !== null }));
@@ -221,7 +217,7 @@ async function checkLegacyExistingNoteAutosave(s, { patient, chartContext, progr
         UUID(),'0',0,${h.sqlString(program)},${h.sqlString(role)})`, 'implicitly selected unsigned note');
     h.assert(/^[1-9]\d*$/.test(id), 'The selected note fixture was not created');
     const url = h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
-      method: 'edit', from: 'casemgmt', demographicNo: patient, providerNo: provider,
+      from: 'casemgmt', demographicNo: patient, providerNo: provider,
       chartContext, forceNote: 'true',
     })}`);
     const opened = context.waitForEvent('page');

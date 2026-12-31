@@ -49,13 +49,13 @@ function harness(heartbeat = valid) {
   const toolbar = ['saveImg', 'signSaveImg', 'signVerifyImg', 'billImg', 'attachImg']
     .map(id => ({ id, type: 'image', disabled: false }));
   const entryForm = {
-    method: {}, ajax: {}, chain: {}, includeIssue: {}, elements, attrs: {},
+    action: '/carlos/CaseManagementEntrySave', ajax: {}, chain: {}, includeIssue: {}, elements, attrs: {},
     querySelectorAll: selector => (selector === 'input[type="image"]' ? toolbar : []),
     get sign() { return elements.sign; }, get verify() { return elements.verify; }, get toBill() { return elements.toBill; },
     setAttribute(name, value) { this.attrs[name] = value; },
     removeAttribute(name) { delete this.attrs[name]; },
     submit() {
-      effects.push({ submit: Object.fromEntries(elements.filter(e => !e.disabled).map(e => [e.name, e.value])) });
+      effects.push({ address: this.action, submit: Object.fromEntries(elements.filter(e => !e.disabled).map(e => [e.name, e.value])) });
       editor.value = '';
     },
   };
@@ -74,7 +74,7 @@ function harness(heartbeat = valid) {
     // The notes-pane check a saved response passes (it carries #encMainDiv).
     sessionExpiredError: 'session expired',
     DOMParser: class { parseFromString(text) { return { getElementById: id => (text.includes(`id="${id}"`) ? {} : null) }; } },
-    URL, AbortController, window: { location: { href: `${ORIGIN}/carlos/CaseManagementEntry?method=edit` } },
+    URL, AbortController, window: { location: { href: `${ORIGIN}/carlos/CaseManagementEntrySetUpMainEncounter` } },
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimeout: id => { timers[id - 1].cleared = true; },
     document: {
@@ -316,7 +316,8 @@ test('Sign & Save asks the session heartbeat without following a redirect, then 
   assert.ok(h.fetches[0].options.signal, 'the check can be cut short');
   assert.deepEqual(h.submits().map(fields => [fields.caseNote_note, fields.sign]), [[TYPED, 'on']],
     'the submission carries every control, re-enabled, with the typed note');
-  assert.equal(h.entryForm.method.value, 'saveAndExit');
+  assert.deepEqual(h.effects.filter(effect => effect.submit).map(effect => effect.address), ['/carlos/CaseManagementEntrySaveAndExit']);
+  assert.equal(h.entryForm.action, '/carlos/CaseManagementEntrySave', 'only that submission goes to the other address');
   assert.equal(h.timers[0].cleared, true);
   assert.deepEqual(h.alerts, []);
 });

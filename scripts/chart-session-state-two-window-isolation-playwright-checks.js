@@ -59,6 +59,7 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
+const { isLeavingBeacon, isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
@@ -165,8 +166,8 @@ async function settle(page, label) {
 /**
  * Reload a chart window as a user does (F5). The replaced document sends its note-lock release as a
  * beacon from its pagehide handler, and Chromium reports that beacon as an aborted "ping" because
- * the document is gone; the reloaded chart takes the lock again. Exactly those entries (a ping to
- * CaseManagementEntry, ERR_ABORTED, recorded during this reload) are the browser's doing and are
+ * the document is gone; the reloaded chart takes the lock again. Exactly those entries (a ping that
+ * leaves the editor, ERR_ABORTED, recorded during this reload) are the browser's doing and are
  * excused; every other failure stays a finding.
  */
 async function reloadChart(s, chart, label) {
@@ -178,7 +179,7 @@ async function reloadChart(s, chart, label) {
   for (let i = s.recorder.requestFailures.length - 1; i >= mark; i--) {
     const entry = s.recorder.requestFailures[i];
     if (entry.resourceType === 'ping' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')) {
+        && isLeavingBeacon(entry.url)) {
       s.recorder.requestFailures.splice(i, 1);
     }
   }
@@ -201,7 +202,7 @@ async function enterChart(s, chart, patient, encType, label) {
   for (let i = s.recorder.requestFailures.length - 1; i >= mark; i--) {
     const failure = s.recorder.requestFailures[i];
     if (failure.resourceType === 'ping' && /ERR_ABORTED/.test(failure.errorText || '')
-        && new URL(failure.url).pathname.endsWith('/CaseManagementEntry')) {
+        && isLeavingBeacon(failure.url)) {
       s.recorder.requestFailures.splice(i, 1);
     }
   }
@@ -240,9 +241,7 @@ async function saveNote(chart, text, { replace = false } = {}) {
   }
   await chart.waitForFunction(() => !window.autoSaveXhr, undefined, { timeout: TIMEOUT });
   const [saved] = await Promise.all([
-    chart.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-      && new URLSearchParams(response.request().postData() || '').get('method') === 'save', { timeout: TIMEOUT }),
+    chart.waitForResponse(response => isNotePost(response.request(), 'save'), { timeout: TIMEOUT }),
     chart.locator('#saveImg').first().click(),
   ]);
   await saved.finished();
@@ -441,7 +440,7 @@ async function writeToEncounter(s, charts, A, B) {
     for (let i = s.recorder.requestFailures.length - 1; i >= mark; i--) {
       const entry = s.recorder.requestFailures[i];
       if (entry.resourceType === 'ping' && /ERR_ABORTED/.test(entry.errorText || '')
-          && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')) {
+          && isLeavingBeacon(entry.url)) {
         s.recorder.requestFailures.splice(i, 1);
       }
     }
@@ -492,8 +491,7 @@ async function filterHandoff(s, charts, A, B, notes) {
       await route.continue();
     });
     const [applied] = await Promise.all([
-      chartA.waitForResponse(candidate => candidate.request().method() === 'POST'
-        && new URL(candidate.url()).pathname.endsWith('/CaseManagementEntry')
+      chartA.waitForResponse(candidate => isNotePost(candidate.request(), 'edit')
         && new URLSearchParams(candidate.request().postData() || '').get('ajaxview') === 'ajaxView', { timeout: TIMEOUT }),
       chartA.locator('#filter input[type="button"][data-note-action="hideFilter"]').click(),
     ]);

@@ -71,6 +71,7 @@ const {
   validateMysqlHost,
   wirePage,
 } = require('./eform-local-playwright-utils');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const config = {
   baseUrl: validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos'),
@@ -227,8 +228,7 @@ async function pressChartButton(chart, locator) {
 
 async function clickAndExpectSave(chart, selector, expectedMethod) {
   const [response] = await Promise.all([
-    chart.waitForResponse((r) => r.request().method() === 'POST' && /\/CaseManagementEntry/.test(r.url())
-      && new URLSearchParams(r.request().postData() || '').get('method') === expectedMethod, { timeout: 30000 }),
+    chart.waitForResponse((r) => isNotePost(r.request(), expectedMethod), { timeout: 30000 }),
     pressChartButton(chart, chart.locator(selector)),
   ]);
   assert(response.status() < 400, `${expectedMethod} returned HTTP ${response.status()}`);
@@ -350,7 +350,7 @@ legacyHarness.runLegacyCheck('echart-note-sign-bill',async({cancellation})=>{
     assert(await billButton.count(), 'the chart did not render the Sign Save & Bill button');
     cancellation?.throwIfCancelled();
     const [billResponse] = await Promise.all([
-      chart2.waitForResponse((r) => r.request().method() === 'POST' && /\/CaseManagementEntry/.test(r.url())
+      chart2.waitForResponse((r) => isNotePost(r.request(), 'saveAndExit')
         && new URLSearchParams(r.request().postData() || '').get('toBill') === 'true', { timeout: 30000 }),
       pressChartButton(chart2, billButton),
     ]);

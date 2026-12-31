@@ -578,7 +578,7 @@ test('shouldReplaceOnlyTraversalUriTargets_withSeparateRawAndDecodedPathsOnClini
   const chain = sourceChain('1071');
   assert.equal(chain.length, 4);
   assert.equal(chain[0].variables, 'REQUEST_URI');
-  assert.equal(chain[0].operator, '@rx ^/carlos/(?:encounter/IncomingEncounter|encounter/chartspace|tickler/ListTicklers|casemgmt/ViewForward|CaseManagementEntry)(?:[;?]|$)');
+  assert.equal(chain[0].operator, '@rx ^/carlos/(?:encounter/IncomingEncounter|encounter/chartspace|tickler/ListTicklers|casemgmt/ViewForward|CaseManagementEntry|CaseManagementEntrySetUpMainEncounter)(?:[;?]|$)');
   assert.match(chain[0].actions, /(?:^|,)phase:1(?:,|$)/);
   assert.equal(chain[1].variables, 'REQUEST_METHOD');
   assert.equal(chain[1].operator, '@streq GET');
@@ -602,7 +602,7 @@ test('shouldReplaceOnlyTraversalUriTargets_withSeparateRawAndDecodedPathsOnClini
   ]);
   const rawPath = new RegExp(capture.operator.slice('@rx '.length));
   for (const route of ['tickler/ListTicklers', 'encounter/IncomingEncounter', 'encounter/chartspace', 'casemgmt/ViewForward',
-    'CaseManagementEntry']) {
+    'CaseManagementEntry', 'CaseManagementEntrySetUpMainEncounter']) {
     for (const suffix of ['', ';/../../etc/passwd', ';slot=%3f/../../private', ';%252f%252e%252e%252fprivate',
       ';slot=/%25%32%65%25%32%65%25%32%66private', ';slot=/%25%32e%25%32e%25%32fprivate']) {
       const pathPart = `/carlos/${route}${suffix}`;

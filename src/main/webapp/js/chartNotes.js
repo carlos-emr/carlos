@@ -172,10 +172,10 @@ function initializeNoteBatch(batch) {
             return;
         }
         doscroll();
-        var params = "method=updateNoteLock&demographicNo=" + demographicNo;
+        var params = "demographicNo=" + demographicNo;
         jQuery.ajax({
             type: "POST",
-            url: chartActionUrl("/CaseManagementEntry"),
+            url: noteActionUrl("moveNoteLock"),
             data: params,
             success: function () {
                 //force save when exiting chart in case we loaded edited note in other chart

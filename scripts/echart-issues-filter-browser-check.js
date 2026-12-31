@@ -52,7 +52,7 @@ const html = `<!doctype html><html><body>
     let issueResponse = validIssueResponse;
     await page.route('http://echart.test/**', async route => {
       const url = new URL(route.request().url());
-      if (url.pathname === '/CaseManagementEntry') {
+      if (url.pathname === '/CaseManagementEntryIssueList') {
         queries.push(url.searchParams.get('term'));
         await route.fulfill(issueResponse);
       } else await route.fulfill({ contentType: 'text/html', body: html });
@@ -99,7 +99,7 @@ const html = `<!doctype html><html><body>
     assert.equal(await page.locator('#issueAutocomplete').inputValue(), issueName);
     assert.equal(await page.locator('#frmIssueNotes input[name="issue_id"]').count(), 0);
     await page.locator('#asgnIssues').click();
-    assert.deepEqual(await page.evaluate(() => assignments), [{method:'makeIssue',div:'sig0',id:'12'}]);
+    assert.deepEqual(await page.evaluate(() => assignments), [{method:'issueAssign',div:'sig0',id:'12'}]);
     await pick('#issueAutocompleteCPP');
     await pick('#issueAutocompleteCPP');
     const choice = page.locator('#frmIssueNotes input[name="issue_id"]');

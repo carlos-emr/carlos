@@ -86,6 +86,10 @@ addresses that CARLOS answers, so there is no copy of it here. Its columns are:
 One operation has no single successor: `/messenger?method=update` replaced all members of a group at once. Members are now
 added and removed one at a time, at `/messenger/AddMember` and `/messenger/RemoveGroupMember`.
 
+`method=edit` of `/CaseManagementEntry` opened the note editor. The address without the parameter does so now. The values
+`exit` and `issueNoteSaveJson` and the parameter `change_diagnosis=true` of `method=issueAdd` are gone; the last one is
+`/CaseManagementEntryChangeDiagnosisSave`.
+
 The [route table](../src/test/resources/mvc/page-routes.tsv) lists the methods and rights of each page.
 
 Use the new address for internal callers. Test any retained external entry point with the original parameters.
@@ -275,6 +279,15 @@ refer to the 1,284 of the old version.
 | Dnew-documents-7 | A fax that was refused, for example because no account is active or the eForm has another patient now, ended with the general failure page without a reason. A kind of fax that does not exist was a 500 | The page says why nothing was faxed. A kind that does not exist is a 400 |
 | Dnew-rx-4 | After a favourite was deleted or copied, a reload of the window offered to send the change again | The window shows the list |
 | Dnew-rx-5 | After Archive, Mark as read, Mark as unread or Unlink, opening the window of the messages again showed an error (405) | The window shows the list |
+| Dnew-chart-53 | "New Note" in the classic chart removed the draft of an earlier note. "Show Resolved Issues" and "Hide Resolved Issues" lost what was typed | A draft that waits opens first. The typed text stays |
+| Dnew-chart-54 | The classic editor did not store what was chosen for an issue: acute, certain, major, resolved | It is stored with the note, for the issues that the user may change |
+| Dnew-chart-55 | If two users worked on the issues of one patient at the same time, saving a note could undo what the other one had stored | What the other one has stored stays |
+| Dnew-chart-56 | A resolved issue that was assigned again to a note became resolved again after a click on another of its marks | It stays open |
+| Dnew-chart-57 | After a diagnosis was replaced in the chart, the ongoing concerns still showed the old one | They show the new one |
+| Dnew-chart-59 | If a patient had two diagnoses with the same code, the wrong one could be ticked in a note that was opened | The one of the note is ticked |
+| Dnew-chart-60 | "Cancel" in one editor could remove the draft of another editor of the same patient | It removes only its own draft |
+| Dnew-chart-61 | "Sign, Save & Bill" opened the bill without the status of the appointment | The bill gets it |
+| Dnew-chart-63 | The role of an issue was a text field that nothing stored. Enter in it deleted an issue | It is text |
 
 ### Administrators and packagers
 
@@ -317,6 +330,9 @@ refer to the 1,284 of the old version.
 | Dnew-admin-40 | In a schedule that alternates weekly, week A and week B changed places at some New Years, next at the one of 2028 to 2029 | The weeks are counted from the start of the schedule. Days that are stored already do not change. A period that began before 2023 follows the new count when it is saved again |
 | Dnew-admin-41 | The month sheet of the schedule led to an error page when its address had no date | It shows the current month |
 | 92 | A configured report, with its columns of patients, left no entry in the audit log | Page and file leave one each, with the number of the report and of its rows |
+| Dnew-chart-52 | The operations of the note editor were chosen by the parameter `method` of `/CaseManagementEntry`, and the firewall rules named that address | Each has an address of its own, which the rules name. `method` is refused with 400. A chart that was open during the upgrade has to be reloaded before the note is saved |
+| Dnew-chart-58 | An issue of a chart that is not known, or an issue search after the session had lost the open note, gave the error page with an incident number | 400 or 409, and nothing is stored. The page gives the typed text back |
+| Dnew-chart-62 | A summary box item with an unreadable number gave the error page with an incident number | 400, and nothing is stored |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:

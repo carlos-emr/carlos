@@ -72,6 +72,7 @@ const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const { watchChartPrintDownload } = require('./lib/chart-print-download');
 const { observeOwnedReload, provenPrintNavigationAborts } = require('./lib/chart-reload-witness');
 const { readPatientState } = require('./echart-two-patient-isolation-playwright-checks');
+const { isLeavingBeacon, isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 
 const baseUrl = validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos');
 const chromePath = process.env.CHROME_PATH || '';
@@ -218,12 +219,14 @@ async function completePrintNavigation(page, sql) {
     return { patient: String(demographicNo), provider: String(providerNo), noteId: String(editor.elements.noteId.value),
       token: editor.elements.chartContext.value, csrf: CarlosAjax.getCsrfToken(),
       editor: String(editor.elements.encounterDraftEditor?.value || ''),
-      endpoint: new URL(chartActionUrl('/CaseManagementEntry'), location.href).href,
+      endpoint: new URL(noteActionUrl('releaseNoteLock'), location.href).href,
+      editorEndpoint: new URL(noteActionUrl('releaseEditor'), location.href).href,
       url: location.href, timeOrigin: performance.timeOrigin };
   });
   assert(form.patient === demographicNo && form.provider === providerNo && form.token && form.csrf && form.editor
     && JSON.stringify([...new URL(form.endpoint).searchParams.keys()]) === JSON.stringify(['chartContext'])
-    && new URL(form.endpoint).searchParams.get('chartContext') === form.token,
+    && new URL(form.endpoint).searchParams.get('chartContext') === form.token
+    && new URL(form.editorEndpoint).search === new URL(form.endpoint).search,
   'The final navigation lost its exact owned editor authority');
   const cookies = (await page.context().cookies(form.endpoint)).filter(cookie => cookie.name === 'JSESSIONID');
   assert(cookies.length === 1 && cookies[0].value, 'The print editor has no unique authenticated session');
@@ -245,22 +248,22 @@ async function completePrintNavigation(page, sql) {
   const passive = await observeOwnedReload(page, form);
   const beforeFailure = request => counts.set(request, recorder.requestFailures.length);
   const observe = request => {
-    if (request.resourceType() !== 'ping' || new URL(request.url()).pathname !== new URL(form.endpoint).pathname) return;
+    if (request.resourceType() !== 'ping' || !isLeavingBeacon(request.url())) return;
     const item = { request, bodyAvailable: request.postData() !== null };
     const fields = new URLSearchParams(request.postData() || '');
-    const owned = (keys, values) => JSON.stringify([...fields.keys()].sort()) === JSON.stringify(keys)
+    const owned = (address, keys, values) => request.url() === address && JSON.stringify([...fields.keys()].sort()) === JSON.stringify(keys)
       && Object.entries(values).every(([name, value]) => fields.get(name) === value);
-    // Besides the lock release, an unchanged editor's pagehide sends its own `method=cleanup`
-    // (fbda1e1fa64, #7301): it releases only this editor's server form, named by encounterDraftEditor.
-    if (item.bodyAvailable && owned(['CSRF-TOKEN', 'demographicNo', 'encounterDraftEditor', 'method'],
-      { method: 'cleanup', demographicNo: form.patient, encounterDraftEditor: form.editor, 'CSRF-TOKEN': form.csrf })) {
+    // Besides the lock release, an unchanged editor's pagehide releases its own server form
+    // (fbda1e1fa64, #7301), named by encounterDraftEditor.
+    if (item.bodyAvailable && owned(form.editorEndpoint, ['CSRF-TOKEN', 'demographicNo', 'encounterDraftEditor'],
+      { demographicNo: form.patient, encounterDraftEditor: form.editor, 'CSRF-TOKEN': form.csrf })) {
       item.kind = 'cleanup';
-    } else if (item.bodyAvailable && owned(['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo'],
-      { method: 'releaseNoteLock', demographicNo: form.patient, providerNo: form.provider, noteId: form.noteId,
+    } else if (item.bodyAvailable && owned(form.endpoint, ['CSRF-TOKEN', 'demographicNo', 'noteId', 'providerNo'],
+      { demographicNo: form.patient, providerNo: form.provider, noteId: form.noteId,
         'CSRF-TOKEN': form.csrf })) {
       item.kind = 'release';
     }
-    if (request.frame().page() !== page || request.method() !== 'POST' || request.url() !== form.endpoint
+    if (request.frame().page() !== page || request.method() !== 'POST' || ![form.endpoint, form.editorEndpoint].includes(request.url())
       || item.bodyAvailable && !item.kind) errors.push('A native release differs from its exact owned editor');
     requests.push(item);
   };
@@ -330,10 +333,15 @@ async function completePrintNavigation(page, sql) {
   }
 }
 
+/** Where a chart prints: the address beside the one its form saves to. */
+function printPath(saveAddress) {
+  return saveAddress.pathname.replace(noteAddress('save'), '/CaseManagementEntryPrint');
+}
+
 function assertPrintRequestIdentity(request, endpoint, context, noteText, flags) {
   const actual = new URL(request.url());
   const expected = new URL(endpoint);
-  assert(request.method() === 'POST' && actual.origin === expected.origin && actual.pathname === `${expected.pathname}Print`,
+  assert(request.method() === 'POST' && actual.origin === expected.origin && actual.pathname === printPath(expected),
     'The print POST did not target the owned application action');
   const body = new URLSearchParams(request.postData() || '');
   const only = (name, value) => {
@@ -414,7 +422,7 @@ async function verifySyntheticPatient(page) {
 
 async function openEchart(page) {
   // The encounter entry point the appointment screen uses. It redirects through
-  // ViewForward into CaseManagementEntry?method=setUpMainEncounter.
+  // ViewForward into CaseManagementEntrySetUpMainEncounter.
   const search = new URLSearchParams({
     providerNo,
     appointmentNo: '',
@@ -434,14 +442,10 @@ async function openEchart(page) {
 }
 
 /**
- * True when the response answers a POST to the note route whose form body carries
- * `method=<name>`; the method travels in the body on every call this check watches.
+ * True when the response answers this POST of the note editor, a name of lib/chart-note-addresses.js.
  */
-function isCaseManagementEntryPost(response, method) {
-  const request = response.request();
-  if (request.method() !== 'POST') return false;
-  if (!new URL(response.url()).pathname.endsWith('/CaseManagementEntry')) return false;
-  return new URLSearchParams(request.postData() || '').getAll('method').includes(method);
+function isCaseManagementEntryPost(response, operation) {
+  return isNotePost(response.request(), operation);
 }
 
 // A fresh encounter note opens with only its generated header, "[12-Sep-2026 .:
@@ -480,7 +484,7 @@ async function cleanUpNoteDraft(page, originalNote) {
     textareas[0].value = text;
   }, originalNote);
   if (holdsClinicianText(originalNote)) {
-    const saved = page.waitForResponse((response) => isCaseManagementEntryPost(response, 'autosave'), { timeout: 15000 });
+    const saved = page.waitForResponse((response) => isCaseManagementEntryPost(response, 'saveDraft'), { timeout: 15000 });
     await page.evaluate(() => {
       if (typeof autoSave !== 'function') throw new Error('autoSave() is not defined on the chart page');
       autoSave();
@@ -491,7 +495,7 @@ async function cleanUpNoteDraft(page, originalNote) {
       `re-saving the original note draft failed with HTTP ${response.status()}`);
     return 'original draft written back';
   }
-  const cancelled = page.waitForResponse((response) => isCaseManagementEntryPost(response, 'cancel'), { timeout: 15000 });
+  const cancelled = page.waitForResponse((response) => isCaseManagementEntryPost(response, 'discardDraft'), { timeout: 15000 });
   await page.evaluate(() => {
     if (typeof clearAutoSaveTimer !== 'function' || typeof deleteAutoSave !== 'function') {
       throw new Error('clearAutoSaveTimer()/deleteAutoSave() are not defined on the chart page');
@@ -533,7 +537,7 @@ async function printChart(page, noteText, flags, expectAutosave) {
   assert(identity.patient === demographicNo && identity.context,
     'The print editor does not own the expected patient and chart context');
   const endpoint = new URL(identity.action);
-  const expectedEndpoint = new URL(appUrl('/CaseManagementEntry'));
+  const expectedEndpoint = new URL(appUrl(noteAddress('save')));
   assert(endpoint.origin === expectedEndpoint.origin && endpoint.pathname === expectedEndpoint.pathname,
     'The owned print form targets another application action');
   // Drive the chart's own autosave with each distinct note body and require success.
@@ -541,7 +545,7 @@ async function printChart(page, noteText, flags, expectAutosave) {
   // The selection dimension reprints one unchanged body and does not repeat the save.
   const autosave = expectAutosave
     ? page.waitForResponse(
-      (response) => isCaseManagementEntryPost(response, 'autosave')
+      (response) => isCaseManagementEntryPost(response, 'saveDraft')
         && (new URLSearchParams(response.request().postData() || '').get('note') || '').includes(noteText),
       { timeout: 15000 },
     ).catch(() => null)
@@ -578,7 +582,7 @@ async function printChart(page, noteText, flags, expectAutosave) {
   let finishResponse;
   const receivedResponse = response => {
     const address = new URL(response.url());
-    if (address.origin === endpoint.origin && address.pathname === `${endpoint.pathname}Print`
+    if (address.origin === endpoint.origin && address.pathname === printPath(endpoint)
       && response.request().method() === 'POST') {
       finishResponse(response);
     }
@@ -745,7 +749,7 @@ require('./lib/legacy-check').runLegacyCheck('echart-print',async({cancellation}
           'Printing started unloading the editor and could release its note lock');
         assert(lockState() === originalLock, 'Printing replaced or released the editor database lock');
         const afterPrint = `${ownedMarker} saved after slow print`;
-        const saved = page.waitForResponse(response => isCaseManagementEntryPost(response, 'autosave')
+        const saved = page.waitForResponse(response => isCaseManagementEntryPost(response, 'saveDraft')
           && new URLSearchParams(response.request().postData() || '').get('note') === afterPrint, { timeout: 15000 });
         await page.evaluate(text => {
           document.getElementsByName('caseNote_note')[0].value = text;

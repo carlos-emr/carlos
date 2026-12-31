@@ -2,22 +2,23 @@
 'use strict';
 const h = require('./playwright-harness');
 const { createHash } = require('node:crypto');
+const { noteAddress, noteOperation } = require('./chart-note-addresses');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Names an exposed old-document beacon body: the owned lock release, or (only when the caller
- * names its editor) the owned `method=cleanup` that an unchanged editor sends on pagehide since
- * fbda1e1fa64 (#7301). Any other body is foreign and returns null.
+ * Names an old-document beacon by its address and its exposed body: the owned lock release, or (only when
+ * the caller names its editor) the release of the server form that an unchanged editor sends on pagehide
+ * since fbda1e1fa64 (#7301), here called cleanup. Any other body is foreign and returns null.
  */
-function nativeBeaconKind(fields, form) {
-  if (same([...fields.keys()].sort(), ['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo'])
-    && fields.get('method') === 'releaseNoteLock' && fields.get('demographicNo') === form.patient
+function nativeBeaconKind(url, fields, form) {
+  if (url === form.endpoint && same([...fields.keys()].sort(), ['CSRF-TOKEN', 'demographicNo', 'noteId', 'providerNo'])
+    && fields.get('demographicNo') === form.patient
     && fields.get('providerNo') === form.provider && fields.get('noteId') === form.noteId
     && fields.get('CSRF-TOKEN') === form.csrf) return 'release';
-  if (typeof form.editor === 'string' && form.editor.length > 0
-    && same([...fields.keys()].sort(), ['CSRF-TOKEN', 'demographicNo', 'encounterDraftEditor', 'method'])
-    && fields.get('method') === 'cleanup' && fields.get('demographicNo') === form.patient
+  if (typeof form.editor === 'string' && form.editor.length > 0 && url === form.editorEndpoint
+    && same([...fields.keys()].sort(), ['CSRF-TOKEN', 'demographicNo', 'encounterDraftEditor'])
+    && fields.get('demographicNo') === form.patient
     && fields.get('encounterDraftEditor') === form.editor && fields.get('CSRF-TOKEN') === form.csrf) return 'cleanup';
   return null;
 }
@@ -32,10 +33,10 @@ async function observeOwnedReload(page, form) {
   let closed = false;
   const handlers = {
     'Network.requestWillBeSent': event => {
-      if (event.type !== 'Ping' || event.request.url !== form.endpoint) return;
+      if (event.type !== 'Ping' || ![form.endpoint, form.editorEndpoint].includes(event.request.url)) return;
       if (operations.has(event.requestId)) { operations.get(event.requestId).duplicateRequest = true; return; }
       const fields = event.request.postData === undefined ? null : new URLSearchParams(event.request.postData);
-      const kind = fields === null ? null : nativeBeaconKind(fields, form);
+      const kind = fields === null ? null : nativeBeaconKind(event.request.url, fields, form);
       operations.set(event.requestId, { requestId: event.requestId, frameId: event.frameId,
         loaderId: event.loaderId, timestamp: event.timestamp, wallTime: event.wallTime,
         method: event.request.method, type: event.type, endpoint: event.request.url,
@@ -81,6 +82,9 @@ async function observeOwnedReload(page, form) {
   };
 }
 
+/** The release of the server form has an address of its own; a beacon that shows no kind counts as a lock release. */
+const endpointOf = (beacon, form) => beacon.kind === 'cleanup' ? form.editorEndpoint : form.endpoint;
+
 /** Select only exact native abort entries after their shared transport proof. */
 function selectProvenAbortEntries(recorder, { page, form, requests, witness }) {
   // One or two lock releases (beforeunload and pagehide), plus at most one exact owned cleanup.
@@ -94,7 +98,7 @@ function selectProvenAbortEntries(recorder, { page, form, requests, witness }) {
   'Native reload witness is missing, ambiguous or not a new owned document');
   for (const operation of witness.operations) {
     h.assert(operation.frameId === witness.oldFrame && operation.loaderId === witness.oldLoader
-      && operation.endpoint === form.endpoint && operation.method === 'POST' && operation.type === 'Ping'
+      && operation.endpoint === endpointOf(operation, form) && operation.method === 'POST' && operation.type === 'Ping'
       && !operation.duplicateRequest && operation.bodyMatches !== false && operation.terminal
       && operation.terminalCount === 1 && operation.ackCount === 1
       && operation.acknowledgment?.requestId === operation.requestId
@@ -114,7 +118,7 @@ function selectProvenAbortEntries(recorder, { page, form, requests, witness }) {
   const entries = [];
   for (const item of requests) {
     h.assert(item.request.frame().page() === page && item.request.method() === 'POST'
-      && item.request.resourceType() === 'ping' && item.request.url() === form.endpoint,
+      && item.request.resourceType() === 'ping' && item.request.url() === endpointOf(item, form),
     'Native reload Request lost its exact owned page, method or signed endpoint');
   }
   for (const item of failed) {
@@ -122,7 +126,7 @@ function selectProvenAbortEntries(recorder, { page, form, requests, witness }) {
     h.assert(op.terminal.errorText === 'net::ERR_ABORTED' && op.terminal.canceled === true
       && op.terminal.blockedReason === null && item.request.failure()?.errorText === 'net::ERR_ABORTED'
       && entry && recorder.requestFailures.filter(value => value === entry).length === 1
-      && entry.url === form.endpoint && entry.resourceType === 'ping' && entry.errorText === 'net::ERR_ABORTED',
+      && entry.url === endpointOf(item, form) && entry.resourceType === 'ping' && entry.errorText === 'net::ERR_ABORTED',
     'Only the uniquely associated original native navigation-abort entry may be acknowledged');
     entries.push(entry);
   }
@@ -147,8 +151,8 @@ function provenPrintNavigationAborts(recorder, { page, form, arrived, requests, 
   h.assert(same([...source.searchParams.keys()], ['chartContext']) && typeof form.token === 'string'
     && form.token.length > 0 && source.searchParams.get('chartContext') === form.token,
   'Print completion native endpoint has an unknown or repeated chart authority');
-  h.assert(source.pathname.endsWith('/CaseManagementEntry') && destination.origin === source.origin
-    && destination.pathname === source.pathname.replace(/\/CaseManagementEntry$/, '/demographic/DemographicEdit')
+  h.assert(noteOperation(source.href) === 'releaseNoteLock' && destination.origin === source.origin
+    && destination.pathname === source.pathname.replace(noteAddress('releaseNoteLock'), '/demographic/DemographicEdit')
     && same([...destination.searchParams.keys()].sort(), ['dboperation', 'demographic_no', 'displaymode'])
     && destination.searchParams.get('demographic_no') === form.patient
     && destination.searchParams.get('displaymode') === 'edit'

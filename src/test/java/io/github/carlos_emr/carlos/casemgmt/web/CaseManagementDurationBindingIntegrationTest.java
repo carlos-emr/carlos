@@ -66,7 +66,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("integration")
 @Tag("casemgmt")
 class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
-    private static final String ROUTE = "/CaseManagementEntry";
+    private static final String ROUTE = "/CaseManagementEntrySave";
     private static final List<String> FIELDS = List.of("hourOfEncounterTime", "minuteOfEncounterTime");
     private static final String DRAFT = "Typed FAKE note\n  Exact Unicode café & spacing  ";
     private CaseManagementManager manager;
@@ -99,7 +99,6 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 101)).thenReturn(true);
         mockSession.setAttribute("userrole", "doctor");
         mockRequest.setMethod("POST");
-        add("method", "save");
         add("demographicNo", "101");
         add("noteId", "501");
         add("caseNote_note", DRAFT);

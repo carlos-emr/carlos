@@ -27,6 +27,7 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 const TEMPLATE = 'diab2';
 const MEASUREMENT = 'NRTF';
@@ -50,7 +51,7 @@ function readingCell(flowsheet, id) {
 function consumeUnloadBeacon(recorder, since) {
   const added = recorder.requestFailures.splice(since);
   recorder.requestFailures.push(...added.filter((entry) => !(entry.resourceType === 'ping'
-    && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
+    && entry.errorText === 'net::ERR_ABORTED' && isLeavingBeacon(entry.url))));
 }
 
 function insertReading(sql, { patient, provider }) {

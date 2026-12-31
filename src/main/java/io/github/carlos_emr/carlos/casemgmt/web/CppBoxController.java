@@ -287,8 +287,8 @@ public class CppBoxController {
     /** Where the script of the chart saves a note of the box; it adds the number of the note. */
     private static String addUrl(HttpServletRequest request, String provider, String patient) {
         String context = ChartProgramContext.token(request);
-        return request.getContextPath() + "/CaseManagementEntry?method=issueNoteSave"
-                + (context == null ? "" : "&chartContext=" + context) + "&providerNo=" + provider + "&demographicNo=" + patient
+        return request.getContextPath() + "/CaseManagementEntryIssueNoteSave?"
+                + (context == null ? "" : "chartContext=" + context + "&") + "providerNo=" + provider + "&demographicNo=" + patient
                 + "&appointmentNo=" + request.getParameter("appointment_no") + "&noteId=";
     }
 

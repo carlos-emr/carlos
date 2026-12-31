@@ -97,8 +97,8 @@ refused as `UNCONFIRMED` (HTTP 409), whose text sends the user to the record. Up
 
 Leaving a chart with its note uses `CHART_NOTE_EXIT`, bound to the patient: Sign & Save, Verify &
 Sign and Bill in the chart (`ChartNotes.jsp`), and Save and Exit in the classic note editor
-(`casemgmt/CaseManagementEntry.jsp`). All of them post `method=saveAndExit` to
-`CaseManagementEntry`. The first save lets go of the note's lock and, when no other window needs
+(`casemgmt/CaseManagementEntry.jsp`). All of them post to
+`CaseManagementEntrySaveAndExit`. The first save lets go of the note's lock and, when no other window needs
 it, of the editor in the session, so a second click used to read that the note was not saved.
 `CaseManagementEntryController.saveAndExit` claims the token before it saves and records
 `ChartNoteSubmission`: the note's id, the editor on the page (`encounterDraftEditor`) and a
@@ -116,7 +116,7 @@ SHA-256 of the posted fields. The session keeps no text of the note.
   the guard: the note's lock and revision checks still apply, and a clinician's text is never
   refused because the session has forgotten a token.
 
-Save in the chart (`method=save`) keeps the chart open and takes no token.
+Save in the chart (`/CaseManagementEntrySave`) keeps the chart open and takes no token.
 
 The Group Appointment page (`appointment/appointmentgrouprecords`) uses `APPOINTMENT_GROUP` for
 its four group actions: Add Group Appointment, Group Update, Group Cancel and Group Delete. Group

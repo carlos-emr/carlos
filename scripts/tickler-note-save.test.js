@@ -75,8 +75,8 @@ for (const file of ['ticklerMain.jsp', 'ticklerDemoMain.jsp']) {
     assert.equal(state.requests.length, 1);
     const request = state.requests[0];
     assert.equal(request.type || request.method, 'POST');
-    assert.equal(request.url, '/carlos/CaseManagementEntry');
-    assert.equal(request.data.method, 'ticklerSaveNote');
+    assert.equal(request.url, '/carlos/CaseManagementEntryTicklerNoteSave');
+    assert.equal(Object.hasOwn(request.data, 'method'), false);
     assert.equal(request.data.value, inputs.tickler_note.value);
     assert.equal(request.data.demographicNo, '101');
     assert.equal(request.data.ticklerNo, '44');
@@ -106,7 +106,7 @@ for (const [label, dialogs] of [
   });
 }
 
-const requestUrl = 'https://example.test/carlos/CaseManagementEntry';
+const requestUrl = 'https://example.test/carlos/CaseManagementEntryTicklerNoteSave';
 const pageUrl = 'https://example.test/carlos/tickler/ViewTicklerMain?demoview=101';
 const csrfGuardUrl = 'https://example.test/carlos/csrfguard';
 const resource = url => ({type: 'error', text: 'Failed to load resource: the server responded with a status of 403 ()',

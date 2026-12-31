@@ -81,9 +81,9 @@ function legacyChart(token) {
     return sandbox;
 }
 
-for (const target of ['CaseManagementEntry?method=edit&demographicNo=101#note',
+for (const target of ['CaseManagementEntry?noteId=0&demographicNo=101#note',
     '/carlos/CaseManagementEntryHistory?demographicNo=101',
-    'https://clinic.test/carlos/CaseManagementEntry?method=edit&chartContext=other-window&demographicNo=101']) {
+    'https://clinic.test/carlos/CaseManagementEntry?noteId=0&chartContext=other-window&demographicNo=101']) {
     test(`legacy popup retains its owner context and patient while opening ${target}`, () => {
         const token = 'patient101.program11.signature +&?#';
         const page = legacyChart(token);
@@ -93,7 +93,7 @@ for (const target of ['CaseManagementEntry?method=edit&demographicNo=101#note',
         assert.equal(actual.pathname, expected.pathname);
         assert.equal(actual.hash, expected.hash);
         assert.equal(actual.searchParams.get('demographicNo'), '101');
-        assert.equal(actual.searchParams.get('method'), expected.searchParams.get('method'));
+        assert.equal(actual.searchParams.get('noteId'), expected.searchParams.get('noteId'));
         assert.deepEqual(actual.searchParams.getAll('chartContext'), [token],
             'the originating chart replaces another window token without duplicating it');
     });
@@ -108,7 +108,7 @@ for (const target of ['https://other-clinic.test/carlos/CaseManagementEntry?demo
 }
 
 test('a legacy popup without a signed context preserves the caller URL byte for byte', () => {
-    const target = 'CaseManagementEntry?demographicNo=101&method=edit#note';
+    const target = 'CaseManagementEntry?demographicNo=101&noteId=0#note';
     assert.equal(legacyChart('').chartPopupUrl(target), target);
 });
 

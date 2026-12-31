@@ -32,12 +32,11 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const { openSecondSession, failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const LOCKED = 'Another user is currently editing this note.  Please try again later.';
 const CONTINUE = /^You have started to edit this note in another window at .*\.\nDo you wish to continue\?$/;
-const isEntry = method => response => response.request().method() === 'POST'
-  && h.pathOnly(response.url()).endsWith('/CaseManagementEntry')
-  && new URLSearchParams(response.request().postData() || '').get('method') === method;
+const isEntry = method => response => isNotePost(response.request(), method);
 
 async function workflow(s) {
   const { sql, patient, marker, provider } = s;
@@ -147,7 +146,7 @@ async function workflow(s) {
   await s.step('provider B\'s second browser opens the chart: told once, then asked whether to continue here, and the new-note lock moves to it', async () => {
     const second = await session('second');
     const [moved, chart] = await Promise.all([
-      second.context.waitForEvent('response', { predicate: isEntry('updateNoteLock'), timeout: 60000 }),
+      second.context.waitForEvent('response', { predicate: isEntry('moveNoteLock'), timeout: 60000 }),
       openChart(second.context, second.master, s.recorder, 20000),
     ]);
     secondChart = chart;
@@ -170,7 +169,7 @@ async function workflow(s) {
     await editorOf(firstChart).fill(firstText);
     const mark = failureMark(s.recorder);
     const [refused] = await Promise.all([
-      firstChart.waitForResponse(isEntry('autosave'), { timeout: 20000 }),
+      firstChart.waitForResponse(isEntry('saveDraft'), { timeout: 20000 }),
       firstChart.evaluate(() => autoSave()),
     ]);
     h.assert(refused.status() === 409, `The displaced browser's draft save answered HTTP ${refused.status()}, expected 409`);
@@ -180,7 +179,7 @@ async function workflow(s) {
       return el ? { state: el.getAttribute('data-autosave-state'), text: el.textContent } : null;
     });
     h.assert(status && status.state === 'conflict' && status.text === conflict, 'The displaced browser does not show the autosave conflict message');
-    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntry$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntrySaveDraft$/ });
     h.assert(await editorOf(firstChart).inputValue() === firstText, 'The displaced browser lost the text typed in it');
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient} AND note=${q(firstText)}`) === '0',
       'The refused draft save was stored');

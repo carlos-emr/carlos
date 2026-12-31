@@ -14,6 +14,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 const NOTE = 'textarea[name="caseNote_note"]';
@@ -119,8 +120,7 @@ async function workflow(s) {
 
   // ---- Page helpers ----------------------------------------------------------------------------
   const noteField = chart => chart.locator(NOTE).first();
-  const chartSaveRequest = method => request => request.method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(request.url())
-    && new URLSearchParams(request.postData() || '').get('method') === method;
+  const chartSaveRequest = method => request => isNotePost(request, method);
   /** The listed note's whole block (text, Encounter Date, Assigned Issues), found by its note id. */
   const noteContainer = (chart, id) => chart.locator('div[id^="nc"]').filter({ has: chart.locator(`div#n${id}`) }).first();
   /** The ids of the saved notes the chart lists, in listing order (the new-note editor, n0, is not a saved note). */
@@ -426,7 +426,7 @@ async function workflow(s) {
 
     await s.step('(control) Sign & Save in the CPP editor saves the item and links it to its own CPP issue', async () => {
       const chart = await s.chart();
-      const arrived = chart.waitForResponse(candidate => /method=issueNoteSave/.test(candidate.url()) && candidate.request().method() === 'POST', { timeout: TIMEOUT });
+      const arrived = chart.waitForResponse(candidate => chartSaveRequest('boxNoteSave')(candidate.request()), { timeout: TIMEOUT });
       await chart.locator(`${CPP_DIALOG} input[type="image"][title="Sign & Save"]`).click({ timeout: TIMEOUT });
       const response = await arrived;
       h.assert(response.status() < 400, `The CPP Sign & Save answered HTTP ${response.status()}`);
@@ -483,7 +483,7 @@ async function workflow(s) {
         ...issueSearch, hidden: '#newIssueId' });
       h.assert(picked === issueId, 'The note search selected the wrong catalog issue');
       const [response] = await Promise.all([
-        chart.waitForResponse(candidate => chartSaveRequest('makeIssue')(candidate.request()), { timeout: TIMEOUT }),
+        chart.waitForResponse(candidate => chartSaveRequest('issueAssign')(candidate.request()), { timeout: TIMEOUT }),
         chart.locator('#asgnIssues').click(),
       ]);
       h.assert(response.status() === 200, `Assign answered HTTP ${response.status()}`);
@@ -551,7 +551,7 @@ async function workflow(s) {
         let response;
         const dialogs = await h.withExpectedDialogs(chart, async () => {
           [response] = await Promise.all([
-            chart.waitForResponse(candidate => chartSaveRequest('ajaxsave')(candidate.request()), {timeout: TIMEOUT}),
+            chart.waitForResponse(candidate => chartSaveRequest('saveBeforeSwitch')(candidate.request()), {timeout: TIMEOUT}),
             chart.locator('#newNoteImg').click({timeout: TIMEOUT}),
           ]);
         });
@@ -795,7 +795,7 @@ async function workflow(s) {
       const cppText = `${marker} producer CPP item`;
       await chart.locator('#noteEditTxt').fill(cppText);
       await ui.typeAutocomplete(chart, '#issueAutocompleteCPP', marker, {...issueSearch, option: description});
-      const arrived = chart.waitForResponse(response => /method=issueNoteSave/.test(response.url()) && response.request().method() === 'POST', {timeout: TIMEOUT});
+      const arrived = chart.waitForResponse(response => chartSaveRequest('boxNoteSave')(response.request()), {timeout: TIMEOUT});
       await chart.locator(`${CPP_DIALOG} input[type="image"][title="Sign & Save"]`).click({timeout: TIMEOUT});
       const cppResponse = await arrived;
       h.assert(cppResponse.status() >= 200 && cppResponse.status() < 400,

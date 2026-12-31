@@ -5458,7 +5458,7 @@ database, or the owner's decision:
   give one that does not parse.
 
 No CARLOS screen or API changes an imported note row's text in place. The CPP editor
-(`issueNoteSave`, `issueNoteSaveJson`), the REST note service (`saveIssueNote`, `saveNote`) and
+(`issueNoteSave`), the REST note service (`saveIssueNote`, `saveNote`) and
 the encounter editor save every edit as a new revision with the same uuid
 (`CaseManagementManagerImpl.saveNoteRevision`, or a new `CaseManagementNote`), and the in-place
 writes they do make (position, issues, the first copy into `history`) change no text. So

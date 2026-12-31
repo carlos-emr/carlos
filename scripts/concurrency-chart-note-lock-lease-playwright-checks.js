@@ -32,10 +32,9 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const { openSecondSession, failureMark, consumeExpectedFailure, watchLockReports } = require('./lib/concurrency-support');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
-const isEntry = method => response => response.request().method() === 'POST'
-  && h.pathOnly(response.url()).endsWith('/CaseManagementEntry')
-  && new URLSearchParams(response.request().postData() || '').get('method') === method;
+const isEntry = method => response => isNotePost(response.request(), method);
 
 async function workflow(s) {
   const { sql, patient, marker, provider } = s;
@@ -166,7 +165,7 @@ async function workflow(s) {
     await aChart.locator(`#caseNote_note${noteId}`).fill(typed);
     const mark = failureMark(s.recorder);
     const [refused] = await Promise.all([
-      aChart.waitForResponse(isEntry('autosave'), { timeout: 20000 }),
+      aChart.waitForResponse(isEntry('saveDraft'), { timeout: 20000 }),
       aChart.evaluate(() => autoSave()),
     ]);
     h.assert(refused.status() === 409, `The returning window's draft save answered HTTP ${refused.status()}, expected 409`);
@@ -178,7 +177,7 @@ async function workflow(s) {
     });
     h.assert(status && status.state === 'conflict' && status.text === conflict,
       'The returning window does not show the autosave conflict message');
-    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntry$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/CaseManagementEntrySaveDraft$/ });
     h.assert(await aChart.locator(`#caseNote_note${noteId}`).inputValue() === typed, 'The returning window lost the text typed in it');
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient} AND note=${q(typed)}`) === '0',
       'The refused draft save was stored');

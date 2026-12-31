@@ -433,7 +433,7 @@ function ticklerAdd(s) {
 }
 
 /**
- * Chart note Save (CaseManagementEntry method=save). The save posts the note form, but WHICH note
+ * Chart note Save (CaseManagementEntrySave). The save posts the note form, but WHICH note
  * it writes is the session's editor (the form bean the last `edit` stored), and the form must name
  * that editor (noteId) or the server refuses it as a stale form. The UI's own save turns the new
  * note into a saved one, so a replay that is meant to write first opens a new note editor in the
@@ -446,7 +446,7 @@ function chartNoteSave(s) {
   const like = q(`%${prefix}%`);
   const noteIds = () => s.sql.rows(`SELECT note_id FROM casemgmt_note WHERE demographic_no=${s.patient} AND note LIKE ${like}`).map(([id]) => id);
   return {
-    key: 'note-save', label: 'chart note save (CaseManagementEntry)', route: /\/CaseManagementEntry$/, kind: 'create',
+    key: 'note-save', label: 'chart note save (CaseManagementEntrySave)', route: /\/CaseManagementEntrySave$/, kind: 'create',
     table: 'casemgmt_note', where: (tag) => `demographic_no=${s.patient} AND note LIKE ${q(`%${prefix}${tag}%`)}`,
     cleanup() {
       cleanupReplayPatientSupport(s, [['eChart', 'demographicNo']]);
@@ -470,8 +470,7 @@ function chartNoteSave(s) {
         (url) => this.route.test(url.pathname), () => chart.locator('#saveImg').first().click(), {
           acceptRequest:request=>{
             const form=new URLSearchParams(request.postData()||'');
-            return ['save','ajaxsave'].includes(form.get('method'))
-              && (form.get('caseNote_note')||form.get('noteTxt')||'').replace(/\r\n?/g,'\n')===text.replace(/\r\n?/g,'\n');
+            return (form.get('caseNote_note')||form.get('noteTxt')||'').replace(/\r\n?/g,'\n')===text.replace(/\r\n?/g,'\n');
           },
         });
     },
@@ -489,10 +488,10 @@ function chartNoteSave(s) {
       const chart = await s.chart();
       await chart.locator('textarea[name="caseNote_note"]').first().waitFor({ state: 'visible', timeout: TIMEOUT });
       await chart.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
-      const opened = await captureInContext(s.context, pathIs(this.route), () => chart.locator('#newNoteImg').first().click(), {
+      const opened = await captureInContext(s.context, pathIs(/\/CaseManagementEntry$/), () => chart.locator('#newNoteImg').first().click(), {
         acceptRequest: (request) => {
           const form = new URLSearchParams(request.postData() || '');
-          return form.get('method') === 'edit' && form.get('note_edit') === 'new';
+          return form.get('note_edit') === 'new';
         },
       });
       h.assert(opened.status === 200, `Opening a new note editor for the write control answered HTTP ${opened.status}`);

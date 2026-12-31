@@ -8,6 +8,7 @@ const vm = require('node:vm');
 const { withDataset } = require('./lib/dataset-double');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const { pageRoutes } = require('./lib/page-routes');
+const { noteOperation } = require('./lib/chart-note-addresses');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const ajaxSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/carlos-ajax.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
@@ -28,7 +29,7 @@ function harness(checked = [true], issueChange = '') {
     unresolvedIssues: { id: 'unresolvedIssues', children: [], querySelector: () => null, appendChild(child) { this.children.push(child); }, update: text => { fields.issuesText = text; } },
   };
   const cppForm = {
-    action: '/carlos/CaseManagementEntry?method=issueNoteSave',
+    action: '/carlos/CaseManagementEntryIssueNoteSave?noteId=0',
     elements: { noteEditTxt: { value: 'synthetic CPP item' } },
     querySelectorAll: selector => {
       assert.equal(selector, 'input[name="issue_id"]');
@@ -43,7 +44,7 @@ function harness(checked = [true], issueChange = '') {
     origObservationDate: 'original date', noteIssuesChanged: false,
     savingNoteError: 'save failed', CONTROL_CHAR_PATTERN_2: /unused/,
     sanitizeElementByPattern: () => {},
-    document: { createElement: () => withDataset({setAttribute() {}}), forms: { frmIssueNotes: cppForm, caseManagementEntryForm: { method: {}, ajax: {}, querySelectorAll: () => [] } } },
+    document: { createElement: () => withDataset({setAttribute() {}}), forms: { frmIssueNotes: cppForm, caseManagementEntryForm: { ajax: {}, querySelectorAll: () => [] } } },
     Form: { serialize: () => 'fixture=form' },
     CarlosAjax: {
       request: (url, options) => requests.push({ url, options }),
@@ -52,7 +53,7 @@ function harness(checked = [true], issueChange = '') {
     $: id => fields[id], alert: message => alerts.push(message),
     console: { error: (...args) => errors.push(args) },
     // A save is accepted only when its response URL is the save's own (#5868).
-    URL, URLSearchParams, window: { location: { href: 'https://emr.example.invalid/carlos/CaseManagementEntry?method=edit' } },
+    URL, URLSearchParams, window: { location: { href: 'https://emr.example.invalid/carlos/CaseManagementEntrySetUpMainEncounter' } },
   };
   vm.createContext(context);
   vm.runInContext(chartHelper, context);
@@ -93,7 +94,6 @@ for (const [name, checked, changed] of [
       assert.equal(h.updates.length, 1);
       assert.equal(h.updates[0].target.success, 'sig01');
       assert.equal(h.updates[0].url, '/carlos/CaseManagementEntry');
-      assert.equal(h.context.document.forms.caseManagementEntryForm.method.value, 'edit');
       let saves = 0;
       assert.equal(h.context.deferNoteSaveUntilIssues(() => saves++), true);
       h.updates[0].options.onSuccess({ status: 200 });
@@ -185,7 +185,7 @@ test('a CPP save refused with 401 reopens the editor and says to sign in again',
 for (const [name, landing] of [
   // issueNoteSave answers a saved item with listCPPNotes, a 302 to the refreshed listing.
   ['the redirect to its refreshed CPP listing', '/carlos/CaseManagementViewListNotes?providerNo=1&demographicNo=123&issue_code=SocHistory'],
-  ['the address of the save itself', '/carlos/CaseManagementEntry?method=issueNoteSave'],
+  ['the address of the save itself', '/carlos/CaseManagementEntryIssueNoteSave?noteId=0'],
 ]) {
   test(`a CPP save answered by ${name} is saved and refreshed`, () => {
     const h = harness();
@@ -479,8 +479,8 @@ for (const intent of ['Save', 'Sign & Save']) {
   });
 }
 
-for (const method of ['issueChange', 'makeIssue', 'issueDelete', 'edit']) {
-  test(`${method} preserves unsaved clinical fields and issue selections through rendering before a queued save`, () => {
+for (const operation of ['issueChange', 'issueAssign', 'issueDelete', 'edit']) {
+  test(`${operation} preserves unsaved clinical fields and issue selections through rendering before a queued save`, () => {
     const h = harness();
     delete h.fields.unresolvedIssues;
     const checkbox = (id, checked) => withDataset({checked, getAttribute: () => id});
@@ -493,7 +493,7 @@ for (const method of ['issueChange', 'makeIssue', 'issueDelete', 'edit']) {
     form.querySelectorAll = selector => selector.includes('data-issue-id') ? boxes : Object.keys(values).map(id => h.fields[id]);
     h.context.noteIssuesChanged = true;
     h.context.origObservationDate = '08-Nov-2026 09:00';
-    h.context.ajaxUpdateIssues(method, 'sig101', method === 'edit' ? true : undefined);
+    h.context.ajaxUpdateIssues(operation, 'sig101', operation === 'edit' ? true : undefined);
     let saved;
     h.context.deferNoteSaveUntilIssues(() => {
       saved = {boxes: boxes.map(box => box.checked), fields: Object.fromEntries(Object.keys(values).map(id => [id, h.fields[id].value]))};
@@ -508,7 +508,7 @@ for (const method of ['issueChange', 'makeIssue', 'issueDelete', 'edit']) {
     assert.deepEqual(saved, {boxes: [false, true, true], fields: values});
     assert.equal(h.context.origObservationDate, '08-Nov-2026 09:00');
     assert.equal(h.context.noteIssuesChanged, true);
-    if (method === 'edit') {
+    if (operation === 'edit') {
       const body = new URLSearchParams(h.updates[0].options.postBody);
       assert.equal(body.get('preserveIssueEditor'), 'true');
       assert.equal(body.get('forceNote'), 'true');
@@ -541,12 +541,12 @@ test('a delayed CPP refresh preserves queued status choices and deletion across 
   h.context.queueIssueMutation('issueDelete', control('43', 2));
   h.context.queueIssueMutation('issueChange', control('43', 2, 'acute', 'true'));
   assert.equal(h.updates.length, 1, 'the CPP editor refresh holds the statuses and deletion');
-  assert.equal(h.context.document.forms.caseManagementEntryForm.method.value, 'edit');
+  assert.equal(noteOperation(h.updates[0].url), 'edit');
 
   // The refresh and the next responses re-render the checklist. Its indexes
   // and live radio fields no longer describe any of the queued clicks.
   first.value = 'false';
-  h.context.Form.serialize = form => `method=${form.method.value}&observation_date=current&issueCheckList%5B0%5D.issue.major=false`;
+  h.context.Form.serialize = () => `observation_date=current&issueCheckList%5B0%5D.issue.major=false`;
   const complete = index => {
     h.updates[index].options.onSuccess({status: 200});
     h.updates[index].options.onComplete({status: 200, updateSucceeded: true});
@@ -557,7 +557,7 @@ test('a delayed CPP refresh preserves queued status choices and deletion across 
     assert.equal(h.updates.length, index + 1, `queue must start its next request (${h.alerts.join(', ')})`);
     const body = new URLSearchParams(h.updates[index].options.postBody);
     assert.equal(body.get('observation_date'), 'current', 'use the current editor fields');
-    posted.push([body.get('method'), body.get('caseIssueId'), body.get('issueMajor'), body.get('issueResolved')]);
+    posted.push([noteOperation(h.updates[index].url), body.get('caseIssueId'), body.get('issueMajor'), body.get('issueResolved')]);
   }
   complete(4);
   assert.deepEqual(posted, [
@@ -581,8 +581,8 @@ test('sidebar refresh retains the stored module colour and collapsed display lim
   assert.equal(url.searchParams.get('reloadURL'), '/carlos/encounter/displayIssues?hC=aabbcc');
 });
 
-for (const method of ['makeIssue', 'issueAdd']) {
-  test(`${method} selects its explicit existing target while retaining other unsaved checkbox choices`, () => {
+for (const operation of ['issueAssign']) {
+  test(`${operation} selects its explicit existing target while retaining other unsaved checkbox choices`, () => {
     const h = harness();
     delete h.fields.unresolvedIssues;
     const checkbox = (id, catalog, checked) => ({checked, dataset: {issueId: id, catalogIssueId: catalog}});
@@ -590,7 +590,7 @@ for (const method of ['makeIssue', 'issueAdd']) {
     const form = h.context.document.forms.caseManagementEntryForm;
     form.elements = {newIssueId: {value: '70'}};
     form.querySelectorAll = selector => selector.includes('data-issue-id') ? boxes : [];
-    h.context.ajaxUpdateIssues(method, 'sig101');
+    h.context.ajaxUpdateIssues(operation, 'sig101');
     let saved;
     h.context.deferNoteSaveUntilIssues(() => { saved = boxes.map(box => box.checked); });
     h.updates[0].options.onSuccess({status: 200});

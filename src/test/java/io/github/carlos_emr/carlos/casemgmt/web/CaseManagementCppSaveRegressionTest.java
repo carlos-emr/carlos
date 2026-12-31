@@ -139,7 +139,8 @@ class CaseManagementCppSaveRegressionTest {
         String rule = readExclusionRule("1010");
 
         assertThat(rule)
-                .contains("^/carlos/(?:CaseManagementEntry|CaseManagementEntryPrint)(?:[;?]|$)")
+                .contains("^/carlos/(?:CaseManagementEntry|CaseManagementEntryIssueNoteSave|CaseManagementEntrySave|"
+                        + "CaseManagementEntrySaveBeforeSwitch|CaseManagementEntrySaveAndExit|CaseManagementEntrySaveDraft|")
                 .contains("@streq POST");
         for (String argument : CLINICIAN_FREE_TEXT_ARGUMENTS) {
             for (String tag : CONTENT_ATTACK_TAGS) {
@@ -206,7 +207,7 @@ class CaseManagementCppSaveRegressionTest {
         String jsp = Files.readString(CASE_MGMT_ENTRY_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("\"&note=\" + encodeURIComponent(obj.value)")
+                .contains("\"&note=\" + encodeURIComponent(sentText)")
                 .doesNotContain("escape(obj.value)");
     }
 
@@ -300,7 +301,7 @@ class CaseManagementCppSaveRegressionTest {
     void shouldEncodeNoteTxt_asOneParameter() throws IOException {
         // ajaxSaveNote() is the save that runs when a note with unsaved text is left for
         // another note or a new one. It built its body with encodeURI, which leaves & = +
-        // intact, so "H&P" or a pasted link with "&cmd=" reached ajaxsave() cut off at the
+        // intact, so "H&P" or a pasted link with "&cmd=" reached the server cut off at the
         // first "&" (the remainder became stray parameters) and a "+" arrived as a space.
         // Exempting ARGS:noteTxt in exclusion 1010 only helps once the text travels intact.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);

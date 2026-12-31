@@ -102,7 +102,7 @@ const FAMILIES = [
       { status: 403, as: 'locked', path: 'OscarChartPrint', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 403, as: 'clerk', path: 'OscarChartPrint', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 404, path: 'encounter/NoSuchEncounterAction', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
-      { status: 405, path: 'CaseManagementEntry', query: { method: 'save', demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 405, path: 'CaseManagementEntrySave', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],
   },
   {

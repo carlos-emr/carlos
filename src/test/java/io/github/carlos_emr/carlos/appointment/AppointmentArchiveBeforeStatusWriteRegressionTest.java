@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Regression guard for issue #4589: appointment writers that are hard to drive from a unit test
- * (the STAR HL7 handler and the chart's JSON sign path) must archive the appointment into
+ * (the STAR HL7 handler) must archive the appointment into
  * {@code appointmentArchive} <em>before</em> they change it, because the archive holds the
  * versions an appointment replaced. The check is a source-order assertion within each writer's
  * method body; the Ontario bill save is covered behaviourally in
@@ -74,12 +74,5 @@ class AppointmentArchiveBeforeStatusWriteRegressionTest {
         assertThat(body.indexOf("findProgram2()")).as("program validation").isGreaterThanOrEqualTo(0);
         assertThat(body.indexOf("findProgram2()")).as("program validated before archiving")
                 .isLessThan(body.indexOf("archiveAppointment("));
-    }
-
-    @Test
-    void shouldArchiveAppointment_beforeChartSignAndExitStatusChange() throws IOException {
-        String body = body("casemgmt/web/CaseManagementEntryController.java",
-                "new ApptStatusData()", "appointmentDao.merge(appointment)");
-        assertArchivedBefore(body, "appointment.setStatus(");
     }
 }

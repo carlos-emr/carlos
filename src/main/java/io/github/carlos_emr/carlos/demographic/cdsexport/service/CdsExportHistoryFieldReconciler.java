@@ -678,7 +678,7 @@ public final class CdsExportHistoryFieldReconciler {
             String text = note.fields().get("note");
             int maximum = maximum(category);
             // Reached on its own only when the imported note row's text changed in place. No
-            // CARLOS screen or API does that: the CPP editor (issueNoteSave, issueNoteSaveJson),
+            // CARLOS screen or API does that: the CPP editor (issueNoteSave),
             // the REST note service (saveIssueNote) and the encounter editor save every edit as
             // a new revision with the same uuid (CaseManagementManagerImpl.saveNoteRevision), and
             // the in-place writes they make (position, issues, the first history copy) change no

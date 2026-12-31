@@ -12,6 +12,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 const { authzReadFixture } = require('./lib/authz-read-fixture');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { readPatientState } = require('./echart-two-patient-isolation-playwright-checks');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 const q = h.sqlString;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const positive = value => /^[1-9]\d*$/.test(String(value));
@@ -402,9 +403,7 @@ async function workflow(s) {
     // The notes come on their own request, which can end after the side boxes have loaded.
     await editor.or(page.locator(`#edit${note.id}`)).filter({ visible: true }).first().waitFor();
     if (!(await editor.isVisible())) {
-      const answer = page.waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-        && new URLSearchParams(response.request().postData() || '').get('method') === 'edit');
+      const answer = page.waitForResponse(response => isNotePost(response.request(), 'edit'));
       await page.locator(`#edit${note.id}`).click();
       const response = await answer;await response.finished();
       h.assert(response.status() === 200 && Object.hasOwn(response.headers(),h.APPLICATION_HEADER), 'Native group note Edit failed');
@@ -423,8 +422,7 @@ async function workflow(s) {
   try {
     await s.step('the native unsaved group control retains its save-first guidance without persistence',async()=>{
       primary=await open(notes[0]);
-      const edit=primary.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-        &&new URLSearchParams(response.request().postData()||'').get('method')==='edit');
+      const edit=primary.waitForResponse(response=>isNotePost(response.request(), 'edit'));
       await primary.locator('#newNoteImg').click();const response=await edit;await response.finished();
       h.assert(response.status()===200&&Object.hasOwn(response.headers(),h.APPLICATION_HEADER),'Native New Note did not open its unsaved editor');
       await primary.waitForFunction(()=>document.forms.caseManagementEntryForm.elements.noteId.value==='0'&&!window.autoSaveXhr);
@@ -435,8 +433,7 @@ async function workflow(s) {
       await clickAndAwaitClose(selected, selected.locator('input[value="Close Window"]'));
       h.assert(!primary.isClosed(), 'Closing the unsaved Group popup closed the chart');
       h.assert(same(clinical(),before)&&same(linkRows(),links),'The unsaved group popup mutated clinical, draft, lock or sharing state');
-      const reopen=primary.waitForResponse(answer=>answer.request().method()==='POST'&&new URL(answer.url()).pathname.endsWith('/CaseManagementEntry')
-        &&new URLSearchParams(answer.request().postData()||'').get('method')==='edit');
+      const reopen=primary.waitForResponse(answer=>isNotePost(answer.request(), 'edit'));
       await primary.locator(`#edit${notes[0].id}`).click();const reopened=await reopen;await reopened.finished();
       h.assert(reopened.status()===200&&Object.hasOwn(reopened.headers(),h.APPLICATION_HEADER),'The saved group note could not be reopened');
       await primary.locator(`#caseNote_note${notes[0].id}`).waitFor({state:'visible'});
@@ -614,7 +611,7 @@ async function workflow(s) {
       const own=before.locks.filter(row=>row[3]===form.provider&&row[4]===form.note&&row[5]===form.patient&&sessions.has(row[1]));
       h.assert(own.length<=1&&!before.locks.some(row=>row[3]===form.provider&&row[4]===form.note&&row[5]===form.patient
         &&row[1].startsWith(cookies[0].value.split('.')[0]+'.')&&!sessions.has(row[1])),'Group cleanup has ambiguous or foreign-session lock ownership');
-      const response=await context.request.post(h.appUrl(config.baseUrl,'/CaseManagementEntry'),{form:{method:'releaseNoteLock',
+      const response=await context.request.post(h.appUrl(config.baseUrl,noteAddress('releaseNoteLock')),{form:{
         demographicNo:form.patient,providerNo:form.provider,noteId:form.note,chartContext:form.token,'CSRF-TOKEN':form.csrf},maxRedirects:0});
       try {h.assert(response.status()===200&&Object.hasOwn(response.headers(),h.APPLICATION_HEADER),'Group cleanup lock release was not acknowledged');}finally{await response.dispose();}
       const after=clinical();h.assert(same({...before,locks:[]},{...after,locks:[]})&&same(after.locks,before.locks.filter(row=>!own.includes(row))), 'Group cleanup changed clinical or added locks');

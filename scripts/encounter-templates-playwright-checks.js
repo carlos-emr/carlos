@@ -24,6 +24,7 @@ const h = require('./lib/playwright-harness');
 const {clickOpensPopupOrNavigates} = require('./lib/playwright-ui');
 const {revealAuditLink} = require('./lib/playwright-link-audit');
 const {runWorkflow, expectValue} = require('./lib/workflow-session');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const NOTE_EDITOR = '#encMainDiv textarea[name="caseNote_note"]';
 
@@ -135,8 +136,7 @@ async function workflow(s) {
 
   await s.step('Save stores the note with the inserted template text exactly', async () => {
     const [response] = await Promise.all([
-      chart.waitForResponse(r => r.request().method() === 'POST' && /\/CaseManagementEntry/.test(r.url())
-        && new URLSearchParams(r.request().postData() || '').get('method') === 'save', {timeout: 30000}),
+      chart.waitForResponse(r => isNotePost(r.request(), 'save'), {timeout: 30000}),
       chart.locator('#saveImg').first().click(),
     ]);
     h.assert(response.status() < 400, `Save returned HTTP ${response.status()}`);

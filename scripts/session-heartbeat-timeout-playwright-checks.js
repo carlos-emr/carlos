@@ -33,6 +33,7 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { bundleMessage, throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const { waitForTicklerTable } = require('./tickler-forward-filters-playwright-checks');
 const { settleOperations } = require('./graceful-signal-cancellation');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 // LogoutBroadcastFilter polls every 60 s from page load; allow one full period plus latency.
@@ -213,7 +214,7 @@ async function workflow(s) {
     // as the window closes. Consume only that ping from this close; all else stays strict.
     const added = recorder.requestFailures.splice(failuresBefore);
     recorder.requestFailures.push(...added.filter(entry => !(entry.resourceType === 'ping'
-      && entry.errorText === 'net::ERR_ABORTED' && h.pathOnly(entry.url).endsWith('/CaseManagementEntry'))));
+      && entry.errorText === 'net::ERR_ABORTED' && isLeavingBeacon(entry.url))));
     await onLoginForm(s.schedule);
     h.assert(await s.schedule.locator('a.adhour').count() === 0, 'The schedule still showed the day sheet after session loss');
   });

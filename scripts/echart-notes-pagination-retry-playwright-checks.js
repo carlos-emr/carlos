@@ -49,7 +49,7 @@ const MAX_FAILED_LOADS = 3;
 const pad = n => String(n).padStart(2, '0');
 // Chart actions carry ?chartContext=...; match the action with or without a query.
 const NOTES_ROUTE = url => url.pathname.endsWith('/CaseManagementViewNotesPage');
-const NOTE_SAVE_ROUTE = url => url.pathname.endsWith('/CaseManagementEntry');
+const NOTE_SAVE_ROUTE = url => url.pathname.endsWith('/CaseManagementEntrySave');
 
 /** A chart must become usable even while its print icon is still in flight. */
 async function openChartBeforePrintIcon(s, firstPage) {

@@ -145,8 +145,8 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
   }};
   const events = [];
   const queries = [];
-  const body = new URLSearchParams({method: 'save', demographicNo: '123', noteId: '17', caseNote_note: raw, ...submitted});
-  const makeResponse = (method = 'POST', route = 'CaseManagementEntry', data = body) => ({
+  const body = new URLSearchParams({demographicNo: '123', noteId: '17', caseNote_note: raw, ...submitted});
+  const makeResponse = (method = 'POST', route = 'CaseManagementEntrySave', data = body) => ({
     request: () => ({method: () => method, url: () => `https://fixture.invalid/carlos/${route}`,
       postData: () => data.toString()}),
     url: () => `https://fixture.invalid/carlos/${route}`,
@@ -171,7 +171,7 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
     waitForResponse(predicate) {
       events.push('listener armed');
       for (const response of [makeResponse('GET'), makeResponse('POST', 'OtherAction'),
-        makeResponse('POST', 'CaseManagementEntry', new URLSearchParams({method: 'autosave'}))]) {
+        makeResponse('POST', 'CaseManagementEntrySaveDraft')]) {
         assert.equal(predicate(response), false);
       }
       assert.equal(predicate(makeResponse()), true);
@@ -260,19 +260,19 @@ test('native note Save refuses a noneditable chart before dispatch', async () =>
 
 test('departing note-lock evidence uses the original beacon and retains only its matched result', async () => {
   const base = 'https://fixture.invalid/carlos/';
-  const endpoint = base + 'CaseManagementEntry';
+  const endpoint = base + 'CaseManagementEntryReleaseNoteLock';
   const receiptKey = 'test-receipt';
   const fixture = {window: {Blob}, document: {baseURI: base}, URL, URLSearchParams, sessionStorage: new Map()};
   const calls = [];
   fixture.sessionStorage.setItem = fixture.sessionStorage.set;
   fixture.navigator = {sendBeacon(url, body) { calls.push({url, body}); return calls.length !== 4; }};
   vm.runInNewContext(`(${observeNoteLockBeacon.toString()})`, fixture)({endpoint, receiptKey, patient: '123', noteId: '3', provider: '999'});
-  const original = 'method=releaseNoteLock&demographicNo=123&noteId=3&providerNo=999&other=private';
+  const original = 'demographicNo=123&noteId=3&providerNo=999&other=private';
   const make = text => new fixture.window.Blob([text], {type: 'application/x-www-form-urlencoded'});
   const correct = make(original);
   assert.equal(fixture.navigator.sendBeacon('Other', correct), true);
   assert.equal(fixture.sessionStorage.size, 0);
-  assert.equal(fixture.navigator.sendBeacon('CaseManagementEntry', correct), true);
+  assert.equal(fixture.navigator.sendBeacon('CaseManagementEntryReleaseNoteLock', correct), true);
   assert.equal(calls[1].body, correct);
   assert.equal(await calls[1].body.text(), original);
   assert.equal(fixture.navigator.sendBeacon(endpoint, make(original + '&noteId=21')), true);
@@ -283,7 +283,7 @@ test('departing note-lock evidence uses the original beacon and retains only its
 
 test('note-lock receipts bind to the exact chart scope and support the legacy unscoped endpoint', () => {
   const base = new URL('https://fixture.invalid/carlos/');
-  const plain = base.href + 'CaseManagementEntry';
+  const plain = base.href + 'CaseManagementEntryReleaseNoteLock';
   const scoped = noteLockEndpoint(base, 'chart A+/=');
   assert.equal(scoped, plain + '?chartContext=chart%20A%2B%2F%3D');
   assert.equal(noteLockEndpoint(base, ''), plain);
@@ -292,7 +292,7 @@ test('note-lock receipts bind to the exact chart scope and support the legacy un
     navigator: {sendBeacon: () => true}};
   fixture.sessionStorage.setItem = fixture.sessionStorage.set;
   vm.runInNewContext(`(${observeNoteLockBeacon.toString()})`, fixture)({endpoint: scoped, receiptKey: 'own', patient: '1', noteId: '0', provider: '9'});
-  const body = new fixture.window.Blob(['method=releaseNoteLock&demographicNo=1&noteId=0&providerNo=9'],
+  const body = new fixture.window.Blob(['demographicNo=1&noteId=0&providerNo=9'],
     {type: 'application/x-www-form-urlencoded'});
   fixture.navigator.sendBeacon(other, body);
   fixture.navigator.sendBeacon(plain, body);
@@ -354,8 +354,8 @@ test('chart entry reads exactly one identity banner in a detached document', asy
 });
 
 function lockRelease(overrides = {}) {
-  return {url: () => 'https://fixture.invalid/carlos/CaseManagementEntry', method: () => 'POST', resourceType: () => 'ping',
-    postData: () => 'method=releaseNoteLock&demographicNo=123&noteId=0&providerNo=999',
+  return {url: () => 'https://fixture.invalid/carlos/CaseManagementEntryReleaseNoteLock', method: () => 'POST', resourceType: () => 'ping',
+    postData: () => 'demographicNo=123&noteId=0&providerNo=999',
     failure: () => ({errorText: 'net::ERR_ABORTED'}), ...overrides};
 }
 
@@ -363,14 +363,15 @@ test('the unload proof binds the exact patient, note, provider, method and ping 
   assert.equal(isOwnedLockRelease(lockRelease(), '123', '0', '999'), true);
   for (const change of [
     {method: () => 'GET'}, {resourceType: () => 'xhr'}, {url: () => 'https://fixture.invalid/carlos/OtherAction'},
-    ...['method=save', 'demographicNo=456', 'noteId=123', 'providerNo=other', 'demographicNo=123'].map(extra => ({
+    {url: () => 'https://fixture.invalid/carlos/CaseManagementEntryReleaseEditor'},
+    ...['demographicNo=456', 'noteId=123', 'providerNo=other', 'demographicNo=123'].map(extra => ({
       postData: () => `${lockRelease().postData()}&${extra}`,
     })),
   ]) assert.equal(isOwnedLockRelease(lockRelease(change), '123', '0', '999'), false);
 });
 
 test('the unload proof matches the captured positive saved revision and rejects a stale zero or other revision', () => {
-  const releaseSaved = lockRelease({postData: () => 'method=releaseNoteLock&demographicNo=123&noteId=18&providerNo=999'});
+  const releaseSaved = lockRelease({postData: () => 'demographicNo=123&noteId=18&providerNo=999'});
   assert.equal(isOwnedLockRelease(releaseSaved, '123', '18', '999'), true);
   assert.equal(isOwnedLockRelease(releaseSaved, '123', '0', '999'), false);
   assert.equal(isOwnedLockRelease(releaseSaved, '123', '19', '999'), false);

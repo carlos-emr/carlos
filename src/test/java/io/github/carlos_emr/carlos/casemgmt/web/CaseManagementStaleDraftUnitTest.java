@@ -292,6 +292,41 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         assertNoDraftShown();
     }
 
+    /** "New Note" of the classic chart: the page cannot show a draft beside the note, so the draft itself is opened. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 501})
+    void shouldOpenTheWaitingDraft_whenTheClassicChartAsksForANewNote(int noteOfTheDraft) throws Exception {
+        draft.setNoteId(noteOfTheDraft);
+        when(manager.getNewerRevision(draft)).thenReturn(null);
+        request.setParameter("note_edit", "new");
+        request.setParameter("resumeDraft", "true");
+
+        CaseManagementEntryFormBean editor = openChart();
+
+        assertThat(editor.getCaseNote_note()).isEqualTo(DRAFT_TEXT);
+        assertThat(editor.getCaseNote().getId()).isEqualTo(noteOfTheDraft == 0 ? null : 501L);
+        assertThat(editor.isRestoredDraftPending()).isTrue();
+        assertThat(request.getAttribute("encounterDraftId")).isEqualTo(42);
+        verify(manager, never()).deleteTmpSave(any(), any(), any());
+        verify(manager, never()).discardTmpSave(any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void shouldOpenANewNote_whenNoDraftWaitsForTheClassicChart() throws Exception {
+        when(manager.getTmpSave(PROVIDER, PATIENT, PROGRAM)).thenReturn(null);
+        CaseManagementNote unsigned = note(777L, PROVIDER, false, "FAKE unsigned visit note");
+        when(manager.getLastSaved(PROGRAM, PATIENT, PROVIDER)).thenReturn(unsigned);
+        request.setParameter("note_edit", "new");
+        request.setParameter("resumeDraft", "true");
+
+        CaseManagementEntryFormBean editor = openChart();
+
+        assertThat(editor.getCaseNote().getId()).isNull();
+        assertThat(editor.getCaseNote_note()).isEmpty();
+        assertThat(request.getAttribute("newNote")).isEqualTo("true");
+        assertNothingRestored(editor);
+    }
+
     private void assertNothingRestored(CaseManagementEntryFormBean editor) {
         assertThat(editor.isRestoredDraftPending()).isFalse();
         assertThat(editor.selectedDraftId()).isNull();

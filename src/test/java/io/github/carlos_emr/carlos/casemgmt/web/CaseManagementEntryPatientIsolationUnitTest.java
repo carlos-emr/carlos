@@ -171,9 +171,8 @@ class CaseManagementEntryPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(permissions.hasPrivilege(login, "_demographic", "r", null)).thenReturn(true);
         request.setMethod("GET");
         request.setContextPath(PageServletFixture.CONTEXT_PATH);
-        request.setServletPath("/CaseManagementEntry");
-        request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/CaseManagementEntry");
-        request.setParameter("method", "setUpMainEncounter");
+        request.setServletPath("/CaseManagementEntrySetUpMainEncounter");
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/CaseManagementEntrySetUpMainEncounter");
         request.setParameter("from", "casemgmt");
         request.setParameter("chain", "list");
         request.getSession().setAttribute("userrole", "doctor");

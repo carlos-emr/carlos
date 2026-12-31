@@ -9,6 +9,7 @@ const { signIn } = require('./authz-read-probe');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const { checkChartProgramStartup } = require('./chart-program-startup-checks');
+const { noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 
 // Programs are forced off since #7199 (CarlosProperties answers program=off whatever is configured): every
@@ -510,8 +511,8 @@ async function checkPrintProgramVisibility(s, { fixture }) {
           sessionLockScopeVerified: true, permittedLockIds: [...allowed] });
         save();
         const response = await reader.context.request.post(h.appUrl(config.baseUrl,
-          `/CaseManagementEntry?${new URLSearchParams({ chartContext: form.token })}`), {
-          form: { method: 'releaseNoteLock', demographicNo: patient, providerNo: login.providerNo,
+          `${noteAddress('releaseNoteLock')}?${new URLSearchParams({ chartContext: form.token })}`), {
+          form: { demographicNo: patient, providerNo: login.providerNo,
             noteId: form.note, 'CSRF-TOKEN': form.csrf }, maxRedirects: 0, timeout: 15000,
         });
         try {

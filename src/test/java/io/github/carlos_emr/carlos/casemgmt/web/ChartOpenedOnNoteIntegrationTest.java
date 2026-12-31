@@ -406,13 +406,12 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         assertThat(request.getAttribute("outdatedDraftText")).isNull();
     }
 
-    /** The request encounterLayout.js posts when the page is loaded: the parameters of its address, and what to do. */
+    /** The request encounterLayout.js posts when the page is loaded: the parameters of its address, and the note. */
     private MockHttpServletRequest chartRequest(String noteId) {
         MockHttpServletRequest chart = request(noteId);
         address.forEach((name, values) -> {
             if (values.getFirst() != null) chart.setParameter(name, values.toArray(String[]::new));
         });
-        chart.setParameter("method", "edit");
         chart.setParameter("noteId", noteId);
         return chart;
     }

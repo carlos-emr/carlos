@@ -66,6 +66,7 @@ const { authzReadFixture, WRITE_RESTRICTED_PRIVILEGES } = require('./lib/authz-r
 const { signIn } = require('./lib/authz-read-probe');
 const F = require('./lib/mutation-families');
 const R = require('./lib/mutation-replay');
+const { noteOperation } = require('./lib/chart-note-addresses');
 
 const NAME = 'authz-write-role-matrix';
 const TIMEOUT = 30000;
@@ -180,8 +181,8 @@ async function openRestrictedChart(restricted, config, patient, { awaitToolbar =
   h.assert(await echart.count() === 1, 'The restricted Master Record offers no E-Chart link');
   const [chart] = await Promise.all([restricted.context.waitForEvent('page', { timeout: TIMEOUT }), echart.click()]);
   // The popup starts on about:blank and is redirected (IncomingEncounter, casemgmt/ViewForward) to the chart.
-  await chart.waitForURL((url) => /\/CaseManagementEntry$/.test(new URL(String(url)).pathname), { timeout: TIMEOUT }).catch(() => {});
-  h.assert(/\/CaseManagementEntry$/.test(h.pathOnly(chart.url())), `The E-Chart link opened ${h.pathOnly(chart.url()) || 'nothing'}, not the chart`);
+  await chart.waitForURL((url) => noteOperation(url) === 'openChart', { timeout: TIMEOUT }).catch(() => {});
+  h.assert(noteOperation(chart.url()) === 'openChart', `The E-Chart link opened ${h.pathOnly(chart.url()) || 'nothing'}, not the chart`);
   await chart.waitForLoadState('domcontentloaded', { timeout: TIMEOUT });
   const settled = await navbarSettled(chart);
   // A role expected to have the toolbar waits for it, so another box's refusal text cannot end the
@@ -209,15 +210,10 @@ async function topBarItems(page) {
 }
 
 /**
- * Capture the chart's next CaseManagementEntry POST whose `method` field is `method`. The chart posts several
- * CaseManagementEntry methods (lock refreshes, note saves), so the URL alone would match the wrong one.
+ * Capture the chart's next request to the address of `operation` (see lib/chart-note-addresses).
  */
-function captureChartPost(page, method, act) {
-  const watcher = {
-    waitForRequest: (predicate, options) => page.waitForRequest(
-      (request) => predicate(request) && new URLSearchParams(request.postData() || '').get('method') === method, options),
-  };
-  return R.captureRequest(watcher, (url) => /\/CaseManagementEntry$/.test(url.pathname), act, { timeout: TIMEOUT });
+function captureChartPost(page, operation, act) {
+  return R.captureRequest(page, (url) => noteOperation(url) === operation, act, { timeout: TIMEOUT });
 }
 
 /**

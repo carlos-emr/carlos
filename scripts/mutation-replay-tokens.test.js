@@ -61,9 +61,9 @@ for (const [family, guard, field, prefix, path] of [
 
 /** The chart note save the page sent while its editor was a new note, as captureRequest returns it. */
 function capturedNoteSave() {
-  return {path: '/carlos/CaseManagementEntry', query: new URLSearchParams(), headers: {},
+  return {path: '/carlos/CaseManagementEntrySave', query: new URLSearchParams(), headers: {},
     contentType: 'application/x-www-form-urlencoded',
-    body: new URLSearchParams({method: 'save', noteId: '0', note_edit: 'new', newNoteIdx: '01',
+    body: new URLSearchParams({noteId: '0', note_edit: 'new', newNoteIdx: '01',
       caseNote_note: 'original', demographicNo: '123'})};
 }
 
@@ -109,21 +109,22 @@ test('chart note save: a replay meant to be refused goes as captured and opens n
 
 test('chart note save: the write control opens a new note editor and names it in the replay', async () => {
   const {marker, clicks, session} = noteEditorSession({status: 200,
-    form: {method: 'edit', noteId: '0', note_edit: 'new', newNoteIdx: '02'}});
+    form: {noteId: '0', note_edit: 'new', newNoteIdx: '02'}});
   const captured = capturedNoteSave();
   const {overrides} = await chartNoteSave(session).aim(captured, 'RF', {write: true});
   assert.deepEqual(clicks, ['#newNoteImg']);
   assert.deepEqual(overrides, {caseNote_note: `${marker}-NS-RF note text`, noteId: '0', note_edit: 'new', newNoteIdx: '02'});
-  const replay = new URLSearchParams(buildReplay(captured, {origin: 'https://example.test', token: null, overrides}).data);
-  assert.equal(replay.get('method'), 'save');
+  const sent = buildReplay(captured, {origin: 'https://example.test', token: null, overrides});
+  assert.equal(new URL(sent.url).pathname, '/carlos/CaseManagementEntrySave');
+  const replay = new URLSearchParams(sent.data);
   assert.equal(replay.get('newNoteIdx'), '02');
   assert.equal(replay.get('caseNote_note'), `${marker}-NS-RF note text`);
   assert.equal(captured.body.get('newNoteIdx'), '01');
 });
 
 test('chart note save: the write control fails when the new editor is refused or names a saved note', async () => {
-  const refused = noteEditorSession({status: 409, form: {method: 'edit', noteId: '0', note_edit: 'new', newNoteIdx: '02'}});
+  const refused = noteEditorSession({status: 409, form: {noteId: '0', note_edit: 'new', newNoteIdx: '02'}});
   await assert.rejects(chartNoteSave(refused.session).aim(capturedNoteSave(), 'RF', {write: true}), /answered HTTP 409/);
-  const saved = noteEditorSession({status: 200, form: {method: 'edit', noteId: '57', note_edit: 'new', newNoteIdx: '02'}});
+  const saved = noteEditorSession({status: 200, form: {noteId: '57', note_edit: 'new', newNoteIdx: '02'}});
   await assert.rejects(chartNoteSave(saved.session).aim(capturedNoteSave(), 'RF', {write: true}), /does not name an unsaved note/);
 });

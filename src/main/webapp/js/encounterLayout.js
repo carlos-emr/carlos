@@ -81,7 +81,7 @@ var pendingEncounterMessage = encounter.message;
  * (forceNote=true), or, for a new note (id 0), for no particular note at all.
  */
 function assembleMainChartParams(displayFullChart) {
-    var params = "method=edit&ajaxview=ajaxView&fullChart=" + displayFullChart;
+    var params = "ajaxview=ajaxView&fullChart=" + displayFullChart;
     var selected = selectedNoteInsteadOfOpening();
     document.querySelectorAll('meta[name="chart-param"]').forEach(function (param) {
         var key = param.dataset.key;

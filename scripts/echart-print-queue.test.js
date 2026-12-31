@@ -182,7 +182,7 @@ for (const previousTarget of [null, 'existing-editor-target']) {
     elements.printopDates.checked = false;
     elements.printopAll.checked = false;
     let target = previousTarget;
-    let action = '/carlos/CaseManagementEntry';
+    let action = '/carlos/CaseManagementEntrySave';
     const submissions = [];
     const timers = [];
     const form = {
@@ -204,7 +204,7 @@ for (const previousTarget of [null, 'existing-editor-target']) {
     for (let print = 0; print < 3; print++) {
       assert.equal(context.printNotes(), false);
       assert.equal(target, previousTarget);
-      assert.equal(action, '/carlos/CaseManagementEntry', 'The next save must not go to the print');
+      assert.equal(action, '/carlos/CaseManagementEntrySave', 'The next save must not go to the print');
     }
     for (const timer of timers) timer();
     assert.deepEqual(submissions, Array(3).fill({target: '_blank', action: '/carlos/CaseManagementEntryPrint', release: true}));
@@ -217,7 +217,7 @@ test('a failed print submission restores the form without changing an existing l
   elements.printopDates.checked = false;
   elements.printopAll.checked = false;
   let target = 'existing-editor-target';
-  let action = '/carlos/CaseManagementEntry';
+  let action = '/carlos/CaseManagementEntrySave';
   context.document.forms = {caseManagementEntryForm: {
     pStartDate: {}, pEndDate: {}, pType: {},
     getAttribute: name => (name === 'action' ? action : target),
@@ -230,6 +230,6 @@ test('a failed print submission restores the form without changing an existing l
   vm.runInContext(functions('printNotes', 'printToday'), context);
   assert.throws(() => context.printNotes(), /Submission failed/);
   assert.equal(target, 'existing-editor-target');
-  assert.equal(action, '/carlos/CaseManagementEntry');
+  assert.equal(action, '/carlos/CaseManagementEntrySave');
   assert.equal(context.needToReleaseLock, false);
 });

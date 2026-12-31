@@ -158,8 +158,8 @@ const FACTS = {
   },
   'chart-note': {
     title: 'chart note (case-management entry)',
-    corpusStep: 'chart note (case-management entry): the clinical corpus saves through /CaseManagementEntry and lands exactly',
-    rules: ['1010'], route: 'CaseManagementEntry', method: 'POST', args: ['caseNote_note'],
+    corpusStep: 'chart note (case-management entry): the clinical corpus saves through /CaseManagementEntrySave and lands exactly',
+    rules: ['1010'], route: 'CaseManagementEntrySave', method: 'POST', args: ['caseNote_note'],
   },
   'eform-letter': {
     title: 'eForm save (Rich Text Letter)',

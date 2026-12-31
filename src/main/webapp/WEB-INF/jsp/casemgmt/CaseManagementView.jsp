@@ -60,6 +60,7 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-vN9dM5J4ospaq8CZuqeh1D+AeQ02LkUodsWOLny6SYTZ6YRNIPkxArDWRU+T/d6B"></script>
 </head>
 <body>
     <%-- Rendered only for a patient with imported CDS notes or additional categories. --%>
@@ -147,7 +148,10 @@
             }
 
             function popupNotePage(varpage) {
-                var page = chartPopupUrl("" + varpage);
+                openNoteWindow(chartPopupUrl("" + varpage));
+            }
+
+            function openNoteWindow(page) {
                 windowprops = "height=800,width=800,location=no,"
                     + "scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
                 var popup = window.open(page, "editNote", windowprops);
@@ -157,6 +161,23 @@
                     }
                     popup.focus();
                 }
+                return popup;
+            }
+
+            // A new note is opened by POST. Text of this patient that waits as a draft is opened instead of an empty note.
+            function popupNewNote() {
+                var fields = {
+                    note_edit: "new",
+                    resumeDraft: "true",
+                    from: "casemgmt",
+                    demographicNo: "${carlos:forJavaScriptBlock(param.demographicNo)}",
+                    providerNo: "${carlos:forJavaScriptBlock(param.providerNo)}"
+                };
+                var token = new URL(chartPopupUrl("${carlos:forJavaScriptBlock(ctx)}/CaseManagementEntry"), document.baseURI)
+                    .searchParams.get("chartContext");
+                if (token) fields.chartContext = token;
+                carlosPostForm("${carlos:forJavaScriptBlock(ctx)}/CaseManagementEntry", fields,
+                    {target: "editNote", popup: openNoteWindow("")});
             }
 
             function popupHistoryPage(varpage) {
@@ -358,12 +379,9 @@
                                     onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.submit();return false;">Detailed</span>
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="w">
                                 <c:if test="${requestScope.readonly=='false'}">
-                                    <c:url
-                                            value="/CaseManagementEntry?method=edit&note_edit=new&from=casemgmt&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                            var="noteURL"/>
                                     &nbsp;|&nbsp;
                                     <span style="text-decoration: underline; cursor: pointer; color: blue"
-                                        onclick="popupNotePage('${carlos:forJavaScript(noteURL)}')">New
+                                        onclick="popupNewNote()">New
                         Note</span>
                                 </c:if>
                             </security:oscarSec>
@@ -371,7 +389,7 @@
                                     style="text-decoration: underline; cursor: pointer; color: blue"
                                     onclick="window.print();">Print</span> <c:if test="${can_restore}">
                                 <c:url
-                                        value="/CaseManagementEntry?method=restore&from=casemgmt&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                        value="/CaseManagementEntryRestoreDraft?from=casemgmt&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                         var="noteURL"/>
                                 &nbsp;|&nbsp;
                                 <span style="text-decoration: underline; cursor: pointer; color: blue"
@@ -427,7 +445,7 @@
                                     <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="u">
                                         <c:choose>
                                             <c:when test="${(note.editable) and (requestScope.readonly=='false')}">
-                                                <c:url value="/CaseManagementEntry?method=edit&from=casemgmt&noteId=${note.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}&forceNote=true"
+                                                <c:url value="/CaseManagementEntry?from=casemgmt&noteId=${note.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}&forceNote=true"
                                                     var="notesURL"/>
                                                 <img src="${carlos:forHtmlAttribute(ctx)}/images/edit_white.png"
                                                     title="Edit/Sign Note" style="cursor: pointer"
@@ -514,7 +532,7 @@
                                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes"
                                                                 rights="u">
                                                     <c:if test="${(note.editable) and (requestScope.readonly=='false')}">
-                                                        <c:url value="/CaseManagementEntry?method=edit&from=casemgmt&noteId=${requestScope.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                                                        <c:url value="/CaseManagementEntry?from=casemgmt&noteId=${requestScope.noteId}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                                                             var="notesURL"/>
                                                         <input type="button" value="Edit and Sign"
                                                             onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')">
@@ -568,13 +586,10 @@
                     onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.submit();return false;">Detailed</span>
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="w">
                     <c:if test="${requestScope.readonly=='false'}">
-                        <c:url
-                                value="/CaseManagementEntry?method=edit&note_edit=new&from=casemgmt&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                var="noteURL"/>
                         &nbsp;|&nbsp;
 
                         <span style="text-decoration: underline; cursor: pointer; color: blue"
-                            onclick="popupNotePage('${carlos:forJavaScript(noteURL)}')">New
+                            onclick="popupNewNote()">New
                 Note</span>
                     </c:if>
                 </security:oscarSec>
@@ -582,7 +597,7 @@
                 <span style="text-decoration: underline; cursor: pointer; color: blue"
                     onclick="window.print();">Print</span> <c:if test="${can_restore}">
                 <c:url
-                        value="/CaseManagementEntry?method=restore&from=casemgmt&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
+                        value="/CaseManagementEntryRestoreDraft?from=casemgmt&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
                         var="noteURL"/>
                 &nbsp;|&nbsp;
                 <span style="text-decoration: underline; cursor: pointer; color: blue"
@@ -596,11 +611,8 @@
         </security:oscarSec>
         <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="w">
             <c:if test="${'Current Issues'==selectedTab and empty Notes and requestScope.readonly=='false'}">
-                <c:url
-                        value="/CaseManagementEntry?method=edit&note_edit=new&from=casemgmt&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                        var="noteURL"/>
                 <span style="text-decoration: underline; cursor: pointer; color: blue"
-                    onclick="popupNotePage('${carlos:forJavaScript(noteURL)}')">New
+                    onclick="popupNewNote()">New
             Note</span>
             </c:if>
         </security:oscarSec>

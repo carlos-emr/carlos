@@ -253,7 +253,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"patientCPPSave", "patientCppPrintPreview", "search", "addToDx", "viewNote", "viewNotesOpt",
-            "listNotes", "listNotesBatch"})
+            "listNotes", "listNotesBatch", "saveAndExit"})
     void shouldRefuseTheChartAddress_whenMethodNamesAnOperationWithItsOwnAddress(String operation) throws Exception {
         request.setParameter("demographicNo", "101");
         request.setParameter("method", operation);
@@ -266,7 +266,6 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldShowTheChart_whenTheSaveOfANoteIsAnsweredWithIt() throws Exception {
         session.setAttribute("newCaseManagement", "false");
-        request.setParameter("method", "saveAndExit");
 
         assertThat(openChart().getForwardedUrl()).isEqualTo("/WEB-INF/jsp/casemgmt/encounterLayout.jsp");
     }

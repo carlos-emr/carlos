@@ -46,7 +46,7 @@
   // The space the frame leaves below it, at the bottom of the window.
   var BOTTOM_GAP = 16;
   // Pages of the legacy chart itself; anything else replaces the whole window.
-  var CHART_PATHS = [/\/CaseManagementEntry$/, /\/CaseManagementView$/, /\/casemgmt\//, /\/encounter\//];
+  var CHART_PATHS = [/\/CaseManagementEntry[A-Za-z]*$/, /\/CaseManagementView$/, /\/casemgmt\//, /\/encounter\//];
   // The legacy issue codes and message keys that /CaseManagementViewListNotes accepts.
   var CPP = new Map([
     ['socialHistory', ['SocHistory', 'socHistory']],

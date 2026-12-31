@@ -81,6 +81,7 @@ const { startFaultObservation } = require('./lib/installed-fault-events');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { createOwnedPatient, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 /** Medical History exposes Treatment as well as both dates in the actual dialog. */
 const BOX_ID = 'divR1I2';
@@ -563,8 +564,7 @@ async function clickDialogButton(page, titlePattern, what) {
 /** The POST the CPP dialog makes, whichever button was pressed. */
 function isNoteSave(response, expectedAction) {
   const url = new URL(response.url());
-  if (!url.pathname.endsWith('/CaseManagementEntry') || url.searchParams.get('method') !== 'issueNoteSave'
-    || response.request().method() !== 'POST') return false;
+  if (!isNotePost(response.request(), 'boxNoteSave')) return false;
   if (!expectedAction) return true;
   const expected = new URL(expectedAction);
   return url.origin === expected.origin && url.pathname === expected.pathname
@@ -745,7 +745,7 @@ async function main() {
     const failedSaves = saves.filter((save) => save.status >= 500);
     assert(failedSaves.length === 0,
       `saving a CPP item that carries a start date and a resolution date answered HTTP ${(failedSaves[0] || {}).status}; `
-      + 'issueNoteSave is re-persisting one detached CaseManagementNoteExt across the keys (issue #3739)');
+      + 'the save is re-persisting one detached CaseManagementNoteExt across the keys (issue #3739)');
     assert(savedError === '',
       `the Medical History box repainted as "Error: ${savedError}" after the save, so the POST behind it failed`);
 
