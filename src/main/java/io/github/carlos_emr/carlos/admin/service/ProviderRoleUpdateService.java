@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -163,9 +164,12 @@ public class ProviderRoleUpdateService {
         memberships.saveProgramProvider(membership);
     }
 
+    /** What is stored now: until this transaction is committed, the cache still holds the roles as they were before it. */
     @SuppressWarnings("unchecked")
     private List<Secuserrole> activeRoles(String providerNo) {
-        return roles.findActiveByProviderNo(providerNo);
+        try (var _ = DaoCacheSupport.bypassAuthorizationCaches()) {
+            return roles.findActiveByProviderNo(providerNo);
+        }
     }
 
     private void keepCopy(LoggedInInfo actor, String providerNo, String roleName, String more) {

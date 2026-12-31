@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.admin.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -11,6 +12,8 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -20,6 +23,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,6 +32,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -209,6 +214,35 @@ class ProviderRoleUpdateServiceUnitTest extends CarlosUnitTestBase {
         });
         logActionMock.verify(() -> LogAction.addLogStrict("999998", LogConst.ADD, LogConst.CON_ROLE, "74|doctor", IP, null, null));
         verifyNoInteractions(memberships, recycleBin);
+    }
+
+    /** The cache of the roles is cleared after the transaction, so inside it the cache still holds the deleted role. */
+    @Test
+    void shouldPassThePrimaryRoleToAStoredRole_whenTheCacheStillHoldsTheDeletedOne() {
+        Secuserrole deleted = lockedRole("nurse");
+        Secuserrole kept = new Secuserrole();
+        kept.setRoleName("doctor");
+        when(scope.mayManageExistingRole(actor, "nurse")).thenReturn(true);
+        when(roles.findActiveByProviderNo("74")).thenAnswer(_ ->
+                DaoCacheSupport.isAuthorizationCacheBypassed() ? List.of(kept) : List.of(deleted, kept));
+        SecRole nurse = configuredRole(3, "nurse");
+        SecRole doctor = configuredRole(5, "doctor");
+        ProgramProvider membership = new ProgramProvider();
+        membership.setRoleId(nurse.getId().longValue());
+        when(memberships.getProgramProvider("74", 10016L, 3L)).thenReturn(membership);
+
+        assertThat(service.delete(actor, "74", 12, "nurse", 10016L, IP)).isTrue();
+
+        assertThat(membership.getRoleId()).isEqualTo(doctor.getId().longValue());
+        verify(memberships).saveProgramProvider(membership);
+    }
+
+    private SecRole configuredRole(int id, String name) {
+        SecRole role = new SecRole();
+        ReflectionTestUtils.setField(role, "id", id);
+        role.setName(name);
+        when(configured.findByName(name)).thenReturn(role);
+        return role;
     }
 
     @Test
