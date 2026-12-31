@@ -104,6 +104,20 @@ class CdmReportCalculatorUnitTest {
     }
 
     @Test
+    void shouldCountTheWholeLastDay_whenReadingsAreRead() {
+        Date midnightAfter = Timestamp.valueOf("2026-01-02 00:00:00");
+        when(measurements.findByCreateDate(any(Date.class), any(Date.class))).thenReturn(List.of(FITS));
+
+        reports.metGuideline(row("WT", List.of(INSTRUCTION), new Guideline(">", "9")));
+        reports.frequency(row("WT", List.of(INSTRUCTION), new Frequency(1, 1, 1)));
+
+        verify(measurements).findLastEntered(any(Date.class), eq(midnightAfter), eq("WT"), eq(INSTRUCTION));
+        verify(measurements).findLastEntered(any(Date.class), eq(midnightAfter), eq("WT"));
+        verify(measurements).findByDemoNoTypeDateAndMeasuringInstruction(eq(FITS), any(Date.class), eq(midnightAfter),
+                eq("WT"), eq(INSTRUCTION));
+    }
+
+    @Test
     void shouldUseAFixedOperatorAndABoundGuideline_inEveryStatement() {
         assertThat(List.of(CdmReportCalculator.SQL_MET_ABOVE, CdmReportCalculator.SQL_MET_ABOVE_WITH_INSTRUCTION))
                 .allMatch(sql -> sql.endsWith(" AND dataField > :guideline"));

@@ -116,7 +116,7 @@ public class CdmReportCalculator {
 
     public List<CdmTestFrequency> frequency(CdmReportRow<Frequency> row) {
         Date start = ConversionUtils.fromDateString(row.startDate());
-        Date end = ConversionUtils.fromDateString(row.endDate());
+        Date end = startOfTheDayAfter(row.endDate());
         List<Integer> patients = patients(row.startDate(), row.endDate());
         List<CdmTestFrequency> result = new ArrayList<>();
         for (String instruction : row.instructions()) {
@@ -135,14 +135,18 @@ public class CdmReportCalculator {
         return result;
     }
 
-    /**
-     * The report's end date is a whole day, but measurements carry a creation timestamp; the DAO's
-     * exclusive upper bound is therefore midnight of the day after the end date (#4549).
-     */
     private List<Integer> patients(String startDate, String endDate) {
+        return measurements.findByCreateDate(ConversionUtils.fromDateString(startDate), startOfTheDayAfter(endDate));
+    }
+
+    /**
+     * The end date of a report is a whole day, but readings carry a time of day; every query therefore asks for what
+     * lies before midnight of the day after (#4549).
+     */
+    private static Date startOfTheDayAfter(String endDate) {
         Date end = ConversionUtils.fromDateString(endDate);
-        return measurements.findByCreateDate(ConversionUtils.fromDateString(startDate), end == null ? null
-                : Timestamp.valueOf(LocalDate.ofInstant(end.toInstant(), ZoneId.systemDefault()).plusDays(1).atStartOfDay()));
+        return end == null ? null
+                : Timestamp.valueOf(LocalDate.ofInstant(end.toInstant(), ZoneId.systemDefault()).plusDays(1).atStartOfDay());
     }
 
     private enum Kind { BLOOD_PRESSURE, NUMBER, ANSWER }
@@ -165,7 +169,7 @@ public class CdmReportCalculator {
 
     private List<CdmReportShare> shares(CdmReportRow<?> row, boolean answers, Condition met) {
         Date start = ConversionUtils.fromDateString(row.startDate());
-        Date end = ConversionUtils.fromDateString(row.endDate());
+        Date end = startOfTheDayAfter(row.endDate());
         List<CdmReportShare> shares = new ArrayList<>();
         for (String instruction : row.instructions()) {
             shares.add(share(instruction, answers, met, instruction,

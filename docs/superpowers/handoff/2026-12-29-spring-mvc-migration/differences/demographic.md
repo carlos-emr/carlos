@@ -136,3 +136,5 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Test: `ClinicalProgramsAndWaitlistUnitTest`, `ProgramPagesUnitTest`.
 - demographic-34 `/oscarReport/oscarMeasurements/…` (chronic disease reports). A blood pressure that cannot be read, such as `not taken`, does not meet a guideline or a range; the patient still counts among those with a reading. Before,
   one such text ended the whole report on the error page. Decimals and blanks (`120.0 / 80.0`) are read. Test: `MeasurementGuidelineUnitTest`, `CdmReportCalculatorUnitTest`.
+- demographic-35 `/oscarReport/oscarMeasurements/…` (chronic disease reports). The end date is a whole day for the readings, too. Before, a reading with a time of day on the last day of the period (laboratory results, imports) was
+  missing in "met guideline" and "abnormal range", and its patient was counted among those with fewer tests in "frequency". Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.

@@ -1007,12 +1007,12 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date to,
+    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date until,
                                                                          String type, String instruction) {
-        Query query = createQuery("m", "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3"
+        Query query = createQuery("m", "m.dateObserved >= ?1 AND m.dateObserved < ?2 AND m.type = ?3"
                 + "AND m.measuringInstruction = ?4 AND m.demographicId = ?5");
         query.setParameter(1, from);
-        query.setParameter(2, to);
+        query.setParameter(2, until);
         query.setParameter(3, type);
         query.setParameter(4, instruction);
         query.setParameter(5, demoNo);
@@ -1020,11 +1020,11 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType, String mInstrc) {
+    public List<Object[]> findLastEntered(Date from, Date until, String measurementType, String mInstrc) {
         Query query = createQuery("SELECT m.demographicId, max(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 AND m.measuringInstruction = ?4 group by m.demographicId");
+                "m.dateObserved >= ?1 AND m.dateObserved < ?2 AND m.type = ?3 AND m.measuringInstruction = ?4 group by m.demographicId");
         query.setParameter(1, from);
-        query.setParameter(2, to);
+        query.setParameter(2, until);
         query.setParameter(3, measurementType);
         query.setParameter(4, mInstrc);
         return query.getResultList();
@@ -1062,11 +1062,11 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType) {
+    public List<Object[]> findLastEntered(Date from, Date until, String measurementType) {
         Query query = createQuery("SELECT m.demographicId, MAX(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 GROUP BY m.demographicId");
+                "m.dateObserved >= ?1 AND m.dateObserved < ?2 AND m.type = ?3 GROUP BY m.demographicId");
         query.setParameter(1, from);
-        query.setParameter(2, to);
+        query.setParameter(2, until);
         query.setParameter(3, measurementType);
         return query.getResultList();
     }
