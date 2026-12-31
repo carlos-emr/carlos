@@ -51,20 +51,14 @@
 
 
 <%
-    // The result message and the lock list that UnLockController hands over
-    String msg = (String) request.getAttribute("msg");
-    if (msg == null) msg = "";
-
     @SuppressWarnings("unchecked")
-    Vector vec = (Vector) request.getAttribute("lockList");
-    if (vec == null) vec = new Vector();
-
-
+    List<String> vec = (List<String>) request.getAttribute("lockList");
 %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
@@ -91,20 +85,21 @@
         </div>
     </div>
 
-    <form method="post" name="baseurl" action="${pageContext.request.contextPath}/admin/UnLock">
-        <% if (!msg.isEmpty()) { %>
+    <form method="post" name="baseurl" action="${pageContext.request.contextPath}/admin/UnLockAccount">
+        <c:if test="${not empty result}">
         <div class="alert alert-success">
-            <carlos:encode value='<%= msg %>' context="html"/>
+            <fmt:message key="${result}" var="resultText"><fmt:param value="${entry}"/></fmt:message>
+            <carlos:encode value="${resultText}" context="html"/>
         </div>
-        <% } %>
+        </c:if>
         <div class="card card-body bg-body-tertiary">
             <label for="locked-account"><fmt:message key="admin.providersearchresults.ID"/></label>
             <select id="locked-account" name="userName">
                 <% for (int i = 0; i < vec.size(); i++) { %>
-                <option value="<carlos:encode value='<%= (String) vec.get(i) %>' context="htmlAttribute"/>"><carlos:encode value='<%= (String) vec.get(i) %>' context="html"/>
+                <option value="<carlos:encode value='<%= vec.get(i) %>' context="htmlAttribute"/>"><carlos:encode value='<%= vec.get(i) %>' context="html"/>
                 </option>
                 <% } %>
-            </select> <input type="submit" name="submit" class="btn btn-primary"
+            </select> <input type="submit" class="btn btn-primary"
                              value="<fmt:message key="admin.admin.unlockAcct"/>"/>
         </div>
 

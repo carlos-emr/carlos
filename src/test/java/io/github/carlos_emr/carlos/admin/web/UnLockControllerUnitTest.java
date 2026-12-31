@@ -1,7 +1,26 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Vector;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.service.AccountLockService;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -9,266 +28,271 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Vector;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
+@Tag("admin")
+@DisplayName("Accounts that are locked after wrong passwords")
 class UnLockControllerUnitTest extends CarlosUnitTestBase {
-    private SecurityInfoManager privileges;
-    private SecurityDao accounts;
-    private LoggedInInfo login;
-    private MockHttpServletRequest request;
-    private MockedStatic<LoggedInInfo> loggedIn;
+    private static final String PAGE = "/WEB-INF/jsp/admin/unLock.jsp";
+
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final SecurityDao accounts = mock(SecurityDao.class);
+    private final List<String> locks = new ArrayList<>(List.of("denied-one", "denied-two", "permitted", "192.0.2.2"));
     private MockedStatic<IsPropertiesOn> features;
     private MockedConstruction<LoginCheckLogin> loginChecks;
-    private final List<String> locks = new ArrayList<>();
-    private UnLockController action;
+    private PageServletFixture servlet;
     private String previousLoginLock;
 
     @BeforeEach
-    void setUp() {
+    void startServlet() {
         previousLoginLock = CarlosProperties.getInstance().getProperty("login_lock");
         CarlosProperties.getInstance().setProperty("login_lock", "true");
         features = mockStatic(IsPropertiesOn.class);
         features.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
-        privileges = mock(SecurityInfoManager.class);
-        accounts = mock(SecurityDao.class);
-        login = mock(LoggedInInfo.class);
-        when(login.getLoggedInProviderNo()).thenReturn("900001");
-        registerMock(SecurityInfoManager.class, privileges);
-        registerMock(SecurityDao.class, accounts);
-        request = new MockHttpServletRequest("POST", "/admin/UnLock");
-        request.setRemoteAddr("192.0.2.1");
-        request.setParameter("submit", "Unlock");
-        request.setParameter("userName", "permitted");
-        loggedIn = mockStatic(LoggedInInfo.class);
-        loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         loginChecks = mockConstruction(LoginCheckLogin.class, (check, context) -> {
-            when(check.findLockList()).thenAnswer(invocation -> new Vector<>(locks));
-            when(check.unlock(anyString())).thenAnswer(invocation -> locks.remove(invocation.<String>getArgument(0)));
+            when(check.findLockList()).thenAnswer(_ -> new Vector<>(locks));
+            when(check.unlock(anyString())).thenAnswer(call -> locks.remove(call.<String>getArgument(0)));
         });
-        locks.addAll(List.of("denied-one", "denied-two", "permitted", "192.0.2.2"));
         Security permitted = new Security();
         permitted.setUserName("permitted");
-        when(accounts.findByProviderSite("900001")).thenReturn(List.of(permitted));
-        action = newController(UnLockController.class);
+        when(accounts.findByProviderSite("999998")).thenReturn(List.of(permitted));
+        servlet = PageServletFixture.with(rights, UnLockController.class,
+                () -> new UnLockController(new AccountLockService(rights, accounts)));
     }
 
     @AfterEach
-    void tearDown() {
+    void stopServlet() {
         if (previousLoginLock == null) {
             CarlosProperties.getInstance().remove("login_lock");
         } else {
             CarlosProperties.getInstance().setProperty("login_lock", previousLoginLock);
         }
+        servlet.close();
         loginChecks.close();
         features.close();
-        loggedIn.close();
+    }
+
+    private void grant(String object, String... levels) {
+        for (String level : levels) {
+            when(rights.hasPrivilege(any(), eq(object), eq(level), isNull())).thenReturn(true);
+        }
+    }
+
+    private void siteAdministrator() {
+        grant("_admin.unlockAccount", "r", "w");
+        grant("_site_access_privacy", "r");
+    }
+
+    private MockHttpServletRequest show() throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("GET", "/admin/UnLock");
+        assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
+        return request;
+    }
+
+    private MockHttpServletRequest form(String entry) {
+        MockHttpServletRequest request = servlet.signedIn("POST", "/admin/UnLockAccount");
+        request.setRemoteAddr("192.0.2.1");
+        request.setParameter("userName", entry);
+        return request;
+    }
+
+    private MockHttpServletRequest unlock(String entry) throws Exception {
+        MockHttpServletRequest request = form(entry);
+        assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
+        return request;
+    }
+
+    private void refused(MockHttpServletRequest request) throws Exception {
+        MockHttpServletResponse response = servlet.send(request);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(loginChecks.constructed()).isEmpty();
+        assertThat(locks).containsExactly("denied-one", "denied-two", "permitted", "192.0.2.2");
+        logActionMock.verifyNoInteractions();
+    }
+
+    private static List<?> listed(MockHttpServletRequest page) {
+        return (List<?>) page.getAttribute("lockList");
+    }
+
+    private void verifyAudit(String entry) {
+        logActionMock.verify(() -> LogAction.addLog("999998", "unlock", "adminUnlock", entry, "192.0.2.1"), times(1));
+        logActionMock.verifyNoMoreInteractions();
     }
 
     @Test
-    void shouldListAndUnlockUsernames_withoutSiteAssignmentsAtASingleSiteClinic() {
+    void shouldListAndUnlockUsernames_withoutSiteAssignmentsAtASingleSiteClinic() throws Exception {
         features.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
-        scopedAdmin();
-        request.setMethod("GET");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(locks));
+        siteAdministrator();
+        assertThat(listed(show())).isEqualTo(locks);
 
-        request.setMethod("POST");
-        request.setParameter("userName", "denied-one");
-        assertThat(action.execute(request)).isEqualTo("success");
+        unlock("denied-one");
+
         assertThat(locks).doesNotContain("denied-one");
         verifyNoInteractions(accounts);
-        logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "denied-one", "192.0.2.1"));
+        verifyAudit("denied-one");
     }
 
-    private void scopedAdmin() {
-        when(privileges.hasPrivilege(login, "_admin.unlockAccount", "r", null)).thenReturn(true);
-        when(privileges.hasPrivilege(login, "_admin.unlockAccount", "w", null)).thenReturn(true);
-        when(privileges.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
-    }
-
+    /** The list has the spelling typed at the login form; the security table compares names without letter case. */
     @Test
-    void shouldListAndUnlockASiteAccount_whenItsLockNameDiffersInLetterCase() {
-        // The lock list shows the spelling first typed at the login form, and the security table
-        // matches user names case-insensitively, so "PERMITTED" is the permitted site account.
-        scopedAdmin();
+    void shouldListAndUnlockASiteAccount_whenItsLockNameDiffersInLetterCase() throws Exception {
+        siteAdministrator();
         locks.set(locks.indexOf("permitted"), "PERMITTED");
-        request.setMethod("GET");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(List.of("PERMITTED")));
+        assertThat(listed(show())).isEqualTo(List.of("PERMITTED"));
 
-        request.setMethod("POST");
-        request.setParameter("userName", "PERMITTED");
-        assertThat(action.execute(request)).isEqualTo("success");
+        unlock("PERMITTED");
+
         assertThat(locks).containsExactly("denied-one", "denied-two", "192.0.2.2");
-        logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "PERMITTED", "192.0.2.1"));
+        verifyAudit("PERMITTED");
     }
 
-    @Test
-    void shouldRefuseBeforeReadingOrUnlocking_whenAdminPrivilegesAreMissing() {
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
+    @ParameterizedTest
+    @CsvSource({"GET,/admin/UnLock", "POST,/admin/UnLockAccount"})
+    void shouldRefuseBeforeReadingOrUnlocking_whenAdminPrivilegesAreMissing(String method, String address) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn(method, address);
+        request.setParameter("userName", "permitted");
+
+        refused(request);
         verifyNoInteractions(accounts);
-        assertThat(loginChecks.constructed()).isEmpty();
-        logActionMock.verifyNoInteractions();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"_admin", "_admin.userAdmin", "_admin.unlockAccount"})
-    void shouldListAccounts_whenAnExistingAdministrationPrivilegeIsGranted(String privilege) {
-        when(privileges.hasPrivilege(login, privilege, "r", null)).thenReturn(true);
-        request.setMethod("GET");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(locks));
+    void shouldListAccounts_whenAnExistingAdministrationPrivilegeIsGranted(String privilege) throws Exception {
+        grant(privilege, "r");
+
+        assertThat(listed(show())).isEqualTo(locks);
         verifyNoInteractions(accounts);
         verify(loginChecks.constructed().get(0), never()).unlock(anyString());
         logActionMock.verifyNoInteractions();
     }
 
     @Test
-    void shouldFilterEveryDeniedEntry_whenAdjacentAccountsAndAnAddressAreTracked() {
-        scopedAdmin();
-        request.setMethod("GET");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(List.of("permitted")));
+    void shouldFilterEveryDeniedEntry_whenAdjacentAccountsAndAnAddressAreTracked() throws Exception {
+        siteAdministrator();
+
+        assertThat(listed(show())).isEqualTo(List.of("permitted"));
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted", "192.0.2.2");
         logActionMock.verifyNoInteractions();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"denied-one", "denied-two", "192.0.2.2", "unknown"})
-    void shouldRejectBeforeUnlockingOrAuditing_whenPostedAccountIsOutsideTheSites(String username) {
-        scopedAdmin();
-        request.setParameter("userName", username);
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
-        assertThat(loginChecks.constructed()).isEmpty();
-        assertThat(locks).containsExactly("denied-one", "denied-two", "permitted", "192.0.2.2");
-        logActionMock.verifyNoInteractions();
+    @ValueSource(strings = {"denied-one", "denied-two", "192.0.2.2", "unknown", " "})
+    void shouldRejectBeforeUnlockingOrAuditing_whenPostedAccountIsOutsideTheSites(String entry) throws Exception {
+        siteAdministrator();
+
+        refused(form(entry));
     }
 
     @Test
-    void shouldUnlockAndAuditOnce_whenAnAllowedRequestIsReplayed() {
-        scopedAdmin();
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("msg")).isEqualTo("Account unlocked: permitted");
-        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<String>());
+    void shouldUnlockAndAuditOnce_whenAnAllowedRequestIsReplayed() throws Exception {
+        siteAdministrator();
+
+        MockHttpServletRequest first = unlock("permitted");
+        assertThat(first.getAttribute("result")).isEqualTo("admin.unLock.msgUnlocked");
+        assertThat(first.getAttribute("entry")).isEqualTo("permitted");
+        assertThat(listed(first)).isEmpty();
         assertThat(locks).containsExactly("denied-one", "denied-two", "192.0.2.2");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("msg").toString()).contains("already been unlocked");
-        logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "permitted", "192.0.2.1"), times(1));
-        logActionMock.verifyNoMoreInteractions();
+        assertThat(unlock("permitted").getAttribute("result")).isEqualTo("admin.unLock.msgNotLocked");
+        verifyAudit("permitted");
     }
 
     @Test
-    void shouldPreserveAddressUnlock_whenSitePrivacyIsAbsent() {
-        when(privileges.hasPrivilege(login, "_admin", "r", null)).thenReturn(true);
-        when(privileges.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
-        request.setParameter("userName", "192.0.2.2");
-        assertThat(action.execute(request)).isEqualTo("success");
+    void shouldPreserveAddressUnlock_whenSitePrivacyIsAbsent() throws Exception {
+        grant("_admin", "r", "w");
+
+        unlock("192.0.2.2");
+
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted");
         verifyNoInteractions(accounts);
-        logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "192.0.2.2", "192.0.2.1"));
+        verifyAudit("192.0.2.2");
     }
 
     @Test
-    void shouldRefusePostUnlock_whenCallerHasReadOnlyPrivilege() {
-        when(privileges.hasPrivilege(login, "_admin.unlockAccount", "r", null)).thenReturn(true);
-        request.setMethod("POST");
-        request.setParameter("submit", "Unlock");
-        request.setParameter("userName", "permitted");
+    void shouldRefusePostUnlock_whenCallerHasReadOnlyPrivilege() throws Exception {
+        grant("_admin.unlockAccount", "r");
 
-        assertThatThrownBy(() -> action.execute(request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin, _admin.userAdmin, or _admin.unlockAccount)");
-        assertThat(loginChecks.constructed()).isEmpty();
-        assertThat(locks).contains("permitted");
-        logActionMock.verifyNoInteractions();
+        refused(form("permitted"));
     }
 
     @Test
-    void shouldAllowPostUnlock_whenCallerHasUserAdminWritePrivilege() {
-        when(privileges.hasPrivilege(login, "_admin.userAdmin", "r", null)).thenReturn(true);
-        when(privileges.hasPrivilege(login, "_admin.userAdmin", "w", null)).thenReturn(true);
-        request.setMethod("POST");
-        request.setParameter("submit", "Unlock");
-        request.setParameter("userName", "permitted");
+    void shouldAllowPostUnlock_whenCallerHasUserAdminWritePrivilege() throws Exception {
+        grant("_admin.userAdmin", "r", "w");
 
-        assertThat(action.execute(request)).isEqualTo("success");
+        unlock("permitted");
+
         assertThat(locks).doesNotContain("permitted");
     }
 
     @Test
-    void shouldLeaveLocksUntouched_whenSiteLookupFails() {
-        scopedAdmin();
-        when(accounts.findByProviderSite("900001")).thenThrow(new IllegalStateException("Owned lookup failure"));
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(IllegalStateException.class);
+    void shouldLeaveLocksUntouched_whenSiteLookupFails() throws Exception {
+        siteAdministrator();
+        when(accounts.findByProviderSite("999998")).thenThrow(new IllegalStateException("Owned lookup failure"));
+
+        assertThat(servlet.send(form("permitted")).getStatus()).isEqualTo(500);
         assertThat(loginChecks.constructed()).isEmpty();
         logActionMock.verifyNoInteractions();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", " "})
-    void shouldAvoidUnlocking_whenSelectionIsEmptyOrOutsideTheAllowedSet(String username) {
-        scopedAdmin();
-        request.setParameter("userName", username);
-        if (username.isEmpty()) {
-            assertThat(action.execute(request)).isEqualTo("success");
-            verify(loginChecks.constructed().get(0), never()).unlock(anyString());
-        } else {
-            assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
-            assertThat(loginChecks.constructed()).isEmpty();
-        }
+    @Test
+    void shouldAvoidUnlocking_whenNothingIsChosen() throws Exception {
+        siteAdministrator();
+
+        assertThat(unlock("").getAttribute("result")).isEqualTo("admin.unLock.msgNothingChosen");
+        verify(loginChecks.constructed().get(0), never()).unlock(anyString());
         logActionMock.verifyNoInteractions();
     }
 
+    /** Without login_lock=true the entries are client addresses, which no site owns. */
     @Test
-    void shouldListEveryAddress_whenSitePrivacyAppliesButLocksAreKeyedByAddress() {
-        // Packaged mode: login_lock unset, so lock keys are client addresses that no site owns.
+    void shouldListEveryAddress_whenSitePrivacyAppliesButLocksAreKeyedByAddress() throws Exception {
         CarlosProperties.getInstance().remove("login_lock");
-        scopedAdmin();
-        request.setMethod("GET");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(locks));
+        siteAdministrator();
+
+        assertThat(listed(show())).isEqualTo(locks);
         verifyNoInteractions(accounts);
-        logActionMock.verifyNoInteractions();
     }
 
     @Test
-    void shouldUnlockAndAuditAddress_whenSitePrivacyAppliesButLocksAreKeyedByAddress() {
+    void shouldUnlockAndAuditAddress_whenSitePrivacyAppliesButLocksAreKeyedByAddress() throws Exception {
         CarlosProperties.getInstance().remove("login_lock");
-        scopedAdmin();
-        request.setParameter("userName", "192.0.2.2");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("msg")).isEqualTo("Account unlocked: 192.0.2.2");
+        siteAdministrator();
+
+        assertThat(unlock("192.0.2.2").getAttribute("result")).isEqualTo("admin.unLock.msgUnlocked");
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted");
         verifyNoInteractions(accounts);
-        logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "192.0.2.2", "192.0.2.1"));
+        verifyAudit("192.0.2.2");
     }
 
     @Test
-    void shouldKeepFilteringByUsername_whenLoginLockHasSurroundingWhitespace() {
+    void shouldKeepFilteringByUsername_whenLoginLockHasSurroundingWhitespace() throws Exception {
         CarlosProperties.getInstance().setProperty("login_lock", " true ");
-        scopedAdmin();
-        request.setMethod("GET");
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(request.getAttribute("lockList")).isEqualTo(new Vector<>(List.of("permitted")));
+        siteAdministrator();
+
+        assertThat(listed(show())).isEqualTo(List.of("permitted"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,/admin/UnLockAccount", "HEAD,/admin/UnLockAccount", "PUT,/admin/UnLockAccount", "POST,/admin/UnLock"})
+    void shouldUnlockNothing_byAnotherMethod(String method, String address) throws Exception {
+        siteAdministrator();
+        MockHttpServletRequest request = servlet.signedIn(method, address);
+        request.setParameter("userName", "permitted");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(405);
+        assertThat(locks).contains("permitted");
     }
 }

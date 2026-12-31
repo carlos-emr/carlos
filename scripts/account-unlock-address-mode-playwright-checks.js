@@ -94,8 +94,8 @@ async function workflow(s) {
           const doc = new DOMParser().parseFromString(xhr.responseText || '', 'text/html');
           resolve({ status: xhr.status, message: (doc.querySelector('.alert-success')?.textContent || '').replace(/\s+/g, ' ').trim() });
         };
-        xhr.send(new URLSearchParams({ userName: key, submit: 'Unlock' }).toString());
-      }), { url: h.appUrl(config.baseUrl, '/admin/UnLock'), key: address });
+        xhr.send(new URLSearchParams({ userName: key }).toString());
+      }), { url: h.appUrl(config.baseUrl, '/admin/UnLockAccount'), key: address });
       h.assert(response.status === 200, `The owned address release answered HTTP ${response.status}`);
       // Below-threshold counters do not block a correct password. Require the actual unlock
       // confirmation too, or a 200 permission-refusal page could leave that counter behind.
@@ -153,7 +153,7 @@ async function workflow(s) {
       await frame.locator('select[name="userName"]').selectOption(address);
       const navigated = admin.waitForEvent('framenavigated', { predicate: candidate => candidate === frame, timeout: 20000 });
       navigated.catch(() => {});
-      await frame.locator('input[name="submit"]').click();
+      await frame.locator('form[name="baseurl"] input[type="submit"]').click();
       await navigated;
       await frame.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
       const message = (await frame.locator('.alert-success').innerText({ timeout: 10000 }).catch(() => '')).replace(/\s+/g, ' ').trim();

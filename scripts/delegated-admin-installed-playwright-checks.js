@@ -235,8 +235,8 @@ async function workflow(s) {
     try {
       await served(await get(reader.ctx, '/admin/UnLock'), 'Read-only unlock list');
       const own = `user_name=${q(target.username)}`;
-      await refused(await post(reader.ctx, '/admin/UnLock', {
-        submit: 'Unlock', userName: target.username, 'CSRF-TOKEN': reader.token,
+      await refused(await post(reader.ctx, '/admin/UnLockAccount', {
+        userName: target.username, 'CSRF-TOKEN': reader.token,
       }), 'security', own, '1', 'read-only unlock POST');
     } finally {
       await reader.ctx.close();

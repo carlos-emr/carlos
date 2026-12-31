@@ -208,7 +208,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 // The other GET: the tickler list's DataTables search term rides the query string.
                 Arguments.of("1141", "/carlos/tickler/ListTicklers", "GET", List.of("search[value]")),
                 // Back to POST: the provider encounter-note template body, note prose by construction.
-                Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value")),
+                Arguments.of("1142", "/carlos/admin/(?:ProviderTemplateSave|ProviderTemplateDelete)", "POST", List.of("value")),
                 // The DHDR consent override reason (#3983).
                 Arguments.of("1187", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
                 // OntarioMD OLIS v4.4 consent override reason: Refuse, then Continue over FHIR and over HL7.
@@ -279,8 +279,9 @@ class ClinicalProseWafExclusionRegressionTest {
                 // Save posts the Active and Inactive lists, each line as "text:" + the line.
                 Arguments.of("1182", "/carlos/tickler/EditTicklerTextSuggest", "POST",
                         List.of("newTextSuggest", "activeText", "inactiveText")),
-                // The provider template's name, on every operation that posts it (keyed like 1142).
-                Arguments.of("1183", "/carlos/admin/ProviderTemplate", "POST", List.of("name")));
+                // The provider template's name, on every operation that posts it.
+                Arguments.of("1183", "/carlos/admin/(?:ProviderTemplateEdit|ProviderTemplateSave|ProviderTemplateDelete)", "POST",
+                        List.of("name")));
     }
 
     /** Rules of the same form that stand outside the survey block. */
@@ -361,8 +362,8 @@ class ClinicalProseWafExclusionRegressionTest {
     void shouldMatchTable_forSurveyRuleIds() throws IOException {
         String exclusions = read();
         long rulesInFile = Stream.of(exclusions.split("\n"))
-                // Route-only rules are phase 1; a rule keyed on a body argument as well (1142 and
-                // 1183 on dboperation) is phase 2, like the form_class rules in the generated file.
+                // Route-only rules are phase 1; a rule keyed on a body argument as well would be
+                // phase 2, like the form_class rules in the generated file.
                 .filter(line -> line.matches("\\s*\"id:11\\d\\d,phase:[12],pass,nolog,chain\""))
                 .count();
         long rulesInTable = exemptedProseRoutes().count();
@@ -373,35 +374,11 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("the provider template rules should apply only to a unique operation that posts the argument")
-    void shouldChainOnTemplateOperation_forProviderTemplateRules() throws IOException {
-        // ProviderTemplateController stores ARGS:value on one branch, dboperation=Save (posted as " Save "
-        // and trimmed). Delete is the Save form's other button and posts the same body, which it
-        // ignores; the Edit form posts no body, so the body stays inspected on Edit. The name is
-        // posted by Save, Edit and Delete alike. Cardinality 1 and \A...\z with horizontal
-        // whitespace only, so duplicate or multiline dboperation values cannot widen either rule.
-        assertOperationKeyedRule("1142", "\\A[ \\t]*(?:[Ss][Aa][Vv][Ee]|[Dd][Ee][Ll][Ee][Tt][Ee])[ \\t]*\\z");
-        assertOperationKeyedRule("1183",
-                "\\A[ \\t]*(?:[Ss][Aa][Vv][Ee]|[Ee][Dd][Ii][Tt]|[Dd][Ee][Ll][Ee][Tt][Ee])[ \\t]*\\z");
-        // Every other survey rule stays route-and-method only: no other body-argument key.
+    @DisplayName("no rule of the survey block should depend on a dboperation argument")
+    void shouldNameOperationsByAddress_forEverySurveyRule() throws IOException {
         String exclusions = read();
         String survey = exclusions.substring(exclusions.indexOf("Clinician free text on the rest of the application"));
-        assertThat(survey.split("SecRule &ARGS:dboperation", -1)).as("two operation-keyed rules in the survey block").hasSize(3);
-    }
-
-    private void assertOperationKeyedRule(String ruleId, String operationPattern) throws IOException {
-        String rule = readExclusionRule(ruleId);
-        assertThat(rule)
-                .contains("\"id:" + ruleId + ",phase:2,pass,nolog,chain\"")
-                .contains("SecRule &ARGS:dboperation \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:dboperation)\\z/ \"@rx " + operationPattern + "\"");
-        int cardinalityClause = rule.indexOf("SecRule &ARGS:dboperation");
-        int operationClause = rule.indexOf("SecRule ARGS:/\\A(?-i:dboperation)\\z/");
-        int firstRemoval = rule.indexOf("ctl:ruleRemoveTargetByTag");
-        assertThat(cardinalityClause).as("rule %s: the cardinality check precedes the operation match", ruleId)
-                .isLessThan(operationClause);
-        assertThat(operationClause).as("rule %s: the operation match precedes every target removal", ruleId)
-                .isLessThan(firstRemoval);
+        assertThat(survey).doesNotContain("ARGS:dboperation").doesNotContain("ARGS:/\\A(?-i:dboperation)");
     }
 
     @Test

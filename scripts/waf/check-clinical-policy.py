@@ -803,7 +803,6 @@ def body_smuggling_targets(repo):
         "CaseManagementEntry": ("caseNote_note", ()),
         "eform/addEForm": ("Letter", ()),
         "Pregnancy": ("notes", (("method", "create"),)),
-        "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/createpdf": ("comments", (("form_class", "Invoice"),)),
         "form/formmhassessmentprint": ("a_assComments", (("form_class", "MentalHealth"),)),
@@ -1264,7 +1263,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/demographic/DemographicAddRecord", ("waiting_list_note",), ()),
         ("/carlos/billing/CA/ON/BillingONSave", ("billto", "remitto", "payee"), ()),
         ("/carlos/billing/CA/ON/UpdateBillingONCorrection", ("billTo",), ()),
-        ("/carlos/admin/ProviderTemplate", ("name",), (("dboperation", " Save "),)),
+        ("/carlos/admin/ProviderTemplateSave", ("name",), ()),
     )
     shape_text = "\n".join(text for _, text in SECOND_PASS_SHAPES)
     for route, fields, extra in second_pass:
@@ -1426,38 +1425,37 @@ def build_cases(phrases, corpus, repo=ROOT):
     # Rules 1142 and 1183, the template round trip: a name the Save accepts, such as "head CT", is
     # posted again by Edit (its own form) and by Delete (the Save form, body included), so the
     # template can be opened and deleted again. Edit posts no body and keeps ARGS:value inspected;
-    # any other operation, or none, keeps the name inspected.
+    # the page itself takes neither argument and keeps both inspected.
     tpl_route = "/carlos/admin/ProviderTemplate"
     tpl_name = dict(SECOND_PASS_SHAPES)["head-value"]
-    cases.append(request_case("provider-template-roundtrip-save", 6910, tpl_route, "value", corpus,
-                              extra=(("dboperation", " Save "), ("name", tpl_name))))
-    cases.append(request_case("provider-template-roundtrip-edit", 6910, tpl_route, "name", tpl_name,
-                              extra=(("dboperation", "Edit"),)))
-    cases.append(request_case("provider-template-roundtrip-delete", 6910, tpl_route, "value", corpus,
-                              extra=(("dboperation", "Delete"), ("name", tpl_name))))
+    cases.append(request_case("provider-template-roundtrip-save", 6910, tpl_route + "Save", "value", corpus,
+                              extra=(("name", tpl_name),)))
+    cases.append(request_case("provider-template-roundtrip-edit", 6910, tpl_route + "Edit", "name", tpl_name))
+    cases.append(request_case("provider-template-roundtrip-delete", 6910, tpl_route + "Delete", "value", corpus,
+                              extra=(("name", tpl_name),)))
     for op in ("Edit", "Delete"):
         for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
-            cases.append(request_case(f"provider-template-name-{op.lower()}-{variant}", 6910, tpl_route, "name",
-                                      value, extra=(("dboperation", op),)))
-        cases.append(request_case(f"provider-template-name-{op.lower()}-xss-still-inspected", 6910, tpl_route,
-                                  "name", XSS, extra=(("dboperation", op),),
-                                  expect="inbound", signatures=("941100", "941110")))
+            cases.append(request_case(f"provider-template-name-{op.lower()}-{variant}", 6910, tpl_route + op, "name",
+                                      value))
+        cases.append(request_case(f"provider-template-name-{op.lower()}-xss-still-inspected", 6910, tpl_route + op,
+                                  "name", XSS, expect="inbound", signatures=("941100", "941110")))
     for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
-        cases.append(request_case(f"provider-template-value-delete-{variant}", 6910, tpl_route, "value", value,
-                                  extra=(("dboperation", "Delete"), ("name", tpl_name))))
-    cases.append(request_case("provider-template-value-delete-xss-still-inspected", 6910, tpl_route, "value", XSS,
-                              extra=(("dboperation", "Delete"),), expect="inbound", signatures=("941100", "941110")))
-    cases.append(request_case("provider-template-value-edit-still-inspected", 6910, tpl_route, "value", RFI,
-                              extra=(("dboperation", "Edit"),), **inbound))
-    for label, extras in (
-        ("other-operation", (("dboperation", "Rename"),)),
-        ("no-operation", ()),
-        ("dup-edit-delete", (("dboperation", "Edit"), ("dboperation", "Delete"))),
-        ("cross-case-dup", (("dboperation", "Rename"), ("DBOPERATION", "Edit"))),
-        ("multiline-smuggle", (("dboperation", "Rename\nEdit"),)),
+        cases.append(request_case(f"provider-template-value-delete-{variant}", 6910, tpl_route + "Delete", "value",
+                                  value, extra=(("name", tpl_name),)))
+    cases.append(request_case("provider-template-value-delete-xss-still-inspected", 6910, tpl_route + "Delete",
+                              "value", XSS, expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("provider-template-value-edit-still-inspected", 6910, tpl_route + "Edit", "value", RFI,
+                              **inbound))
+    for label, route, extras in (
+        ("page", tpl_route, ()),
+        ("page-with-operation", tpl_route, (("dboperation", "Save"),)),
+        ("other-operation", tpl_route + "Rename", ()),
+        ("child-route", tpl_route + "Save/child", ()),
+        ("wrong-case", "/carlos/admin/ProviderTemplatesave", ()),
     ):
-        cases.append(request_case(f"provider-template-name-{label}", 6910, tpl_route, "name", RFI,
+        cases.append(request_case(f"provider-template-name-{label}", 6910, route, "name", RFI,
                                   extra=extras, **inbound))
+    cases.append(request_case("provider-template-name-get", 6910, tpl_route + "Save", "name", RFI, "GET", **inbound))
 
     # Exclusion 1075: the eForm script-error report (toolbar window.onerror, lab-stub and RTL
     # reports) posts formId plus the browser's error message. Only ARGS:error on POST to this one
@@ -1660,20 +1658,11 @@ def build_cases(phrases, corpus, repo=ROOT):
                               "xmltext", XSS, extra=(("action", "add"),),
                               expect="inbound", signatures=("941100", "941110")))
 
-    # Rule 1142 (ProviderTemplate): unique case-sensitive Save operation with horizontal-whitespace-only \A...\z anchor.
+    # Rule 1142 (ProviderTemplate): the text only at the addresses of the form that sends it.
     provider_tpl = "/carlos/admin/ProviderTemplate"
-    for label, op in (("plain", "Save"), ("padded-spaces", " Save "), ("padded-tab", "\tSave\t")):
-        cases.append(request_case(f"provider-template-save-{label}", 6802, provider_tpl, "value", corpus,
-                                  extra=(("dboperation", op),)))
-    for label, extras in (
-        ("dup-delete-save", (("dboperation", "Delete"), ("dboperation", "Save"))),
-        ("dup-save-save", (("dboperation", "Save"), ("dboperation", "Save"))),
-        ("wrong-case-only", (("DBOPERATION", "Save"),)),
-        ("cross-case-dup", (("dboperation", "Delete"), ("DBOPERATION", "Save"))),
-        ("multiline-trailing-lf", (("dboperation", "Save\n"),)),
-        ("multiline-leading-crlf", (("dboperation", "\r\nSave"),)),
-        ("multiline-smuggle", (("dboperation", "Delete\nSave"),)),
-    ):
+    cases.append(request_case("provider-template-save", 6802, provider_tpl + "Save", "value", corpus))
+    for label, extras in (("page", ()), ("page-with-operation", (("dboperation", "Save"),)),
+                          ("page-with-both-operations", (("dboperation", "Delete"), ("dboperation", "Save")))):
         cases.append(request_case(f"provider-template-op-{label}", 6802, provider_tpl, "value", RFI,
                                   extra=extras, expect="inbound", signatures=("931100",)))
     cases.append(request_case("provider-template-op-query-and-body", 6802, provider_tpl + "?dboperation=Delete",

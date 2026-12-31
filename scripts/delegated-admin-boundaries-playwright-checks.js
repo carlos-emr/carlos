@@ -558,8 +558,8 @@ async function run({ cancellation }) {
       { label: 'POST /FacilityMessage?method=save (forged facilityId=2)', url: '/api/dto?case=facility-msg-forged', method: 'POST', expectedStatus: 403 },
       { label: 'GET /admin/ManageClinic?method=update (non-POST guard)', url: '/api/dto?case=clinic-get-update', method: 'GET', expectedStatus: 405 },
       { label: 'POST /admin/ManageClinic?method=update (DTO managed save)', url: '/api/dto?case=clinic-post-update', method: 'POST', expectedStatus: 200 },
-      { label: 'POST /admin/UnLock (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST', expectedStatus: 403 },
-      { label: 'POST /admin/UnLock (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST', expectedStatus: 200 },
+      { label: 'POST /admin/UnLockAccount (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST', expectedStatus: 403 },
+      { label: 'POST /admin/UnLockAccount (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST', expectedStatus: 200 },
     ]);
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '04-admin-dto-facility-unlock'), fullPage: true });
