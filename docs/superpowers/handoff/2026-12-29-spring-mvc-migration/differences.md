@@ -308,6 +308,9 @@ Dnew-chart-13. The attachments of an Ocean referral go to `/encounter/eReferAtta
 Dnew-chart-14. A window that comes back from ONE ID on its way to eConsult is sent to `/econsultContinue`, which names the patient before eConsult opens. It was `/econsult?resumed=1`, which is refused with 400 now. `/econsult` answers GET only; it answered POST as well.
 - `EConsultPatientContextMessageUnitTest`, `ContextualLaunchPatientContextUnitTest`, `econsult-resume.test.js`.
 
+Dnew-chart-15. The guideline page answers 400 for a missing or unreadable guideline and an unreadable patient, and 404 for an unknown guideline or patient. It answered 200 with one English sentence, or 500. The published address `guidelineAction` takes `method=list` and `method=detail` by GET and nothing else; without a method it listed the guidelines.
+- `DSGuidelineControllerUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

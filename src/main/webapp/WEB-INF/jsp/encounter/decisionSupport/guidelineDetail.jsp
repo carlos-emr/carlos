@@ -139,6 +139,6 @@ Conditions:
     </c:forEach>
 </table>
 <input type="button" value="<fmt:message key="encounter.guidelinedetail.btnlistguideline"/>"
-       onclick="document.location='guidelineAction?method=list&demographic_no=${carlos:forJavaScript(demographic_no)}&provider_no=${carlos:forJavaScript(provider_no)}'">
+       onclick="document.location='guidelineList?demographic_no=${carlos:forJavaScript(demographic_no)}&provider_no=${carlos:forJavaScript(provider_no)}'">
 </body>
 </html>

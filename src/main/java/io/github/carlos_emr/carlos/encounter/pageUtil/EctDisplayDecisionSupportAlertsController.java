@@ -88,7 +88,7 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
 
             //set lefthand module heading and link
             String winName = "dsalert" + bean.demographicNo;
-            String dsPath = request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=list&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD;
+            String dsPath = request.getContextPath() + "/encounter/decisionSupport/guidelineList?provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD;
             Dao.setLeftHeading(messages.text("global.decisionSupportAlerts"));
             Dao.setLeftPopup(500, 950, winName, dsPath);
 
@@ -120,7 +120,7 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
                         NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                         winName = dsConsequence.getConsequenceType().toString() + bean.demographicNo;
 
-                        url = "popupPage(500,950,'" + winName + "','" + request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + dsGuideline.getId() + "&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD + "'); return false;";
+                        url = "popupPage(500,950,'" + winName + "','" + request.getContextPath() + "/encounter/decisionSupport/guidelineDetail?guidelineId=" + dsGuideline.getId() + "&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD + "'); return false;";
                         //Date date = (Date)curform.get("formDateAsDate");
                         //String formattedDate = DateUtils.getDate(date,dateFormat,request.getLocale());
                         key = StringUtils.maxLenString(dsConsequence.getText(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES);
