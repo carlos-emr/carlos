@@ -26,12 +26,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "xss-poison-master-record",
-      "finding": 118,
-      "step": "the walk found no output-encoding defect",
-      "disposition": "required installed retake; blocks release readiness"
-    },
-    {
       "check": "authz-write-chart-bill",
       "finding": 200,
       "step": "the restricted chart's note toolbar offers no Bill button to a role without _billing",
@@ -69,6 +63,12 @@
     }
   ],
   "retiredBrowserExpectations": [
+    {
+      "check": "xss-poison-master-record",
+      "finding": 118,
+      "step": "the walk found no output-encoding defect",
+      "disposition": "Fixed by #6375. Retire the pin for #6544 and require a clean installed pass of the complete walk."
+    },
     {
       "check": "appointment-email-option",
       "finding": 329,
