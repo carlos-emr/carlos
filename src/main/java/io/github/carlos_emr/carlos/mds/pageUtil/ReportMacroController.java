@@ -75,7 +75,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ReportMacroController extends PageSupport {
     private static final String JSON_CONTENT_TYPE = "application/json; charset=UTF-8";
 
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final TicklerDao ticklerDao;
     private final TicklerAttachmentService ticklerAttachmentService;

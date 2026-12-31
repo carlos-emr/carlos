@@ -66,7 +66,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 @PageController
 public class EctDisplayDecisionSupportAlertsController extends EctDisplayController {
-    private String cmd = "Guidelines";
+    private static final String cmd = "Guidelines";
     private static final Logger logger = MiscUtils.getLogger();
     private final DSService dsService;
 

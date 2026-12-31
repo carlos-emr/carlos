@@ -55,7 +55,7 @@ import java.util.List;
 
 @PageController
 public class EctDisplayIssuesController extends EctDisplayController {
-    private String cmd = "unresolvedIssues";
+    private static final String cmd = "unresolvedIssues";
 
     private final CaseManagementManager caseManagementMgr;
 

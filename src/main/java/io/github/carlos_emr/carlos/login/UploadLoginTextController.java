@@ -67,7 +67,7 @@ import java.time.format.ResolverStyle;
 @PageController
 public class UploadLoginTextController extends PageSupport implements UploadReceiver {
 
-    private static Logger _logger = MiscUtils.getLogger();
+    private static final Logger _logger = MiscUtils.getLogger();
     private final PropertyDao propertyDao;
 
     public UploadLoginTextController(PropertyDao propertyDao) {

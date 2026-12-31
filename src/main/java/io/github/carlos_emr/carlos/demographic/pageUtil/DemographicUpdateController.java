@@ -469,7 +469,8 @@ public class DemographicUpdateController extends PageSupport {
             return ERROR;
         }
         if (outcome.phones() != null) {
-            return PhoneFormErrors.refuse(request, response, outcome.phones(), DemographicPhoneForm.LABELS);
+            PhoneFormErrors.refuse(request, response, outcome.phones(), DemographicPhoneForm.LABELS);
+            return "phoneError";
         }
         if (!outcome.fieldLengthErrors().isEmpty()) {
             return refuseTooLong(request, response, outcome.fieldLengthErrors());

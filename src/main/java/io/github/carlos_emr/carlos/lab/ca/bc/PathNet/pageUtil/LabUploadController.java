@@ -66,7 +66,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String REQUEST_ATTRIBUTE_OUTCOME = "outcome";
     private static final String OUTCOME_EXCEPTION = "exception";
 
-    Logger _logger = MiscUtils.getLogger();
+    private static final Logger _logger = MiscUtils.getLogger();
 
     @GetOrPostMapping("/lab/labUpload")
     @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)

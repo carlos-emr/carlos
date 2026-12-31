@@ -256,15 +256,9 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
                 return NONE;
             }
             if (outcome.status() == OneIdDirectLoginService.OutcomeStatus.COMPLETED) {
-                PrimarySessionCompletionOutcome done = outcome.sessionOutcome();
-                String where = done != null && done.getLandingTarget() != null ? done.getLandingTarget() : "provider";
-                if ("provider".equals(where)) {
-                    PrimarySessionCompletionService comp = completionService.getObject();
-                    comp.deliverPostCommitRedirect(
-                            resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
-                    return NONE;
-                }
-                return where;
+                completionService.getObject().deliverPostCommitRedirect(
+                        resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
+                return NONE;
             }
             return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
         }

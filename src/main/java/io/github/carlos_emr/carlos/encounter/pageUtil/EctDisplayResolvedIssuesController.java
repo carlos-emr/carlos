@@ -52,7 +52,7 @@ import java.util.List;
 
 @PageController
 public class EctDisplayResolvedIssuesController extends EctDisplayController {
-    private String cmd = "resolvedIssues";
+    private static final String cmd = "resolvedIssues";
 
     private final CaseManagementManager caseManagementMgr;
 

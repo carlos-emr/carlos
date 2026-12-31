@@ -66,8 +66,6 @@ class ReturnedOutcomesUnitTest {
             appointment.gate.ViewAppointmentSelfPostController#appointmentaddrecordprint groupSaved, submissionRefused
             appointment.gate.ViewAppointmentSelfPostController#appointmenteditrepeatbooking groupSaved, submissionRefused
             appointment.gate.ViewAppointmentSelfPostController#appointmentrepeatbooking groupSaved, submissionRefused
-            integration.oneid.web.OneIdDirectChallengeController#execute provider
-            integration.oneid.web.OneIdUaoSelectController#execute provider
             prescript.pageUtil.RxAddAllergyController#addAllergy success
             prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy success
             providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
@@ -82,8 +80,6 @@ class ReturnedOutcomesUnitTest {
             # compares every one with the outcomes.
             form.FrmController#execute FrmRecord.findActionValue, HttpServletRequest.getParameter
             # Always "provider"; no other page after the sign-in is set anywhere.
-            integration.oneid.web.OneIdDirectChallengeController#execute PrimarySessionCompletionOutcome.landingTarget
-            integration.oneid.web.OneIdUaoSelectController#execute PrimarySessionCompletionOutcome.landingTarget
             login.Login2Action#execute PrimarySessionCompletionOutcome.landingTarget
             """;
 

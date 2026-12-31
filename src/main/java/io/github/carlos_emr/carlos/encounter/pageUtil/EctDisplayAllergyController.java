@@ -62,7 +62,7 @@ import io.github.carlos_emr.carlos.util.DateUtils;
 @PageController
 public class EctDisplayAllergyController extends EctDisplayController {
 
-    private String cmd = "allergies";
+    private static final String cmd = "allergies";
 
     public EctDisplayAllergyController(SecurityInfoManager securityInfoManager,
             OscarAppointmentDao oscarAppointmentDao) {

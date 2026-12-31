@@ -59,7 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class EctDisplayDxController extends EctDisplayController {
-    private String cmd = "Dx";
+    private static final String cmd = "Dx";
 
     private final transient PartialDateDao partialDateDao;
 

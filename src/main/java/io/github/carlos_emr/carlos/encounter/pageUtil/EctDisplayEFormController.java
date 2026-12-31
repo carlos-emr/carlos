@@ -55,9 +55,9 @@ import java.util.*;
 
 @PageController
 public class EctDisplayEFormController extends EctDisplayController {
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
     //private final static String BGCOLOUR = "11CC00";
-    private String cmd = "eforms";
+    private static final String cmd = "eforms";
 
     public EctDisplayEFormController(SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
         super(securityInfoManager, oscarAppointmentDao);

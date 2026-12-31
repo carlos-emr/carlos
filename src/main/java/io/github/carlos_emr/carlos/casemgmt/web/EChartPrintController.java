@@ -90,7 +90,7 @@ public class EChartPrintController extends PageSupport {
     private final AllergyDao allergyDao;
 
     /** Issue codes for Cumulative Patient Profile sections that are printed separately from notes. */
-    static String[] cppIssues = {"MedHistory", "OMeds", "SocHistory", "FamHistory", "Reminders", "Concerns", "RiskFactors"};
+    private static final String[] cppIssues = {"MedHistory", "OMeds", "SocHistory", "FamHistory", "Reminders", "Concerns", "RiskFactors"};
     private final SecurityInfoManager securityInfoManager;
     private final CaseManagementManager caseManagementManager;
     private final CdsLegacyProjectionService cdsLegacyProjectionService;
@@ -111,20 +111,6 @@ public class EChartPrintController extends PageSupport {
         this.caseManagementIssueDAO = caseManagementIssueDAO;
     }
 
-
-    /**
-     * Default action entry point; delegates to {@link #print}.
-     *
-     * @return String always {@code null} (response written directly to output stream)
-     * @throws Exception if PDF generation fails
-     */
-    @GetOrPostMapping("/OscarChartPrint")
-    @RequiresSignIn("checks _demographic, _eChart, _casemgmt.notes, _allergy, _rx, _prevention, _tickler, _dxresearch and _casemgmt.issues, for the patient when the request names one")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        // Default action is to print
-        return print(request, response);
-    }
-
     /**
      * Generates the full E-Chart PDF for the patient identified by the
      * {@code demographicNo} request parameter. Writes the PDF directly to the
@@ -140,6 +126,8 @@ public class EChartPrintController extends PageSupport {
      */
     // Canonical patient parsing rejects CR/LF before demographicNo reaches the download filename.
     @SuppressFBWarnings(value = "HRS_REQUEST_PARAMETER_TO_HTTP_HEADER", justification = "EncounterPatientContext requires one canonical positive Integer patient before it reaches the filename")
+    @GetOrPostMapping("/OscarChartPrint")
+    @RequiresSignIn("checks _demographic, _eChart, _casemgmt.notes, _allergy, _rx, _prevention, _tickler, _dxresearch and _casemgmt.issues, for the patient when the request names one")
     public String print(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo;

@@ -12,108 +12,73 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
+import java.io.IOException;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 
 /**
- * View gate for {@code appointment/editappointment}. Extends the shared
- * {@code _appointment w} gate with the request validation the edit form needs.
- *
- * <p>{@code editappointment.jsp} parses {@code appointment_no} and looks the record up
- * unguarded, so a request with no {@code appointment_no}, a non-numeric one, or one that
- * matches no row answered HTTP 500 out of the compiled JSP (issue #3729). The three cases
- * are a malformed or stale link rather than a server fault, so they are answered here —
- * 400 for a missing or non-numeric id, 404 for one that does not resolve — and the JSP is
- * reached only with an appointment it can actually render.
- *
- * <p>The sibling routes on the base gate ({@code addappointment},
- * {@code appointmentaddrecordcard}, {@code appointmentcopyrecord}) legitimately have no
- * {@code appointment_no}, which is why this check lives on the edit route alone.
- *
- * <p>On rejection this action writes the error response itself and returns {@link #NONE}
- * so Struts does not also resolve the {@code success} JSP forward, per the
- * direct-response contract in CLAUDE.md.
+ * The form that changes an appointment. Its page reads {@code appointment_no} again and cannot do without the
+ * appointment, so a malformed or stale link is answered here (issue #3729).
  */
-@PageController
-public final class ViewEditAppointmentWriteController extends ViewAppointmentWriteController {
+@Controller
+public class ViewEditAppointmentWriteController {
 
-    /** Exactly the shape {@code Integer.parseInt} accepts with no normalisation. */
     private static final Pattern DIGITS = Pattern.compile("\\d+");
-    private final OscarAppointmentDao oscarAppointmentDao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public ViewEditAppointmentWriteController(OscarAppointmentDao oscarAppointmentDao,
-            SecurityInfoManager securityInfoManager) {
-        super();
-        this.oscarAppointmentDao = oscarAppointmentDao;
-        this.securityInfoManager = securityInfoManager;
-    }
+    private final OscarAppointmentDao appointments;
+    private final SecurityInfoManager rights;
 
-    @Override
-    protected String afterPrivilegeGranted(HttpServletRequest request,
-                                           HttpServletResponse response) throws Exception {
-        String appointmentNo = request.getParameter("appointment_no");
-        if (appointmentNo == null || appointmentNo.isBlank()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "missing appointment_no");
-            return NONE;
-        }
-
-        // Deliberately strict, and deliberately NOT trimmed: editappointment.jsp re-reads the
-        // raw request parameter and parses it again, so any shape this gate normalises away is
-        // one the JSP would still choke on. Accepting " 11 " here let the gate resolve the
-        // appointment while the JSP's own parse threw, leaving it with a null appointment and
-        // answering 500 — the very failure this gate exists to prevent.
-        if (!DIGITS.matcher(appointmentNo).matches()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid appointment_no");
-            return NONE;
-        }
-
-        int parsed;
-        try {
-            parsed = Integer.parseInt(appointmentNo);
-        } catch (NumberFormatException e) {
-            // Digits that overflow an int.
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid appointment_no");
-            return NONE;
-        }
-        if (parsed <= 0) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid appointment_no");
-            return NONE;
-        }
-
-        Appointment appointment = oscarAppointmentDao.find(parsed);
-        if (appointment == null) {
-            // The identifier is not echoed back: it is a PHI-correlating operational id and
-            // the caller already knows what it asked for.
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "appointment not found");
-            return NONE;
-        }
-        try {
-            io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.require(
-                    io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
-                    securityInfoManager,
-                    appointment.getDemographicNo(), "w");
-        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
-        }
-        return SUCCESS;
+    public ViewEditAppointmentWriteController(OscarAppointmentDao appointments, SecurityInfoManager rights) {
+        this.appointments = appointments;
+        this.rights = rights;
     }
 
     @GetOrPostMapping("/appointment/editappointment")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/appointment/editappointment.jsp")
-    public String editappointment(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String show(@RequestParam(name = "appointment_no", required = false) String appointmentNo,
+                       LoggedInInfo user, HttpServletResponse response) throws IOException {
+        if (appointmentNo == null || appointmentNo.isBlank()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "missing appointment_no");
+            return null;
+        }
+        int number = numberOf(appointmentNo);
+        if (number <= 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid appointment_no");
+            return null;
+        }
+        Appointment appointment = appointments.find(number);
+        if (appointment == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "appointment not found");
+            return null;
+        }
+        try {
+            AppointmentPatientAccess.require(user, rights, appointment.getDemographicNo(), "w");
+        } catch (RestForbiddenException _) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return null;
+        }
+        return "appointment/editappointment";
+    }
+
+    /** @return 0 for a text that the page could not read: it parses the same text again, and spaces or a sign stop it */
+    private static int numberOf(String text) {
+        try {
+            return DIGITS.matcher(text).matches() ? Integer.parseInt(text) : 0;
+        } catch (NumberFormatException _) {
+            return 0; // more digits than a number has
+        }
     }
 }

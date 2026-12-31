@@ -72,7 +72,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 @PageController
 public class PreventionReportController extends PageSupport {
-    private static Logger log = MiscUtils.getLogger();
+    private static final Logger log = MiscUtils.getLogger();
 
     @GetOrPostMapping("/prevention/PreventionReport")
     @RequiresPrivilege("_report")

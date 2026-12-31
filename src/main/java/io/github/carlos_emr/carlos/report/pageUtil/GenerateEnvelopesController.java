@@ -88,7 +88,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class GenerateEnvelopesController extends PageSupport {
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
     private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("\\d{1,10}");
 
     /**

@@ -13,171 +13,106 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import jakarta.servlet.http.HttpServletRequest;
-import org.junit.jupiter.api.*;
-import org.mockito.*;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/**
- * Tests for the {@code appointment/editappointment} gate.
- *
- * <p>editappointment.jsp parses {@code appointment_no} and looks the record up unguarded, so a
- * request with no id, a non-numeric one, or one matching no row answered HTTP 500 out of the
- * compiled JSP (#3729). The gate now answers those three cases itself, and must still forward
- * the request the day sheet actually makes.
- */
-@DisplayName("ViewEditAppointmentWriteController Unit Tests")
 @Tag("unit")
-@Tag("gate")
-class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
+@Tag("appointment")
+@Tag("security")
+@DisplayName("The form that changes an appointment")
+class ViewEditAppointmentWriteControllerUnitTest {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private AutoCloseable mocks;
-    @Mock private SecurityInfoManager mockSecurityInfoManager;
-    @Mock private LoggedInInfo mockLoggedInInfo;
-    @Mock private OscarAppointmentDao mockAppointmentDao;
-    private MockHttpServletRequest mockRequest;
-    private MockHttpServletResponse mockResponse;
-    private ViewEditAppointmentWriteController action;
+    private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ViewEditAppointmentWriteController controller =
+            new ViewEditAppointmentWriteController(appointments, rights);
+    private final LoggedInInfo user = new LoggedInInfo();
+    private final Appointment appointment = new Appointment();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
 
     @BeforeEach
     void setUp() {
-        mocks = MockitoAnnotations.openMocks(this);
-        mockRequest = new MockHttpServletRequest();
-        mockResponse = new MockHttpServletResponse();
-        mockRequest.setMethod("GET");
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
-        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        registerMock(OscarAppointmentDao.class, mockAppointmentDao);
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull()))
-                .thenReturn(true);
-        action = newController(ViewEditAppointmentWriteController.class);
+        appointment.setDemographicNo(42);
+        when(appointments.find(11)).thenReturn(appointment);
+        when(rights.hasPrivilege(user, "_appointment", "w", "42")).thenReturn(true);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
-        if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (mocks != null) mocks.close();
+    private String open(String appointmentNo) throws Exception {
+        return controller.show(appointmentNo, user, response);
     }
 
     @Test
-    void shouldRefuseEditWhenStoredPatientIsLocked() throws Exception {
-        mockRequest.setParameter("appointment_no", "11");
-        Appointment stored = new Appointment();
-        stored.setDemographicNo(42);
-        when(mockAppointmentDao.find(11)).thenReturn(stored);
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_appointment", "w", "42")).thenReturn(true);
-        org.junit.jupiter.api.Assertions.assertEquals("none", action.execute(mockRequest, mockResponse));
-        org.junit.jupiter.api.Assertions.assertEquals(403, mockResponse.getStatus());
+    void shouldNeedTheRightToWriteAppointments_forTheForm() {
+        DeclaredRights.assertNeeds(controller, "show", "w", "_appointment");
     }
 
     @Test
-    @DisplayName("should forward when appointment_no resolves to a real appointment")
-    void shouldForwardToEditForm_whenAppointmentExists() throws Exception {
-        mockRequest.setParameter("appointment_no", "11");
-        when(mockAppointmentDao.find(11)).thenReturn(new Appointment());
+    void shouldOpenTheForm_forAnAppointmentWithoutAPatient() throws Exception {
+        appointment.setDemographicNo(0);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        assertThat(open("11")).isEqualTo("appointment/editappointment");
     }
 
     @Test
-    @DisplayName("should answer 400 when appointment_no is absent")
-    void shouldAnswerBadRequest_whenAppointmentNoAbsent() throws Exception {
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verifyNoInteractions(mockAppointmentDao);
+    void shouldOpenTheForm_whenTheUserMayWriteForThePatient() throws Exception {
+        when(rights.isAllowedAccessToPatientRecord(user, 42)).thenReturn(true);
+
+        assertThat(open("11")).isEqualTo("appointment/editappointment");
+    }
+
+    /** A right can be taken away for one patient; the declared right does not show that. */
+    @Test
+    void shouldRefuse_whenTheUserMayNotWriteForThisPatient() throws Exception {
+        when(rights.hasPrivilege(user, "_appointment", "w", "42")).thenReturn(false);
+        when(rights.isAllowedAccessToPatientRecord(user, 42)).thenReturn(true);
+
+        assertThat(open("11")).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(403);
     }
 
     @Test
-    @DisplayName("should answer 400 when appointment_no is not a number")
-    void shouldAnswerBadRequest_whenAppointmentNoNonNumeric() throws Exception {
-        mockRequest.setParameter("appointment_no", "abc");
+    void shouldRefuse_whenTheRecordOfThePatientIsLocked() throws Exception {
+        when(rights.isAllowedAccessToPatientRecord(user, 42)).thenReturn(false);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verifyNoInteractions(mockAppointmentDao);
+        assertThat(open("11")).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(403);
     }
 
-    /**
-     * editappointment.jsp re-parses the raw request parameter, so the gate must not accept a
-     * shape the JSP cannot. Trimming here made " 11 " resolve in the gate and throw in the JSP,
-     * which left it with a null appointment and answered 500 — the failure the gate exists to
-     * prevent. Reproduced against a running instance before the fix.
-     */
-    @Test
-    @DisplayName("should answer 400 when appointment_no is padded with whitespace")
-    void shouldAnswerBadRequest_whenAppointmentNoWhitespacePadded() throws Exception {
-        mockRequest.setParameter("appointment_no", " 11 ");
+    /** The page parses the same text again: a number with spaces around it would fail there. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "abc", " 11 ", "+11", "0", "-11", "99999999999"})
+    void shouldAnswerBadRequest_whenThePageCouldNotReadTheNumber(String appointmentNo) throws Exception {
+        assertThat(open(appointmentNo)).isNull();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verifyNoInteractions(mockAppointmentDao);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(appointments);
     }
 
     @Test
-    @DisplayName("should answer 400 when appointment_no is not positive")
-    void shouldAnswerBadRequest_whenAppointmentNoNotPositive() throws Exception {
-        mockRequest.setParameter("appointment_no", "0");
+    void shouldAnswerNotFoundWithoutTheNumber_whenNoAppointmentHasIt() throws Exception {
+        assertThat(open("999999")).isNull();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verifyNoInteractions(mockAppointmentDao);
-    }
-
-    @Test
-    @DisplayName("should answer 404 when appointment_no matches no appointment")
-    void shouldAnswerNotFound_whenAppointmentMissing() throws Exception {
-        mockRequest.setParameter("appointment_no", "999999");
-        when(mockAppointmentDao.find(999999)).thenReturn(null);
-
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(404);
-    }
-
-    /**
-     * The identifier is PHI-correlating, so it must not be echoed into a browser-visible
-     * error message.
-     */
-    @Test
-    @DisplayName("should not echo the appointment identifier in the error message")
-    void shouldNotEchoIdentifier_inErrorMessage() throws Exception {
-        mockRequest.setParameter("appointment_no", "999999");
-        when(mockAppointmentDao.find(999999)).thenReturn(null);
-
-        action.execute(mockRequest, mockResponse);
-
-        assertThat(mockResponse.getErrorMessage()).doesNotContain("999999");
-    }
-
-    @Test
-    @DisplayName("should reject before validating when _appointment write is denied")
-    void shouldRejectRequest_whenAppointmentWriteDenied() {
-        mockRequest.setParameter("appointment_no", "11");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull()))
-                .thenReturn(false);
-
-        assertThatThrownBy(() -> PageRequests.answer(action, "editappointment", mockSecurityInfoManager, mockRequest, mockResponse))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_appointment");
-
-        verifyNoInteractions(mockAppointmentDao);
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getErrorMessage()).doesNotContain("999999");
     }
 }

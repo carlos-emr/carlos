@@ -45,12 +45,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.PostMapping;
 
 /**
- * Struts 2 action that persists allowlisted provider workspace view preferences
- * (such as Tickler filter selections) via {@link ViewDao}.
- *
- * <p>Requires {@code _pref} write privilege and HTTP {@code POST}, constrains
- * persisted view names and parameter keys to an explicit allowlist, and returns
- * {@link ActionSupport#NONE} for AJAX callers.</p>
+ * Keeps the view preferences of a provider's workspace, such as the filters of the tickler list, through
+ * {@link ViewDao}. Only the listed views and parameters are stored; a script sends them and reads no answer.
  *
  * @since 2006-04-12
  */
@@ -68,25 +64,13 @@ public class ProviderViewController extends PageSupport {
     }
 
     /**
-     * Delegates view preference persistence to {@link #save}.
+     * Stores the listed parameters of a view for the provider and the role of the session.
      *
-     * @return String {@link ActionSupport#NONE}
-     * @throws IOException if writing an HTTP error response fails
-     * @throws SecurityException if the caller lacks {@code _pref} write privilege
+     * @return {@link #NONE}; an unknown view and a session without a role are answered with 400
+     * @throws IOException if that answer cannot be sent
      */
     @PostMapping("/saveWorkView")
     @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return save(request, response);
-    }
-
-    /**
-     * Authorizes the request, enforces HTTP {@code POST}, and persists allowlisted
-     * view preference keys for the current session provider and role.
-     *
-     * @return String {@link ActionSupport#NONE}
-     * @throws IOException if sending {@code 400 Bad Request} or {@code 405 Method Not Allowed} fails
-     */
     public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String viewName = request.getParameter("view_name");
         Set<String> allowedKeys = viewName != null ? ALLOWED_VIEW_PARAMETERS.get(viewName) : null;

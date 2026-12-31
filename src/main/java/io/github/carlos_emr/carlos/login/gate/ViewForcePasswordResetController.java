@@ -16,6 +16,7 @@ import java.io.IOException;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.LoginCredentialCache;
@@ -43,14 +44,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @since 2026-04-15
  */
 @PageController
-public final class ViewForcePasswordResetController extends BaseLoginPageViewController {
+public final class ViewForcePasswordResetController extends PageSupport {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     @GetMapping("/forcepasswordreset")
     @PublicPage
     @Outcome(view = "/WEB-INF/jsp/login/forcepasswordreset.jsp")
-    @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         HttpSession session = request.getSession(false);
         if (session == null) {

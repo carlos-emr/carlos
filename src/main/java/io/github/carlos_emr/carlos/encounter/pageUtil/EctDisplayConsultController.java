@@ -64,7 +64,7 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 
 @PageController
 public class EctDisplayConsultController extends EctDisplayController {
-    private String cmd = "consultation";
+    private static final String cmd = "consultation";
     private final UserPropertyDAO userPropertyDAO;
 
     public EctDisplayConsultController(SecurityInfoManager securityInfoManager,

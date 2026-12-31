@@ -4426,7 +4426,8 @@
     "Reviewed the Spring chart header documentation together with the provider lookup change in Demographic. The combined class differs from the reviewed release implementation only in the comment on the caller’s locale.",
     "Reviewed RxUtil for #7773 against Cds4SigInterpretationUnitTest. The CDS 4 writer retains the written directions and omits a dose per administration when a daily total is divided or the scope is unresolved. It keeps an explicit frequency such as TID without inferring one from the portion count. The supply and duration mappings are unchanged.",
     "Reviewed CaseManagementNoteDAOImpl for #7825. The issue-filtered chart print query orders the latest revisions by saved position, observation date and revision ID. Patient and issue selection, CDS clinical note and history observation dates and CPP extension values are unchanged.",
-    "#7672 retired the CDS 4 chart writer. Its archive descriptions above document earlier records that remain readable. The current CDS 5.2 medication mapper and restoration tests cover status, original directions, dispensing units and strength. DoseText tests cover decimal formatting. The schema pins, path dispositions, choice arms and synthetic fixtures are unchanged."
+    "#7672 retired the CDS 4 chart writer. Its archive descriptions above document earlier records that remain readable. The current CDS 5.2 medication mapper and restoration tests cover status, original directions, dispensing units and strength. DoseText tests cover decimal formatting. The schema pins, path dispositions, choice arms and synthetic fixtures are unchanged.",
+    "Reviewed EctDisplayRxController. The name of its box is now a constant of the class. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4557,7 +4558,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java": "2d99b1bef9dee5fbd090c0140fa320687941f57ef34d72ff082852864d80c369",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "6bc2800d7e373f64ffd02e34052adb1ae3b0618f4afc5cfa03605d12193896b2",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java": "ea25e896fd2543196e4a9d375c09691a100fdc3ab0f20e671646a449b71fdcc1",
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "38e932fb312252929f5de4cca612e148ec6bef773ce30813774a7f0df0b2b3ea",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "0ab9854e6159b835827bfac35c6f5e4f37debe4d28ae52df04b7c43157056e21",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java": "a9f5965ea02b1ec567d8506a4e2314dada3e6391bcd2ca42b42cd779ca024a7f",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "92f8df329004d9c11c468b4dc4c1003699360afc819bf6b301eb9428abf33888",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",

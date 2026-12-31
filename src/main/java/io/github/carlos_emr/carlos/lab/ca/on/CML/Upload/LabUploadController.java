@@ -69,7 +69,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String OUTCOME_UPLOADED_PREVIOUSLY = "uploadedPreviously";
     private static final String OUTCOME_DATABASE_NOT_STARTED = "databaseNotStarted";
 
-    Logger _logger = MiscUtils.getLogger();
+    private static final Logger _logger = MiscUtils.getLogger();
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @GetOrPostMapping("/lab/CMLlabUpload")

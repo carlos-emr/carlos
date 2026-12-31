@@ -231,7 +231,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         json.putArray("queryList").add(ATTACK);
         request.setParameter("data", Base64.getEncoder().encodeToString(json.toString().getBytes(StandardCharsets.UTF_8)));
         try (var capture = LogCapture.forLogger(OutcomesDashboardController.class)) {
-            assertThat(newController(OutcomesDashboardController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(OutcomesDashboardController.class).refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
             verify(providers).getProvider(login, "999998");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).startsWith("application/json");

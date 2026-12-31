@@ -63,11 +63,11 @@ import java.util.Comparator;
 @PageController
 public class EctDisplayFormController extends EctDisplayController {
 
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper FORM_ACTION_JSON = new ObjectMapper();
 
-    private String cmd = "forms";
-    private String menuId = "1";
+    private static final String cmd = "forms";
+    private static final String menuId = "1";
     private final FormHistory formHistory;
     private final StartedFormMarkResolver marks;
 

@@ -57,7 +57,7 @@ import java.util.Locale;
 
 @PageController
 public class EctDisplayRxController extends EctDisplayController {
-    private String cmd = "Rx";
+    private static final String cmd = "Rx";
     private final transient CdsTemporalReadService medicationDates;
 
     EctDisplayRxController(CdsTemporalReadService medicationDates, SecurityInfoManager securityInfoManager,
