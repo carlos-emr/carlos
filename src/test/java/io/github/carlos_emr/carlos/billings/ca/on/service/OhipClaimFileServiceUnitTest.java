@@ -144,15 +144,21 @@ class OhipClaimFileServiceUnitTest {
         }
     }
 
-    @Test
-    void shouldWriteFile_andLeaveContentOnDisk() throws IOException {
-        service.setOhipFilename("HCPv03.txt");
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "HEB1\r\nHEE1\r", "HEB1\r\nHEE1\rHEB2\r\nHEE2\r"})
+    void shouldPreserveBatchBoundariesAndTerminateOnlyNonemptyFiles_whenCreatingAndRegenerating(String body)
+            throws IOException {
+        service.setOhipFilename("HC123456.001");
+        Path claim = tempDir.resolve("HC123456.001");
+        byte[] expected = (body.isEmpty() ? "" : body + "\032").getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        try (var files = new BillingOutputFiles.NewFiles()) {
+            service.writeNewFile(body, files);
+        }
+        assertThat(Files.readAllBytes(claim)).isEqualTo(expected);
 
-        service.writeFile("HE B0001234V03 ...");
-
-        File written = new File(tempDir.toFile(), "HCPv03.txt");
-        assertThat(written).exists();
-        assertThat(Files.readString(written.toPath())).contains("HE B0001234V03");
+        Files.writeString(claim, "old file");
+        service.writeFile(body);
+        assertThat(Files.readAllBytes(claim)).isEqualTo(expected);
     }
 
     @Test
@@ -229,7 +235,7 @@ class OhipClaimFileServiceUnitTest {
         service.backupFileForRollback();
         assertThat(original).hasContent("prior claim output");
         service.writeFile("replacement");
-        assertThat(original).hasContent("replacement" + System.lineSeparator());
+        assertThat(original).hasContent("replacement\032");
         service.restoreRenamedFile();
         assertThat(original).hasContent("prior claim output");
         try (var files = Files.list(tempDir)) { assertThat(files.toList()).containsExactly(original); }
@@ -243,7 +249,7 @@ class OhipClaimFileServiceUnitTest {
         Files.setPosixFilePermissions(original, permissions);
         service.setOhipFilename("claim.permissions.txt");
         service.writeFile("replacement");
-        assertThat(original).hasContent("replacement" + System.lineSeparator());
+        assertThat(original).hasContent("replacement\032");
         assertThat(Files.getPosixFilePermissions(original)).isEqualTo(permissions);
     }
 
@@ -628,7 +634,7 @@ class OhipClaimFileServiceUnitTest {
             if (hasSurvivingClaim) {
                 verify(cheaderDao).merge(surviving);
             } else {
-                assertThat(replacement).isBlank();
+                assertThat(replacement).isEmpty();
             }
             assertThat(Files.readString(tempDir.resolve(firstPreview))).doesNotContain("original first provider preview");
             if (refiled || wcbCardChanged) {
@@ -1232,7 +1238,8 @@ class OhipClaimFileServiceUnitTest {
         prepare(service);
         service.createBillingFileStr(loggedInInfo, "0", new String[] {"O", "I"}, true, "P", false);
         String filed = service.getValue();
-        Files.writeString(tempDir.resolve("HJ999998.001"), filed);
+        service.setOhipFilename("HJ999998.001");
+        service.writeFile(filed);
 
         // What finalizeGeneratedDisk does to every claim in the file.
         bonus.setStatus("B");
@@ -1792,7 +1799,7 @@ class OhipClaimFileServiceUnitTest {
 
         service.retainFileBackup();
 
-        assertThat(original).hasContent("replacement" + System.lineSeparator());
+        assertThat(original).hasContent("replacement\032");
         try (var files = Files.list(tempDir)) {
             var names = files.map(path -> path.getFileName().toString()).sorted().toList();
             assertThat(names).hasSize(2);
@@ -1823,7 +1830,7 @@ class OhipClaimFileServiceUnitTest {
             CarlosProperties.getInstance().put("HOME_DIR", tempDir.toString() + File.separator);
         }
 
-        assertThat(original).hasContent("replacement" + System.lineSeparator());
+        assertThat(original).hasContent("replacement\032");
         try (var files = Files.list(tempDir)) {
             assertThat(files.map(path -> path.getFileName().toString()))
                     .anyMatch(name -> name.startsWith(".ohip-preview-"));

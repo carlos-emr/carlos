@@ -602,10 +602,9 @@ public class OhipClaimExtractService implements Serializable {
         // throws IOException so try-with-resources surfaces it.
         try (var out = java.nio.file.Files.newOutputStream(safeFile.toPath(),
                      java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
-             java.io.OutputStreamWriter osw = new java.io.OutputStreamWriter(out, java.nio.charset.StandardCharsets.US_ASCII);
+             java.io.OutputStreamWriter osw = new java.io.OutputStreamWriter(out, BillingOutputFiles.Format.CLAIM.charset);
              java.io.BufferedWriter bw = new java.io.BufferedWriter(osw)) {
-            bw.write(value1);
-            bw.newLine();
+            BillingOutputFiles.Format.CLAIM.writeTo(bw, value1);
         } catch (IOException e) {
             logger.error("Write OHIP File Error: filename=: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
