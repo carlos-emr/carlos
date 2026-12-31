@@ -31,7 +31,9 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.ConcurrentHashMap;
@@ -86,12 +88,9 @@ public class RxInteractionData {
 
     public RxDrugData.Interaction[] getInteractions(Vector<String> codes) {
         // Caffeine performs one atomic load per key. Null signals an incomplete check and is not cached.
-        var results = cache.get(key(codes), RxInteractionData::lookup);
-        if (results == null) return null;
-        var copy = new RxDrugData.Interaction[results.length];
-        for (int i = 0; i < results.length; i++) {
-            copy[i] = results[i].copy();
-        }
-        return copy;
+        return Optional.ofNullable(cache.get(key(codes), RxInteractionData::lookup))
+                .map(results -> Arrays.stream(results).map(RxDrugData.Interaction::copy)
+                        .toArray(RxDrugData.Interaction[]::new))
+                .orElse(null);
     }
 }
