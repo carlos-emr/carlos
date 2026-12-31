@@ -234,7 +234,7 @@ class EmailComposeSendResultJspIntegrationTest {
             request.setAttribute("emailPDFPasswordClue", "FAKE-own clue");
         }).assertOk().document();
         assertThat(viewed.select("#encryptedPartNotShownMessage").text())
-                .isEqualTo("The encrypted message and the password are shown only to users who may write email.");
+                .isEqualTo("This window shows the encrypted message and the password only to users who may write email.");
         assertThat(viewed.select("#encryptedMessage, #emailPDFPassword")).isEmpty();
         assertThat(viewed.select("#emailPDFPasswordClue").val()).isEqualTo("FAKE-own clue");
     }
