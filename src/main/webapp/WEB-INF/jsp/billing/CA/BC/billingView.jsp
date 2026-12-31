@@ -243,7 +243,7 @@
                 </tr>
                 <tr>
                     <td height="16">Patient DoB:</td>
-                    <td><carlos:encode value='<%= bill.patient().getDateOfBirth() %>'/>
+                    <td><carlos:encode value='<%= bill.patient().getFormattedDob() %>'/>
                     </td>
                     <td>Patient Age:</td>
                     <td><carlos:encode value='<%= bill.patient().getAge() %>'/>

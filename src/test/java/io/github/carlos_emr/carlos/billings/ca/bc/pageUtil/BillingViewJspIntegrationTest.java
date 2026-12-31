@@ -99,4 +99,9 @@ class BillingViewJspIntegrationTest {
     void shouldOpenTheReceipt_ofThisBill() throws Exception {
         assertThat(page().html()).contains("/billing\\/CA\\/BC\\/billingViewReceipt?billing_no=40\";");
     }
+
+    @Test
+    void shouldShowTheWholeDateOfBirth_andNotOnlyItsDay() throws Exception {
+        assertThat(page().body().text()).contains("1980-02-15");
+    }
 }
