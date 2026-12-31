@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f6c646ec6f80c8a0d49fec076a93e78b678dcac3",
+  "comparisonSha256": "36ce95a5232764c3e38f9963f55237339e4fb789a1ac7bf425218fc98f6976e3",
+  "baselineCommit": "334b7ff1ded19ecccc4917461c58cf43ffde69a6",
+  "baselineSourceTree": "f6c646ec6f80c8a0d49fec076a93e78b678dcac3",
+  "baselineReportSha256": "099897665cc61a6a8dec755e70776ad1081e114df462d8b10a8102780788cb46",
+  "baselineLane": "PR 7933 guarded CLI capture, 424 focused tests and 16 MariaDB integration cases, JaCoCo 0.8.16.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java": {
+      "executableLines": 474,
+      "lines": 94.30379746835443,
+      "instructions": 94.17515274949083,
+      "branches": 73.80952380952381,
+      "sourceBlob": "d90264a0ff1e7c02284102bba801ab557fd7dbc7"
+    }
+  }
+}

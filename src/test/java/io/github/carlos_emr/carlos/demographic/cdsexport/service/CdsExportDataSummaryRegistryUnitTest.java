@@ -30,8 +30,10 @@ import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceCatalogue;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceCatalogue.Disposition;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsFormSources;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,26 @@ class CdsExportDataSummaryRegistryUnitTest {
 
     private static final Set<String> KEYLESS =
             Set.of("mdsNTE", "mdsOBR", "mdsOBX", "mdsPID", "mdsPV1", "mdsZMC", "mdsZMN", "mdsZRG");
+
+    @Test
+    void shouldRejectAPinnedParent_whenItsChildWouldUseAnotherSnapshot() {
+        var link = new CdsFormSources.Join("frozen", List.of("parent_id"), List.of("id"), null, null);
+        var child = new CdsFormSources.Child("details", List.of(link), null, null, null);
+        assertThatThrownBy(() -> new CdsFormSources(1, "frozen", List.of("frozen"), List.of(child),
+                Map.of(), Map.of(), "created", "edited")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectAmbiguousOrUnsafeColumns_whenReadingThePhysicalInventory() {
+        var link = new CdsFormSources.Join("visits", List.of("parent_id"), List.of("id"), "kind", "one");
+        assertThatThrownBy(() -> new CdsFormSources.Child("notes", List.of(link, link), null, null, "patient"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CdsFormSources.Child("notes", List.of(link), "created, extra", null, "patient"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CdsFormSources(1, "visits", List.of("visits"), List.of(),
+                Map.of(), Map.of("unreviewed", List.of("key")), "created", "edited"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 
     @Test
     void shouldDetermineChildTables_fromAllRegisteredFormLinks() {

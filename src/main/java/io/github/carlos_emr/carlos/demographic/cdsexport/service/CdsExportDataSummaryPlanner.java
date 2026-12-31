@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsFormSources;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
@@ -286,7 +287,7 @@ final class CdsExportDataSummaryPlanner {
          */
         String saved() {
             if (rows.isEmpty()) return null;
-            String value = rows.getFirst().text(SAVED.getOrDefault(table, "formEdited"));
+            String value = rows.getFirst().text(SAVED.getOrDefault(table, CdsFormSources.reviewed().edited()));
             if (value == null
                     || !value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}(?: [0-9]{2}:[0-9]{2}:[0-9]{2})?(?:\\.[0-9]{1,6})?")
                     || value.startsWith("0000"))
@@ -369,7 +370,7 @@ final class CdsExportDataSummaryPlanner {
             result.add(rule.event().dateColumn());
             if (rule.event().timeColumn() != null) result.add(rule.event().timeColumn());
         }
-        result.add(SAVED.getOrDefault(table, "formEdited"));
+        result.add(SAVED.getOrDefault(table, CdsFormSources.reviewed().edited()));
         if (table.equals("eform_data")) {
             result.add("patient_independent");
             result.add("status");

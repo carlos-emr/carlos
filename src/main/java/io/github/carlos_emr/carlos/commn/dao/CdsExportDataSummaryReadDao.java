@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsFormSources;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryRegistry;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportListedSourceDto;
@@ -59,7 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>A table of the other province's profile that this database does not have reads as absent
  * (zero rows); the source catalogue check in the same capture proves the installed profile. The
- * non-transactional {@code formRourke2009} is read only under the pinned source read lock.
+ * non-transactional historical table is read only under the pinned source read lock.
  *
  * @since 2026-11-13
  */
@@ -74,17 +75,11 @@ public class CdsExportDataSummaryReadDao {
     private static final int COLUMN_GROUP = 512;
 
     /**
-     * Reviewed row identity of the data-summary tables that have no primary key: the NOT NULL
-     * unique key {@code id} of the BC antenatal record 2020 and {@code form_data} of its pages
-     * (V1.0.1__bc_schema.sql).
+     * Reviewed non-null unique keys of form tables without a primary key.
      * Uniqueness is still proven at read time: the capture refuses a page sequence whose row count
      * differs from the independent count.
      */
-    private static final Map<String, List<String>> UNIQUE_KEYS =
-            Map.of(
-                    "formBCAR2020", List.of("id"),
-                    "formBCAR2020Data", List.of("form_id", "page_no", "field"),
-                    "formBCAR2020Text", List.of("form_id", "page_no", "field"));
+    private static final Map<String, List<String>> UNIQUE_KEYS = CdsFormSources.reviewed().uniqueKeys();
 
     /**
      * Reviewed data-summary tables with no key at all: the segments of a legacy MDS lab report,
@@ -165,7 +160,7 @@ public class CdsExportDataSummaryReadDao {
             throw new IllegalArgumentException("CDS_EXPORT_DATA_SUMMARY_TABLE_UNKNOWN");
         var first = catalogue.physical(table).orElseThrow(CdsExportDataSummaryReadDao::invalid);
         var schema = requiredColumns == null ? first : null;
-        // The locked Rourke 2009 table has additional historical answers in BC.
+        // The pinned table has additional historical answers in BC.
         // Both profiles must agree on every shared field and the complete row key.
         for (var profile : catalogue.profiles()) {
             var other = profile.tables().get(table);
@@ -187,10 +182,9 @@ public class CdsExportDataSummaryReadDao {
         var integers = new java.util.HashSet<String>();
         for (var column : schema.columns()) {
             // Binary-collated ASCII identifiers have the same byte representation in UTF-8.
-            boolean nativeNoteKey = table.equals("native_form_note")
-                    && Set.of("form_class", "note_key").contains(column.name())
+            boolean asciiKey = CdsFormSources.reviewed().asciiKeys().getOrDefault(table, List.of()).contains(column.name())
                     && "ascii".equals(column.charset()) && "ascii_bin".equals(column.collation());
-            if (column.charset() != null && !column.charset().equals("utf8mb4") && !nativeNoteKey) throw invalid();
+            if (column.charset() != null && !column.charset().equals("utf8mb4") && !asciiKey) throw invalid();
             columns.add(column.name());
             String type = column.type();
             if (type.matches("(?:tiny|medium|long)?blob|(?:var)?binary\\([0-9]+\\)"))
@@ -302,12 +296,14 @@ public class CdsExportDataSummaryReadDao {
      * The planner combines continuations with the original history and chooses which latest rows print. */
     public List<ReportRevision> engineRevisions(int patient) {
         patient(patient);
+        // The CLI admission parser requires CAST for this exact byte comparison.
         String statement = """
                 SELECT r.revision_id, i.form_key, l.edition, l.manifest_sha256,
                        r.source_key, DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s.%f')
                   FROM native_form_revision r
                   JOIN native_form_instance i ON i.instance_id=r.instance_id AND i.demographic_no=r.demographic_no
-                  JOIN native_form_release l ON l.release_id=r.release_id AND BINARY l.form_key=BINARY i.form_key
+                  JOIN native_form_release l ON l.release_id=r.release_id
+                       AND CAST(l.form_key AS BINARY)=CAST(i.form_key AS BINARY)
                  WHERE r.demographic_no=:patient
                  ORDER BY r.revision_id
                 """;

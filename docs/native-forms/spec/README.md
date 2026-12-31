@@ -16,7 +16,7 @@ This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordi
 | `native-layout` extension of that file | Base64 of `{format:1, layout, companions}`. `layout` places the questions. `companions` binds the next files by path and SHA-256 |
 | `assets/registration.json` | Names, what the chart offers, original addresses, extra access limits |
 | `assets/behaviour.json` | Initial values, calculations, dependencies, checks, commands, clinical operations |
-| `assets/storage.json` | `{"format":1,"backend":"generic"}` for a new form, or the mapping to a granted historical source |
+| `assets/storage.json` | `{"format":1}` for a new form, or the mapping to a granted historical source. Omitting the file when authoring emits the original explicit generic spelling |
 | `assets/reports.json` | Optional. Paper pages, coordinates, plots, document sheets |
 | `assets/locale/<language>.json` | Optional reviewed wording |
 | `assets/…` | Optional PNG, JPEG and PDF assets that the layout or a report names |
@@ -313,6 +313,7 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 | `styles.media` | `all` |
 | `registration.capture`, `menu.offerNew`, `menu.order`, `right` | `snapshot`, true, 0, `_form` |
 | `aliases.paths[].patient`, `record` | `demographic_no`, `formId` |
+| `storage.backend` | `generic`. An explicit `mapped` or `continued` describes historical compatibility. [Site activation](runtime.md#site-writer-selection) chooses the writer. |
 | `storage.fields.<id>.codec` | What fits the type of the question and of the column |
 | `unset`, `cleared` in a column of the record | NULL for an answer that nobody gave, or an empty text where the column cannot be NULL. A text that was emptied is an empty text, everything else NULL. A number, date, yes or no in a column that cannot be NULL has no value for "not answered": there the package has to state both. `"zero"` can be stated for a yes or no question only |
 | `unset`, `cleared` in a child relation | `absent`: no row. `remove`: the row goes away |

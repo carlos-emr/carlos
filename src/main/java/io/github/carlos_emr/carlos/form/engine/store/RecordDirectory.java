@@ -55,6 +55,11 @@ public interface RecordDirectory {
     default void forgetWritten() {
     }
 
+    /** A missing grant or a table the account cannot inspect is never evidence of absence. */
+    default boolean confirmedAbsent(HistorySource source) {
+        return false;
+    }
+
     /** Engine records of every form, newest first. */
     List<RecordSummary> engineRecords(int demographicNo);
 

@@ -128,6 +128,7 @@ class GenericStore implements FormBackend {
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return persistence.write(() -> {
+            WriterBindings.checkWriter(persistence, plan);
             try {
                 verify(plan);
             } catch (StorageMismatch mismatch) {

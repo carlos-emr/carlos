@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.SourceInventory;
+import io.github.carlos_emr.carlos.form.engine.store.WriterBindings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -757,6 +758,28 @@ class InstalledFormsUnitTest {
             assertThat(problem.state()).isEqualTo(HandlerState.STORAGE_UNAVAILABLE);
             assertThat(problem.detail()).doesNotContain("private");
         });
+    }
+
+    @Test
+    @DisplayName("should retry a refused writer at the next poll and retain the reader until recovery")
+    void shouldRetryWriter_whenSourceAccessRecoversWithoutAFileChange() {
+        SampleGeneration.ofSamples(root);
+        var problem = new SourceInventory.Problem("fakeShapes", "temporarily unavailable");
+        when(sources.apply(any(), eq("ON"))).thenReturn(List.of(problem)).thenReturn(List.of());
+        when(sources.writers(any(), any(), eq(List.of("fakeShapes")), eq(false)))
+                .thenReturn(Map.of("shape-map", new WriterBindings.Decision(true, "cannot inspect fakeShapes")));
+        when(sources.writers(any(), any(), eq(List.of()), eq(false)))
+                .thenReturn(Map.of("shape-map", new WriterBindings.Decision(true, null)));
+
+        assertThat(forms().active()).containsOnlyKeys("visit-check");
+        assertThat(forms().problem("shape-map").orElseThrow().state()).isEqualTo(HandlerState.STORAGE_MISMATCH);
+        assertThat(forms().reader("fakeShapes")).isPresent();
+        assertThat(later(4).active("shape-map")).isEmpty();
+        assertThat(later(1).active("shape-map").orElseThrow().numbering()).isEqualTo("shape-map");
+        assertThat(forms().problems()).isEmpty();
+        assertThat(later(5).active()).hasSize(2);
+        verify(sources, times(2)).apply(any(), eq("ON"));
+        assertThat(compiled).hasSize(4);
     }
 
     @Test

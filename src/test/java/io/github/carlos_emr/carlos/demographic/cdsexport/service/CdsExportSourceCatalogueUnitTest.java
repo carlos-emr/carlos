@@ -56,10 +56,10 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(581);
+        assertThat(catalogue.tables()).hasSize(582);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(531, 522);
+                .containsExactly(532, 523);
         for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
                 "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
                 "dhdr_config", "dhdr_transaction_log", "cms_context_session",
@@ -84,7 +84,7 @@ class CdsExportSourceCatalogueUnitTest {
             assertThat(catalogue.required(Set.of(CdsCategory.REPORTS))).contains(table);
             assertThat(catalogue.patientScopes().get(table)).containsExactly("demographic_no");
         }
-        for (String table : List.of("native_form_instance", "native_form_draft", "native_form_delivery")) {
+        for (String table : List.of("native_form_instance", "native_form_draft", "native_form_delivery", "native_form_binding")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         }
         for (String table : List.of("native_form_source", "native_form_release")) {

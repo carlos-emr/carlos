@@ -234,6 +234,7 @@ class MappedStore implements FormBackend {
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return persistence.write(() -> {
+            WriterBindings.checkWriter(persistence, plan);
             var layout = current(plan);
             try {
                 verifyLayout(plan, layout);

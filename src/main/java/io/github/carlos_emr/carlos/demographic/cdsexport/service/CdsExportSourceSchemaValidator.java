@@ -335,7 +335,7 @@ public final class CdsExportSourceSchemaValidator {
                         .current()
                         .physical(table)
                         .orElse(null);
-        // Rourke 2009 has two exact sets of columns. Its engine and complete
+        // The pinned root has two exact sets of columns. Its engine and complete
         // column definitions must belong to the same pinned profile.
         if (CdsExportSourceReadLock.TABLE.equals(table)) physical = actual;
         if (actual == null
