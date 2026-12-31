@@ -28,7 +28,7 @@ test('a read-only profile can verify DrugRef without a prescribing form', async 
     };
     require('node:vm').runInNewContext(source, state);
     await state.getDrugRefStatus();
-    assert.ok(request.url.endsWith('/carlosrx/updateDrugrefDB?method=verify'));
+    assert.ok(request.url.endsWith('/carlosrx/drugrefVersion'));
     assert.equal(request.options.method ?? 'GET', 'GET');
     assert.equal(request.options.cache, 'no-store');
     assert.equal(nodes.drugrefHeaderAlert.hidden, true);

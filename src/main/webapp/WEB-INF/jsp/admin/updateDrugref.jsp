@@ -66,12 +66,12 @@
         <script>
             // Administration > Update Drugref.
             //
-            // Three server calls, all to /rx/updateDrugrefDB:
-            //   method=verify   -> {lastUpdate, drugDatabase, version}   (lastUpdate is "updating" mid-run)
-            //   method=status   -> {state, step, message, startedAt, finishedAt, lastUpdate}
-            //                      state: IDLE | RUNNING | SUCCEEDED | FAILED, or UNAVAILABLE when
-            //                      DrugRef cannot answer (down, or a build without getUpdateStatus)
-            //   method=updateDB -> {result: "running" | "updating" | null}
+            // Three server calls, all below /rx/:
+            //   drugrefVersion       -> {lastUpdate, drugDatabase, version}   (lastUpdate is "updating" mid-run)
+            //   drugrefUpdateStatus  -> {state, step, message, startedAt, finishedAt, lastUpdate}
+            //                           state: IDLE | RUNNING | SUCCEEDED | FAILED, or UNAVAILABLE when
+            //                           DrugRef cannot answer (down, or a build without getUpdateStatus)
+            //   startDrugrefUpdate   -> {result: "running" | "updating" | null}
             //
             // The page used to stop at "Update has started" and never look again. A run that
             // died left "updating" on screen for good, and a call that failed outright showed
@@ -105,41 +105,38 @@
                 return el.value;
             }
 
-            function callDrugref(method) {
-                const url = "${carlos:forJavaScript(ctx)}" + "/rx/updateDrugrefDB";
-                const formData = new URLSearchParams();
-                formData.append('method', method);
-                if (method === 'verify') {
-                    formData.append('fresh', '1');
-                }
-                formData.append('CSRF-TOKEN', getCsrfToken());
-                return fetch(url, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                        'CSRF-TOKEN': getCsrfToken(),
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    body: formData.toString()
+            function callDrugref(method, address) {
+                return fetch("${carlos:forJavaScript(ctx)}/rx/" + address, {
+                    method: method,
+                    cache: 'no-store',
+                    headers: {'CSRF-TOKEN': getCsrfToken(), 'X-Requested-With': 'XMLHttpRequest'}
                 }).then(function (response) {
                     if (!response.ok) {
-                        throw new Error('HTTP ' + response.status + ' from ' + method);
+                        throw new Error('HTTP ' + response.status + ' from ' + address);
                     }
                     return response.json();
                 });
             }
 
+            function getVersion() {
+                return callDrugref('GET', 'drugrefVersion?fresh=true');
+            }
+
+            function getStatus() {
+                return callDrugref('GET', 'drugrefUpdateStatus');
+            }
+
+            function requestUpdate() {
+                return callDrugref('POST', 'startDrugrefUpdate');
+            }
+
             // Read on _admin / _admin.misc opens this page; only WRITE may start a rebuild.
-            // Set by ViewUpdateDrugrefController from the same predicate RxUpdateDrugrefController
-            // enforces, so the two cannot drift apart.
             var canTriggerUpdate = ${canTriggerUpdate ? 'true' : 'false'};
 
             function show(id, visible) {
                 // One check for all callers: an administrator who may only look is never offered a
-                // button that the server refuses. This is presentation only -- the control is the
-                // refusal in RxUpdateDrugrefController, which does not consult anything the browser
-                // sends.
+                // button that the server refuses. This is presentation only, the server asks for the
+                // right itself.
                 if (id === 'updateButton' && (!canTriggerUpdate || updateRequestUncertain)) {
                     visible = false;
                 }
@@ -162,8 +159,8 @@
             }
 
             function renderVerify(json) {
-                // An all-null payload is RxUpdateDrugrefController's unavailable fallback, not a
-                // database that has never been updated. Telling the operator to press Update
+                // An all-null payload means that DrugRef did not answer, not that the
+                // database has never been updated. Telling the operator to press Update
                 // when DrugRef cannot be reached invites a second run on top of one that may
                 // still be going, so the trigger is hidden until the status is definite.
                 if (!json || (json.lastUpdate == null && json.drugDatabase == null && json.version == null)) {
@@ -199,7 +196,7 @@
             // Resolves with the verify payload (null when DrugRef could not be reached),
             // which the startup path needs to spot a run already going on an older build.
             function getUpdateTime() {
-                return callDrugref('verify')
+                return getVersion()
                     .then(function (json) {
                         renderVerify(json);
                         return json;
@@ -252,13 +249,13 @@
 
             function pollStatus() {
                 if (updateRequestUncertain) return pollUncertainUpdate();
-                callDrugref('status')
+                getStatus()
                     .then(function (status) {
                         var running = renderStatus(status);
                         if (!running && status && status.state === 'UNAVAILABLE') {
                             // Older DrugRef without getUpdateStatus: fall back to the verify
                             // probe, which still answers "updating" until the run ends.
-                            return callDrugref('verify').then(function (v) {
+                            return getVersion().then(function (v) {
                                 renderVerify(v);
                                 if (v && v.lastUpdate === 'updating') {
                                     schedulePoll();
@@ -360,7 +357,7 @@
             // Re-reads the last-update timestamp and refreshes the panel with it, so the
             // baseline frozen a moment later is what DrugRef reports NOW, not at page load.
             function verifyForBaseline() {
-                return callDrugref('verify').then(function (json) {
+                return getVersion().then(function (json) {
                     var unavailable = !json
                             || (json.lastUpdate == null && json.drugDatabase == null && json.version == null);
                     if (unavailable || json.lastUpdate === 'updating') {
@@ -388,7 +385,7 @@
                 // database looks updatable. That is right for the panel and wrong for the
                 // moment a run is starting, so the last word belongs here.
                 show('updateButton', false);
-                callDrugref('updateDB')
+                requestUpdate()
                     .then(function (json) {
                         if (json && json.result === 'running') {
                             setResult("Update has started. It rebuilds the drug database from Health Canada's "
@@ -422,8 +419,8 @@
             // this request. Require an observed active run followed by a terminal state, or
             // a verified timestamp newer than this attempt's baseline, before enabling retry.
             function pollUncertainUpdate() {
-                return callDrugref('status').then(function (status) {
-                    return callDrugref('verify').then(function (verify) {
+                return getStatus().then(function (status) {
+                    return getVersion().then(function (verify) {
                         if ((status && status.state === 'RUNNING') || (verify && verify.lastUpdate === 'updating')) {
                             observedUncertainRun = true;
                             setResult('An update is running. This page is following it; do not start another.', 'info');
@@ -464,7 +461,7 @@
                     .then(function (verifyJson) {
                         // Report a run already in progress (started from another session) or
                         // the outcome of the last one, and keep following a running one.
-                        return callDrugref('status').then(function (status) {
+                        return getStatus().then(function (status) {
                             if (renderStatus(status)) {
                                 schedulePoll();
                                 return;
@@ -487,9 +484,7 @@
                         console.warn('Skipping getUpdateTime - CSRF token not available:', err);
                         document.getElementById('dbInfo').textContent =
                             'Could not load CSRF token. Refresh the page or contact support.';
-                        // No token means every POST this page makes is rejected, the probe
-                        // included, so the state is unknown and the trigger would fail if
-                        // pressed.
+                        // Without a token the start of an update is refused.
                         show('updateButton', false);
                     });
             });

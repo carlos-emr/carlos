@@ -54,20 +54,9 @@ function newWindow(url) {
 function getDrugRefStatus(autoRefresh = false) {
 	const check = ++drugRefStatusChecks;
 	// Both inactivity filters must ignore the delayed check.
-	const data = autoRefresh ? "method=verify&autoRefresh=true" : "method=verify";
-	const url = "${carlos:forJavaScript(ctx)}" + "/rx/updateDrugrefDB";
-
-	var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-	var csrfToken = csrfEl ? csrfEl.value : '';
-	return fetch(url, {
-		method: 'POST',
-		credentials: 'same-origin',
-		headers: {
-			'Content-Type': 'application/x-www-form-urlencoded',
-			'CSRF-TOKEN': csrfToken,
-			'X-Requested-With': 'XMLHttpRequest'
-		},
-		body: data
+	return fetch("${carlos:forJavaScript(ctx)}/rx/drugrefVersion" + (autoRefresh ? "?autoRefresh=true" : ""), {
+		cache: 'no-store',
+		headers: {'X-Requested-With': 'XMLHttpRequest'}
 	})
 		.then(async response => {
 			if (!response.ok) throw new Error('DrugRef status request failed');
@@ -78,13 +67,7 @@ function getDrugRefStatus(autoRefresh = false) {
 			if (check === 1 && response.headers.get('X-DrugRef-Verify-Cache') === 'HIT') {
 				setTimeout(recheckDrugRefWhenVisible, 60000);
 			}
-			// !json.lastUpdate, not === 'updating'. RxUpdateDrugrefController.verify()
-			// answers HTTP 200 with lastUpdate null when the DrugRef lookup itself
-			// failed, so the old test never matched a real outage: it fell through
-			// to the else branch and rendered new Date(null), i.e. a 1969 date,
-			// while the "unavailable" banner stayed unreachable except via the
-			// .catch below. 'updating' is still covered -- it is truthy and is
-			// handled by the same banner.
+			// When DrugRef does not answer, the status is 200 and lastUpdate is null.
 			if (!json || !json.lastUpdate || json.lastUpdate === 'updating' ) {
 				// 'updating' is a rebuild in progress (Administration > Update Drugref), not an
 				// outage: say so, because the two call for different reactions from the desk.

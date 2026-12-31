@@ -134,7 +134,7 @@ legacyHarness.runLegacyCheck('pr-hardening',async({cancellation})=>{
       },
       {
         label: 'DrugRef rebuild',
-        path: '/rx/updateDrugrefDB?method=updateDB',
+        path: '/rx/startDrugrefUpdate',
         why: 'an <img src> on any page would trigger a full drug-database rebuild',
       },
     ];
@@ -154,15 +154,15 @@ legacyHarness.runLegacyCheck('pr-hardening',async({cancellation})=>{
 
     // --- 3: the read-only status probe must STILL answer a GET ------------------
     const statusProbe = await page.request.get(
-      `${config.baseUrl.href}/rx/updateDrugrefDB?method=verify`,
+      `${config.baseUrl.href}/rx/drugrefVersion`,
       { failOnStatusCode: false, maxRedirects: 0 },
     );
     cancellation?.throwIfCancelled();
     assert(
       statusProbe.status() < 400,
-      `GET on the read-only DrugRef status probe returned HTTP ${statusProbe.status()}. The `
-        + 'method guard must apply to updateDB only: this probe runs on every Rx page load, and '
-        + 'breaking it brings back the permanent "Drugref database is unavailable" banner.',
+      `GET on the read-only DrugRef status probe returned HTTP ${statusProbe.status()}. This `
+        + 'probe runs on every Rx page load, and breaking it brings back the permanent '
+        + '"Drugref database is unavailable" banner.',
     );
 
     // --- 4: standalone eForm admin pages must not throw --------------------------
