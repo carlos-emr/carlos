@@ -35,14 +35,15 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
 import java.util.Map;
@@ -53,23 +54,25 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Posts each change through the page servlet. The browser is always sent back to the note browser of the same
+ * The browser is always sent back to the note browser of the same
  * patient and chart window, with the view it had, and is told there when the change failed.
  */
-@DisplayName("Note browser document mutation routes")
 @Tag("unit")
 @Tag("caseManagement")
-class NoteBrowserDocumentMutationRoutesUnitTest extends CarlosUnitTestBase {
+class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String BROWSER = "/carlos/casemgmt/ViewNoteBrowser?demographic_no=1001";
 
     private PageServletFixture pages;
     private MockedStatic<EDocUtil> documentChanges;
+    private SecurityInfoManager security;
     private boolean failing;
 
     static Stream<Arguments> mutations() {
@@ -81,7 +84,7 @@ class NoteBrowserDocumentMutationRoutesUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void startWithADocumentOfThePatient() {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         CtlDocument link = new CtlDocument();
@@ -99,8 +102,7 @@ class NoteBrowserDocumentMutationRoutesUnitTest extends CarlosUnitTestBase {
             if (failing) throw new IllegalStateException("FAKE failure");
             return null;
         });
-        pages = PageServletFixture.withRegisteredMocks(NoteBrowserDocumentDeleteController.class,
-                NoteBrowserDocumentUndeleteController.class, NoteBrowserDocumentRefileController.class);
+        pages = PageServletFixture.withRegisteredMocks(NoteBrowserDocumentController.class);
     }
 
     @AfterEach
@@ -111,8 +113,7 @@ class NoteBrowserDocumentMutationRoutesUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @MethodSource("mutations")
-    @DisplayName("should redirect mutations to fixed note browser action")
-    void shouldRedirectMutations_toFixedNoteBrowserAction(String address, Map<String, String> document) throws Exception {
+    void shouldGoBackToTheNoteBrowser_afterTheChange(String address, Map<String, String> document) throws Exception {
         MockHttpServletRequest request = request("POST", address, document);
         ChartProgramContext.remember(request, "7");
         String chart = ChartProgramContext.token(request);
@@ -155,8 +156,7 @@ class NoteBrowserDocumentMutationRoutesUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @MethodSource("mutations")
-    @DisplayName("should reject non-POST methods with HTTP 405")
-    void shouldRejectGetRequests_withMethodNotAllowed(String address, Map<String, String> document) throws Exception {
+    void shouldTakeOnlyAPost_forAChange(String address, Map<String, String> document) throws Exception {
         for (String method : List.of("GET", "HEAD")) {
             MockHttpServletResponse response = pages.send(request(method, address, document));
 
@@ -164,6 +164,107 @@ class NoteBrowserDocumentMutationRoutesUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).as(method).isNull();
         }
         documentChanges.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @MethodSource("mutations")
+    void shouldRefuse_withoutTheRightToWriteTheChart(String address, Map<String, String> document) throws Exception {
+        when(security.hasPrivilege(any(), eq("_eChart"), eq("w"), isNull())).thenReturn(false);
+
+        // The number is not readable: the refusal comes first.
+        MockHttpServletRequest request = request("POST", address, document);
+        document.keySet().forEach(field -> request.setParameter(field, "FAKE"));
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
+
+        documentChanges.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @MethodSource("mutations")
+    void shouldAskForASignIn_beforeAChange(String address, Map<String, String> document) throws Exception {
+        MockHttpServletRequest request = pages.request("POST", address);
+        request.setParameter("demographicNo", "1001");
+        document.forEach(request::setParameter);
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
+
+        documentChanges.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"Delete,delDocumentNo,NULL", "Delete,delDocumentNo,''", "Delete,delDocumentNo,0",
+            "Delete,delDocumentNo,-42", "Undelete,undelDocumentNo,NULL", "Undelete,undelDocumentNo,''",
+            "Undelete,undelDocumentNo,42x", "Refile,refileDocumentNo,NULL", "Refile,refileDocumentNo,''",
+            "Refile,refileDocumentNo,42x", "Refile,refileDocumentNo,99999999999", "Refile,queueId,NULL",
+            "Refile,queueId,''", "Refile,queueId,queue-1", "Refile,queueId,0"}, nullValues = "NULL")
+    void shouldRefuseANumber_thatNamesNothing(String operation, String field, String number) throws Exception {
+        MockHttpServletRequest request = request("POST", "/casemgmt/NoteBrowserDocument" + operation,
+                "Refile".equals(operation) ? Map.of("refileDocumentNo", "42", "queueId", "7") : Map.of());
+        request.removeParameter(field);
+        if (number != null) {
+            request.setParameter(field, number);
+        }
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+
+        documentChanges.verifyNoInteractions();
+    }
+
+    /** Another window of the same user has the same patient open in program 8 meanwhile. */
+    @ParameterizedTest
+    @MethodSource("mutations")
+    void shouldKeepTheProgramOfTheWindow_whenAnotherWindowHasThePatientOpen(String address, Map<String, String> document)
+            throws Exception {
+        MockHttpServletRequest request = request("POST", address, document);
+        String original = programToken(request, "1001", "7");
+        String later = programToken(request, "1001", "8");
+        assertThat(original).isNotEqualTo(later);
+        request.setParameter("demographic_no", "1001");
+        request.setParameter("chartContext", original);
+
+        MockHttpServletRequest browser = pages.request("GET", "/casemgmt/ViewNoteBrowser");
+        browser.setSession(request.getSession());
+        UriComponentsBuilder.fromUriString(pages.send(request).getRedirectedUrl()).build().getQueryParams()
+                .forEach((name, values) -> browser.setParameter(name, values.toArray(String[]::new)));
+
+        assertChangeIsMade(address);
+        assertThat(browser.getParameterValues("chartContext")).containsExactly(original);
+        assertThat(ChartProgramContext.resolve(browser)).isEqualTo("7");
+        browser.removeParameter("chartContext");
+        assertThat(ChartProgramContext.resolve(browser)).isEqualTo("8");
+    }
+
+    static Stream<Arguments> refusedWindows() {
+        return mutations().flatMap(mutation -> Stream.of("blank", "forged", "patient", "ambiguous")
+                .map(window -> arguments(mutation.get()[0], mutation.get()[1], window)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusedWindows")
+    void shouldRefuseAWindow_thatIsNotOneOfThisChart(String address, Map<String, String> document, String window)
+            throws Exception {
+        MockHttpServletRequest request = request("POST", address, document);
+        String original = programToken(request, "1001", "7");
+        String later = programToken(request, "1001", "8");
+        request.setParameter("demographicNo", "patient".equals(window) ? "1002" : "1001");
+        request.setParameter("chartContext", switch (window) {
+            case "blank" -> new String[] {""};
+            case "forged" -> new String[] {"forged.context"};
+            case "ambiguous" -> new String[] {original, later};
+            default -> new String[] {original};
+        });
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
+
+        documentChanges.verifyNoInteractions();
+    }
+
+    private static String programToken(MockHttpServletRequest request, String patient, String program) {
+        MockHttpServletRequest chart = new MockHttpServletRequest();
+        chart.setSession(request.getSession());
+        chart.setParameter("demographicNo", patient);
+        ChartProgramContext.remember(chart, program);
+        return ChartProgramContext.token(chart);
     }
 
     private MockHttpServletRequest request(String method, String address, Map<String, String> document) {
