@@ -85,7 +85,7 @@ const HIDDEN = '\u0001';
 function withoutServer(source) {
   const hide = (text) => text.replace(/[^\n]/g, HIDDEN);
   return source.replace(/<%--[\s\S]*?--%>|<%[\s\S]*?%>|[$#]\{(?:'[^']*'|"[^"]*"|[^'"}])*\}/g, hide)
-    .replace(/<!--[\s\S]*?-->/g, hide)
+    .replace(/<!-{2}[\s\S]*?-->/g, hide)
     .replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(?=<\/\2)/gi, (all, tag, name, text) => tag + hide(text))
     // A tag of the server can be a part of a value.
     .replace(/<\/?[a-z]\w*:\w+(?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/gi, hide);
