@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import io.github.carlos_emr.carlos.app.mvc.form.FormDataBinderFactory;
+import io.github.carlos_emr.carlos.app.mvc.form.FormValidator;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.MessageSource;
 import org.springframework.context.MessageSourceResolvable;
@@ -30,6 +32,7 @@ import org.springframework.ui.Model;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -53,6 +56,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public final class PageRequests {
 
     private static final MessageSource KEYS = new Keys();
+    private static final FormValidator RULES = new FormValidator();
 
     private PageRequests() {
     }
@@ -72,7 +76,7 @@ public final class PageRequests {
         return new PageMessages(KEYS, Locale.ENGLISH);
     }
 
-    /** What a handler gets beside a form whose values could all be read. */
+    /** What a handler gets beside a form whose values could all be read and keep the rules. */
     public static BindingResult noProblems() {
         return new BeanPropertyBindingResult(new Object(), "form");
     }
@@ -113,7 +117,8 @@ public final class PageRequests {
      * @param handler the name of the method, usually {@code execute}
      * @param more    messages, a form and the like that the test fills or reads, two of one type in the order of the
      *                handler. What is not here, the handler gets as from the page servlet: single values and the form
-     *                with the parameters of the request, the user of its session, and empty messages
+     *                with the parameters of the request, the user of its session, and empty messages. The rules of
+     *                a form that has {@code @Valid} are checked also when the form is here
      * @return the outcome
      */
     public static String call(Object controller, String handler, HttpServletRequest request,
@@ -140,7 +145,11 @@ public final class PageRequests {
             if (arguments[i] instanceof PageMessages messages) {
                 messages.publish(model);
             } else if (taken.isAnnotationPresent(ModelAttribute.class)) {
-                model.addAttribute(ModelFactory.getNameForParameter(new MethodParameter(method, i)), arguments[i]);
+                String name = ModelFactory.getNameForParameter(new MethodParameter(method, i));
+                model.addAttribute(name, arguments[i]);
+                if (taken.isAnnotationPresent(Valid.class) && !read.containsAttribute(name)) {
+                    check(arguments[i], name, method, i, read);
+                }
             }
         }
         String outcome;
@@ -167,7 +176,7 @@ public final class PageRequests {
     /** A single value, read from the parameters of the request as the page servlet does it. */
     public static Object value(HttpServletRequest request, Method method, int i) throws Exception {
         return new RequestParamMethodArgumentResolver(null, false).resolveArgument(argument(method, i), null,
-                new ServletWebRequest(request), new FormDataBinderFactory(List.of()));
+                new ServletWebRequest(request), new FormDataBinderFactory(List.of(), RULES));
     }
 
     /**
@@ -184,7 +193,19 @@ public final class PageRequests {
             throw new IllegalArgumentException("The test has to give the " + type.getSimpleName());
         }
         return new ServletModelAttributeMethodProcessor(true).resolveArgument(taken, read, new ServletWebRequest(request),
-                new FormDataBinderFactory(List.of()));
+                new FormDataBinderFactory(List.of(), RULES));
+    }
+
+    /** Checks a form that the test gives. */
+    private static void check(Object form, String name, Method method, int i, ModelAndViewContainer read)
+            throws MethodArgumentNotValidException {
+        BindingResult problems = new BeanPropertyBindingResult(form, name);
+        RULES.validate(form, problems);
+        boolean handled = i + 1 < method.getParameterCount() && method.getParameterTypes()[i + 1] == BindingResult.class;
+        if (problems.hasErrors() && !handled) {
+            throw new MethodArgumentNotValidException(argument(method, i), problems);
+        }
+        read.addAttribute(BindingResult.MODEL_KEY_PREFIX + name, problems);
     }
 
     private static BindingResult problems(ModelAndViewContainer read) {
@@ -262,8 +283,9 @@ public final class PageRequests {
 
         @Override
         public String getMessage(String key, Object[] values, Locale language) {
-            return values == null || values.length == 0 ? key
-                    : key + ":" + Arrays.stream(values).map(String::valueOf).collect(Collectors.joining(","));
+            return values == null || values.length == 0 ? key : key + ":" + Arrays.stream(values)
+                    .map(value -> value instanceof MessageSourceResolvable text ? getMessage(text, language)
+                            : String.valueOf(value)).collect(Collectors.joining(","));
         }
 
         @Override

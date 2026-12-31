@@ -34,6 +34,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -73,6 +75,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -80,6 +83,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
@@ -123,13 +127,15 @@ class SmartRevocationAndFilterUnitTest {
         req.addHeader("Origin", "https://partner.example.test");
         MockHttpServletResponse res = new MockHttpServletResponse();
 
-        filter.doFilter(req, res, chain);
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            filter.doFilter(req, res, chain);
+        }
         verify(chain, never()).doFilter(any(), any());
         assertThat(res.getStatus()).isEqualTo(200);
         assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(res.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(res.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        assertThat(res.getHeader("X-Correlation-ID")).isNotBlank();
+        assertThat(res.getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
         assertThat(res.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://partner.example.test");
         assertThat(res.getContentAsString()).contains("authorization_endpoint").contains("private_key_jwt");
 
@@ -559,11 +565,13 @@ class SmartRevocationAndFilterUnitTest {
         when(guard.isEnabled()).thenReturn(true);
         when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("FAKE-session-key");
         when(guard.getTokenService().getMasterToken("FAKE-session-key")).thenReturn("FAKE-csrf-token");
-        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class)) {
+        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class);
+             var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
             csrf.when(org.owasp.csrfguard.CsrfGuard::getInstance).thenReturn(guard);
             authFilter.doFilter(consentReq, consentRes, mock(FilterChain.class));
         }
 
+        assertThat(consentRes.getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
         assertThat(consentReq.getAttribute("smartDeniedReason")).isEqualTo("Paused");
         assertThat(consentRes.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/smart/denied.jsp");
         verify(authSvc).abandonPendingConsent(pending.handle());
@@ -649,34 +657,17 @@ class SmartRevocationAndFilterUnitTest {
         service.setRevocationCollaborator(collab);
         for (String scope : new String[]{null, "unknown", "provider", "client"}) {
             for (String value : new String[]{null, "", "   ", "9".repeat(129)}) {
-                var invalid = new RevokeSmartGrantsController(sec, providerOf(service));
-                RevokeSmartGrantsForm form = new RevokeSmartGrantsForm();
-                form.setScope(scope);
-                if ("client".equals(scope)) {
-                    form.setTargetClientId(value);
-                } else {
-                    form.setTargetProviderNo(value);
+                if (value != null) {
+                    bulkReq.setParameter("client".equals(scope) ? "targetClientId" : "targetProviderNo", value);
                 }
-                MockHttpServletResponse invalidRes = new MockHttpServletResponse();
-                invalid.execute(bulkReq, invalidRes, form);
-                assertThat(invalidRes.getStatus()).isEqualTo(400);
+                assertRevocationRefused(new RevokeSmartGrantsController(sec, providerOf(service)), bulkReq, scope);
             }
         }
-        var conflict = new RevokeSmartGrantsController(sec, providerOf(service));
-        RevokeSmartGrantsForm conflictForm = new RevokeSmartGrantsForm();
-        conflictForm.setTargetProviderNo("999998");
-        conflictForm.setScope("all");
-        conflict.execute(bulkReq, bulkRes, conflictForm);
-        assertThat(bulkRes.getStatus()).isEqualTo(400);
         for (String field : new String[]{"targetClientId", "targetProviderNo"}) {
-            bulkReq.setParameter(field, "");
-            var ambiguous = new RevokeSmartGrantsController(sec, providerOf(service));
-            RevokeSmartGrantsForm ambiguousForm = new RevokeSmartGrantsForm();
-            ambiguousForm.setScope("all");
-            MockHttpServletResponse rejected = new MockHttpServletResponse();
-            ambiguous.execute(bulkReq, rejected, ambiguousForm);
-            assertThat(rejected.getStatus()).isEqualTo(400);
-            bulkReq.removeParameter(field);
+            for (String value : new String[]{"", "999998"}) {
+                bulkReq.setParameter(field, value);
+                assertRevocationRefused(new RevokeSmartGrantsController(sec, providerOf(service)), bulkReq, "all");
+            }
         }
         bulkReq.setMethod("GET");
         var guarded = new RevokeSmartGrantsController(sec, providerOf(service));
@@ -716,6 +707,17 @@ class SmartRevocationAndFilterUnitTest {
         verify(collab).revokeByProviderNo("999998", "ADMIN_SMART_REVOKE");
         verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
                 "ADMIN", null, null, "999998");
+    }
+
+    /** Sends the parameters of the request and the scope, and leaves the request without parameters. */
+    private static void assertRevocationRefused(RevokeSmartGrantsController controller, MockHttpServletRequest request,
+                                                String scope) {
+        if (scope != null) {
+            request.setParameter("scope", scope);
+        }
+        assertThatThrownBy(() -> PageRequests.call(controller, "execute", request, new MockHttpServletResponse()))
+                .isInstanceOf(MethodArgumentNotValidException.class);
+        request.removeAllParameters();
     }
 
     @Test

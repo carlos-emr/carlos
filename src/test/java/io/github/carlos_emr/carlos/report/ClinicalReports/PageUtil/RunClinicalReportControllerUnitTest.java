@@ -5,6 +5,7 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.*;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
@@ -14,6 +15,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import java.util.List;
 import java.util.UUID;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.apache.logging.log4j.Level;
 import org.mockito.MockedStatic;
 import org.junit.jupiter.api.Tag;
@@ -126,7 +128,9 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
         var request = reportRequest();
         var response = new MockHttpServletResponse();
         var refusal = identifierRefusal();
+        String number = UUID.randomUUID().toString();
         try (var manager = mockStatic(ClinicalReportManager.class);
+             var _ = CloseableThreadContext.put(RequestNumber.KEY, number);
              var log = LogCapture.forLogger(RunClinicalReportController.class)) {
             failingReport(manager, new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", refusal));
             // The report still fails as a whole (no zero population, no partial result), on the error page ...
@@ -139,7 +143,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("carlosReportLimitValue")).isEqualTo(100_000);
             assertThat(request.getAttribute("carlosReportLimitSetting")).isEqualTo("configured_report.max_identifier_rows");
             String incidentId = (String) request.getAttribute(IncidentLog.ATTRIBUTE);
-            assertThat(UUID.fromString(incidentId)).hasToString(incidentId);
+            assertThat(incidentId).isEqualTo(number);
             // A refusal is the user's to fix: one warning naming the setting and the incident, no trace, no error.
             assertThat(messages(log, Level.WARN)).containsExactly("Clinical report refused by its "
                     + "configured_report.max_identifier_rows limit of 100000 [incident " + incidentId + "]");

@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.constraints.NotBlank;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -544,6 +545,7 @@ class StandardControllerUnitTest {
                 Arguments.of(FormAboutException.class, "failed: a method for exceptions cannot take NumberForm form"),
                 Arguments.of(NumberAboutException.class, "failed: a method for exceptions cannot take int count"),
                 Arguments.of(TextAboutException.class, "failed: a method for exceptions cannot take String note"),
+                Arguments.of(RuleAboutException.class, "failed: nothing checks @NotBlank on the argument note"),
                 Arguments.of(ProblemsAboutException.class, "cannot take BindingResult problems"),
                 Arguments.of(EveryThrowable.class, "answer a refusal as well, because it takes Throwable"),
                 Arguments.of(EveryException.class, "answer a refusal as well, because it takes Exception"),
@@ -775,6 +777,15 @@ class StandardControllerUnitTest {
 
         @ExceptionHandler
         public String failed(IllegalStateException failure, @RequestParam String note) {
+            return "page";
+        }
+    }
+
+    @ControllerAdvice
+    public static class RuleAboutException {
+
+        @ExceptionHandler
+        public String failed(IllegalStateException failure, @RequestParam(required = false) @NotBlank String note) {
             return "page";
         }
     }

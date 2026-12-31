@@ -67,7 +67,7 @@
 <%@ page import="io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="java.util.UUID" %>
+<%@ page import="io.github.carlos_emr.carlos.app.tracing.RequestNumber" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <html>
@@ -158,7 +158,7 @@
                         && !"null".equalsIgnoreCase(ticklerforproviderno.trim())) {
                     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
                     if (!providerDao.providerExists(ticklerforproviderno.trim())) {
-                        String correlationId = UUID.randomUUID().toString();
+                        String correlationId = RequestNumber.current();
                         io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error(
                             "Invalid provider number for tickler warning. Correlation ID: {}. Provider: {}",
                             correlationId,
@@ -211,11 +211,11 @@
                 io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().warn("Validation errors for provider {}: {}", curUser_providerno, e.getMessage());
                 errorDetails = e.getMessage();
             } catch (jakarta.persistence.PersistenceException e) {
-                String correlationId = UUID.randomUUID().toString();
+                String correlationId = RequestNumber.current();
                 io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Database error saving provider preferences for provider {} [Correlation ID: {}]", curUser_providerno, correlationId, e);
                 errorDetails = "A database error occurred while saving preferences. Please contact support with reference ID: " + correlationId;
             } catch (Exception e) {
-                String correlationId = UUID.randomUUID().toString();
+                String correlationId = RequestNumber.current();
                 io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Unexpected error saving provider preferences for provider {} [Correlation ID: {}]", curUser_providerno, correlationId, e);
                 errorDetails = "An unexpected error occurred while saving preferences. Please contact support with reference ID: " + correlationId;
             }

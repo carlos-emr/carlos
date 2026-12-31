@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.managers.*;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
@@ -365,7 +366,7 @@ public class ManageEmailsController extends PageSupport {
             throw e;
         } catch (PDFGenerationException | RuntimeException e) {
             // As for an eForm email: the exception's text stays out of the page and the log.
-            String reference = EmailFailureMessage.newReference();
+            String reference = RequestNumber.current();
             logger.error("Unable to prepare attachments to resend an email; causeType={}, reference={}{}",
                     e.getClass().getName(), reference, LogSafe.exceptionTrace(e));
             request.setAttribute("emailErrorMessage", EFormRenderMessage.withOverflowAdvice(request,

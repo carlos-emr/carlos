@@ -6,10 +6,10 @@ Use this pattern for new pages and when modernizing a page in place. CARLOS uses
 
 | Responsibility | Owner | Boundary |
 | --- | --- | --- |
-| URL, HTTP verb, permission and JSP | `*Controller`, see [Web pages](../web-pages.md) | Retain existing URLs, parameter names and callers. Declare the verb and the permission on the handler method. Check the session, scope and resource before any protected read or mutation. |
+| URL, HTTP verb, permission and JSP | `*Controller`, see [Web pages](../web-pages.md) | Retain existing URLs and callers. Retain a parameter name only where a caller outside CARLOS uses it. Declare the verb and the permission on the handler method. Check the session, scope and resource before any protected read or mutation. |
 | Request-specific state | Arguments and local variables of the handler | One controller object serves all requests. Inject dependencies through the constructor and keep them in `final` fields. |
 | Input | Controller or focused validator | Parse external values once into a form object, IDs or a small command. Give each operation its own URL. Resolve the acting provider from the session. Validate the combination as well as the individual fields. |
-| Business rules and writes | Spring service or persister | Keep related changes in a public transactional operation reached through the Spring proxy. Perform resource-specific checks where data is used. Propagate write failures so the transaction can roll back. |
+| Business rules and writes | Spring service or persister | A controller stores nothing itself, also not through a helper. Keep related changes in one public transactional operation reached through the Spring proxy, as [Writes](../web-pages.md#writes) shows. Perform resource-specific checks where data is used. Propagate write failures so the transaction can roll back. |
 | Storage | Existing DAO or manager | Use the existing domain APIs and parameterized queries. Keep SQL, database objects and lazy traversal out of the JSP. |
 | Page data | Read-only assembler and view model | Prepare the authorized display values, flags, links and localized labels. Prefer one immutable page model under a named request attribute. Separate sample and patient inputs. |
 | HTML and browser interactions | JSP, CSS and JavaScript | Render with EL and JSTL. Encode values for each output context. Keep UI state and event handling in scripts. The server remains responsible for validation and permissions. |
@@ -56,10 +56,11 @@ Start with the server-rendered form contract. Prefer labelled native controls an
 
 Before adding a library, identify the task it improves and compare it with the existing keyboard path. Check maintenance, licensing, bundled size, localization, assistive technology support and compatibility with the script policy. Pin and serve approved assets locally. Verify the submitted names, identifiers, disabled state, focus and recovery when loading fails. The [Master Record control choices](../master-record.md#choosing-controls-for-a-dense-record) illustrate the trade-offs for long lists.
 
-## Two examples to copy
+## Three examples to copy
 
 - **A form that saves**. [ThirdPartyAddressController](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ThirdPartyAddressController.java) is the address book for third-party bills in Ontario. Opening it, searching it, changing an address and adding one are four handlers with four addresses. A service reads and saves, and an assembler prepares the page. [Its test](../../src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ThirdPartyAddressControllerUnitTest.java) sends requests through the page servlet.
 - **Lists to choose from**. [BillingCodeSearchController](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCodeSearchController.java) shows the diagnoses, service codes and referral doctors beside a bill in British Columbia. It has one service, `@GetMapping` for what only reads, `@PostMapping` for what the user has chosen or changed, and records for the forms.
+- **Writes that belong together**. [ReportProviderListService](../../src/main/java/io/github/carlos_emr/carlos/report/service/ReportProviderListService.java) replaces a list in one transaction. [Its test](../../src/test/java/io/github/carlos_emr/carlos/report/service/ReportProviderListDaoTransactionIntegrationTest.java) lets an entry fail and finds the old list, and lets two people save at the same moment.
 
 ## How a request reaches a controller
 
@@ -81,10 +82,12 @@ A file of any other type is not sent to browsers. `WebXmlServletMappingUnitTest`
 
 ### Filters
 
-The filters of `web.xml` run before the servlet, in the order of their mappings. Pages rely on these:
+The filters of `web.xml` run before the servlet, in the order of their mappings. Before the first of them, `RequestNumberListener` gives the request [its number for the log](../web-pages.md#following-a-request). Pages rely on these filters:
 
 | Filter | What it does for a page |
 | --- | --- |
+| `ResponseSanitizationFilter` | Replaces an error answer that contains a stack trace |
+| `requestTimingFilter` | Counts and times the request for `logs/requests.log`, together with what the filters behind it refuse |
 | `RateLimitFilter`, `CanonicalRequestPathFilter` | Refuse too many requests with 429, and with 400 an address written in a way that filters and servlet could understand differently |
 | `DbConnectionFilter` | Stands before everything that uses the database, so that it closes old JDBC connections after the controller and the JSP are done (#5305) |
 | `RootEntryRedirectFilter` | Answers the root of the application and `/index` with the login page |
@@ -114,7 +117,7 @@ The filters of `web.xml` run before the servlet, in the order of their mappings.
 4. It refuses a request that another web site sent with 403, unless the user followed a plain link.
 5. It checks the right that the handler declares: 403.
 6. A parameter that [the address no longer takes](../web-pages.md#http-methods-and-operations) is a 400. The steps before this one do not look at the parameters. Then the language changes if a parameter asks for that.
-7. It prepares the arguments, form object and files included. What cannot be read is a 400.
+7. It prepares the arguments, form object and files included, and checks [the rules of the form](../web-pages.md#rules-for-the-values). A value that cannot be read or breaks a rule is a 400, unless the handler takes the problems.
 8. The handler runs.
 9. The JSP draws the page, or the browser is sent to another address.
 

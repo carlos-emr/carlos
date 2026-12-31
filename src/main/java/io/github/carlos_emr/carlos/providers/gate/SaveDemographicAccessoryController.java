@@ -19,8 +19,10 @@ import io.github.carlos_emr.carlos.providers.service.DemographicAccessoryService
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,13 +43,13 @@ public final class SaveDemographicAccessoryController {
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String saveDemographicAccessory(HttpServletRequest request, LoggedInInfo actor,
             @RequestParam(name = "demographic_no", required = false) String patientNumber,
-            @ModelAttribute DemographicAccessoryForm form) {
+            @Valid @ModelAttribute DemographicAccessoryForm form, BindingResult problems) {
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(patientNumber);
         if (patient == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         PatientRecordAccess.require(security, actor, patient, "_demographic", "w");
-        if (!form.complete()) {
+        if (problems.hasErrors()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
 

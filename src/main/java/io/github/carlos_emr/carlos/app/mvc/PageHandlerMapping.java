@@ -14,8 +14,10 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -23,11 +25,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.filter.ServerHttpObservationFilter;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -37,7 +41,7 @@ import org.springframework.web.util.ServletRequestPathUtils;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
-import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.app.mvc.form.FormRules;
 
 /**
  * Finds the one handler method that declares an address.
@@ -55,7 +59,12 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             new ConcurrentHashMap<>(Map.of(AddressAnswer.HANDLER, PageRoute.of(AddressAnswer.HANDLER)));
     private final Map<RequestMappingInfo, Set<RequestMethod>> accepted = new ConcurrentHashMap<>();
     private final Map<RequestMappingInfo, Province> provinces = new ConcurrentHashMap<>();
+    private final FormRules rules;
     private Set<String> exactAddresses = Set.of();
+
+    PageHandlerMapping(FormRules rules) {
+        this.rules = rules;
+    }
 
     @Override
     public void afterPropertiesSet() {
@@ -114,7 +123,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             return null;
         }
         RequestMapping declared = annotation.synthesize();
-        PageDeclaration.check(method, handlerType, declared);
+        PageDeclaration.check(method, handlerType, declared, rules);
         routes.put(method, PageRoute.of(method));
         RequestMappingInfo address = RequestMappingInfo.paths(declared.path()).methods(declared.method())
                 .options(options).build();
@@ -145,9 +154,12 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         });
         exactAddresses = Set.copyOf(exact);
         // Read once now, so that a mistake in a declaration stops the start instead of a request.
-        for (HandlerMethod handler : handlers.values()) {
-            FormShape.of(handler.getBeanType());
-            PageAttributes.names(handler.getBeanType());
+        for (Class<?> controller : handlers.values().stream().map(HandlerMethod::getBeanType).collect(Collectors.toSet())) {
+            List<String> mistakes = FormRules.mistakes(controller);
+            if (!mistakes.isEmpty()) {
+                throw new InvalidPageException(controller.getName(), String.join("; ", mistakes));
+            }
+            PageAttributes.names(controller);
         }
         super.handlerMethodsInitialized(handlers);
     }
@@ -171,6 +183,20 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             return null;
         }
         return super.getMatchingMapping(info, request);
+    }
+
+    /**
+     * Spring notes the address of the handler for whoever times the request, again for each forward and
+     * include. The one that the browser asked for has to stay.
+     */
+    @Override
+    protected void handleMatch(RequestMappingInfo info, String lookupPath, HttpServletRequest request) {
+        Optional<ServerRequestObservationContext> timed = ServerHttpObservationFilter.findObservationContext(request);
+        String asked = timed.map(ServerRequestObservationContext::getPathPattern).orElse(null);
+        super.handleMatch(info, lookupPath, request);
+        if (asked != null) {
+            timed.get().setPathPattern(asked);
+        }
     }
 
     /**

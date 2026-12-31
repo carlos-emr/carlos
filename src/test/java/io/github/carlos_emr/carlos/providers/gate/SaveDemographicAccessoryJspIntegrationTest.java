@@ -132,6 +132,12 @@ class SaveDemographicAccessoryJspIntegrationTest {
     }
 
     @Test
+    void shouldKeepPatientCheck_beforeTellingThatTheFormIsIncomplete() throws Exception {
+        assertThat(send(post("43")).status()).isEqualTo(403);
+        verifyNoInteractions(accessories);
+    }
+
+    @Test
     void shouldCreateOnceAndReturnFields_whenAnAlertIsIntentionallyEmpty() throws Exception {
         var result = send(complete("42"));
         assertThat(result.status()).isEqualTo(200);

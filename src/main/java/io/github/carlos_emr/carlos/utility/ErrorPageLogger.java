@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -58,6 +60,8 @@ public final class ErrorPageLogger {
      *       no-op — safe to call in any context.</li>
      * </ul>
      *
+     * <p>With each entry the page gets the number of the request to show, unless it has one already.</p>
+     *
      * @param explicitException the exception bound to the JSP page-context
      *                          (i.e., {@code pageContext.exception}); may be {@code null}
      * @param request           the request from which to read the
@@ -74,11 +78,8 @@ public final class ErrorPageLogger {
         // container attribute state during error-page dispatch).
         try {
             Throwable t = explicitException;
-            if (t == null && request != null) {
-                Object attr = request.getAttribute("jakarta.servlet.error.exception");
-                if (attr instanceof Throwable) {
-                    t = (Throwable) attr;
-                }
+            if (t == null && attribute(request, "jakarta.servlet.error.exception") instanceof Throwable reported) {
+                t = reported;
             }
 
             // Strip the query string AND any path parameters (`;jsessionid=...`,
@@ -90,49 +91,22 @@ public final class ErrorPageLogger {
             //    cookieless requests, which is sensitive and would let an
             //    operator with log access hijack the session.
             // Path-only is enough to diagnose the failure site.
-            Object uri = sanitizeUri(request != null
-                    ? request.getAttribute("jakarta.servlet.error.request_uri")
-                    : null);
-            Object status = sanitizeForLog(request != null
-                    ? request.getAttribute("jakarta.servlet.error.status_code")
-                    : null);
+            Object uri = sanitizeUri(attribute(request, "jakarta.servlet.error.request_uri"));
+            Object status = sanitizeForLog(attribute(request, "jakarta.servlet.error.status_code"));
             // For HttpServletRequest, also attempt to log the original request
             // method when available — useful for distinguishing GET vs POST
             // failures on the same URI.
-            Object method = sanitizeForLog((request instanceof HttpServletRequest)
-                    ? ((HttpServletRequest) request).getMethod()
-                    : null);
+            Object method = sanitizeForLog(request instanceof HttpServletRequest http ? http.getMethod() : null);
 
             if (t == null) {
-                // No exception is available. This happens when sendError() is called
-                // without propagating the exception object: Tomcat does not set
-                // jakarta.servlet.error.exception in this code path.
-                //
-                // Log a WARN using whatever error attributes Tomcat DID set so that
-                // the failed request leaves at least a minimal trace in the log.
-                // When no attributes are present at all (non-error invocation of this
-                // helper) the no-op path remains quiet.
-                Object message = request != null
-                        ? request.getAttribute("jakarta.servlet.error.message")
-                        : null;
-                Object safeMessage = sanitizeForLog(message);
-                if (status != null || uri != null || message != null) {
-                    String sanitizationProp = CarlosProperties.getInstance().getProperty(ResponseSanitizationFilter.ENABLED_PROPERTY, "").trim();
-                    boolean sanitizationEnabled = sanitizationProp.isEmpty() || Boolean.parseBoolean(sanitizationProp);
-                    boolean displayError = !sanitizationEnabled && CarlosProperties.getInstance().isPropertyActive(ResponseSanitizationFilter.DISPLAY_ERROR_PROPERTY);
-                    MiscUtils.getLogger().warn(
-                            "errorpage.jsp triggered without exception "
-                            + "(method={}, uri={}, status={}, message={}) "
-                            + "— sendError() was called without propagating the exception",
-                            method, uri, status,
-                            displayError ? safeMessage : (message != null ? "[present — set DISPLAY_ERROR=true, response.sanitization.enabled=false to log]" : null));
-                }
+                logWithoutException(request, method, uri, status);
                 return;
             }
 
             MiscUtils.getLogger().error(
                     "errorpage.jsp captured exception (method={}, uri={}, status={})",
                     method, uri, status, t);
+            showNumber(request);
         } catch (Throwable suppressed) { // NOSONAR — error page must never throw
             // Last-ditch: this is the exception raised while trying to log the original error.
             // Log only its class; calling toString() can expose PHI from exception messages when
@@ -143,6 +117,40 @@ public final class ErrorPageLogger {
             } catch (Throwable ignored) {
                 // Last-ditch logging must never make the error page fail.
             }
+        }
+    }
+
+    /**
+     * This happens when sendError() is called without propagating the exception object: Tomcat does not set
+     * {@code jakarta.servlet.error.exception} in this code path. Logs a WARN using whatever error attributes
+     * Tomcat DID set so that the failed request leaves at least a minimal trace in the log. When no attributes
+     * are present at all (non-error invocation of this helper) the no-op path remains quiet.
+     */
+    private static void logWithoutException(ServletRequest request, Object method, Object uri, Object status) {
+        Object message = attribute(request, "jakarta.servlet.error.message");
+        if (status == null && uri == null && message == null) {
+            return;
+        }
+        String sanitizationProp = CarlosProperties.getInstance().getProperty(ResponseSanitizationFilter.ENABLED_PROPERTY, "").trim();
+        boolean sanitizationEnabled = sanitizationProp.isEmpty() || Boolean.parseBoolean(sanitizationProp);
+        boolean displayError = !sanitizationEnabled && CarlosProperties.getInstance().isPropertyActive(ResponseSanitizationFilter.DISPLAY_ERROR_PROPERTY);
+        MiscUtils.getLogger().warn(
+                "errorpage.jsp triggered without exception "
+                + "(method={}, uri={}, status={}, message={}) "
+                + "— sendError() was called without propagating the exception",
+                method, uri, status,
+                message == null || displayError ? sanitizeForLog(message)
+                        : "[present — set DISPLAY_ERROR=true, response.sanitization.enabled=false to log]");
+        showNumber(request);
+    }
+
+    private static Object attribute(ServletRequest request, String name) {
+        return request == null ? null : request.getAttribute(name);
+    }
+
+    private static void showNumber(ServletRequest request) {
+        if (request != null && request.getAttribute(IncidentLog.ATTRIBUTE) == null) {
+            request.setAttribute(IncidentLog.ATTRIBUTE, RequestNumber.current());
         }
     }
 

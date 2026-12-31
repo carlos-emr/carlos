@@ -6,18 +6,22 @@ package io.github.carlos_emr.carlos.app.mvc.form;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.File;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.URL;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -92,6 +96,7 @@ class FormBindingUnitTest {
         }
 
         /** No request may reach what is behind this. */
+        @Valid
         public Inner getInner() {
             return INNER;
         }
@@ -99,6 +104,7 @@ class FormBindingUnitTest {
 
     /** Something the form can lead to. */
     public static class Inner {
+        @Size(max = 9)
         private String secret;
 
         public void setSecret(String secret) {
@@ -127,7 +133,7 @@ class FormBindingUnitTest {
         }
 
         @PostMapping("/changeable")
-        public void changeable(@ModelAttribute ChangeableForm form, HttpServletResponse response) {
+        public void changeable(@Valid @ModelAttribute ChangeableForm form, HttpServletResponse response) {
             seen = form;
         }
 
@@ -227,7 +233,7 @@ class FormBindingUnitTest {
 
     @ParameterizedTest
     @CsvSource({"count, 1 2", "count, 0x10", "count, 1.5", "count, 12abc", "count, 99999999999", "count, '1,2'",
-            "amount, abc", "colour, BLUE"})
+            "amount, abc", "amount, 1E999999999", "colour, BLUE"})
     @DisplayName("should refuse a value it cannot read, and guess nothing")
     void shouldRefuse_unreadableValue(String field, String text) throws Exception {
         assertThat(post("/plain", "name", "FAKE", field, text).getStatus()).isEqualTo(400);
@@ -237,6 +243,14 @@ class FormBindingUnitTest {
         assertThat(unreadable).containsExactly(field);
         assertThat(((PlainForm) seen).name()).isEqualTo("FAKE");
         assertThat(((PlainForm) seen).count()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/plain, count", "/plain, amount", "/single, size"})
+    @DisplayName("should refuse millions of digits at once, in a form and as an argument")
+    void shouldRefuseNumber_withVeryManyDigits(String address, String field) {
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () ->
+                assertThat(post(address, "id", "5", field, "7".repeat(5_000_000)).getStatus()).isEqualTo(400));
     }
 
     @Test
@@ -374,7 +388,7 @@ class FormBindingUnitTest {
     void shouldFindNothing_forMissingText() throws Exception {
         ChangeableForm form = new ChangeableForm();
         form.setName(null);
-        WebDataBinder binder = new FormDataBinderFactory(List.of())
+        WebDataBinder binder = new FormDataBinderFactory(List.of(), null)
                 .createBinder(new ServletWebRequest(new MockHttpServletRequest()), form, "form");
 
         assertThat(binder.getBindingResult().getFieldValue("name")).isNull();
@@ -386,7 +400,7 @@ class FormBindingUnitTest {
             Locale.class, StringBuilder.class, Inner.class, Object.class, MultipartFile.class, char.class, double.class})
     @DisplayName("should make nothing else of a text")
     void shouldRefuse_otherTypes(Class<?> type) throws Exception {
-        WebDataBinder binder = new FormDataBinderFactory(List.of())
+        WebDataBinder binder = new FormDataBinderFactory(List.of(), null)
                 .createBinder(new ServletWebRequest(new MockHttpServletRequest()), null, "value");
 
         for (Object source : new Object[] {"java.lang.String", new String[] {"java.lang.String"}, ""}) {

@@ -364,8 +364,11 @@
 	<!--Email Support -->
         <context:component-scan base-package="io.github.carlos_emr.carlos.service"/>
 
+        <!-- What a request leaves to another thread logs with the number of that request. -->
+        <bean id="requestNumberTaskDecorator" class="io.github.carlos_emr.carlos.app.tracing.RequestNumberTaskDecorator"/>
         <bean id="taskExecutor" class="org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor" p:corePoolSize="5"
-          p:maxPoolSize="10" p:queueCapacity="100" p:waitForTasksToCompleteOnShutdown="true"/>
+          p:maxPoolSize="10" p:queueCapacity="100" p:waitForTasksToCompleteOnShutdown="true"
+          p:taskDecorator-ref="requestNumberTaskDecorator"/>
 
         <bean id="asyncMailSender" class="io.github.carlos_emr.carlos.service.AsyncMailSender" autowire="byName">
            <property name="taskExecutor" ref="taskExecutor" />
@@ -402,7 +405,8 @@
 		<bean id="applicationEventMulticaster" class="org.springframework.context.event.SimpleApplicationEventMulticaster">  
               <property name="taskExecutor">  
                   <!--  bean class="org.springframework.core.task.SimpleAsyncTaskExecutor"/ -->  
-                  <bean class="org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor"/>
+                  <bean class="org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor"
+                        p:taskDecorator-ref="requestNumberTaskDecorator"/>
               </property>  
 		</bean>
 		
@@ -414,6 +418,10 @@
         <task:scheduled-tasks scheduler="mobileMaintenanceScheduler">
             <task:scheduled ref="mobileAdministration" method="maintain" initial-delay="15000" fixed-delay="30000"/>
         </task:scheduled-tasks>
+		<!-- The times and errors of all addresses, on the hour. -->
+		<task:scheduled-tasks scheduler="taskScheduler">
+			<task:scheduled ref="requestTimings" method="publish" cron="0 0 * * * *"/>
+		</task:scheduled-tasks>
 		<task:scheduled-tasks>
 			<task:scheduled ref="smartExpiryService" method="removeExpired" initial-delay="60000" fixed-delay="3600000"/>
 		</task:scheduled-tasks>

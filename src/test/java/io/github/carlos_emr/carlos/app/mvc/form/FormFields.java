@@ -71,7 +71,7 @@ public final class FormFields {
     public static <T> T read(Class<T> form, HttpServletRequest request, Locale language) {
         try {
             ServletWebRequest web = in(language, request);
-            ServletRequestDataBinder binder = (ServletRequestDataBinder) new FormDataBinderFactory(List.of())
+            ServletRequestDataBinder binder = (ServletRequestDataBinder) new FormDataBinderFactory(List.of(), null)
                     .createBinder(web, null, "form", ResolvableType.forClass(form));
             binder.construct(request);
             binder.bind(request);
@@ -91,7 +91,7 @@ public final class FormFields {
         try {
             ServletWebRequest web = in(language, request);
             ServletRequestDataBinder binder =
-                    (ServletRequestDataBinder) new FormDataBinderFactory(List.of()).createBinder(web, form, "form");
+                    (ServletRequestDataBinder) new FormDataBinderFactory(List.of(), null).createBinder(web, form, "form");
             binder.bind(request);
             return binder.getBindingResult().getFieldErrors().stream().map(FieldError::getField).toList();
         } catch (Exception impossible) {

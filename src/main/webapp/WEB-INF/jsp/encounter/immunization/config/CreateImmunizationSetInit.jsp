@@ -73,9 +73,9 @@
     <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
     <body topmargin="0" leftmargin="0" vlink="#0000FF"
           onload="window.focus();">
-    <c:if test="${not empty actionErrors}">
+    <c:if test="${not empty actionErrors or not empty fieldErrors}">
         <div class="action-errors">
-            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            <carlos:messages value="${actionErrors}" fields="${fieldErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
     <table border="0" cellpadding="0" cellspacing="0"

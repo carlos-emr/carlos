@@ -229,7 +229,7 @@ class SpringXmlClassReferenceUnitTest {
             assertThat(tasks.put(ref, task)).as("one registration for %s", ref).isNull();
         }
         assertThat(tasks).containsOnlyKeys("labMeasurementFilingService", "mobileAdministration",
-                "reportCsvExpiry", "scopedExportDraftsExpiry", "smartExpiryService");
+                "reportCsvExpiry", "requestTimings", "scopedExportDraftsExpiry", "smartExpiryService");
 
         // Hold both background workers in flight while the real stores expire their idle payloads.
         Element recovery = tasks.get("labMeasurementFilingService");
@@ -292,6 +292,11 @@ class SpringXmlClassReferenceUnitTest {
                     if (started.getCount() == 0) smartSwept.countDown();
                 }
             });
+            context.getBeanFactory().registerSingleton("requestTimings", new Object() {
+                public void publish() {
+                    // Runs on the hour, so not while this test waits for the others.
+                }
+            });
             context.getBeanFactory().registerSingleton("mobileAdministration", new Object() {
                 public void maintain() throws InterruptedException {
                     started.countDown();
@@ -338,7 +343,7 @@ class SpringXmlClassReferenceUnitTest {
         } finally {
             idleSession.invalidate();
         }
-        assertThat(registered).hasSize(5).doesNotContainNull().allMatch(ScheduledFuture::isCancelled);
+        assertThat(registered).hasSize(6).doesNotContainNull().allMatch(ScheduledFuture::isCancelled);
     }
 
     @Test

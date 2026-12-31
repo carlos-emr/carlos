@@ -36,6 +36,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ViewNameMethodRetur
 import io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.form.FormDataBinderFactory;
+import io.github.carlos_emr.carlos.app.mvc.form.FormRules;
+import io.github.carlos_emr.carlos.app.mvc.form.FormValidator;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceInterceptor;
 
 /**
@@ -49,8 +51,9 @@ import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceInte
 class PageServletConfiguration {
 
     @Bean
-    PageHandlerMapping handlerMapping(PageLocaleResolver localeResolver, ApplicationContext pages) {
-        PageHandlerMapping mapping = new PageHandlerMapping();
+    PageHandlerMapping handlerMapping(PageLocaleResolver localeResolver, ApplicationContext pages,
+                                      FormValidator formValidator, MessageSource messageSource) {
+        PageHandlerMapping mapping = new PageHandlerMapping(new FormRules(formValidator, messageSource));
         // In this order before the controller runs, and in the opposite order after it. Whether the
         // request may be made at all is decided before anybody looks at what it brings.
         mapping.setInterceptors(
@@ -65,11 +68,12 @@ class PageServletConfiguration {
     }
 
     @Bean
-    RequestMappingHandlerAdapter handlerAdapter(PageHandlerMapping handlerMapping, MessageSource messageSource) {
+    RequestMappingHandlerAdapter handlerAdapter(PageHandlerMapping handlerMapping, MessageSource messageSource,
+                                                FormValidator formValidator) {
         RequestMappingHandlerAdapter adapter = new RequestMappingHandlerAdapter() {
             @Override
             protected InitBinderDataBinderFactory createDataBinderFactory(List<InvocableHandlerMethod> binderMethods) {
-                return new FormDataBinderFactory(binderMethods);
+                return new FormDataBinderFactory(binderMethods, formValidator);
             }
         };
         adapter.setArgumentResolvers(arguments(messageSource));
@@ -129,6 +133,12 @@ class PageServletConfiguration {
         declared.setReturnValueHandlers(answers(handlerMapping));
         declared.afterPropertiesSet();
         return new PageExceptionResolver(handlerMapping, declared, messageSource);
+    }
+
+    /** Checks the rules on the form objects. It belongs to the pages: nothing else in CARLOS uses the library. */
+    @Bean
+    FormValidator formValidator() {
+        return new FormValidator();
     }
 
     /** The translated texts, for {@link PageMessages} and for controllers that take them. */
