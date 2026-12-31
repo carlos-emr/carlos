@@ -265,7 +265,7 @@ Dnew-td-5. Assigning an issue that the open note listed already set it to chroni
 - The release inventory and CDS test selection now include the product catalogue generator added by #7857. A change to that file alone previously missed both checks. The selector and release scope tests cover the generator.
 - The DrugRef deployment check takes MariaDB from the final stage of the development database Dockerfile. After #7793 it selected the Debian training stage and could not load the schema. `DatabaseSettingsTest` checks the two-stage build and rejects a non-MariaDB final stage.
 - The browser fixture contract now checks the release versions of the chart drawing and inbox pagination tests. The previous hashes rejected both scripts before the fixtures could run. Chromium recorded 1,805 and 57 assertions respectively, raising the combined minimum by 31. The existing fixture contract test verifies every script digest.
-- The browser fixture contract includes the chart template placement check added by #7805. Its 38 assertions cover placement, undo, cancellation and stale responses. The 30 fixtures now require at least 11,636 assertions.
+- The browser fixture contract includes the chart template placement check added by #7805. Its 38 assertions cover placement, undo, cancellation and stale responses. The 30 fixtures now require at least 11,643 assertions.
 
 ## Coverage
 
