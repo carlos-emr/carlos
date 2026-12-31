@@ -1,7 +1,7 @@
 <%--
     Edits the prescribing session provider's favorite medication templates.
     The parameter-free GET renders this page; saving posts favoriteId and the edited
-    dose, duration/unit, quantity, repeat and instruction fields to updateFavorite2.
+    dose, duration/unit, quantity, repeat and instruction fields to saveFavorite.
     Duration options retain the saved unit independently from its numeric duration.
     All free-text medication fields are encoded for their HTML output context.
     Each editable control has a row-specific id and an associated accessible label.
@@ -180,7 +180,7 @@
                     params.append('special', special);
                     var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                     if (csrfEl) params.append('CSRF-TOKEN', csrfEl.value);
-                    var url = "${carlos:forJavaScript(ctx)}" + "/rx/updateFavorite2?method=ajaxEditFavorite";
+                    var url = "${carlos:forJavaScript(ctx)}" + "/rx/saveFavorite";
 
                     var csrfToken = csrfEl ? csrfEl.value : '';
                     return fetch(url, {
@@ -233,27 +233,9 @@
     </head>
     <body>
 <p><a href="<%= request.getContextPath() %>/rx/favoriteGroups?demographicNo=<%= bean.getDemographicNo() %>"><fmt:message key="oscarRx.groups.title"/></a></p>
-    <form action="${pageContext.request.contextPath}/rx/updateFavorite2" method="post">
+    <form name="RxDeleteFavoriteForm" action="${pageContext.request.contextPath}/rx/deleteFavorite" method="post">
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
-        <input type="hidden" name="favoriteId" id="favoriteId"/>
-        <input type="hidden" name="favoriteName" id="favoriteName"/>
-        <input type="hidden" name="customName" id="customName"/>
-        <input type="hidden" name="takeMin" id="takeMin"/>
-        <input type="hidden" name="takeMax" id="takeMax"/>
-        <input type="hidden" name="frequencyCode" id="frequencyCode"/>
-        <input type="hidden" name="duration" id="duration"/>
-        <input type="hidden" name="durationUnit" id="durationUnit"/>
-        <input type="hidden" name="quantity" id="quantity"/>
-        <input type="hidden" name="repeat" id="repeat"/>
-        <input type="hidden" name="nosubs" id="nosubs"/>
-        <input type="hidden" name="prn" id="prn"/>
-        <input type="hidden" name="special" id="special"/>
-        <input type="hidden" name="customInstr" id="customInstr"/>
-    </form>
-
-    <form name="RxDeleteFavoriteForm" action="${pageContext.request.contextPath}/rx/deleteFavorite2" method="post">
-        <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
-        <input type="hidden" name="favoriteId" id="favoriteId"/>
+        <input type="hidden" name="favoriteId"/>
     </form>
 
     <table style="width:100%;"

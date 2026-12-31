@@ -53,7 +53,7 @@ favourites from a staged card; the changes of a saved prescription (the signatur
 `rx/saveDigitalSignature`, or by stamp, `rx/viewScriptWithStamp`, and the record of a reprint,
 `rx/reprintPrescription`), which also require the prescription to belong to the window's patient;
 allergy add, delete, re-activate and reorder; drug reasons; and the encounter append. The Rx view
-gates use `require(...)` for the patient a request names. Stash staging (`rx/chooseDrug`, `rx/useFavorite`) and drug
+gates use `require(...)` for the patient a request names. Stash staging (`rx/chooseDrug`, `rx/stageFavorite`) and drug
 reasons (`rx/addDrugReason`, `rx/archiveDrugReason`; the window `rx/RxReason` only reads) need
 `_rx` **write**, globally and for the patient: a staged card can only be saved by a writer and a
 reason is persisted chart data. `RxPatientWriteAuthorizationUnitTest` drives every one of these

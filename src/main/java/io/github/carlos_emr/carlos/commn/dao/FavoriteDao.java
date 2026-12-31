@@ -37,6 +37,10 @@ import io.github.carlos_emr.carlos.commn.model.Favorite;
 
 public interface FavoriteDao extends AbstractDao<Favorite> {
     List<Favorite> findByProviderNo(String providerNo);
+
+    /** Reads a favourite and keeps every other change of it out until the transaction ends. */
+    Favorite findForUpdate(int favoriteId);
+
     /**
      * Finds the earliest matching favorite for the provider. Historical null dose bounds and
      * repeats can match zero, and a null custom-instructions flag can match false. For a legacy

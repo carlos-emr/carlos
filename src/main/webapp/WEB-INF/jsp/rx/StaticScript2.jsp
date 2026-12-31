@@ -93,9 +93,7 @@
             // opened Rx patient: a link without demographicNo (the eChart Prescriptions tab, the
             // drug profile) would otherwise show, and re-prescribe, another patient's medication
             // (#3875). Reuse the named patient's bean so a stash staged for them survives.
-            // The gate (ViewStaticScript2) authorises the named patient, but this page is also the
-            // result of rx/addFavoriteStaticScript, which only authorises the favourited drug's
-            // patient; so the page authorises the patient it opens itself (#3908).
+            // The page checks the right to the patient that it opens itself, whatever led to it (#3908).
             int staticScriptDemographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
             if (staticScriptDemographicNo > 0) {
                 rxBean = RxRequestedPatientAccess.activateAuthorised(request, staticScriptDemographicNo,
@@ -191,7 +189,7 @@
                     return;
                 }
                 if (favoriteName != null && favoriteName.trim()) {
-                    var url = '<%=request.getContextPath()%>' + "/rx/addFavorite2?parameterValue=addFav2";
+                    var url = '<%=request.getContextPath()%>' + "/rx/addFavorite";
                     oscarLog(url);
                     favoriteName = encodeURIComponent(favoriteName);
                     var data = "drugId=" + encodeURIComponent(drugId) + "&favoriteName=" + favoriteName;

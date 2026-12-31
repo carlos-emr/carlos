@@ -30,10 +30,16 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import jakarta.validation.constraints.NotBlank;
+import org.hibernate.validator.constraints.CodePointLength;
+
 /**
- * The fields of a request to {@link RxAddFavoriteController}.
+ * The prescription that becomes a favourite.
  *
+ * @param drugId   a saved drug; without it the request means a card of the prescribing page
+ * @param randomId the number of that card
  * @since 2026-12-29
  */
-public record RxAddFavoriteForm(String drugId, String stashId, String favoriteName) {
+public record RxAddFavoriteForm(Integer drugId, Integer randomId,
+        @NotBlank @CodePointLength(max = 50) String favoriteName) {
 }

@@ -5,10 +5,10 @@
  * re-use of the saved favourite.
  *
  * User path: Schedule ▸ Master Record ▸ E-Chart ▸ Prescriptions "+" (the Rx page) ▸ Custom Drug ▸
- * dosing fields ▸ the card's "Add to Favorites" (browser prompt, POST rx/addFavorite2) ▸ the side
- * panel's Favorites list ▸ discard the source card ▸ the saved favourite stages a card again (rx/useFavorite); then Search for
+ * dosing fields ▸ the card's "Add to Favorites" (browser prompt, POST rx/addFavorite) ▸ the side
+ * panel's Favorites list ▸ discard the source card ▸ the saved favourite stages a card again (rx/stageFavorite); then Search for
  * a drug that does not exist ▸ Custom Drug link (rx/chooseDrug) ▸ the same card's "Add to
- * Favorites" (rx/addFavorite2). Cancelling the name prompt must write nothing.
+ * Favorites" (rx/addFavorite). Cancelling the name prompt must write nothing.
  * Asserts the favorites row each save writes (provider, name, the custom drug name, the instruction
  * text and repeats typed on the card), that the Rx page lists the favourite and re-staging
  * it reproduces the drug name and instruction on a new card, that a custom card can be favourited
@@ -62,7 +62,7 @@ async function workflow(s) {
   });
 
   await s.step('card ▸ Add to Favorites stores the favourite with the typed dosing text', async () => {
-    const saved = rx.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavorite2') && r.request().method() === 'POST');
+    const saved = rx.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavorite') && r.request().method() === 'POST');
     // Observe the navigation caused by THIS save. Waiting for a URL afterwards can match the
     // prescribing page already open before the save, before its redirect has even arrived.
     const returned = rx.waitForResponse(r => r.request().isNavigationRequest() && r.frame() === rx.mainFrame()
@@ -71,7 +71,7 @@ async function workflow(s) {
     returned.catch(() => {});
     const dialogs = await h.withExpectedDialogs(rx, async () => {
       await rx.locator(`#set_${key} a[onclick^="addFav("]:visible`).first().click();
-      h.assert((await saved).ok(), 'rx/addFavorite2 was refused');
+      h.assert((await saved).ok(), 'rx/addFavorite was refused');
       h.assert((await returned).status() === 200, 'The favourite save did not return the prescribing page');
     }, { accept: true, promptText: cardFavourite });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'prompt', 'Add to Favorites did not ask for a name');
@@ -99,10 +99,10 @@ async function workflow(s) {
     await link.waitFor({ state: 'attached', timeout: 20000 });
     const before = await rx.locator("[id^='drugName_']").evaluateAll(els => els.map(el => el.id));
     const [staged] = await Promise.all([
-      rx.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/useFavorite') && r.request().method() === 'POST'),
+      rx.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/stageFavorite') && r.request().method() === 'POST'),
       link.click(),
     ]);
-    h.assert(staged.status() === 200, `rx/useFavorite answered HTTP ${staged.status()}`);
+    h.assert(staged.status() === 200, `rx/stageFavorite answered HTTP ${staged.status()}`);
     await rx.waitForFunction(ids => [...document.querySelectorAll("[id^='drugName_']")]
       .some(el => !ids.includes(el.id)), before, { timeout: 30000 });
     const added = await rx.locator("[id^='drugName_']").evaluateAll((els, ids) => els.map(el => el.id)
@@ -134,7 +134,7 @@ async function workflow(s) {
     const empty = `${marker}-noinstr-fav`;
     await h.withExpectedDialogs(page, async () => {
       const [saved] = await Promise.all([
-        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavorite2')),
+        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavorite')),
         page.locator('#drugForm a[onclick^="addFav("]:visible').last().click(),
       ]);
       h.assert(saved.ok(), 'Saving the custom favourite failed');

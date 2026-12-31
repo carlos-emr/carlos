@@ -87,21 +87,9 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
     <link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
 </head>
-
-    <script language="javascript">
-        function update() {
-            document.getElementsByName("dispatch")[0].value = 'update';
-        }
-        function copy() {
-            document.getElementsByName("dispatch")[0].value = 'copy';
-        }
-    </script>
-
     <body>
-        <form action="<%= request.getContextPath()%>/carlosrx/copyFavorite2" method="post">
+        <form action="${pageContext.request.contextPath}/carlosrx/copyFavorite" method="post">
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
-            <input type="hidden" name="dispatch" value="refresh"/>
-            <input type="hidden" name="countFavorites" value="${fn:length(copyFavorites)}"/>
 
             <table role="presentation" style="border-collapse: collapse" class="rx-layout">
                 <%@ include file="TopLinks.jsp"%>
@@ -135,7 +123,7 @@
                                         <legend>Share my favorites</legend>
                                         <label><input type="radio" name="rb_share" value="1" <%= share ? "checked" : "" %>/> Allow other providers to copy my favorites</label>
                                         <label><input type="radio" name="rb_share" value="0" <%= !share ? "checked" : "" %>/> Keep my favorites private</label>
-                                        <input type="button" value="Save sharing preference" onclick="update();this.form.submit();"/>
+                                        <input type="submit" value="Save sharing preference" formaction="${pageContext.request.contextPath}/carlosrx/saveFavoriteSharing"/>
                                     </fieldset>
                                     <c:if test="${not empty copiedFavoritesCount}">
                                         <p><output>${carlos:forHtmlContent(copiedFavoritesCount)} favorites copied to your favorites.</output></p>
@@ -156,7 +144,7 @@
                                         <table role="presentation" class="rx-padded">
                                             <tr>
                                                 <td>
-                                                    <select name="ddl_provider" aria-label="Provider sharing favorites" onchange="this.form.elements.dispatch.value='refresh';this.form.submit();">
+                                                    <select name="ddl_provider" aria-label="Provider sharing favorites" onchange="this.form.submit();">
                                                         <option value=""> Select Provider</option>
                                                         <% for (String sharedProviderNo : allProviders) {
                                                             if (sharedProviderNo.equals(providerNo)) continue;
@@ -169,7 +157,7 @@
                                                             </option>
                                                         <% } %>
                                                     </select>
-                                                    <input type="button" onclick="copy();this.form.submit();" value="Copy to my Favorites" name="b_copy"/>
+                                                    <input type="submit" value="Copy to my Favorites" name="b_copy" formaction="${pageContext.request.contextPath}/carlosrx/copySelectedFavorites"/>
                                                 </td>
                                             </tr>
 
@@ -179,9 +167,8 @@
 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line1">
                                                     <td colspan="2">
-                                                        <input type="checkbox" name="selected${i}" id="selected${i}" value="1"/>
+                                                        <input type="checkbox" name="favoriteIds" id="selected${i}" value="${fav.id}"/>
                                                         <label for="selected${i}"><b>Copy ${carlos:forHtmlContent(fav.favoriteName)}</b></label>
-                                                        <input type="hidden" name="fldFavoriteId${i}" value="${fav.id}"/>
                                                     </td>
                                                 </tr>
 

@@ -1,150 +1,227 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
-import java.util.NoSuchElementException;
-import org.springframework.dao.DuplicateKeyException;
 import io.github.carlos_emr.carlos.managers.RxFavoriteGroupService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import java.util.NoSuchElementException;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-/** Patient-scoped entry point for the authenticated provider's favourite presentation groups. */
-@PageController
-@RequiresPrivilege("_rx")
-public class RxFavoriteGroupsController extends PageSupport {
-    private final SecurityInfoManager security;
-    private final RxFavoriteGroupService manager;
-    private final org.springframework.transaction.PlatformTransactionManager transactions;
+/**
+ * The page on which a prescriber sorts their own favourites into groups. It is opened for a patient, to whom its links
+ * lead back. Every form of the page saves once ({@link FormSubmissionGuard}). The pages of CARLOS Rx have their own
+ * addresses, below {@code /carlosrx/}.
+ */
+@Controller
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
+public class RxFavoriteGroupsController {
 
-    RxFavoriteGroupsController(SecurityInfoManager security, RxFavoriteGroupService manager,
-            org.springframework.transaction.PlatformTransactionManager transactions) {
-        this.security = security;
-        this.manager = manager;
-        this.transactions = transactions;
+    private final RxFavoriteGroupService groups;
+
+    public RxFavoriteGroupsController(RxFavoriteGroupService groups) {
+        this.groups = groups;
     }
 
-    @GetOrPostMapping("/carlosrx/favoriteGroups")
-    @Outcome(view = "/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp")
-    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String favoriteGroups(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    @GetMapping(value = "/rx/favoriteGroups", params = "!command")
+    @RequiresPrivilege("_rx")
+    public String show(LoggedInInfo user, HttpServletRequest request, Model model) {
+        addGroups(user, patient(request), request, model);
+        return "rx/FavoriteGroups";
     }
 
-    @GetOrPostMapping("/rx/favoriteGroups")
-    @Outcome(view = "/WEB-INF/jsp/rx/FavoriteGroups.jsp")
-    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String rxFavoriteGroups(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    @GetMapping(value = "/carlosrx/favoriteGroups", params = "!command")
+    @RequiresPrivilege("_rx")
+    public String showInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
+        addGroups(user, patient(request), request, model);
+        return "carlosrx/FavoriteGroups";
     }
 
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String command = request.getParameter("command");
-        boolean mutation = command != null;
-        if (mutation && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    @PostMapping("/rx/createFavoriteGroup")
+    public String create(@RequestParam String name, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInRx(() -> groups.create(user.getLoggedInProviderNo(), name),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/carlosrx/createFavoriteGroup")
+    public String createInCarlosRx(@RequestParam String name, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInCarlosRx(() -> groups.create(user.getLoggedInProviderNo(), name),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/rx/renameFavoriteGroup")
+    public String rename(@RequestParam int groupId, @RequestParam String name, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
+        return storeInRx(() -> groups.rename(user.getLoggedInProviderNo(), groupId, name),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/carlosrx/renameFavoriteGroup")
+    public String renameInCarlosRx(@RequestParam int groupId, @RequestParam String name, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
+        return storeInCarlosRx(() -> groups.rename(user.getLoggedInProviderNo(), groupId, name),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/rx/moveFavoriteGroupUp")
+    public String moveUp(@RequestParam int groupId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInRx(() -> groups.move(user.getLoggedInProviderNo(), groupId, -1),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/carlosrx/moveFavoriteGroupUp")
+    public String moveUpInCarlosRx(@RequestParam int groupId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInCarlosRx(() -> groups.move(user.getLoggedInProviderNo(), groupId, -1),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/rx/moveFavoriteGroupDown")
+    public String moveDown(@RequestParam int groupId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInRx(() -> groups.move(user.getLoggedInProviderNo(), groupId, 1),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/carlosrx/moveFavoriteGroupDown")
+    public String moveDownInCarlosRx(@RequestParam int groupId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInCarlosRx(() -> groups.move(user.getLoggedInProviderNo(), groupId, 1),
+                new Window(user, request, response, model));
+    }
+
+    /** The favourites of the group stay. */
+    @PostMapping("/rx/deleteFavoriteGroup")
+    public String delete(@RequestParam int groupId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInRx(() -> groups.delete(user.getLoggedInProviderNo(), groupId),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/carlosrx/deleteFavoriteGroup")
+    public String deleteInCarlosRx(@RequestParam int groupId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        return storeInCarlosRx(() -> groups.delete(user.getLoggedInProviderNo(), groupId),
+                new Window(user, request, response, model));
+    }
+
+    /** @param groupIds every group that the favourite is in from now on; none is sent for a favourite outside the groups */
+    @PostMapping("/rx/assignFavoriteGroups")
+    public String assign(@RequestParam int favoriteId, @RequestParam(required = false) List<Integer> groupIds,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) {
+        return storeInRx(() -> groups.assign(user.getLoggedInProviderNo(), favoriteId, ticked(groupIds)),
+                new Window(user, request, response, model));
+    }
+
+    @PostMapping("/carlosrx/assignFavoriteGroups")
+    public String assignInCarlosRx(@RequestParam int favoriteId, @RequestParam(required = false) List<Integer> groupIds,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) {
+        return storeInCarlosRx(() -> groups.assign(user.getLoggedInProviderNo(), favoriteId, ticked(groupIds)),
+                new Window(user, request, response, model));
+    }
+
+    private static List<Integer> ticked(List<Integer> groupIds) {
+        return groupIds == null ? List.of() : groupIds;
+    }
+
+    /** Where a change comes from. */
+    private record Window(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) { }
+
+    private String storeInRx(Runnable change, Window window) {
+        return store(change, "/rx/favoriteGroups", "rx/FavoriteGroups", window);
+    }
+
+    private String storeInCarlosRx(Runnable change, Window window) {
+        return store(change, "/carlosrx/favoriteGroups", "carlosrx/FavoriteGroups", window);
+    }
+
+    /** @return the way back to the page, or the page itself with the reason why nothing was stored */
+    private String store(Runnable change, String address, String page, Window window) {
+        HttpServletRequest request = window.request();
+        int patient = patient(request);
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.RX_FAVORITE_GROUP,
+                binding(window.user(), patient), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        String refusal;
+        switch (attempt.verdict()) {
+            case PROCEED, ABSENT -> refusal = storeOnce(change, attempt.claim(), window.response());
+            case ALREADY_SAVED -> refusal = null;
+            default -> {
+                FormSubmissionGuard.refuse(request, window.response(), attempt.verdict());
+                return "common/formSubmissionRefused";
+            }
         }
-        if (!mutation && !"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+        if (refusal != null) {
+            window.model().addAttribute("favoriteGroupError", refusal);
+            addGroups(window.user(), patient, request, window.model());
+            return page;
         }
-        var info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!security.hasPrivilege(info, "_rx", mutation ? "u" : "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
+        return "redirect:" + LocalAddress.of(address).with("demographicNo", patient)
+                .withOptional("chartContext", ChartProgramContext.token(request));
+    }
+
+    /** @return the key of the text that says why nothing was stored, {@code null} if it was */
+    private String storeOnce(Runnable change, FormSubmissionGuard.Claim token, HttpServletResponse response) {
+        try (FormSubmissionGuard.Claim claim = token) {
+            groups.store(claim == null ? () -> { } : claim::storageStarted, change);
+            if (claim != null) {
+                claim.saved(null);
+            }
+            return null;
+        } catch (ConcurrencyFailureException _) {
+            return refused(response, HttpStatus.CONFLICT, "oscarRx.groups.retry");
+        } catch (DuplicateKeyException _) {
+            return refused(response, HttpStatus.CONFLICT, "oscarRx.groups.duplicate");
+        } catch (RxFavoriteGroupService.GroupLimitException _) {
+            return refused(response, HttpStatus.BAD_REQUEST, "oscarRx.groups.limit");
+        } catch (IllegalArgumentException _) {
+            return refused(response, HttpStatus.BAD_REQUEST, "oscarRx.groups.invalid");
+        } catch (NoSuchElementException _) {
+            // The answer does not tell whether a group or a favourite of somebody else exists.
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        var bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
+    }
+
+    private static String refused(HttpServletResponse response, HttpStatus status, String reason) {
+        response.setStatus(status.value());
+        return reason;
+    }
+
+    private void addGroups(LoggedInInfo user, int patient, HttpServletRequest request, Model model) {
+        model.addAttribute("favoriteGroupSubmission", FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.RX_FAVORITE_GROUP, binding(user, patient)));
+        model.addAttribute("favoriteGroupView", groups.view(user.getLoggedInProviderNo()));
+        model.addAttribute("favoriteGroupPatient", patient);
+        model.addAttribute("favoriteGroupChartContext", ChartProgramContext.token(request));
+    }
+
+    private static String binding(LoggedInInfo user, int patient) {
+        return user.getLoggedInProviderNo() + ":" + patient;
+    }
+
+    private static int patient(HttpServletRequest request) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", SecurityInfoManager.READ);
         if (bean == null) {
-            response.sendError(404);
-            return NONE;
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        String provider = info.getLoggedInProviderNo();
-        String chartContext = ChartProgramContext.token(request);
-        if (mutation) {
-            String redirect = request.getContextPath()
-                    + CarlosRxFilter.route(request, "/rx/favoriteGroups", "/carlosrx/favoriteGroups")
-                    + "?demographicNo=" + bean.getDemographicNo()
-                    + (chartContext == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(chartContext));
-            var attempt = io.github.carlos_emr.carlos.utility.FormSubmissionGuard.attempt(request.getSession(),
-                    request.getParameter(io.github.carlos_emr.carlos.utility.FormSubmissionGuard.PARAMETER),
-                    io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope.RX_FAVORITE_GROUP,
-                    provider + ":" + bean.getDemographicNo(), io.github.carlos_emr.carlos.utility.FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
-            if (attempt.verdict() == io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Verdict.ALREADY_SAVED) {
-                response.sendRedirect(attempt.result());
-                return NONE;
-            }
-            if (attempt.verdict() != io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Verdict.PROCEED
-                    && attempt.verdict() != io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Verdict.ABSENT) {
-                return io.github.carlos_emr.carlos.utility.FormSubmissionGuard.refuse(request, response, attempt.verdict());
-            }
-            try (var claim = attempt.claim()) {
-                new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status -> {
-                    if (claim != null) claim.storageStarted();
-                    switch (command) {
-                    case "create" -> manager.create(provider, request.getParameter("name"));
-                    case "rename" -> manager.rename(provider, positiveId(request.getParameter("groupId")), request.getParameter("name"));
-                    case "delete" -> manager.delete(provider, positiveId(request.getParameter("groupId")));
-                    case "up" -> manager.move(provider, positiveId(request.getParameter("groupId")), -1);
-                    case "down" -> manager.move(provider, positiveId(request.getParameter("groupId")), 1);
-                    case "assign" -> {
-                        String[] selected = request.getParameterValues("groupIds");
-                        if (selected != null && selected.length > 100) throw new IllegalArgumentException();
-                        List<Integer> ids = selected == null ? List.of() : Arrays.stream(selected)
-                                .map(RxFavoriteGroupsController::positiveId).toList();
-                        manager.assign(provider, positiveId(request.getParameter("favoriteId")), ids);
-                    }
-                    default -> throw new IllegalArgumentException();
-                    }
-                });
-                if (claim != null) claim.saved(redirect);
-                response.sendRedirect(redirect);
-                return NONE;
-            } catch (org.springframework.dao.ConcurrencyFailureException concurrency) {
-                response.setStatus(409);
-                request.setAttribute("favoriteGroupError", "oscarRx.groups.retry");
-            } catch (DuplicateKeyException duplicate) {
-                response.setStatus(409);
-                request.setAttribute("favoriteGroupError", "oscarRx.groups.duplicate");
-            } catch (RxFavoriteGroupService.GroupLimitException limit) {
-                response.setStatus(400);
-                request.setAttribute("favoriteGroupError", "oscarRx.groups.limit");
-            } catch (IllegalArgumentException invalid) {
-                response.setStatus(400);
-                request.setAttribute("favoriteGroupError", "oscarRx.groups.invalid");
-            } catch (NoSuchElementException missing) {
-                // An unowned group or favourite is indistinguishable from a missing one.
-                response.sendError(404);
-                return NONE;
-            }
-        }
-        request.setAttribute("favoriteGroupSubmission", io.github.carlos_emr.carlos.utility.FormSubmissionGuard.issue(
-                request.getSession(), io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope.RX_FAVORITE_GROUP,
-                provider + ":" + bean.getDemographicNo()));
-        request.setAttribute("favoriteGroupView", manager.view(provider));
-        request.setAttribute("favoriteGroupPatient", bean.getDemographicNo());
-        request.setAttribute("favoriteGroupChartContext", chartContext);
-        return SUCCESS;
-    }
-
-    private static int positiveId(String value) {
-        if (value == null || !value.matches("[1-9][0-9]{0,9}")) throw new IllegalArgumentException();
-        int id = Integer.parseInt(value);
-        if (id <= 0) throw new IllegalArgumentException();
-        return id;
+        return bean.getDemographicNo();
     }
 }

@@ -156,9 +156,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 "page.changeToCustomDrug", "page.saveCards", "page.updateLongTermStatus",
                 "page.answerForm", "page.previewQuantity",
                 "page.deleteDrug", "page.discontinueDrug", "page.clearShownCards",
-                "addFavorite.execute", "addFavorite.addFav2",
-                "addFavorite.savedDrug", "addFavorite.savedDrugAjax",
-                "useFavorite.execute", "useFavorite.useFav2",
+                "addFavorite.card", "addFavorite.savedDrug", "favorite.stage", "favorite.stageInCarlosRx",
                 "chooseDrug",
                 "rePrescribe.addSelected", "rePrescribe.addSelectedInCarlosRx", "rePrescribe.addDrug",
                 "rePrescribe.addAllLongTerm", "rePrescribe.addAllLongTermInCarlosRx",
@@ -214,7 +212,7 @@ class RxPatientWriteAuthorizationUnitTest {
             when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
         }
         String securityObject = path.contains("llergy") ? "_allergy" : "_rx";
-        boolean savedDrugFavourite = path.startsWith("addFavorite.savedDrug");
+        boolean savedDrugFavourite = "addFavorite.savedDrug".equals(path);
         if (savedDrugFavourite) {
             // The favourite path loads the drug to learn its patient before authorising that patient.
             io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
@@ -449,38 +447,19 @@ class RxPatientWriteAuthorizationUnitTest {
     private ThrowingCallable call(String path) {
         long cardKey = bean.getStashItem(0).getRandomId();
         switch (path) {
-            case "addFavorite.execute":
-                return () -> {
-                    RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-                    Map<String, Object> actionForm = new HashMap<>();
+            case "addFavorite.card", "addFavorite.savedDrug":
+                if ("addFavorite.card".equals(path)) {
                     request.setParameter("randomId", String.valueOf(cardKey));
-                    actionForm.put("favoriteName", "fav");
-                    action.execute(request, response, Forms.of(RxAddFavoriteForm.class, actionForm));
-                };
-            case "addFavorite.addFav2":
-                request.setParameter("randomId", String.valueOf(cardKey));
+                } else {
+                    request.setParameter("drugId", "5");
+                }
                 request.setParameter("favoriteName", "fav");
-                return () -> newController(RxAddFavoriteController.class).addFav2(request, response);
-            case "addFavorite.savedDrug":
-                return () -> {
-                    RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-                    Map<String, Object> actionForm2 = new HashMap<>();
-                    actionForm2.put("drugId", "5");
-                    actionForm2.put("favoriteName", "fav");
-                    action.execute(request, response, Forms.of(RxAddFavoriteForm.class, actionForm2));
-                };
-            case "addFavorite.savedDrugAjax":
-                request.setParameter("parameterValue", "addFav2");
-                request.setParameter("drugId", "5");
-                request.setParameter("favoriteName", "fav");
-                return () -> newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
-            case "useFavorite.execute":
-                request.setParameter("favoriteId", "3");
-                return () -> newController(RxUseFavoriteController.class).execute(request, response, null);
-            case "useFavorite.useFav2":
+                return () -> PageRequests.call(newController(RxAddFavoriteController.class), "add", request, response);
+            case "favorite.stage", "favorite.stageInCarlosRx":
                 request.setParameter("favoriteId", "3");
                 request.setParameter("randomId", "4242");
-                return () -> newController(RxUseFavoriteController.class).useFav2(request, response);
+                return () -> PageRequests.call(newController(RxUseFavoriteController.class),
+                        path.substring("favorite.".length()), request, response);
             case "chooseDrug":
                 return () -> PageRequests.call(newController(RxStashController.class), "addChosenDrug", request, response);
             case "rePrescribe.addSelected", "rePrescribe.addSelectedInCarlosRx", "rePrescribe.addDrug",

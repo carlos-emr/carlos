@@ -544,30 +544,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 // CSRFGuard does not protect) could delete a file with no token check.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.DelImageController", "_admin.eform", "w"),
-                // --- prescription ---
-                // Staging a favourite, adding a favourite and editing or deleting one are writes; each
-                // rejects non-POST before anything else (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
-                        "_rx",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",
-                        "_rx",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController",
-                        "_rx",
-                        "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
-                        "_rx",
-                        "u"),
-                // Writing the script to the encounter note is a chart write.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
-                        "_rx",
-                        "w"),
                 // --- documentManager / demographic / casemgmt (#2415, #2654, #3059) ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController",
@@ -634,7 +610,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // requires POST. Covered by CdsExportWebActionsUnitTest.
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController",
                     "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // Legacy encounter forms: every save must be POST; only
                     // submit=graph/printAll/printAllJasperReport read
                     // and permit GET. Focused GET/HEAD cases in FrmControllerMethodGuardUnitTest.
@@ -664,10 +639,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // intent.
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
-                    // Favourite sharing/copying writes require POST; the selection page permits
-                    // GET.
-                    // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -774,7 +745,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtensionController",
                     "io.github.carlos_emr.carlos.admin.web.LookupListController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.FrmController",
@@ -798,14 +768,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.DelEFormController",
                     "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController",
                     "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
-                    // prescript slice (#3908): re-prescribe staging is POST-only.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
-                    "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; the BPMH form's
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController",
@@ -858,21 +820,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Map.of("method", "addIncomingDocument"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"update", "copy"})
-    @DisplayName("CopyFavoritesController should reject GET and HEAD for either write dispatch")
-    void shouldRejectUnsafeMethod_forCopyFavoritesMutationDispatch(String dispatch)
-            throws Exception {
-        for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(
-                    "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
-                    "_rx",
-                    "w",
-                    httpMethod,
-                    Map.of("dispatch", dispatch));
-        }
-    }
-
     @ParameterizedTest(name = "DemographicMergeRecordController {0} returns 405 with Allow: POST")
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldReturnMethodNotAllowedWithAllowPost_forDemographicMergeRecordController(String httpMethod) throws Exception {
@@ -903,8 +850,6 @@ class MutatorActionGetRejectionContractUnitTest {
             Map.ofEntries(
                     Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController",
                             new String[] {"_billing", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
-                            new String[] {"_rx", "u"}),
                     Map.entry("io.github.carlos_emr.carlos.provider.web.PreferenceWindowsController",
                             new String[] {"_pref", "w"}));
 
@@ -1000,9 +945,7 @@ class MutatorActionGetRejectionContractUnitTest {
     /** Pages of a controller that also writes, at other addresses: they never look at the operation in a request. */
     private static final Set<String> READING_HANDLERS =
             Set.of(
-                    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController#showEditor",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#prescribing",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxPrescribing");
+                    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController#showEditor");
 
     /** Which right one of these checks depends on the form in the request. */
     private static final Set<String> NATIVE_FORMS =

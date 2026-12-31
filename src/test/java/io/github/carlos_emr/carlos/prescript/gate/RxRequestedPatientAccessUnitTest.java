@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSideMenuController;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.prescript.web.DrugInformationController;
@@ -89,9 +90,9 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                 Arguments.of(DrugInformationController.class, "ViewRenalDosing", "RenalDosing"),
                 Arguments.of(DrugInformationController.class, "ViewInteractionDisplay", "InteractionDisplay"),
                 Arguments.of(PrintedPrescriptionController.class, "ViewPreview2", "Preview2"),
-                Arguments.of(ViewSideLinksEditFavorites2Controller.class, "ViewSideLinksEditFavorites2", "SideLinksEditFavorites2"),
-                Arguments.of(ViewSideLinksNoEditFavorites2Controller.class, "ViewSideLinksNoEditFavorites2", "SideLinksNoEditFavorites2"),
-                Arguments.of(ViewSideLinksNoEditFavoritesController.class, "ViewSideLinksNoEditFavorites", "SideLinksNoEditFavorites"))
+                Arguments.of(RxSideMenuController.class, "ViewSideLinksEditFavorites2", "SideLinksEditFavorites2"),
+                Arguments.of(RxSideMenuController.class, "ViewSideLinksNoEditFavorites2", "SideLinksNoEditFavorites2"),
+                Arguments.of(RxSideMenuController.class, "ViewSideLinksNoEditFavorites", "SideLinksNoEditFavorites"))
                 .map(Arguments::get)
                 .flatMap(page -> Stream.of("rx", "carlosrx").map(directory -> Arguments.of(page[0],
                         "/" + directory + "/" + page[1], "/WEB-INF/jsp/" + directory + "/" + page[2] + ".jsp")));

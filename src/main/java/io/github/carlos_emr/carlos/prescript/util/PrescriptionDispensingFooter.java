@@ -598,6 +598,13 @@ public final class PrescriptionDispensingFooter {
         return conflictingFooter(text, null, null, Objects.toString(repeats, null), DispensingCheck.HISTORICAL_REPEATS) != null;
     }
 
+    /** Refuses a new number of refills that the end of the directions contradicts. */
+    public static void requireReconciledRefills(String text, Integer repeats) {
+        if (requiresRefillReconciliation(text, repeats)) {
+            throw new ConflictingInstructionsException();
+        }
+    }
+
     /** Checks the quantity and repeats before a new prescription or renewal is issued. */
     public static void requireConsistentDispensing(String text, String quantity, String unit, Integer repeats) {
         if (RxUtil.conflictingDispenseCount(text, quantity, unit)

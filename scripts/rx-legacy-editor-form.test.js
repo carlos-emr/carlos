@@ -154,7 +154,7 @@ test('legacy editor and stash forms are balanced siblings with distinct action/p
 });
 
 test('legacy favourite posts the selected card key, revision and calculation acknowledgement', () => {
-  const form = {action: '/carlos/rx/addFavoriteWriteScript'};
+  const form = {action: '/carlos/rx/addFavorite'};
   const fields = {draftRevision_83: 'selected revision', calculationAck_83: '3',
     draftRevision_12: 'other revision', calculationAck_12: '7'};
   const requests = [];
@@ -180,7 +180,7 @@ test('legacy favourite posts the selected card key, revision and calculation ack
   assert.equal(options.method, 'post');
   assert.deepEqual(Object.fromEntries(new URLSearchParams(options.parameters)), {
     demographicNo: '1001', randomId: '83', favoriteName: 'Favourite & dose',
-    parameterValue: 'addFav2', draftRevision: 'selected revision', calculationAck: '3',
+    draftRevision: 'selected revision', calculationAck: '3',
   });
 });
 

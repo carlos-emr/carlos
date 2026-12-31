@@ -66,6 +66,11 @@ public class FavoriteDaoImpl extends AbstractDaoImpl<Favorite> implements Favori
         super(Favorite.class);
     }
 
+    @Override
+    public Favorite findForUpdate(int favoriteId) {
+        return entityManager.find(Favorite.class, favoriteId, LockModeType.PESSIMISTIC_WRITE);
+    }
+
     /**
      * Retrieves all favorite prescriptions for a specific healthcare provider.
      *

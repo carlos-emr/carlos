@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
 import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
-import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -50,6 +49,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import io.github.carlos_emr.carlos.prescript.service.RxEncounterNoteResolver;
+import io.github.carlos_emr.carlos.prescript.service.RxEncounterNoteService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -63,7 +64,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Uses the real candidate, role and facility filters at the automatic Rx writer boundary.
@@ -77,6 +77,8 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
+    private SecurityInfoManager security;
+    private ProgramManagerImpl programs;
     private CaseManagementManagerImpl manager;
     private CaseManagementNoteDAO noteDao;
     private CaseManagementTmpSaveDao drafts;
@@ -113,12 +115,12 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
 
-        var security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), anyString(), eq("w"), nullable(String.class))).thenReturn(true);
         when(security.hasPrivilege(eq(login), eq("_rx"), eq("w"), eq(42))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(true);
         drafts = createAndRegisterMock(CaseManagementTmpSaveDao.class);
-        var programs = new ProgramManagerImpl();
+        programs = new ProgramManagerImpl();
         var programDao = mock(ProgramDao.class);
         programs.setProgramDao(programDao);
         var chartProgram = new Program();
@@ -166,6 +168,12 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
     }
 
+    private void send() {
+        new RxWriteToEncounterController(security, manager, new RxEncounterNoteResolver(manager, drafts),
+                new RxEncounterNoteService(manager, drafts, programs))
+                .append(PATIENT, request.getParameter("body"), null, login, request, response);
+    }
+
     @AfterEach
     void closeStatics() {
         if (loggedIn != null) loggedIn.close();
@@ -178,7 +186,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldReuseAutomaticNote_whenCandidateIsVisible() throws Exception {
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
 
-        newController(RxWriteToEncounterController.class).execute(request, response);
+        send();
 
         assertAppendedRevision();
     }
@@ -187,7 +195,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldCreateFreshOwnedNote_whenNoUnsignedCandidateExists() throws Exception {
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of());
 
-        newController(RxWriteToEncounterController.class).execute(request, response);
+        send();
 
         verify(manager, never()).saveNoteRevisionSimple(any());
         assertFreshNote();
@@ -206,7 +214,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(manager.getLastSaved("0", PATIENT, PROVIDER)).isSameAs(original);
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "0")).isEmpty();
 
-        newController(RxWriteToEncounterController.class).execute(request, response);
+        send();
 
         assertAppendedRevision();
     }

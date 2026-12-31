@@ -47,7 +47,7 @@ async function workflow(s) {
     await button.waitFor({ state: 'visible' });
     const dialogs = await h.withExpectedDialogs(page, async () => {
       const [response] = await Promise.all([
-        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavorite2') && r.request().method() === 'POST'),
+        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavorite') && r.request().method() === 'POST'),
         button.click(),
       ]);
       h.assert(response.ok(), 'Saving the legacy favorite failed');
@@ -111,7 +111,7 @@ async function workflow(s) {
     h.assert(await unit.inputValue() === 'W', 'Opening the editor silently reset weeks to days');
     await favoriteName.fill(names[1]);
     const [saved] = await Promise.all([
-      editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/updateFavorite2')
+      editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/saveFavorite')
         && response.request().method() === 'POST'),
       editor.locator(`a[onclick="javascript:ajaxUpdateRow(${index});"]`).click(),
     ]);
@@ -123,16 +123,15 @@ async function workflow(s) {
     '1', 'Editing a matching favorite saved to the wrong row or changed its duration unit');
     h.assert(s.sql.value(`SELECT COUNT(*) FROM favorites WHERE favoriteid=${ids[1]}
       AND favoritename=${h.sqlString(names[1])} AND durunit='W' AND dispenseInternal=0`) === '1', 'The matching favorite was modified');
-    const failedRoute = '**/rx/updateFavorite2?**';
+    const failedRoute = '**/rx/saveFavorite';
     const responseStart = s.recorder.badResponses.length, consoleStart = s.recorder.consoleIssues.length;
     let failedResponse;
-    await editor.route(failedRoute, route => new URL(route.request().url()).searchParams.get('method') === 'ajaxEditFavorite'
-      && route.request().method() === 'POST'
+    await editor.route(failedRoute, route => route.request().method() === 'POST'
       ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'Synthetic save failure' }) : route.continue());
     try {
       const dialogs = await h.withExpectedDialogs(editor, async () => {
         const [response] = await Promise.all([
-          editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/updateFavorite2') && r.request().method() === 'POST'),
+          editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/saveFavorite') && r.request().method() === 'POST'),
           editor.waitForEvent('dialog'),
           editor.locator(`a[onclick="javascript:ajaxUpdateRow(${index});"]`).click(),
         ]);
@@ -145,7 +144,7 @@ async function workflow(s) {
       consumeExpectedFavoriteFailure(s.recorder, failedResponse.url(), responseStart, consoleStart, 500);
     } finally { await editor.unroute(failedRoute); }
     const [retry] = await Promise.all([
-      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/updateFavorite2') && r.request().method() === 'POST'),
+      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/saveFavorite') && r.request().method() === 'POST'),
       editor.locator(`a[onclick="javascript:ajaxUpdateRow(${index});"]`).click(),
     ]);
     h.assert(retry.status() === 204, 'Retry after failed favorite save did not succeed');
@@ -153,7 +152,7 @@ async function workflow(s) {
     await editor.waitForLoadState('networkidle', { timeout: 20000 });
     const csrf = await editor.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     const rejected = await authenticatedProbe(s, h.appUrl(s.config.baseUrl,
-      `/rx/updateFavorite2?method=ajaxEditFavorite&favoriteId=${ids[0]}&favoriteName=unsafe`),
+      `/rx/saveFavorite?favoriteId=${ids[0]}&favoriteName=unsafe`),
     { headers: { 'CSRF-TOKEN': csrf } });
     h.assert(rejected.status() === 405, 'A GET request was allowed to edit a favorite');
     s.sql.execute(`UPDATE favorites SET durunit='M' WHERE favoriteid=${ids[0]}
@@ -181,7 +180,7 @@ async function workflow(s) {
     h.assert(/^[1-9][0-9]*$/.test(favorite), 'Owned favorite is missing');
     const link = page.locator(`button[title="${s.marker}"][onclick*="useFav2"]`);
     await link.waitFor({ state: 'visible' });
-    const isFavoritePost = response => new URL(response.url()).pathname.endsWith('/rx/useFavorite')
+    const isFavoritePost = response => new URL(response.url()).pathname.endsWith('/rx/stageFavorite')
       && response.request().method() === 'POST';
     const [success] = await Promise.all([page.waitForResponse(isFavoritePost), link.click()]);
     h.assert(success.status() === 200, 'Existing favorite could not be staged');
@@ -219,9 +218,9 @@ async function workflow(s) {
     h.assert(JSON.stringify(await stagedState()) === JSON.stringify(before), 'Missing favorite changed staged prescription controls');
     consumeExpectedFavoriteFailure(s.recorder, failedResponse.url(), responseStart, consoleStart);
 
-    // Exercise the legacy selection and both editing routes without generating browser console noise.
+    // Ask for the favourite that is gone at both addresses without generating browser console noise.
     const csrf = await page.evaluate(() => CarlosAjax.getCsrfToken());
-    for (const path of ['/rx/useFavorite', '/rx/updateFavorite', '/rx/updateFavorite2?method=ajaxEditFavorite']) {
+    for (const path of ['/rx/stageFavorite', '/rx/saveFavorite']) {
       const response = await s.context.request.post(h.appUrl(s.config.baseUrl, path), {
         headers: { 'CSRF-TOKEN': csrf }, maxRedirects: 0,
         // Valid repeat input reaches ownership lookup; missing repeat is a distinct 400 error.

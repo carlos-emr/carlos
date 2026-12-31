@@ -24,8 +24,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -44,9 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -370,6 +366,10 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("RxAddFavoriteController")
     class AddFavorite {
 
+        private void add() throws Exception {
+            response = FavoritePages.send(request, "/rx/addFavorite");
+        }
+
         @BeforeEach
         void submitReviewedFavoriteCard() {
             when(stagedCard.getDraftRevision()).thenReturn("reviewed-card");
@@ -382,7 +382,6 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {"unchanged", "missing", "other patient", "voided", "corrected", "note"})
         void shouldRecheckRenewalSource_beforeSavingAStagedFavourite(String change) throws Exception {
             namePatient();
-            request.setParameter("parameterValue", "addFav2");
             request.setParameter("randomId", "111111");
             request.setParameter("favoriteName", "My inhaler");
             request.setParameter("favoriteNoSubstitutions", "true");
@@ -402,10 +401,10 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             if ("note".equals(change)) drug.setCustomNote(true);
             when(mockDrugDao.find(77)).thenReturn("missing".equals(change) ? null : drug);
 
-            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
+            add();
 
             if ("unchanged".equals(change)) {
-                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getStatus()).isEqualTo(204);
                 verify(copy).AddToFavorites(PROVIDER_NO, "My inhaler");
             } else {
                 assertThat(response.getStatus()).isEqualTo(409);
@@ -419,24 +418,17 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @org.junit.jupiter.params.ParameterizedTest
-        @org.junit.jupiter.params.provider.CsvSource({"true,50", "false,50", "true,51", "false,51"})
-        void shouldEnforceTheFavouriteNameCapacity_whenEitherCardEndpointSavesUnicode(boolean ajax, int length) throws Exception {
+        @ValueSource(ints = {50, 51})
+        void shouldEnforceTheFavouriteNameCapacity_whenACardHasAUnicodeName(int length) throws Exception {
             namePatient();
             String name = "💊".repeat(length);
-            var action = newController(RxAddFavoriteController.class);
-            Map<String, Object> form = new HashMap<>();
             request.setParameter("randomId", "111111");
-            if (ajax) {
-                request.setParameter("parameterValue", "addFav2");
-                request.setParameter("favoriteName", name);
-            } else {
-                form.put("favoriteName", name);
-            }
+            request.setParameter("favoriteName", name);
 
-            action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
+            add();
 
             if (length == 50) {
-                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getStatus()).isEqualTo(204);
                 verify(stagedCard).AddToFavorites(PROVIDER_NO, name);
             } else {
                 assertThat(response.getStatus()).isEqualTo(400);
@@ -452,7 +444,6 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         void shouldKeepTheCardOutOfFavourites_whenItStillNeedsReview(String reason, String expectedReview)
                 throws Exception {
             namePatient();
-            request.setParameter("parameterValue", "addFav2");
             request.setParameter("randomId", "111111");
             request.setParameter("favoriteName", "My inhaler");
             switch (reason) {
@@ -464,7 +455,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 default -> throw new AssertionError(reason);
             }
 
-            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
+            add();
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo(expectedReview);
@@ -474,14 +465,14 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @org.junit.jupiter.params.provider.NullAndEmptySource
         @ValueSource(strings = {"  "})
-        void shouldRefuseAnEmptyFavouriteName_beforeTheLegacyCardPersistsIt(String name) throws Exception {
+        void shouldRefuseAnEmptyFavouriteName_beforeTheCardPersistsIt(String name) throws Exception {
             namePatient();
             request.setParameter("randomId", "111111");
-            var action = newController(RxAddFavoriteController.class);
-            Map<String, Object> form = new HashMap<>();
-            form.put("favoriteName", name);
+            if (name != null) {
+                request.setParameter("favoriteName", name);
+            }
 
-            action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
+            add();
 
             assertThat(response.getStatus()).isEqualTo(400);
             verify(stagedCard, never()).AddToFavorites(PROVIDER_NO, name);
@@ -491,12 +482,10 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         void shouldReportAFailedStagedFavouriteWrite_withoutRedirectingToSuccess() throws Exception {
             namePatient();
             request.setParameter("randomId", "111111");
-            var action = newController(RxAddFavoriteController.class);
-            Map<String, Object> form = new HashMap<>();
-            form.put("favoriteName", "My inhaler");
+            request.setParameter("favoriteName", "My inhaler");
             when(stagedCard.AddToFavorites(PROVIDER_NO, "My inhaler")).thenReturn(false);
 
-            assertThat(action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
+            add();
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -509,15 +498,13 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-            var action = newController(RxAddFavoriteController.class);
-            Map<String, Object> form = new HashMap<>();
-            form.put("drugId", "77");
-            form.put("favoriteName", "My inhaler");
+            request.setParameter("drugId", "77");
+            request.setParameter("favoriteName", "My inhaler");
             try (var prescriptions = mockStatic(RxPrescriptionData.class)) {
                 prescriptions.when(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug))
                         .thenReturn(false);
 
-                assertThat(action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
+                add();
 
                 prescriptions.verify(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug));
                 assertThat(response.getStatus()).isEqualTo(500);
@@ -528,14 +515,12 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should not favourite a staged card when the request names no patient")
         void shouldNotFavouriteStagedCard_whenRequestNamesNoPatient() throws Exception {
-            RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-            Map<String, Object> form = new HashMap<>();
             request.setParameter("randomId", "111111");
-            form.put("favoriteName", "fav");
+            request.setParameter("favoriteName", "fav");
 
-            action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
+            add();
 
-            assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
+            assertThat(response.getStatus()).isEqualTo(409);
             verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
         }
 
@@ -543,42 +528,12 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @DisplayName("should favourite the named patient's staged card")
         void shouldFavouriteStagedCard_whenRequestNamesPatient() throws Exception {
             namePatient();
-            RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-            Map<String, Object> form = new HashMap<>();
-            request.setParameter("randomId", "111111");
-            form.put("favoriteName", "fav");
-
-            String result = action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            verify(stagedCard).AddToFavorites(PROVIDER_NO, "fav");
-        }
-
-        @Test
-        @DisplayName("should not favourite a staged card by random id when the request names no patient")
-        void shouldNotFavouriteByRandomId_whenRequestNamesNoPatient() throws Exception {
-            request.setParameter("parameterValue", "addFav2");
             request.setParameter("randomId", "111111");
             request.setParameter("favoriteName", "fav");
 
-            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
+            add();
 
-            // The AJAX caller gets 409, not a redirect it would follow to a 200 page (#3908).
-            assertThat(response.getStatus()).isEqualTo(409);
-            verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
-        }
-
-        @Test
-        @DisplayName("should favourite the named patient's staged card by random id")
-        void shouldFavouriteByRandomId_whenRequestNamesPatient() throws Exception {
-            namePatient();
-            request.setParameter("parameterValue", "addFav2");
-            request.setParameter("randomId", "111111");
-            request.setParameter("favoriteName", "fav");
-
-            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
-
-            assertThat(response.getRedirectedUrl()).isNull();
+            assertThat(response.getStatus()).isEqualTo(204);
             verify(stagedCard).AddToFavorites(PROVIDER_NO, "fav");
         }
     }
@@ -630,31 +585,14 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest(name = "randomId={0}")
-        @ValueSource(strings = {"2", "99", "-1", "abc"})
+        @ValueSource(strings = {"2", "99", "-1", "abc", "999999"})
         @DisplayName("should favourite nothing for an unknown or malformed card key")
         void shouldRejectFavourite_whenCardKeyInvalid(String randomId) throws Exception {
             namePatient();
-            RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-            Map<String, Object> form = new HashMap<>();
-            request.setParameter("randomId", randomId);
-            form.put("favoriteName", "fav");
-
-            assertThat(action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
-        }
-
-        @ParameterizedTest(name = "randomId={0}")
-        @ValueSource(strings = {"999999", "abc"})
-        @DisplayName("should favourite nothing for a stale or malformed card key")
-        void shouldRejectFavourite_whenCardKeyStaleOrMalformed(String randomId) throws Exception {
-            namePatient();
-            request.setParameter("parameterValue", "addFav2");
             request.setParameter("randomId", randomId);
             request.setParameter("favoriteName", "fav");
 
-            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
-
+            response = FavoritePages.send(request, "/rx/addFavorite");
             assertThat(response.getStatus()).isEqualTo(400);
             verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
         }

@@ -69,7 +69,7 @@ test('adding a card favourite returns to the same patient prescribing page only 
   const f = addFavoriteFixture("O'Neil & favourite");
   assert.equal(f.requests.length, 1);
   const { url, options } = f.requests[0];
-  assert.equal(url, '/carlos/rx/addFavorite2');
+  assert.equal(url, '/carlos/rx/addFavorite');
   assert.equal(options.method, 'post');
   assert.equal(new URLSearchParams(options.parameters).get('favoriteName'), "O'Neil & favourite");
   assert.equal(new URLSearchParams(options.parameters).get('randomId'), '42');
@@ -142,7 +142,7 @@ test('favorite handoff waits until the initial stash response has been inserted'
   f.restore();
   f.requests[0].options.onComplete({ status: 200 });
   assert.equal(f.requests.length, 2);
-  assert.match(f.requests[1].url, /\/rx\/useFavorite$/);
+  assert.match(f.requests[1].url, /\/rx\/stageFavorite$/);
   assert.match(f.requests[1].options.parameters, /favoriteId=123&/);
   assert.doesNotMatch(jsp, /onload="checkFav\(\);/);
 });

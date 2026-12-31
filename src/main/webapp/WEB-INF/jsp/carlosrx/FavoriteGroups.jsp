@@ -18,12 +18,11 @@
 <%
     RxFavoriteGroupService.View view = (RxFavoriteGroupService.View) request.getAttribute("favoriteGroupView");
     int patient = (Integer) request.getAttribute("favoriteGroupPatient");
-    String action = request.getContextPath() + "/carlosrx/favoriteGroups";
     String prescribe = request.getContextPath() + "/carlosrx/prescribe?demographicNo=" + patient;
     String chartContext = (String) request.getAttribute("favoriteGroupChartContext");
     if (chartContext != null) {
         String chartParam = "chartContext=" + SafeEncode.forUriComponent(chartContext);
-        action += "?" + chartParam;
+        pageContext.setAttribute("favoriteGroupChart", "?" + chartParam);
         prescribe += "&" + chartParam;
     }
 %>
@@ -38,22 +37,22 @@
 <p role="alert"><fmt:message key="${requestScope.favoriteGroupError}"/></p>
 <% } %>
 <p><fmt:message key="oscarRx.groups.description"/></p>
-<form action="<carlos:encode value='<%= action %>' context="htmlAttribute"/>" method="post">
+<form action="${pageContext.request.contextPath}/carlosrx/createFavoriteGroup${carlos:forHtmlAttribute(favoriteGroupChart)}" method="post">
 <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value="${requestScope.favoriteGroupSubmission}" context="htmlAttribute"/>">
-<input type="hidden" name="demographicNo" value="<%= patient %>"><input type="hidden" name="command" value="create">
+<input type="hidden" name="demographicNo" value="<%= patient %>">
 <label><fmt:message key="oscarRx.groups.name"/> <input name="name" required maxlength="80"></label>
 <button type="submit"><fmt:message key="oscarRx.groups.create"/></button>
 </form>
 <% for (RxFavoriteGroupService.Group group : view.groups()) { %>
 <details open><summary><carlos:encode value='<%= group.name() %>' context="html"/></summary>
-<form action="<carlos:encode value='<%= action %>' context="htmlAttribute"/>" method="post">
+<form action="${pageContext.request.contextPath}/carlosrx/renameFavoriteGroup${carlos:forHtmlAttribute(favoriteGroupChart)}" method="post">
 <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value="${requestScope.favoriteGroupSubmission}" context="htmlAttribute"/>">
 <input type="hidden" name="demographicNo" value="<%= patient %>"><input type="hidden" name="groupId" value="<%= group.id() %>">
 <label><fmt:message key="oscarRx.groups.name"/> <input name="name" required maxlength="80" value="<carlos:encode value='<%= group.name() %>' context="htmlAttribute"/>"></label>
-<button name="command" value="rename"><fmt:message key="oscarRx.groups.rename"/></button>
-<button name="command" value="up" formnovalidate><fmt:message key="oscarRx.groups.up"/></button>
-<button name="command" value="down" formnovalidate><fmt:message key="oscarRx.groups.down"/></button>
-<button name="command" value="delete" formnovalidate onclick="return confirm('${carlos:forJavaScriptAttribute(msg_confirmGroupDelete)}')"><fmt:message key="oscarRx.groups.delete"/></button>
+<button type="submit"><fmt:message key="oscarRx.groups.rename"/></button>
+<button type="submit" formaction="${pageContext.request.contextPath}/carlosrx/moveFavoriteGroupUp${carlos:forHtmlAttribute(favoriteGroupChart)}" formnovalidate><fmt:message key="oscarRx.groups.up"/></button>
+<button type="submit" formaction="${pageContext.request.contextPath}/carlosrx/moveFavoriteGroupDown${carlos:forHtmlAttribute(favoriteGroupChart)}" formnovalidate><fmt:message key="oscarRx.groups.down"/></button>
+<button type="submit" formaction="${pageContext.request.contextPath}/carlosrx/deleteFavoriteGroup${carlos:forHtmlAttribute(favoriteGroupChart)}" formnovalidate onclick="return confirm('${carlos:forJavaScriptAttribute(msg_confirmGroupDelete)}')"><fmt:message key="oscarRx.groups.delete"/></button>
 </form>
 <ul>
 <% for (RxFavoriteGroupService.Favorite favorite : view.favorites()) { if (favorite.groupIds().contains(group.id())) { %>
@@ -68,10 +67,10 @@
 </ul></details>
 <h2><fmt:message key="oscarRx.groups.assign"/></h2>
 <% for (RxFavoriteGroupService.Favorite favorite : view.favorites()) { %>
-<form action="<carlos:encode value='<%= action %>' context="htmlAttribute"/>" method="post"><fieldset>
+<form action="${pageContext.request.contextPath}/carlosrx/assignFavoriteGroups${carlos:forHtmlAttribute(favoriteGroupChart)}" method="post"><fieldset>
 <legend><carlos:encode value='<%= favorite.name() %>' context="html"/></legend>
 <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value="${requestScope.favoriteGroupSubmission}" context="htmlAttribute"/>">
-<input type="hidden" name="demographicNo" value="<%= patient %>"><input type="hidden" name="command" value="assign">
+<input type="hidden" name="demographicNo" value="<%= patient %>">
 <input type="hidden" name="favoriteId" value="<%= favorite.id() %>">
 <% for (RxFavoriteGroupService.Group group : view.groups()) { %>
 <input type="checkbox" id="favorite-<%= favorite.id() %>-group-<%= group.id() %>" name="groupIds" value="<%= group.id() %>" <%= favorite.groupIds().contains(group.id()) ? "checked" : "" %>><label for="favorite-<%= favorite.id() %>-group-<%= group.id() %>"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(group.name()) %></label>

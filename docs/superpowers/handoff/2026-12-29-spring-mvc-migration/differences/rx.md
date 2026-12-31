@@ -161,6 +161,27 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `method=searchBrandName`, `searchGenericName` and `searchNaturalRemedy` had no caller and are gone.
   - A chosen drug that cannot be looked up says so on the prescribing page, as every other new card does. Before, the page came back without a word.
   Tests: `RxDrugSearchResponseUnitTest`, `RxChosenDrugUnitTest`, `RxInactiveDateUnitTest`, `RxPatientWriteAuthorizationUnitTest`.
+- rx-19 The favourites of a prescriber (`RxAddFavoriteController`, `RxUseFavoriteController`, `RxEditFavoritesController`, `RxFavoriteService`), both directories.
+  - After Delete the window stands at the list (`ViewEditFavorites2`), so opening it again repeats nothing. Before, it stood at the address that deletes.
+  - Adding and changing answer 204, because the pages read no body. A refusal keeps its status and its header `X-Carlos-Rx-Review`.
+  - A favourite of an imported drug that must be reconciled first is refused with 409 and `cds-reconciliation` when it is put on a card. Before, that was the failure page.
+  - A number of a favourite that no favourite has is 404, also a negative one; that was 400 when it was put on a card.
+  - The ways that returned a whole page (`updateFavorite`, `deleteFavorite2`, `addFavoriteStaticScript`, `addFavoriteWriteScript` with a page) had no caller and are gone.
+  - Two windows that change one favourite are stored one after the other: the row is locked before it is read.
+  Tests: `RxFavoriteWriteUnitTest`, `RxFavoriteFailureUnitTest`, `RxStashWriteIsolationUnitTest`, `RxEditFavoritesControllerUnitTest`, `RxFavoriteServiceIntegrationTest`.
+- rx-20 Copying favourites from another prescriber (`CopyFavoritesController`, `RxFavoriteCopyService`), both directories.
+  - Copy and "Save sharing preference" have an address each and lead back to the page, so that opening the window again copies nothing a second time.
+  - The form sends the numbers of the ticked favourites (`favoriteIds`) instead of three fields for each row. A form that was open during the update gets "not found", and nothing is copied.
+  - Copy without a tick or without a prescriber is 400 without the text that named the reason; the page of a failure never showed it. A failure gives the failure page, and nothing is copied. The page that said "saved, but the list could not be refreshed" is gone: the list is a request of its own now.
+  Tests: `CopyFavoritesControllerUnitTest`, `RxFavoriteCopyIntegrationTest`.
+- rx-21 The groups of favourites (`RxFavoriteGroupsController`) and the menus at the side (`RxSideMenuController`), both directories.
+  - Every change of a group has an address of its own that takes POST only. Texts, statuses and the protection against a second click are the same. The page itself takes GET only and refuses `command` (400).
+  - The six addresses of the menus stay as they are.
+  Tests: `RxFavoriteGroupsControllerUnitTest`, `RxRequestedPatientAccessUnitTest`.
+- rx-22 The text of a prescription in the encounter (`RxWriteToEncounterController`, `RxEncounterNoteResolver`, `RxEncounterNoteService`), both directories. Address, headers, statuses and the choice of the note are the same.
+  - The note is stored and the draft that it contains is removed in one transaction. If the draft could not be removed, the note was stored nevertheless, and the chart offered the draft again.
+  - A request without the text is 400. Before, the word "null" was added to the note; no page sends that.
+  Tests: `RxWriteToEncounterControllerUnitTest`, `RxWriteToEncounterFacilityPolicyUnitTest`, `RxEncounterNoteServiceIntegrationTest`.
 
 ## Nothing reaches it
 
@@ -197,3 +218,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `saveAndPrint=true` of `/rx/viewScript`, `/carlosrx/viewScript` | signed with the stamp and showed the prescription | the prescribing pages | `viewScriptWithStamp` | "Save And Print" of a page left open during the update has saved the prescription, but the window says that the request was refused (400); it can be printed from the list of the patient |
 | `/rx/rePrescribe`, `/carlosrx/rePrescribe` | reprinted a prescription (`drugList`), or staged the ticked drugs, with a form | no page | `reprintPrescription`, `rePrescribeSelected` | none known |
 | `/rx/searchDrug`, `/carlosrx/searchDrug` with `method` | suggestions, the date since when a product is not sold, and three searches that no page used | the prescribing pages | `searchDrugSuggestions`, `searchDrugInactiveDate` | a page left open during the update finds no drugs until it is loaded again, and says so |
+| `/rx/addFavorite2`, `/rx/addFavoriteWriteScript`, `/rx/addFavoriteStaticScript` and the same below `/carlosrx/` | made a favourite of a card or of a saved drug | the prescribing pages | `addFavorite` | a page left open during the update says that the favourite was not added |
+| `/rx/updateFavorite`, `/rx/updateFavorite2`, `/rx/deleteFavorite2`, `/rx/useFavorite` and the same below `/carlosrx/` | changed, deleted or used a favourite | the list of favourites and the prescribing pages | `saveFavorite`, `deleteFavorite`, `stageFavorite` | a page left open during the update changes nothing until it is loaded again |
+| `/rx/copyFavorite2`, `/carlosrx/copyFavorite2` | listed or copied favourites, or stored whether they are shared, chosen by `dispatch` | the page itself | `copyFavorite`, `copySelectedFavorites`, `saveFavoriteSharing` | a page left open during the update gets "not found"; nothing is copied |
+| `command` of `/rx/favoriteGroups`, `/carlosrx/favoriteGroups` | the changes of the groups | the page itself | an address for each change (`moved-operations.tsv`) | a page left open during the update changes nothing and shows "not allowed" (405) |

@@ -70,13 +70,11 @@ import org.springframework.web.server.ResponseStatusException;
  * its directions and amounts could be saved for the wrong patient.</p>
  *
  * <p>All cards of a request are put on the page, or none of them. A drug that has to be reviewed first is answered with
- * 409 and the reason in the header {@value #REVIEW_HEADER}, which the page shows in the user's language.</p>
+ * 409 and the reason in the header {@value RxSaveRefusals#REVIEW_HEADER}, which the page shows in the user's language.</p>
  */
 @Controller
 @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public class RxRePrescribeController {
-
-    static final String REVIEW_HEADER = "X-Carlos-Rx-Review";
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -312,26 +310,21 @@ public class RxRePrescribeController {
 
     @ExceptionHandler
     public void refuse(VoidedOrderException refusal, HttpServletResponse response) throws IOException {
-        askForReview(response, "voided-order", "A voided or superseded order cannot be renewed.");
+        RxSaveRefusals.askForReview(response, "voided-order", "A voided or superseded order cannot be renewed.");
     }
 
     @ExceptionHandler
     public void refuse(ConflictingInstructionsException refusal, HttpServletResponse response) throws IOException {
-        askForReview(response, "dispensing", refusal.getMessage());
+        RxSaveRefusals.askForReview(response, "dispensing", refusal.getMessage());
     }
 
     @ExceptionHandler
     public void refuse(Drug.InvalidDoseRangeException refusal, HttpServletResponse response) throws IOException {
-        askForReview(response, "dose-range", refusal.getMessage());
+        RxSaveRefusals.askForReview(response, "dose-range", refusal.getMessage());
     }
 
     @ExceptionHandler
     public void refuse(CdsMedicationCompatibilityException refusal, HttpServletResponse response) throws IOException {
-        askForReview(response, "cds-reconciliation", refusal.getMessage());
-    }
-
-    private static void askForReview(HttpServletResponse response, String reason, String message) throws IOException {
-        response.setHeader(REVIEW_HEADER, reason);
-        response.sendError(HttpServletResponse.SC_CONFLICT, message);
+        RxSaveRefusals.askForReview(response, "cds-reconciliation", refusal.getMessage());
     }
 }

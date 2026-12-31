@@ -293,9 +293,10 @@ io.github.carlos_emr.carlos.messenger.pageUtil.MessageController	attachmentKey:S
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController	demographic_no:String messageNo:List	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController	attachmentKey:String demographicNo:int demographic_no:Integer item:List previewItem:String	-
 io.github.carlos_emr.carlos.phone.review.PhoneReviewController	group:String history:String includeDeleted:String list:ListName page:Integer record:String seenToken:String table:String	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController	drugId:String favoriteName:String stashId:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController	drugId:Integer favoriteName:String randomId:Integer	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController	ageOfOnset:String allergyId:int allergyToArchive:Integer atc:String atcCode:String demographicNo:int din:String formDemographicNo:Integer iD:String lifeStage:String name:String nonDrug:String onSetOfReaction:String reactionDescription:String saveToken:String searchString:String severityOfReaction:String startDate:String type1:boolean type2:boolean type3:boolean type4:boolean type:int	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController	favoriteId:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxEditFavoritesController	customInstr:boolean customName:String demographicNo:Integer dispenseInternal:String duration:String durationUnit:String favoriteId:Integer favoriteName:String frequencyCode:String nosubs:boolean prn:boolean quantity:String quantityIncludesUnit:boolean repeat:String special:String takeMax:String takeMin:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController	favoriteId:int groupId:int groupIds:List name:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController	query:String randomId:String term:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController	pharmacyAddress:String pharmacyCity:String pharmacyEmail:String pharmacyId:int pharmacyName:String pharmacyNotes:String pharmacyPostalCode:String pharmacyProvince:String pharmacyServiceLocationId:String preferredOrder:int	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	demoNo:int drugId:int drugIds:String showall:String	-
@@ -306,9 +307,10 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController	reRxDrugI
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController	comment:String deleteRxId:String demographicNo:String drugId:String isLongTerm:String ltDrugId:String originalVersion:String prescriptId:String reason:String swapDrugId:String value:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	din:String genericSearch:String query:String searchRoute:String searchString:String wildcard:boolean	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController	drugId:String name:String randomId:String text:String	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController	customInstr:boolean customName:String duration:String durationUnit:String favoriteId:String favoriteName:String frequencyCode:String nosubs:boolean prn:boolean quantity:String repeat:String special:String takeMax:String takeMin:String	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController	favoriteId:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController	favoriteId:int randomId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController	elementId:String propertyValue:String randomId:String specialInstruction:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController	body:String expectedDemographicNo:String sign:String	-
+io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController	copied:Integer ddl_provider:String favoriteIds:List share:String source:String	-
 io.github.carlos_emr.carlos.prescript.web.DrugInformationController	bN:String dIN:String gN:String	-
 io.github.carlos_emr.carlos.prescript.web.DrugReasonController	archiveReason:String codingSystem:String comments:String drugId:int jsonDxSearch:String primaryReasonFlag:boolean reasonId:int	-
 io.github.carlos_emr.carlos.prescript.web.DrugRecordController	drugForm:String id:String originalVersion:String	-

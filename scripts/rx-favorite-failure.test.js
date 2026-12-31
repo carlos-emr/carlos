@@ -42,7 +42,7 @@ test('favorite success renders only after the updater installs its returned mark
 
 const { consumeExpectedFavoriteFailure } = require('./rx-legacy-null-fields-playwright-checks');
 const h = require('./lib/playwright-harness');
-const failureUrl = 'https://127.0.0.1/carlos/rx/useFavorite';
+const failureUrl = 'https://127.0.0.1/carlos/rx/stageFavorite';
 function expectedFailure() {
   const recorder = h.createRecorder();
   recorder.badResponses.push({ url: failureUrl, status: 404, method: 'POST' });
@@ -59,7 +59,7 @@ test('the deliberate missing-favorite response excludes only its exact 404 signa
 
 test('the deliberate save failure excludes its asserted500 but keeps an unrelated404', () => {
   const recorder = h.createRecorder();
-  const saveUrl = 'https://127.0.0.1/carlos/rx/updateFavorite2?method=ajaxEditFavorite';
+  const saveUrl = 'https://127.0.0.1/carlos/rx/saveFavorite';
   recorder.badResponses.push({ url: saveUrl, status: 500, method: 'POST' });
   recorder.consoleIssues.push({ location: { url: saveUrl }, type: 'error', text: 'Failed to load resource: 500 (Internal Server Error)' });
   consumeExpectedFavoriteFailure(recorder, saveUrl, 0, 0, 500);

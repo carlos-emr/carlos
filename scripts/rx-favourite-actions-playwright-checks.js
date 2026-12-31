@@ -39,7 +39,7 @@ async function workflow(s) {
   const field = prefix => rx.locator(`[name="${prefix}${row}"]`);
   const save = () => rx.locator(`a[onclick="javascript:ajaxUpdateRow(${row});"]`);
   const isSave = response => response.request().method() === 'POST'
-    && h.pathOnly(response.url()).endsWith('/rx/updateFavorite2');
+    && h.pathOnly(response.url()).endsWith('/rx/saveFavorite');
   async function commit() {
     const [response] = await Promise.all([rx.waitForResponse(isSave), save().click()]);
     h.assert(response.status() === 204, `Favourite Save Changes answered HTTP ${response.status()}`);
@@ -50,7 +50,7 @@ async function workflow(s) {
     await s.step('invalid favourite fields show their own alert without posting or changing either row', async () => {
       let writes = 0;
       rx.on('request', request => { if (request.method() === 'POST'
-        && h.pathOnly(request.url()).endsWith('/rx/updateFavorite2')) writes++; });
+        && h.pathOnly(request.url()).endsWith('/rx/saveFavorite')) writes++; });
       for (const [prefix, value, message] of [
         ['fldFavoriteName', '', 'Please enter a favorite name.'],
         ['fldTakeMin', 'not-a-dose', 'Incorrect entry in field Take Min.'],

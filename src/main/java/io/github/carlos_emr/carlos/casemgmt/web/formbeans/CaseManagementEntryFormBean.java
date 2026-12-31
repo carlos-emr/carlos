@@ -222,6 +222,14 @@ public class CaseManagementEntryFormBean implements Serializable {
         selectedDraftId = id;
     }
 
+    /** The note and the draft that the editor shows. */
+    public record Selection(CaseManagementNote note, Integer draftId) { }
+
+    /** Both are read together: an autosave can replace the draft, and the user can switch to another note. */
+    public synchronized Selection selection() {
+        return new Selection(caseNote, selectedDraftId);
+    }
+
     /** Called only while holding the form monitor. A newer autosave or editor switch wins. */
     private boolean stillSelected(CaseManagementNote opened, Integer draftId) {
         return caseNote == opened && Objects.equals(selectedDraftId, draftId);

@@ -1561,8 +1561,7 @@ function renderRxStage() {
     function useFav2(favoriteId){
         var randomId=Math.round(Math.random()*1000000);
         var data="favoriteId="+favoriteId+"&randomId="+randomId;
-        var url= ctx + "/carlosrx/useFavorite";
-        data += "&parameterValue=useFav2";
+        var url= ctx + "/carlosrx/stageFavorite";
         stageCards(url, {method:'post',parameters:data,evalScripts:true,insertion: 'bottom',
             onComplete: function(transport) {
                 if (transport.status >= 200 && transport.status < 300) {
@@ -2109,10 +2108,10 @@ function addFav(randomId, brandName) {
             return;
         }
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
-        const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name, favoriteNoSubstitutions,
+        const data = new URLSearchParams({randomId, favoriteName: name, favoriteNoSubstitutions,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});
         if (formChoice) data.set('favoriteDrugForm', favoriteDrugForm);
-        CarlosAjax.request(ctx + "/carlosrx/addFavorite2", {method: 'post', parameters: data.toString(),
+        CarlosAjax.request(ctx + "/carlosrx/addFavorite", {method: 'post', parameters: data.toString(),
             onFailure: reportRefusedRequest,
             onSuccess: refreshFavorites,
             onComplete() { card._rxSavingFavorite = false; }

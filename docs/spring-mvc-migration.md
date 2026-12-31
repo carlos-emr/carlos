@@ -271,6 +271,7 @@ refer to the 1,284 of the old version.
 | Dnew-rx-2 | When a quantity, a dose or a frequency gave a course that ends after the year 9999, the prescription was stored without an end date and nobody was told | The card says so, and it is not saved until that is corrected |
 | Dnew-rx-3 | Several drugs that were ticked and renewed together came without the question whether a drug that was discontinued, for example because of an adverse reaction, shall be prescribed again | Each of them asks, as when it is renewed alone |
 | Dnew-documents-7 | A fax that was refused, for example because no account is active or the eForm has another patient now, ended with the general failure page without a reason. A kind of fax that does not exist was a 500 | The page says why nothing was faxed. A kind that does not exist is a 400 |
+| Dnew-rx-4 | After a favourite was deleted or copied, a reload of the window offered to send the change again | The window shows the list |
 
 ### Administrators and packagers
 

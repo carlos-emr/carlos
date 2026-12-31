@@ -20,10 +20,8 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.prescript.gate;
+package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -35,10 +33,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -46,17 +42,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * {@link ViewEditFavoritesController}: the read-only gate the favourites side link opens, in place of
- * the POST-only favourite write action it used to hit (#3908).
+ * The list of favourites, {@link RxEditFavoritesController}: opening it writes nothing and stages nothing, and it needs the
+ * right to the patient whose prescribing page it returns to.
  */
 @Tag("unit")
 @Tag("prescription")
 @Tag("security")
-@DisplayName("ViewEditFavoritesController patient authorisation")
-class ViewEditFavoritesControllerUnitTest extends CarlosUnitTestBase {
+@DisplayName("List of favourites: right to the patient")
+class RxEditFavoritesControllerUnitTest extends CarlosUnitTestBase {
 
     private static final int DEMOGRAPHIC_NO = 42;
 
@@ -89,39 +84,33 @@ class ViewEditFavoritesControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward to the page when the caller may read the named patient's Rx")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(newController(ViewEditFavoritesController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(FavoritePages.send(request, "/rx/ViewEditFavorites2").getForwardedUrl())
+                .isEqualTo("/WEB-INF/jsp/rx/EditFavorites2.jsp");
+        assertThat(FavoritePages.send(request, "/carlosrx/ViewEditFavorites2").getForwardedUrl())
+                .isEqualTo("/WEB-INF/jsp/carlosrx/EditFavorites2.jsp");
     }
 
     @Test
     @DisplayName("should refuse the page without global _rx read")
-    void shouldThrow_whenGlobalRxReadIsDenied() {
+    void shouldRefuse_whenGlobalRxReadIsDenied() throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
-        ViewEditFavoritesController action = newController(ViewEditFavoritesController.class);
-        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, new MockHttpServletResponse()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
+        assertThat(FavoritePages.send(request, "/rx/ViewEditFavorites2").getStatus()).isEqualTo(403);
     }
 
     @Test
     @DisplayName("should refuse a patient whose Rx the caller may not read, despite global _rx read")
-    void shouldThrow_whenPatientLevelRxReadIsDenied() {
+    void shouldRefuse_whenPatientLevelRxReadIsDenied() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewEditFavoritesController action = newController(ViewEditFavoritesController.class);
-        assertThatThrownBy(() -> action.execute(request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
+        assertThat(FavoritePages.send(request, "/rx/ViewEditFavorites2").getStatus()).isEqualTo(403);
     }
 
     @Test
     @DisplayName("should refuse a patient whose chart the caller may not open")
-    void shouldThrow_whenPatientRecordAccessIsDenied() {
+    void shouldRefuse_whenPatientRecordAccessIsDenied() throws Exception {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewEditFavoritesController action = newController(ViewEditFavoritesController.class);
-        assertThatThrownBy(() -> action.execute(request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
+        assertThat(FavoritePages.send(request, "/rx/ViewEditFavorites2").getStatus()).isEqualTo(403);
     }
 }
