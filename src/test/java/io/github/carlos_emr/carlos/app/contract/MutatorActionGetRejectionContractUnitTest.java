@@ -343,25 +343,14 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_billing",
                         "w"),
                 // BC billing saves that only their own POST forms reach (#4439 D12): quick
-                // billing's Save, the
-                // billing preferences, the service/diagnostic association save and Remove, the
-                // referral doctor
-                // add/edit and the billing code add. Each refuses GET and HEAD itself, not only by
-                // route name.
+                // billing's Save, the billing preferences and the referral doctor add/edit. Each
+                // refuses GET and HEAD itself, not only by route name.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                         "_billing",
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveAssocController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeleteServiceCodeAssocController",
                         "_billing",
                         "w"),
                 Arguments.of(
@@ -1058,9 +1047,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // (submit present)
                     // removes memberships and must be a POST. Covered by AdminGroupActionsTest.
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
-                    // BC supplementary billing: view permits GET; edit/delete require POST.
-                    // Covered by SupServiceCodeAssocControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SupServiceCodeAssocController",
                     // BC invoice list / adjust bill (#4343): GET opens Bill Status or a bill's
                     // adjust page;
                     // billCheck or billingmasterNo is save intent and needs POST.
@@ -1436,8 +1422,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // BC billing (#4439 D12): the POST-only saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveAssocController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeleteServiceCodeAssocController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
                     // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",

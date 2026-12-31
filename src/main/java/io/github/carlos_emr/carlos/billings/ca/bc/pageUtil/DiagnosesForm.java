@@ -25,34 +25,36 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from EditServiceCodeAssoc2Action.java.
  */
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.apache.commons.lang3.StringUtils;
+
+import io.github.carlos_emr.carlos.billings.ca.bc.data.ServiceCodeAssociation;
+
 /**
- * The fields of a request to {@link EditServiceCodeAssocController}.
+ * The editor for the diagnoses of a service code. The code searches fill the fields by the names that they have on the
+ * bill form.
  *
- * @since 2026-12-29
+ * @param mode {@code edit} when the diagnoses that the code has are to be replaced
  */
-public class EditServiceCodeAssocForm {
+public record DiagnosesForm(String mode, String xml_other1, String xml_diagnostic_detail1, String xml_diagnostic_detail2,
+                            String xml_diagnostic_detail3) {
 
-    private String svcCode;
-    private String mode;
+    static final String EDIT = "edit";
 
-    // Action properties
-    public String getSvcCode() {
-        return svcCode;
+    boolean replaces() {
+        return EDIT.equals(mode);
     }
 
-    public void setSvcCode(String svcCode) {
-        this.svcCode = svcCode;
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = mode;
+    ServiceCodeAssociation association() {
+        List<String> dxCodes = Stream.of(xml_diagnostic_detail1, xml_diagnostic_detail2, xml_diagnostic_detail3)
+                .map(StringUtils::trimToEmpty).filter(code -> !code.isEmpty()).toList();
+        return new ServiceCodeAssociation(xml_other1, dxCodes);
     }
 }

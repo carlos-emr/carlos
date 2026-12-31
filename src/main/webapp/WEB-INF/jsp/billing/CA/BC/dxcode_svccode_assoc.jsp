@@ -31,7 +31,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.ServiceCodeAssociation" %>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -93,8 +93,8 @@
         String mode = request.getAttribute("mode") != null ? (String) request.getAttribute("mode") : "";
         // The association the editor was opened for (or the one a refused Save posted), so the boxes show its codes.
         ServiceCodeAssociation association = (ServiceCodeAssociation) request.getAttribute("serviceCodeAssociation");
-        String serviceCode = association == null || association.getServiceCode() == null ? "" : association.getServiceCode();
-        List<?> dxCodes = association == null ? List.of() : association.getDxCodes();
+        String serviceCode = association == null || association.serviceCode() == null ? "" : association.serviceCode();
+        List<?> dxCodes = association == null ? List.of() : association.dxCodes();
         String[] dx = new String[3];
         for (int i = 0; i < dx.length; i++) {
             dx[i] = i < dxCodes.size() && dxCodes.get(i) != null ? String.valueOf(dxCodes.get(i)) : "";

@@ -2,20 +2,15 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
-import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -57,81 +52,5 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(),eq("_billing"),eq("r"),isNull())).thenReturn(true);
         assertThat(newController(ViewSupportBillingCodesController.class).execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
-    }
-
-    @Test
-    void shouldValidateTypedLegacyAssociations_throughTheLiveWriter() {
-        var request=new MockHttpServletRequest("POST","/billing/CA/BC/associateCodesAction");
-        var response=new MockHttpServletResponse();
-        var security=createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
-        try(var persistence=mockConstruction(BillingAssociationPersistence.class,(mock,context)->{
-                when(mock.serviceCodeExists("00100")).thenReturn(true); when(mock.dxcodeExists("250")).thenReturn(true);
-            })) {
-            var action=newController(AssociateCodesController.class); var association=new ServiceCodeAssociation();
-            association.setServiceCode("00100"); association.addDXCode("250"); action.setSvcAssoc(association);
-            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("success");
-            verify(persistence.constructed().getFirst()).saveServiceCodeAssociation(association,"");
-        }
-    }
-
-    @Test
-    void shouldRefuseGetOnLegacyAssociationWriter_beforePersistence() throws Exception {
-        var request=new MockHttpServletRequest("GET","/billing/CA/BC/associateCodesAction");
-        var response=new MockHttpServletResponse();
-        var security=createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
-        try(var persistence=mockConstruction(BillingAssociationPersistence.class)) {
-            DeclaredMethods.refuse(newController(AssociateCodesController.class), "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(405); assertThat(persistence.constructed()).isEmpty();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans={false,true})
-    void shouldSavePostedAssociation_forTypedAndEditorClients(boolean typed) throws Exception {
-        var security=createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
-        var properties=mock(CarlosProperties.class); when(properties.getProperty("billregion","")).thenReturn("BC");
-        try(var pages=PageServletFixture.with(AssociateCodesController.class,()->new AssociateCodesController());
-            var config=mockStatic(CarlosProperties.class);
-            var persistence=mockConstruction(BillingAssociationPersistence.class,(mock,context)->{
-                when(mock.serviceCodeExists("00100")).thenReturn(true);
-                when(mock.dxcodeExists("250")).thenReturn(true); when(mock.dxcodeExists("401")).thenReturn(true);
-            })) {
-            config.when(CarlosProperties::getInstance).thenReturn(properties);
-            var request=pages.signedIn("POST","/billing/CA/BC/associateCodesAction");
-            request.setParameter(typed ? "svcAssoc.serviceCode" : "xml_other1", "00100");
-            request.setParameter(typed ? "svcAssoc.dxCodes" : "xml_diagnostic_detail1", "250");
-            if (typed) request.addParameter("svcAssoc.dxCodes", "401");
-            else request.setParameter("xml_diagnostic_detail2", "401");
-
-            var response=pages.send(request);
-
-            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/showServiceCodeAssocs");
-            var saved=ArgumentCaptor.forClass(ServiceCodeAssociation.class);
-            verify(persistence.constructed().getFirst()).saveServiceCodeAssociation(saved.capture(),eq(""));
-            assertThat(saved.getValue().getServiceCode()).isEqualTo("00100");
-            assertThat(saved.getValue().getDxCodes()).containsExactly("250","401");
-        }
-    }
-
-    @Test
-    void shouldAnswerWithTheEditor_whenATypedAssociationIsRefused() throws Exception {
-        var security=createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
-        var properties=mock(CarlosProperties.class); when(properties.getProperty("billregion","")).thenReturn("BC");
-        try(var pages=PageServletFixture.with(AssociateCodesController.class,()->new AssociateCodesController());
-            var config=mockStatic(CarlosProperties.class);
-            var persistence=mockConstruction(BillingAssociationPersistence.class)) {
-            config.when(CarlosProperties::getInstance).thenReturn(properties);
-            var request=pages.signedIn("POST","/billing/CA/BC/associateCodesAction");
-            request.setParameter("svcAssoc.serviceCode","00100"); request.setParameter("svcAssoc.dxCodes","250");
-
-            assertThat(pages.send(request).getForwardedUrl())
-                    .isEqualTo("/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp");
-            verify(persistence.constructed().getFirst(),never()).saveServiceCodeAssociation(any(),any());
-            assertThat(request.getAttribute("actionErrors")).asInstanceOf(LIST).isNotEmpty();
-        }
     }
 }

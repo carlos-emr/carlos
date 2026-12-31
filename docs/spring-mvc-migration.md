@@ -272,6 +272,7 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-54 | "Apply premium" on a remittance advice stored the premiums one by one; an unknown provider beside the second one stopped it after the first was stored | All are stored or none |
 | Dnew-bc-commn-55 | `/DemographicExtService` without a readable patient number was a 500 | 400 |
 | Dnew-bc-commn-41 | Add pages of the service codes of British Columbia after a refused code or price | The typed values stay in the fields |
+| Dnew-bc-commn-42 | `/billing/CA/BC/supServiceCodeAssocAction` (tray fees) with two values of `actionMode`, and the list of the diagnoses of the service codes under POST | `POST /billing/CA/BC/supServiceCodeAssocSave` and `…Delete`; the old address shows the list. `showServiceCodeAssocs` and `editServiceCodeAssocAction` take GET only, as their links send it, and Remove answers with a redirect to the list. `associateCodesAction` (with the names `svcAssoc.serviceCode` and `svcAssoc.dxCodes`) and `saveAssocAction` stay as they are |
 
 ## Where things are now
 

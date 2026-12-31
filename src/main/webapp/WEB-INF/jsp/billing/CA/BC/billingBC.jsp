@@ -66,9 +66,8 @@
 <%@ page import="io.github.carlos_emr.carlos.entities.PaymentType" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAssociationPersistence" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBillingForm" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.ServiceCodeAssociationService" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBilling2Form" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
@@ -79,12 +78,9 @@
 
     public void fillDxcodeList(BillingFormData.BillingService[] servicelist, Map<String, String> dxcodeList) {
         for (int i = 0; i < servicelist.length; i++) {
-            BillingAssociationPersistence per = new BillingAssociationPersistence();
-            ServiceCodeAssociation assoc = per.getServiceCodeAssocByCode(servicelist[i].getServiceCode());
-            List dxcodes = assoc.getDxCodes();
-            if (!dxcodes.isEmpty()) {
-                dxcodeList.put(servicelist[i].getServiceCode(), (String) dxcodes.get(0));
-            }
+            String serviceCode = servicelist[i].getServiceCode();
+            serviceCodeAssociations.find(serviceCode).ifPresent(association ->
+                    dxcodeList.put(serviceCode, association.dxCodes().getFirst()));
         }
     }
 
@@ -115,6 +111,7 @@
     ServiceCodeValidationLogic lgc = new ServiceCodeValidationLogic();
     BillingreferralDao billingReferralDao = SpringUtils.getBean(BillingreferralDao.class);
     SupServiceCodeAssocDAO supDao = SpringUtils.getBean(SupServiceCodeAssocDAO.class);
+    ServiceCodeAssociationService serviceCodeAssociations = SpringUtils.getBean(ServiceCodeAssociationService.class);
     dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
     BillingPreferencesDAO billingPreferencesDAO = SpringUtils.getBean(BillingPreferencesDAO.class);
 %>

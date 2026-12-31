@@ -25,29 +25,19 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from ServiceCodeAssociation.java (package
+ * billings.ca.bc.pageUtil).
  */
 
-package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
-import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.PostMapping;
-
-@PageController
-public class DeleteServiceCodeAssocController extends PageSupport {
-    @PostMapping("/billing/CA/BC/deleteServiceCodeAssoc")
-    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    @Outcome(forward = "/billing/CA/BC/showServiceCodeAssocs")
-    public String execute(HttpServletRequest request) {
-        String svcCode = request.getParameter("svcCode");
-        BillingAssociationPersistence per = new BillingAssociationPersistence();
-        per.deleteServiceCodeAssoc(svcCode);
-        return SUCCESS;
-    }
+/**
+ * A service code with the diagnoses that a bill form proposes for it.
+ *
+ * @param serviceCode the code, empty for an association that is still to be entered
+ * @param dxCodes     the diagnostic codes, in the order in which they were entered
+ */
+public record ServiceCodeAssociation(String serviceCode, List<String> dxCodes) {
 }

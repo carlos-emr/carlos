@@ -54,10 +54,10 @@ class ServiceCodeAssocOutputPageUnitTest {
     @Test
     void shouldWriteTheServiceCode_inEachContextOfTheList() throws IOException {
         assertThat(read(LIST))
-                .contains("<td><carlos:encode value='<%= assoc.getServiceCode() %>'/>")
-                .contains("svcCode=<carlos:encode value='<%= assoc.getServiceCode() %>' context=\"uriComponent\"/>")
-                .contains("name=\"svcCode\" value=\"<carlos:encode value='<%= assoc.getServiceCode() %>' context=\"htmlAttribute\"/>\"")
-                .doesNotContain("<%=assoc.getServiceCode()%>");
+                .contains("<td><carlos:encode value='<%= assoc.serviceCode() %>'/>")
+                .contains("svcCode=<carlos:encode value='<%= assoc.serviceCode() %>' context=\"uriComponent\"/>")
+                .contains("name=\"svcCode\" value=\"<carlos:encode value='<%= assoc.serviceCode() %>' context=\"htmlAttribute\"/>\"")
+                .doesNotContain("<%=assoc.serviceCode()%>");
     }
 
     @Test

@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.SexValidator;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.ServiceCodeAssociationService;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -84,11 +85,13 @@ public class BillingCreateBillingController extends PageSupport {
     private ArrayList<String> patientDX = new ArrayList<String>(); //List of disease codes for current patient
     private final BillingServiceDao billingServiceDao;
     private final BillingmasterDAO billingmasterDAO;
+    private final ServiceCodeAssociationService associations;
 
     public BillingCreateBillingController(BillingServiceDao billingServiceDao,
-            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, ServiceCodeAssociationService associations) {
         this.billingServiceDao = billingServiceDao;
         this.billingmasterDAO = billingmasterDAO;
+        this.associations = associations;
     }
 
     @PostMapping("/billing/CA/BC/CreateBilling")
@@ -430,7 +433,6 @@ public class BillingCreateBillingController extends PageSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private void validateDxCodeList(PageMessages messages, BillingSessionBean bean,
                                     List<String> errors) {
-        BillingAssociationPersistence per = new BillingAssociationPersistence();
         String[] dxcodes = {bean.getDx1(), bean.getDx2(), bean.getDx3()};
 
         // this code only applies to the special MSP Dx code table when billing MSP.
@@ -440,7 +442,7 @@ public class BillingCreateBillingController extends PageSupport {
         for (int i = 0; i < dxcodes.length; i++) {
             String code = dxcodes[i];
             if (("MSP".equalsIgnoreCase(billType) || "ICBC".equalsIgnoreCase(billType) || "WCB".equalsIgnoreCase(billType))
-                    && (code != null && !code.equals("") && !per.dxcodeExists(code))) {
+                    && (code != null && !code.equals("") && !associations.diagnosisExists(code))) {
                 errors.add("oscar.billing.CA.BC.billingBC.error.invaliddxcode");
                 messages.addError("oscar.billing.CA.BC.billingBC.error.invaliddxcode", code);
 
@@ -459,10 +461,9 @@ public class BillingCreateBillingController extends PageSupport {
     private void validateServiceCodeList(PageMessages messages, ArrayList<BillingItem> billItems,
                                          Demographic demo,
                                          List<String> errors) {
-        BillingAssociationPersistence per = new BillingAssociationPersistence();
         for (int i = 0; i < billItems.size(); i++) {
             BillingItem item = billItems.get(i);
-            if (per.serviceCodeExists(item.
+            if (associations.serviceCodeExists(item.
                     getServiceCode())) {
                 AgeValidator age = (AgeValidator) vldt.getAgeValidator(item.
                         getServiceCode(), demo);
