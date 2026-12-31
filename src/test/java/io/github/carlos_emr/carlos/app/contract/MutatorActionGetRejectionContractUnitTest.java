@@ -1193,10 +1193,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // intent is POST-only (see AddDemographicRelationshipControllerUnitTest). Issue
                     // #3352.
                     "io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationshipController",
-                    // Appointment types: a bare GET (and oper=edit) renders the list/edit form;
-                    // only
-                    // oper=save and oper=del are POST-only (see AppointmentTypeControllerUnitTest).
-                    "io.github.carlos_emr.carlos.appt.web.AppointmentTypeController",
                     // Customize Measurements ▸ Edit Measurement Group: forward=type|style|dsHTML
                     // only open an
                     // editor; forward=delete removes the group and is POST-only (issue #3335).
@@ -1416,11 +1412,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     CHARTSPACE_LAYOUT,
                     CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
-                    // appt slice: AppointmentTypeController is the only migrated mutator; the appt
-                    // package is
-                    // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly (conditional
-                    // mutator).
-                    "io.github.carlos_emr.carlos.appt.web.AppointmentTypeController",
                     "io.github.carlos_emr.carlos.admin.web.ClientManageController",
                     "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
                     "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",

@@ -444,10 +444,10 @@ async function workflow(s) {
   });
 
   await s.step('Appointment Status Setting edits a status label and colour, disables and enables it, then restores it', async () => {
-    const list = () => openAdminSection(admin, '/appointment/apptStatusSetting?dispatch=view', 'table.borderAll');
+    const list = () => openAdminSection(admin, '/appointment/apptStatusSetting', 'table.borderAll');
     let frame = await list();
     async function edit(desc, color) {
-      await frameNavigation(admin, frame, () => frame.locator(`a[href*="dispatch=modify&id=${statusId}"]`).first().click());
+      await frameNavigation(admin, frame, () => frame.locator(`a[href*="/apptStatusSettingEdit?id=${statusId}"]`).first().click());
       h.assert(await frame.locator('#apptStatus').inputValue() === statusCode, 'The status edit form opened another status');
       await frame.locator('#apptDesc').fill(desc);
       const swatch = frame.locator('#apptColorSwatch');
@@ -492,7 +492,7 @@ async function workflow(s) {
     let rows = typeRows();
     h.assert(rows.length === 1 && JSON.stringify(rows[0].slice(1)) === JSON.stringify([typeName, '25', `${marker} reason`,
       `${marker} notes`, `${marker} room`, 'PWROOM']), 'The appointment type row does not hold the typed values');
-    await frameNavigation(admin, f, () => f.locator(`a[href*="oper=edit"][href*="no=${rows[0][0]}"]`).click());
+    await frameNavigation(admin, f, () => f.locator(`a[href$="/appointmentTypeEdit?no=${rows[0][0]}"]`).click());
     h.assert(await f.locator('#appointmentTypeName').inputValue() === typeName, 'Edit did not load the owned type');
     await f.locator('#appointmentTypeNotes').fill(`${marker} notes edited`);
     await f.locator('#appointmentTypeDuration').fill('30');
@@ -535,8 +535,8 @@ async function workflow(s) {
       `/schedule/HolidaySetting?dboperation=${LABEL.save}&holiday_name=x&sdate_1_1=${holidayDate}`,
       `/schedule/TemplateCodeSetting?dboperation=${LABEL.codeSave}&code=${code}&description=x&bookinglimit=1`,
       `/schedule/DateSave?provider_no=${owner}&date=${holidayDate}&Submit=${LABEL.dateSave}&available=1&hour=${templateName}`,
-      `/appointment/apptStatusSetting?dispatch=update&id=${statusId}&apptDesc=x&apptColor=%23000000`,
-      `/appointment/appointmentTypeAction?oper=save&name=${encodeURIComponent(typeName)}&duration=15`,
+      `/appointment/apptStatusSettingSave?id=${statusId}&apptDesc=x&apptColor=%23000000`,
+      `/appointment/appointmentTypeSave?name=${encodeURIComponent(typeName)}&duration=15`,
     ];
     for (const probe of probes) {
       const response = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, probe), {maxRedirects: 0});

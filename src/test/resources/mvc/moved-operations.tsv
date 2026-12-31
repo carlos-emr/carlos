@@ -1,6 +1,16 @@
 old address	parameter=value	new address	old address	firewall
 /PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-
 /PageMonitoringService	method=update	/PageMonitoringUpdate	-	-
+/Scratch	method=delete	/ScratchDeleteVersion	-	sends no text
+/Scratch	method=listVersions	/ScratchListVersions	-	sends no text
+/Scratch	method=showVersion	/ScratchShowVersion	-	sends no text
+/appointment/appointmentTypeAction	oper=del	/appointment/appointmentTypeDelete	-	sends no text
+/appointment/appointmentTypeAction	oper=edit	/appointment/appointmentTypeEdit	-	sends no text
+/appointment/appointmentTypeAction	oper=save	/appointment/appointmentTypeSave	-	rule 1171
+/appointment/apptStatusSetting	dispatch=changestatus	/appointment/apptStatusSettingSetActive	-	-
+/appointment/apptStatusSetting	dispatch=modify	/appointment/apptStatusSettingEdit	-	-
+/appointment/apptStatusSetting	dispatch=reset	/appointment/apptStatusSettingReset	-	-
+/appointment/apptStatusSetting	dispatch=update	/appointment/apptStatusSettingSave	-	-
 /billing/CA/BC/BillingCodeNewUpdate	update=Confirm	/billing/CA/BC/BillingCodeNewConfirm	-	-
 /billing/CA/BC/BillingDigNewUpdate	update=Confirm	/billing/CA/BC/BillingDigNewConfirm	-	-
 /billing/CA/BC/ViewBillingReferCodeUpdate	update=Confirm	/billing/CA/BC/BillingReferCodeConfirm	-	-

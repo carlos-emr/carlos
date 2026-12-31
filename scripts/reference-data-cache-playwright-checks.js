@@ -45,7 +45,7 @@ const {openAdminSection, frameNavigation} = require('./schedule-admin-settings-p
 const {settleOperations} = require('./graceful-signal-cancellation');
 
 const TIMEOUT = 20000;
-const STATUS_EDITOR = '/appointment/apptStatusSetting?dispatch=view';
+const STATUS_EDITOR = '/appointment/apptStatusSetting';
 const LOOKUP_MANAGER = '/lookupListManagerAction?method=manage';
 const REASON_LIST = 'reasonCode';
 const EDITED_COLOR = '#123456';
@@ -124,7 +124,7 @@ async function workflow(s) {
 
   async function editStatus(desc, color) {
     const frame = await openAdminSection(admin, STATUS_EDITOR, 'table.borderAll');
-    await frameNavigation(admin, frame, () => frame.locator(`a[href*="dispatch=modify&id=${statusId}"]`).first().click());
+    await frameNavigation(admin, frame, () => frame.locator(`a[href*="/apptStatusSettingEdit?id=${statusId}"]`).first().click());
     h.assert(await frame.locator('#apptStatus').inputValue() === statusCode, 'The status edit form opened another status');
     await frame.locator('#apptDesc').fill(desc);
     await frame.locator('#apptColor').fill(color);

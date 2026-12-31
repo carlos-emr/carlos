@@ -502,7 +502,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<%-- Absent ENABLE_EDIT_APPT_STATUS means enabled; see CarlosProperties.isAppointmentStatusEditingEnabled(). --%>
 					<% if (CarlosProperties.getInstance().isAppointmentStatusEditingEnabled()) { %>
 						<li><a href="javascript:void(0);"
-							class="xlink" rel='${ctx}/appointment/apptStatusSetting?dispatch=view'
+							class="xlink" rel='${ctx}/appointment/apptStatusSetting'
 							title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentStatusSetting"/></a></li>
 					<% } %>
 		

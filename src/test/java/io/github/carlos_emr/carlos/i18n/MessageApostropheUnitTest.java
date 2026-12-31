@@ -170,7 +170,7 @@ class MessageApostropheUnitTest {
         assertThat(SHOWN_AS_TYPED).contains("smart.denied.msgPaused", "admin.jobs.saveUnconfirmed",
                 "provider.appointmentProviderAdminDay.confirmOnCall");
         assertThat(FORMATTED).contains("errors.range", "admin.providerrole.msgNotUpdated",
-                "admin.providerPrivilege.msgDeleteFailed", "eform.submitUnavailable", "appointment.type.oper.error",
+                "admin.providerPrivilege.msgDeleteFailed", "eform.submitUnavailable", "appointment.type.notfound.error",
                 "encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded",
                 "oscarReport.CDMReport.msgNbOfPatientsIs");
         assertThat(FORMATTED).doesNotContain("smart.denied.msgPaused");

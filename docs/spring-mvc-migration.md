@@ -258,7 +258,6 @@ renamed with their class. These classes have a name that the rule does not give:
 | `DemographicExportAction42Action` | `DemographicExportController` |
 | `dxCodeSearchJSON2Action` | `DxCodeSearchJsonController` |
 | `EctDisplayLabAction22Action` | `EctDisplayLabController` |
-| `JSONAction` | `JsonController` |
 | `MeasurementGraphAction22Action` | `MeasurementGraphController` |
 | `MfaActions2Action` | `MfaController` |
 | `OneIdActionSupport` | `OneIdControllerSupport` |

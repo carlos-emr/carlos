@@ -185,7 +185,7 @@ async function assertStatusEditor(root, statuses, surface) {
   }
   assert(listed.length >= statuses.length,
     `${surface}: status editor lists ${listed.length} statuses, fewer than the ${statuses.length} active ones`);
-  assert(await root.locator('a[href*="dispatch=modify"]').count() > 0,
+  assert(await root.locator('a[href*="/apptStatusSettingEdit?id="]').count() > 0,
     `${surface}: status editor offers no Edit link for any status`);
   return listed.length;
 }

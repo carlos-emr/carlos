@@ -256,7 +256,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1169", "/carlos/(?:saveLabRecallPreferences|deleteLabRecallPreferences)", "POST",
                         List.of("labRecallMsgSubject.value")),
                 Arguments.of("1170", "/carlos/EnterSignature", "POST", List.of("signature")),
-                Arguments.of("1171", "/carlos/appointment/appointmentTypeAction", "POST", List.of("reason", "notes")),
+                Arguments.of("1171", "/carlos/appointment/appointmentTypeSave", "POST", List.of("reason", "notes")),
                 Arguments.of("1172", "/carlos/admin/BillingSettings", "POST", List.of("invoice_custom_clinic_info")),
                 Arguments.of("1173", "/carlos/admin/ManageClinic", "POST", List.of("clinic.clinicAddress")),
                 // The template page saves through the template endpoint, not its own route.
