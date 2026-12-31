@@ -61,6 +61,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -83,6 +84,7 @@ public class ReportManager {
 
     private final ReportTemplatesDao dao;
     private final SecurityInfoManager securityInfoManager;
+    private final Supplier<RBTGroupDao> groups;
     private final Supplier<PlatformTransactionManager> transactions;
     private final ReportTemplateQueryService queries;
     private final Supplier<ReportResultBudget.Limits> limits;
@@ -94,21 +96,23 @@ public class ReportManager {
 
     ReportManager(ReportTemplateQueryService queries, Supplier<ReportResultBudget.Limits> limits) {
         this(SpringUtils.getBean(ReportTemplatesDao.class), SpringUtils.getBean(SecurityInfoManager.class),
+                () -> SpringUtils.getBean(RBTGroupDao.class),
                 () -> SpringUtils.getBean(PlatformTransactionManager.class), queries, limits);
     }
 
     @Autowired
-    public ReportManager(ReportTemplatesDao dao, SecurityInfoManager securityInfoManager,
+    public ReportManager(ReportTemplatesDao dao, RBTGroupDao groups, SecurityInfoManager securityInfoManager,
             PlatformTransactionManager transactions) {
-        this(dao, securityInfoManager, () -> transactions, new ReportTemplateQueryService(),
+        this(dao, securityInfoManager, () -> groups, () -> transactions, new ReportTemplateQueryService(),
                 ReportResultBudget.Limits::configured);
     }
 
     private ReportManager(ReportTemplatesDao dao, SecurityInfoManager securityInfoManager,
-            Supplier<PlatformTransactionManager> transactions, ReportTemplateQueryService queries,
+            Supplier<RBTGroupDao> groups, Supplier<PlatformTransactionManager> transactions, ReportTemplateQueryService queries,
             Supplier<ReportResultBudget.Limits> limits) {
         this.dao = dao;
         this.securityInfoManager = securityInfoManager;
+        this.groups = groups;
         this.transactions = transactions;
         this.queries = queries;
         this.limits = limits;
@@ -723,7 +727,7 @@ public class ReportManager {
     }
 
     /**
-     * Deletes one template.
+     * Deletes one template and takes it out of its groups.
      *
      * @param templateid numeric template id
      * @param loggedInInfo the acting user, who must hold {@code _admin} or {@code _admin.reporting} write
@@ -737,7 +741,10 @@ public class ReportManager {
         if (template == null) {
             return "Error: Template not found";
         }
-        dao.remove(template.getId());
+        new TransactionTemplate(transactions.get()).executeWithoutResult(status -> {
+            groups.get().deleteByTemplateId(id);
+            dao.remove(template.getId());
+        });
         LogAction.addLogSynchronous(loggedInInfo, "ReportManager.deleteTemplate", "id=" + template.getId());
         return "";
     }

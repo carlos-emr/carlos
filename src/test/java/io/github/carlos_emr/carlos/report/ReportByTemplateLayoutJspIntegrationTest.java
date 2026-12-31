@@ -6,11 +6,14 @@ package io.github.carlos_emr.carlos.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
@@ -19,6 +22,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController;
 import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,6 +73,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
     private static final String TITLE = "FAKE <i>Template</i> & Co";
     private static final String DESCRIPTION = "FAKE description";
     private static final String GROUP = "FAKE Group";
+    private static final String GROUP_WITH_A_DELETED_TEMPLATE = "FAKE Group with a deleted template";
     private static final String RESULT_TABLE = "<table class=\"reportTable\"><thead><tr><th>FAKE column</th></tr></thead>"
             + "<tbody><tr><td>FAKE value</td></tr></tbody></table>";
 
@@ -102,44 +107,57 @@ class ReportByTemplateLayoutJspIntegrationTest {
         when(TEMPLATES.findActive()).thenReturn(List.of(template));
         when(TEMPLATES.find((Object) TEMPLATE_NUMBER)).thenReturn(template);
 
-        RBTGroup member = new RBTGroup();
-        member.setGroupName(GROUP);
-        member.setTemplateId(TEMPLATE_NUMBER);
         RBTGroupManager groups = mock(RBTGroupManager.class);
         when(groups.getTemplateGroups(any())).thenReturn(List.of(GROUP));
-        when(groups.getGroup(any(), any())).thenReturn(List.of(member));
+        when(groups.getGroup(any(), eq(GROUP))).thenReturn(List.of(member(GROUP, TEMPLATE_NUMBER)));
+        when(groups.getGroup(any(), eq(GROUP_WITH_A_DELETED_TEMPLATE))).thenReturn(List.of(
+                member(GROUP_WITH_A_DELETED_TEMPLATE, 0), member(GROUP_WITH_A_DELETED_TEMPLATE, TEMPLATE_NUMBER),
+                member(GROUP_WITH_A_DELETED_TEMPLATE, 8)));
 
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         io.github.carlos_emr.carlos.model.security.Secuserrole adminRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
         adminRole.setRoleName("admin");
         when(security.getRoles(any())).thenAnswer(call -> call.getArgument(0) == OUTSIDER ? List.of() : List.of(adminRole));
-        when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
+        when(security.hasPrivilegeReadOnly(any(), eq("_admin"),
+                eq(SecurityInfoManager.WRITE), isNull()))
                 .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
 
-        when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.READ), org.mockito.ArgumentMatchers.isNull()))
+        when(security.hasPrivilegeReadOnly(any(), eq("_admin"),
+                eq(SecurityInfoManager.READ), isNull()))
                 .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
         when(security.hasPrivilegeReadOnly(org.mockito.ArgumentMatchers.same(DELEGATED_AUTHOR),
-                org.mockito.ArgumentMatchers.eq("_admin.reporting"),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
+                eq("_admin.reporting"),
+                eq(SecurityInfoManager.WRITE), isNull()))
                 .thenReturn(true);
 
-        when(security.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_admin"),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
+        when(security.hasPrivilege(any(), eq("_admin"),
+                eq(SecurityInfoManager.WRITE), isNull()))
                 .thenReturn(true);
+
+        when(security.hasPrivilege(any(), eq("_admin"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_report"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+        ReportManager templates = new ReportManager(TEMPLATES, mock(RBTGroupDao.class), security,
+                mock(PlatformTransactionManager.class));
 
         server = JspRenderServer.builder(directory)
                 .jsp(DIRECTORY + "homePage.jsp", DIRECTORY + "addEditTemplate.jsp", DIRECTORY + "reportConfiguration.jsp",
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
                 .controller(ReportTemplateLibraryController.class,
-                        () -> new ReportTemplateLibraryController(
-                                new ReportManager(TEMPLATES, security, mock(PlatformTransactionManager.class)), security))
+                        () -> new ReportTemplateLibraryController(templates, security))
+                .controller(ReportTemplateGroupsController.class,
+                        () -> new ReportTemplateGroupsController(groups, templates, security))
                 .grantRole("admin", "x", security)
                 .bean(ReportTemplatesDao.class, TEMPLATES)
                 .bean(RBTGroupManager.class, groups)
                 .start();
+    }
+
+    private static RBTGroup member(String group, int template) {
+        RBTGroup member = new RBTGroup();
+        member.setGroupName(group);
+        member.setTemplateId(template);
+        return member;
     }
 
     @AfterAll
@@ -243,6 +261,40 @@ class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(page.body()).contains("&lt;b onmouseover=x&gt;group&lt;/b&gt; &amp;")
                 .doesNotContain("<b onmouseover");
         assertThat(render("templateGroups.jsp").assertOk().document().select("div.alert-danger[role=alert]")).isEmpty();
+    }
+
+    /** The group has no row of its own, only the one of its template. */
+    @Test
+    void shouldShowTheTemplate_whenItIsTheOnlyRowOfTheGroup() throws Exception {
+        Document html = openGroup(GROUP);
+
+        assertThat(html.select("#groupData tbody tr").eachText()).containsExactly(TITLE + " " + DESCRIPTION);
+        assertThat(html.select("#groupData form[action$='/actions/remFromGroup'] input[name=tid]").eachAttr("value"))
+                .containsExactly(TEMPLATE_ID);
+    }
+
+    @Test
+    void shouldOfferToRemoveATemplate_thatHasBeenDeleted() throws Exception {
+        Document html = openGroup(GROUP_WITH_A_DELETED_TEMPLATE);
+
+        assertThat(html.select("#groupData tbody tr").eachText()).containsExactly(TITLE + " " + DESCRIPTION,
+                "Error in retrieving template. The template may have been deleted.");
+        assertThat(html.select("#groupData form[action$='/actions/remFromGroup'] input[name=tid]").eachAttr("value"))
+                .containsExactly(TEMPLATE_ID, "8");
+    }
+
+    @Test
+    void shouldShowTheOtherGroups_whenTheGroupHasBeenDeleted() throws Exception {
+        Document html = openGroup("FAKE Group of yesterday");
+
+        assertThat(html.select("div.alert-danger[role=alert]").text())
+                .isEqualTo("This Report by Template group no longer exists");
+        assertThat(html.select("#groupListTbl tbody tr td:first-child").eachText()).containsExactly(GROUP);
+    }
+
+    private static Document openGroup(String group) throws Exception {
+        return server.open("/oscarReport/reportByTemplate/actions/tempInGroup").parameter("groupName", group)
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
     }
 
     /** The servlet refuses an empty file before the upload action runs; only the page can say why. */

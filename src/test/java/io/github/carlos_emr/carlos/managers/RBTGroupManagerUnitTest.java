@@ -91,6 +91,8 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     void shouldTrimName_beforePersisting() {
         allowAdminWrite();
 
+        when(mockRbtGroupDao.findByGroupNameForUpdate("Diabetes  Clinic")).thenReturn(List.of(new RBTGroup()));
+
         manager.addTemplatesToGroup(mockLoggedInInfo, "  Diabetes  Clinic \t", List.of(7));
 
         RBTGroup saved = persistedGroup();
@@ -214,6 +216,8 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should not run the duplicate check when adding a template to an existing group")
     void shouldSkipDuplicateCheck_whenAddingTemplate() {
         allowAdminWrite();
+
+        when(mockRbtGroupDao.findByGroupNameForUpdate("Diabetes")).thenReturn(List.of(new RBTGroup()));
 
         manager.addTemplatesToGroup(mockLoggedInInfo, "Diabetes", List.of(12));
 

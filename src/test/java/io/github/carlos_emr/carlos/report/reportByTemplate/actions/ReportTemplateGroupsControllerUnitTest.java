@@ -87,6 +87,7 @@ class ReportTemplateGroupsControllerUnitTest {
         pages = PageServletFixture.with(rights, ReportTemplateGroupsController.class, () -> controller);
         when(rights.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
         when(groups.getGroupNames()).thenReturn(List.of("Clinic"));
+        when(groups.findByGroupNameForUpdate(anyString())).thenReturn(List.of(member(0)));
         when(templates.getReportTemplatesNoParam()).thenReturn(new ArrayList<>(List.of(template("12"), template("11"), template("13"))));
     }
 
@@ -219,6 +220,9 @@ class ReportTemplateGroupsControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {CREATE, ADD})
     void shouldPersistValidNames_withoutAMessage(String operation) throws Exception {
+        if (ADD.equals(operation)) {
+            when(groups.getByGroupName("Clinic O'Brien")).thenReturn(List.of(member(0)));
+        }
         assertThat(send("POST", operation, "groupName", "Clinic O'Brien", "tid", "11", "tid", "12").getStatus()).isEqualTo(200);
 
         assertThat(request.getAttribute("errormsg")).isNull();
@@ -255,6 +259,19 @@ class ReportTemplateGroupsControllerUnitTest {
 
         assertThat(request.getAttribute("templatesInGroup")).isEqualTo(members);
         assertThat(request.getAttribute("errormsg")).isNull();
+        verify(groups, never()).persist(any(RBTGroup.class));
+    }
+
+    @Test
+    void shouldShowTheListOfTheGroups_whenTheGroupHasBeenDeleted() throws Exception {
+        when(groups.findByGroupNameForUpdate("Yesterday")).thenReturn(List.of());
+
+        for (String[] request : List.of(new String[]{"GET", "actions/tempInGroup"}, new String[]{"POST", ADD})) {
+            assertThat(send(request[0], request[1], "groupName", "Yesterday", "tid", "11").getForwardedUrl())
+                    .isEqualTo(GROUPS_PAGE);
+            assertThat(this.request.getAttribute("errormsg")).isEqualTo("This Report by Template group no longer exists");
+            assertThat(this.request.getAttribute("rbtGroups")).isEqualTo(List.of("Clinic"));
+        }
         verify(groups, never()).persist(any(RBTGroup.class));
     }
 

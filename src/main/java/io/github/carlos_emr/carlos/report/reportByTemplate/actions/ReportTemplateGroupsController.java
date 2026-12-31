@@ -135,11 +135,15 @@ public class ReportTemplateGroupsController {
     }
 
     private String groupPage(LoggedInInfo user, String groupName, Model model) {
+        List<RBTGroup> members = groups.getGroup(user, groupName);
+        if (members.isEmpty()) {
+            model.addAttribute("errormsg", RBTGroupManager.NO_SUCH_GROUP);
+            return groupsPage(user, model);
+        }
         Map<Integer, ReportObjectGeneric> all = new TreeMap<>();
         for (ReportObjectGeneric template : templates.getReportTemplatesNoParam()) {
             all.put(Integer.valueOf(template.getTemplateId()), template);
         }
-        List<RBTGroup> members = groups.getGroup(user, groupName);
         Map<Integer, ReportObjectGeneric> others = new TreeMap<>(all);
         members.forEach(member -> others.remove(member.getTemplateId()));
         model.addAttribute("templates", all);

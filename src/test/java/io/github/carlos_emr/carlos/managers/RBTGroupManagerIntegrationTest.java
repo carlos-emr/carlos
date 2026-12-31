@@ -85,6 +85,25 @@ class RBTGroupManagerIntegrationTest extends CarlosTestBase {
         assertThat(members()).containsExactly(0);
     }
 
+    @Test
+    void shouldKeepOneRowForEachTemplate_whenItIsAddedOnceMore() {
+        groups.addTemplatesToGroup(user, GROUP, List.of(11));
+
+        groups.addTemplatesToGroup(user, GROUP, List.of(11, 12, 12));
+
+        assertThat(members()).containsExactlyInAnyOrder(0, 11, 12);
+    }
+
+    @Test
+    void shouldNotBringAGroupBack_whenAColleagueHasDeletedIt() {
+        groups.delTemplateGroup(user, GROUP);
+
+        assertThatThrownBy(() -> groups.addTemplatesToGroup(user, GROUP, List.of(11)))
+                .isInstanceOf(RBTGroupManager.GroupValidationException.class);
+
+        assertThat(members()).isEmpty();
+    }
+
     private List<Integer> members() {
         return rows.getByGroupName(GROUP).stream().map(RBTGroup::getTemplateId).toList();
     }

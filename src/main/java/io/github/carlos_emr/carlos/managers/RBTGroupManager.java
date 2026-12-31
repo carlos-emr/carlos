@@ -31,6 +31,8 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
@@ -54,6 +56,9 @@ public class RBTGroupManager {
 
     /** Length of the {@code rbt_groups.group_name} column (varchar(255)), counted in Unicode code points. */
     public static final int MAX_GROUP_NAME_LENGTH = 255;
+
+    /** What the page says about a group that somebody has deleted in the meantime. */
+    public static final String NO_SUCH_GROUP = "This Report by Template group no longer exists";
 
     /** The template number of the row that stands for the group itself. */
     private static final int GROUP_ITSELF = 0;
@@ -108,12 +113,14 @@ public class RBTGroupManager {
     }
 
     /**
-     * Adds templates to a group: all of them or, when one cannot be stored, none.
+     * Adds templates to a group: all of them or, when one cannot be stored, none. A template that is in the group
+     * already keeps its one row.
      *
      * @param loggedInInfo User current login information and credentials
      * @param groupName    Name of the template group to add the templates to
      * @param templateIds  Numbers of the templates
-     * @throws GroupValidationException if a number is not positive, or for a name that {@link #createGroup} refuses
+     * @throws GroupValidationException if a number is not positive, for a name that {@link #createGroup} refuses, or
+     *                                  if the group no longer exists
      */
     @Transactional
     public void addTemplatesToGroup(LoggedInInfo loggedInInfo, String groupName, List<Integer> templateIds) {
@@ -122,8 +129,15 @@ public class RBTGroupManager {
             throw new GroupValidationException("Report by Template template IDs must be positive");
         }
         String name = validName(groupName);
+        Set<Integer> members = rbtGroupDao.findByGroupNameForUpdate(name).stream().map(RBTGroup::getTemplateId)
+                .collect(Collectors.toSet());
+        if (members.isEmpty()) {
+            throw new GroupValidationException(NO_SUCH_GROUP);
+        }
         for (int templateId : templateIds) {
-            store(name, templateId);
+            if (members.add(templateId)) {
+                store(name, templateId);
+            }
         }
     }
 
