@@ -43,9 +43,9 @@ class PageComparisonUnitTest {
             <html><head><title>List</title><link rel="stylesheet" href="/carlos/css/a.css?v=0123456789" integrity="sha384-x">
             <script src="/carlos/js/list.js?v=0123456789" integrity="sha384-y" defer></script></head>
             <body data-start="list"><div hidden data-settings="{}"></div>
-            <a href="#" role="button" data-on-click="list.sort" data-by="name">Name</a>
+            <button type="button" class="plain-button" data-on-click="list.sort" data-by="name">Name</button>
             <a href="/carlos/x?id=7" data-on-click="open-window" class="c">Open</a>
-            <img src="x.gif" role="button" tabindex="0" data-on-click="list.pick" data-id="7">
+            <button type="button" class="plain-button" data-on-click="list.pick" data-id="7"><img src="x.gif" alt="Choose"></button>
             Some text
             <input type="submit" name="save" value="Save" data-on-click="list.check">
             <p>One</p><p>Two</p><p>Three</p>
@@ -73,14 +73,15 @@ class PageComparisonUnitTest {
     void shouldFindEachDifference_thatAUserCouldSee() {
         for (Map.Entry<String, String> change : Map.of(
                 "<p>Two</p>", "<p>2</p>",
-                "class=\"c\"", "class=\"d\"",
+                "class=\"c\"", "title=\"d\"",
                 "name=\"save\" ", "",
                 "<p>Three</p>", "<p>Three</p><p>Four</p>",
                 "href=\"/carlos/css/a.css?v=0123456789\"", "href=\"/carlos/css/b.css\"",
-                "src=\"x.gif\"", "src=\"x.gif\" alt=\"\"",
+                "src=\"x.gif\"", "src=\"x.gif\" title=\"\"",
+                "<p>One</p><p>Two</p>", "<p>One<p>Two</p></p>",
                 "<div hidden data-settings=\"{}\"></div>", "<div data-settings=\"{}\"></div>",
                 "Some text", "Some").entrySet()) {
-            assertThat(AFTER).contains(change.getKey());
+            assertThat(change.getKey()).isSubstringOf(AFTER);
             assertThat(compare(BEFORE, AFTER.replace(change.getKey(), change.getValue())).differences())
                     .as(change.getValue()).isNotEmpty();
         }
@@ -89,7 +90,38 @@ class PageComparisonUnitTest {
     @Test
     void shouldShowOnlyWhatDiffers_betweenLongPages() {
         assertThat(compare(BEFORE, AFTER.replace("<p>Two</p>", "<p>2</p>")).differences().stream().map(String::strip))
-                .containsExactly("<p>", "-       Two", "+       2");
+                .containsExactly("-       Two", "+       2");
+    }
+
+    @Test
+    void shouldNameWhatIsForTheLook_withoutADifference() {
+        String before = """
+                <html><body bgcolor=white><table border=0><tr><th>1.</th><td width="5%" align=right><input type=checkbox name=a></td>
+                <td nowrap><font color=red>Good</font></td></tr><tr><td width="5%" align=right></td></tr></table></body></html>
+                """;
+        String after = """
+                <!DOCTYPE html><html lang=en><body class=page><table role=presentation><tr><td>1.</td><td class=box>
+                <input type=checkbox name=a aria-labelledby=good></td><td id=good class=text>Good</td></tr><tr><td class=box></td></tr>
+                </table></body></html>
+                """;
+
+        PageComparison.Result result = compare(before, after);
+
+        assertThat(result.differences()).isEmpty();
+        assertThat(result.look()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "no doctype -> <!doctype html>", 1,
+                "<body bgcolor=\"white\"> -> <body class=\"page\">", 1,
+                "<table border=\"0\"> -> <table>", 1,
+                "<th> -> <td>", 1,
+                "<td align=\"right\" width=\"5%\"> -> <td class=\"box\">", 2,
+                "<td nowrap=\"\"> -> <td class=\"text\">", 1,
+                "<font color=\"red\"> -> nothing", 1));
+    }
+
+    @Test
+    void shouldFindADifference_whenAnElementGoesThatAScriptCanAskFor() {
+        assertThat(compare("<p><span id=total>7</span></p>", "<p>7</p>").differences()).hasSize(1);
+        assertThat(compare("<p><span class=total>7</span></p>", "<p>7</p>").differences()).isEmpty();
     }
 
     @Test
@@ -143,7 +175,8 @@ class PageComparisonUnitTest {
                 Map.of("a", recording(AFTER)), out)).isFalse();
 
         assertThat(out.toString().lines().filter(line -> !line.startsWith(" "))).containsExactly(
-                "same      a  GET /x", "DIFFERENT b: only before", "1 of 2 answers show the same");
+                "same      a  GET /x", "DIFFERENT b: only before", "1 of 2 answers say and do the same",
+                "1 have other elements or attributes for the look (LOOK): compare the pictures with scripts/compare-page-look.js");
         assertThat(PageComparison.report(Map.of(), Map.of(), new StringBuilder())).isFalse();
     }
 

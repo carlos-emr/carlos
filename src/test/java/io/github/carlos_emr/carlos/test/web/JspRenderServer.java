@@ -655,7 +655,7 @@ public final class JspRenderServer implements AutoCloseable {
         Path normalized;
         try {
             normalized = Path.of(relative).normalize();
-        } catch (InvalidPathException notAPath) {
+        } catch (InvalidPathException _) {
             return null;
         }
         String result = normalized.toString().replace(File.separatorChar, '/');
@@ -696,7 +696,7 @@ public final class JspRenderServer implements AutoCloseable {
                 http.header("Accept-Language", "en");
             }
             request.headers.forEach(http::header);
-            if (!request.files.isEmpty()) {
+            if (!request.uploads.isEmpty()) {
                 http.header("Content-Type", "multipart/form-data; boundary=" + token)
                         .POST(HttpRequest.BodyPublishers.ofString(request.formWithFiles(token), StandardCharsets.UTF_8));
             } else if (request.post) {
@@ -715,7 +715,7 @@ public final class JspRenderServer implements AutoCloseable {
             }
             RenderedPage rendered = new RenderedPage(uri, response.statusCode(), response.headers(),
                     new String(response.body(), StandardCharsets.UTF_8), render.failure);
-            PageRecording.keep((request.post || !request.files.isEmpty() ? "POST " : "GET ") + page
+            PageRecording.keep((request.post || !request.uploads.isEmpty() ? "POST " : "GET ") + page
                     + (form.isEmpty() ? "" : "?" + form), rendered);
             return rendered;
         } finally {
@@ -966,7 +966,7 @@ public final class JspRenderServer implements AutoCloseable {
         private final boolean address;
         private final List<Map.Entry<String, String>> parameters = new ArrayList<>();
         private final Map<String, String> headers = new LinkedHashMap<>();
-        private final List<FilePart> files = new ArrayList<>();
+        private final List<FilePart> uploads = new ArrayList<>();
         private boolean post;
 
         private Request(String target, boolean address) {
@@ -1020,7 +1020,7 @@ public final class JspRenderServer implements AutoCloseable {
          * @return Request this request
          */
         public Request file(String field, String name, String type, String content) {
-            files.add(new FilePart(field, name, type, content));
+            uploads.add(new FilePart(field, name, type, content));
             return post();
         }
 
@@ -1030,7 +1030,7 @@ public final class JspRenderServer implements AutoCloseable {
                 body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"")
                         .append(parameter.getKey()).append("\"\r\n\r\n").append(parameter.getValue()).append("\r\n");
             }
-            for (FilePart file : files) {
+            for (FilePart file : uploads) {
                 body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"")
                         .append(file.field()).append("\"; filename=\"").append(file.name())
                         .append("\"\r\nContent-Type: ").append(file.type()).append("\r\n\r\n")

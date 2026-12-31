@@ -225,6 +225,7 @@ class JspRenderServerUnitTest {
         @GetMapping("/jsp-render-fixture/HandlerNeedsRight")
         @RequiresPrivilege("_fixture")
         public void show() {
+            // The server reads its declaration and never calls it.
         }
     }
 
@@ -233,6 +234,7 @@ class JspRenderServerUnitTest {
     static class ClassNeedsRight {
         @GetMapping("/jsp-render-fixture/ClassNeedsRight")
         public void show() {
+            // The server reads its declaration and never calls it.
         }
     }
 

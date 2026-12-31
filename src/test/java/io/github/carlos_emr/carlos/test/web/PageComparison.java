@@ -7,6 +7,9 @@ package io.github.carlos_emr.carlos.test.web;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,6 +24,8 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.DataNode;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.DocumentType;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
@@ -28,10 +33,15 @@ import org.jsoup.nodes.TextNode;
 /**
  * Compares a page before and after its scripts have moved into files and its Java into a page model.
  *
- * <p>What a user sees must be the same: every element with its attributes and its text. Different may be only what is
- * for scripts: script elements, event attributes, {@code data-…} attributes, and a link that had a
- * {@code javascript:} address. The report lists those, before and after, and names each control that had a handler
- * and shows no sign of a new one.</p>
+ * <p>What a page says and does must be the same: every element with its attributes and its text. Different may be</p>
+ * <ul>
+ * <li>what is for scripts: script elements, event attributes, {@code data-…} attributes, a link that had a
+ *     {@code javascript:} address. The report lists it, before and after, and names each control that had a handler
+ *     and shows no sign of a new one;</li>
+ * <li>what is for the look, such as {@code class} or {@code bgcolor}. The report lists it, and
+ *     {@code scripts/compare-page-look.js} compares the pictures of the two pages;</li>
+ * <li>what has been added for keyboards and screen readers.</li>
+ * </ul>
  *
  * <p>The use is described in docs/architecture/pages.md, "Compare a page with the one before".</p>
  *
@@ -47,12 +57,23 @@ public final class PageComparison {
     private static final Pattern FUNCTION = Pattern.compile("(?m)^\\s*(?:async\\s+)?function\\s+(\\w+)\\s*\\(");
     /** Their presence counts, whatever value a page writes to them. */
     private static final Set<String> WITHOUT_VALUE = Set.of("checked", "selected", "disabled", "readonly", "multiple", "required",
-            "hidden", "autofocus", "nowrap");
-    /** Added for the keyboard to an element that is used as a button. */
-    private static final Set<String> FOR_THE_KEYBOARD = Set.of("role", "tabindex");
+            "hidden", "autofocus");
+    private static final Set<String> FOR_THE_LOOK = Set.of("class", "style", "align", "valign", "width", "height", "border",
+            "cellpadding", "cellspacing", "bgcolor", "background", "bordercolor", "color", "face", "size", "nowrap", "clear",
+            "noshade", "hspace", "vspace", "rules", "frame", "bgproperties", "text", "link", "vlink", "alink", "topmargin",
+            "leftmargin", "rightmargin", "bottommargin", "marginwidth", "marginheight");
+    /** These may be new on an element. One that was there keeps its value. */
+    private static final Set<String> FOR_ACCESS = Set.of("role", "tabindex", "scope", "for", "id", "lang", "alt");
+    /** Elements that differ in their look only, or in what a screen reader says about them. */
+    private static final Map<String, String> INSTEAD = Map.of("font", "span", "center", "div", "th", "td");
+    /** These may come around a content, or go. The rest of the page does not move then. */
+    private static final Set<String> AROUND = Set.of("font", "center", "span", "label");
+
+    /** Their text is the text of everything in them, so it is no name for them. */
+    private static final Set<String> PARTS_OF_THE_PAGE = Set.of("html", "body", "form", "div", "table", "tbody", "tr");
 
     /** An element, or a text ({@code tag} is empty then and {@code text} has it). */
-    private record Part(int depth, String tag, Map<String, String> attributes, String text, Element element) {
+    private record Part(Part parent, int depth, String tag, Map<String, String> attributes, String text, Element element) {
 
         boolean isLinkForAScript() {
             String target = attributes.getOrDefault("href", "");
@@ -73,6 +94,29 @@ public final class PageComparison {
             return handlers;
         }
 
+        /** Whether this is a new element around a content that was there before. */
+        boolean isNewAround() {
+            return "button".equals(tag) ? attributes.containsKey("data-on-click") && "button".equals(attributes.get("type"))
+                    : AROUND.contains(tag) && attributes.keySet().stream()
+                            .allMatch(name -> isForTheLookOrAccess(name) || name.startsWith("data-"));
+        }
+
+        /** Whether this went and only the look can show it. */
+        boolean wasAroundForTheLook() {
+            return AROUND.contains(tag) && FOR_THE_LOOK.containsAll(attributes.keySet());
+        }
+
+        /** The element with what is for its look. */
+        String look() {
+            StringBuilder look = new StringBuilder("<").append(tag);
+            attributes.forEach((name, value) -> {
+                if (FOR_THE_LOOK.contains(name)) {
+                    look.append(' ').append(name).append("=\"").append(value).append('"');
+                }
+            });
+            return look.append('>').toString();
+        }
+
         String name() {
             StringBuilder name = new StringBuilder(tag);
             for (String attribute : List.of("id", "name")) {
@@ -80,7 +124,7 @@ public final class PageComparison {
                     name.append('[').append(attribute).append('=').append(attributes.get(attribute)).append(']');
                 }
             }
-            String words = element.hasText() ? element.text() : attributes.getOrDefault("value", "");
+            String words = element.hasText() ? PARTS_OF_THE_PAGE.contains(tag) ? "" : element.text() : attributes.getOrDefault("value", "");
             return words.isBlank() ? name.toString() : name + " \"" + cut(words, 40) + "\"";
         }
 
@@ -104,11 +148,21 @@ public final class PageComparison {
     /**
      * What two answers have in common and what not.
      *
-     * @param differences what the user would notice; empty if the page is the same
+     * @param differences what the page says or does in another way; empty if it is the same
      * @param toCheck     controls whose handler is gone without a visible successor
+     * @param look        what is written in another way for the look, with its number
      * @param scripts     the scripts and handlers of both
      */
-    public record Result(List<String> differences, List<String> toCheck, List<String> scripts) {
+    record Result(List<String> differences, List<String> toCheck, Map<String, Integer> look, List<String> scripts) {
+        Result() {
+            this(new ArrayList<>(), new ArrayList<>(), new LinkedHashMap<>(), new ArrayList<>());
+        }
+
+        void looks(String before, String after) {
+            if (!before.equals(after)) {
+                look.merge(before + " -> " + after, 1, Integer::sum);
+            }
+        }
     }
 
     private PageComparison() {
@@ -118,10 +172,13 @@ public final class PageComparison {
         return value.strip().toLowerCase(Locale.ROOT).startsWith("javascript:");
     }
 
+    private static boolean isForTheLookOrAccess(String name) {
+        return FOR_THE_LOOK.contains(name) || FOR_ACCESS.contains(name) || name.startsWith("aria-");
+    }
+
     static Result compare(PageRecording before, PageRecording after) {
-        List<String> differences = new ArrayList<>();
-        List<String> toCheck = new ArrayList<>();
-        List<String> scripts = new ArrayList<>();
+        Result result = new Result();
+        List<String> differences = result.differences();
         if (before.status() != after.status() || !before.target().equals(after.target())) {
             differences.add("status " + before.status() + " " + before.target() + " -> " + after.status() + " " + after.target());
         }
@@ -133,47 +190,75 @@ public final class PageComparison {
                 differences.add("- " + cut(before.body(), 300));
                 differences.add("+ " + cut(after.body(), 300));
             }
-            return new Result(differences, toCheck, scripts);
+            return result;
         }
-        List<Part> old = parts(before.body(), scripts, "before");
-        scripts.add("before: policy " + (before.policy().isEmpty() ? "none" : before.policy()));
-        List<Part> now = parts(after.body(), scripts, "after");
-        scripts.add("after: policy " + (after.policy().isEmpty() ? "none" : after.policy()));
-        align(old, now, differences, toCheck, scripts);
-        return new Result(differences, toCheck, scripts);
+        Document old = Jsoup.parse(before.body());
+        Document now = Jsoup.parse(after.body());
+        result.looks(doctype(old), doctype(now));
+        List<Part> oldParts = parts(old, result, "before");
+        result.scripts().add("before: policy " + (before.policy().isEmpty() ? "none" : before.policy()));
+        List<Part> nowParts = parts(now, result, "after");
+        result.scripts().add("after: policy " + (after.policy().isEmpty() ? "none" : after.policy()));
+        new Alignment(oldParts, nowParts, result).run();
+        return result;
     }
 
-    private static List<Part> parts(String html, List<String> scripts, String when) {
+    private static String doctype(Document page) {
+        return page.documentType() == null ? "no doctype" : page.documentType().outerHtml().strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static List<Part> parts(Document page, Result result, String when) {
         List<Part> parts = new ArrayList<>();
-        collect(Jsoup.parse(html), 0, parts, scripts, when);
+        collect(page, null, parts, result, when);
         return parts;
     }
 
-    private static void collect(Node parent, int depth, List<Part> parts, List<String> scripts, String when) {
-        for (Node node : parent.childNodes()) {
-            if (node instanceof TextNode text) {
-                String words = text.getWholeText().replaceAll("[ \\t\\r\\n\\f]+", " ").strip();
-                if (!words.isEmpty()) {
-                    // Two texts side by side were divided by a comment or a script, which nobody sees.
-                    if (!parts.isEmpty() && parts.getLast().tag().isEmpty() && parts.getLast().depth() == depth
-                            && isNeighbour(text)) {
-                        words = parts.removeLast().text() + " " + words;
-                    }
-                    parts.add(new Part(depth, "", Map.of(), words, null));
+    private static void collect(Node node, Part parent, List<Part> parts, Result result, String when) {
+        for (Node child : node.childNodes()) {
+            switch (child) {
+                case TextNode text -> collectText(text, parent, parts);
+                case DataNode style -> parts.add(text(parent, spaced(style.getWholeData())));
+                case Element script when "script".equals(script.normalName()) ->
+                        result.scripts().add(when + ": script " + describe(script));
+                case Element element when isForScriptsOnly(element) -> {
+                    // It shows nothing.
                 }
-            } else if (node instanceof DataNode style) {
-                parts.add(new Part(depth, "", Map.of(), style.getWholeData().replaceAll("\\s+", " ").strip(), null));
-            } else if (node instanceof Element element) {
-                if ("script".equals(element.normalName())) {
-                    scripts.add(when + ": script " + describe(element));
-                } else if (!isForScriptsOnly(element)) {
-                    parts.add(new Part(depth, element.normalName(), attributes(element), "", element));
-                    collect(element, depth + 1, parts, scripts, when);
+                case Element element -> {
+                    Part part = new Part(parent, depthBelow(parent), element.normalName(), attributes(element), "", element);
+                    parts.add(part);
+                    collect(element, part, parts, result, when);
                 }
-            } else if (!(node instanceof Comment)) {
-                parts.add(new Part(depth, "", Map.of(), node.toString(), null));
+                case Comment _, DocumentType _ -> {
+                    // Nobody sees a comment, and the doctype is compared before.
+                }
+                default -> parts.add(text(parent, child.toString()));
             }
         }
+    }
+
+    private static void collectText(TextNode text, Part parent, List<Part> parts) {
+        String words = spaced(text.getWholeText());
+        if (words.isEmpty()) {
+            return;
+        }
+        // Two texts side by side were divided by a comment or a script, which nobody sees.
+        if (!parts.isEmpty() && parts.getLast().tag().isEmpty() && parts.getLast().parent() == parent && isNeighbour(text)) {
+            words = parts.removeLast().text() + " " + words;
+        }
+        parts.add(text(parent, words));
+    }
+
+    private static Part text(Part parent, String words) {
+        return new Part(parent, depthBelow(parent), "", Map.of(), words, null);
+    }
+
+    private static int depthBelow(Part parent) {
+        return parent == null ? 0 : parent.depth() + 1;
+    }
+
+    /** A space that does not break is a character of its own. */
+    private static String spaced(String text) {
+        return text.replaceAll("[ \\t\\r\\n\\f]+", " ").strip();
     }
 
     /** Whether only comments, scripts and spaces are between this text and the one before it. */
@@ -226,94 +311,159 @@ public final class PageComparison {
                 + (functions.isEmpty() ? ": " + cut(code, 80) : ", functions " + String.join(" ", functions));
     }
 
-    /** Whether the user sees the same in both. */
-    private static boolean isSame(Part old, Part now) {
-        if (old.depth() != now.depth() || !old.tag().equals(now.tag()) || !old.text().equals(now.text())) {
-            return false;
+    /** Puts the parts of two pages side by side and says what has no counterpart, or another place. */
+    private static final class Alignment {
+        private final List<Part> old;
+        private final List<Part> now;
+        private final Result result;
+        /** A part of the old page to the one of the new page, and back. */
+        private final Map<Part, Part> pairs = new IdentityHashMap<>();
+        private final Map<Part, Part> others = new IdentityHashMap<>();
+        private final Set<Element> newButtons = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        Alignment(List<Part> old, List<Part> now, Result result) {
+            this.old = old;
+            this.now = now;
+            this.result = result;
         }
-        Set<String> names = new TreeSet<>(old.attributes().keySet());
-        names.addAll(now.attributes().keySet());
-        for (String name : names) {
-            String was = old.attributes().get(name);
-            String is = now.attributes().get(name);
-            boolean isForScripts = name.matches("on[a-z]+") || was == null && name.startsWith("data-")
-                    || was == null && FOR_THE_KEYBOARD.contains(name)
-                    || was != null && isScript(was) && (is == null || !isScript(is))
-                    || "href".equals(name) && old.isLinkForAScript();
-            if (!isForScripts && !Objects.equals(was, is)) {
+
+        void run() {
+            int start = 0;
+            while (start < old.size() && start < now.size() && isSame(old.get(start), now.get(start))) {
+                pair(old.get(start), now.get(start));
+                start++;
+            }
+            int oldEnd = old.size();
+            int nowEnd = now.size();
+            while (oldEnd > start && nowEnd > start && isSame(old.get(oldEnd - 1), now.get(nowEnd - 1))) {
+                oldEnd--;
+                nowEnd--;
+                pair(old.get(oldEnd), now.get(nowEnd));
+            }
+            alignMiddle(old.subList(start, oldEnd), now.subList(start, nowEnd));
+            old.stream().filter(pairs::containsKey).forEach(part -> describePair(part, pairs.get(part)));
+        }
+
+        private void pair(Part before, Part after) {
+            pairs.put(before, after);
+            others.put(after, before);
+        }
+
+        /** The nearest element around a part that both pages have. */
+        private static Part paired(Part around, Map<Part, Part> known) {
+            Part next = around;
+            while (next != null && !known.containsKey(next)) {
+                next = next.parent();
+            }
+            return next;
+        }
+
+        private void alignMiddle(List<Part> was, List<Part> is) {
+            if (was.size() > ALIGNED || is.size() > ALIGNED) {
+                result.differences().add("The pages differ in " + was.size() + " and " + is.size() + " lines. The first ones:");
+                was.stream().limit(SHOWN).forEach(part -> result.differences().add("- " + part));
+                is.stream().limit(SHOWN).forEach(part -> result.differences().add("+ " + part));
+                return;
+            }
+            // The length of the longest common sequence from each pair of places to the end.
+            int[][] common = new int[was.size() + 1][is.size() + 1];
+            for (int i = was.size() - 1; i >= 0; i--) {
+                for (int j = is.size() - 1; j >= 0; j--) {
+                    common[i][j] = isSame(was.get(i), is.get(j)) ? common[i + 1][j + 1] + 1
+                            : Math.max(common[i + 1][j], common[i][j + 1]);
+                }
+            }
+            int i = 0;
+            int j = 0;
+            while (i < was.size() || j < is.size()) {
+                if (i < was.size() && j < is.size() && isSame(was.get(i), is.get(j))) {
+                    pair(was.get(i++), is.get(j++));
+                } else if (j == is.size() || i < was.size() && common[i + 1][j] >= common[i][j + 1]) {
+                    gone(was.get(i++));
+                } else {
+                    added(is.get(j++));
+                }
+            }
+        }
+
+        private void gone(Part part) {
+            if (part.wasAroundForTheLook()) {
+                result.looks(part.look(), "nothing");
+            } else {
+                result.differences().add("- " + part);
+            }
+        }
+
+        private void added(Part part) {
+            if (!part.isNewAround()) {
+                result.differences().add("+ " + part);
+                return;
+            }
+            result.looks("nothing", part.look());
+            if ("button".equals(part.tag())) {
+                newButtons.add(part.element());
+            }
+        }
+
+        /** Whether both say and do the same. */
+        private static boolean isSame(Part old, Part now) {
+            boolean isButtonNow = old.isLinkForAScript() && "button".equals(now.tag());
+            if (!old.text().equals(now.text()) || !isButtonNow
+                    && !INSTEAD.getOrDefault(old.tag(), old.tag()).equals(INSTEAD.getOrDefault(now.tag(), now.tag()))) {
                 return false;
             }
-        }
-        return true;
-    }
-
-    private static void align(List<Part> old, List<Part> now, List<String> differences, List<String> toCheck, List<String> scripts) {
-        int start = 0;
-        while (start < old.size() && start < now.size() && isSame(old.get(start), now.get(start))) {
-            pair(old.get(start), now.get(start), toCheck, scripts);
-            start++;
-        }
-        int oldEnd = old.size();
-        int nowEnd = now.size();
-        while (oldEnd > start && nowEnd > start && isSame(old.get(oldEnd - 1), now.get(nowEnd - 1))) {
-            oldEnd--;
-            nowEnd--;
-            pair(old.get(oldEnd), now.get(nowEnd), toCheck, scripts);
-        }
-        List<Part> was = old.subList(start, oldEnd);
-        List<Part> is = now.subList(start, nowEnd);
-        if (was.isEmpty() && is.isEmpty()) {
-            return;
-        }
-        if (start > 0) {
-            differences.add("  " + old.get(start - 1));
-        }
-        if (was.size() > ALIGNED || is.size() > ALIGNED) {
-            differences.add("The pages differ in " + was.size() + " and " + is.size() + " lines. The first ones:");
-            was.stream().limit(SHOWN).forEach(part -> differences.add("- " + part));
-            is.stream().limit(SHOWN).forEach(part -> differences.add("+ " + part));
-            return;
-        }
-        // The length of the longest common sequence from each pair of places to the end.
-        int[][] common = new int[was.size() + 1][is.size() + 1];
-        for (int i = was.size() - 1; i >= 0; i--) {
-            for (int j = is.size() - 1; j >= 0; j--) {
-                common[i][j] = isSame(was.get(i), is.get(j)) ? common[i + 1][j + 1] + 1
-                        : Math.max(common[i + 1][j], common[i][j + 1]);
+            Set<String> names = new TreeSet<>(old.attributes().keySet());
+            names.addAll(now.attributes().keySet());
+            for (String name : names) {
+                String was = old.attributes().get(name);
+                String is = now.attributes().get(name);
+                boolean mayDiffer = FOR_THE_LOOK.contains(name) || isForScripts(name, was, is)
+                        || was == null && isForTheLookOrAccess(name)
+                        || "href".equals(name) && old.isLinkForAScript()
+                        || "type".equals(name) && isButtonNow;
+                if (!mayDiffer && !Objects.equals(was, is)) {
+                    return false;
+                }
             }
+            return true;
         }
-        int i = 0;
-        int j = 0;
-        while (i < was.size() || j < is.size()) {
-            if (i < was.size() && j < is.size() && isSame(was.get(i), is.get(j))) {
-                pair(was.get(i++), is.get(j++), toCheck, scripts);
-            } else if (j == is.size() || i < was.size() && common[i + 1][j] >= common[i][j + 1]) {
-                differences.add("- " + was.get(i++));
-            } else {
-                differences.add("+ " + is.get(j++));
-            }
-        }
-    }
 
-    private static void pair(Part old, Part now, List<String> toCheck, List<String> scripts) {
-        if (old.tag().isEmpty()) {
-            return;
+        private static boolean isForScripts(String name, String was, String is) {
+            if (was == null) {
+                return name.startsWith("data-") || name.matches("on[a-z]+");
+            }
+            return name.matches("on[a-z]+") || isScript(was) && (is == null || !isScript(is));
         }
-        Map<String, String> was = old.handlers();
-        Map<String, String> is = now.handlers();
-        if (old.isLinkForAScript() && !old.attributes().get("href").equals(now.attributes().get("href"))) {
-            scripts.add("link " + old.name() + ": " + old.attributes().get("href") + " -> " + now.attributes().get("href"));
+
+        private void describePair(Part before, Part after) {
+            Part around = paired(before.parent(), pairs);
+            if ((around == null ? null : pairs.get(around)) != paired(after.parent(), others)) {
+                result.differences().add("moved " + before.toString().strip() + ": was in " + before.parent().name() + ", is in "
+                        + after.parent().name());
+            }
+            if (before.tag().isEmpty()) {
+                return;
+            }
+            result.looks(before.look(), after.look());
+            if (before.isLinkForAScript() && !before.attributes().get("href").equals(after.attributes().get("href"))) {
+                result.scripts().add("link " + before.name() + ": " + before.attributes().get("href") + " -> "
+                        + after.attributes().getOrDefault("href", "a button"));
+            }
+            before.handlers().forEach((event, code) -> describeHandler(before, after, event, code));
         }
-        for (Map.Entry<String, String> handler : was.entrySet()) {
-            String successor = is.get(handler.getKey());
-            scripts.add("handler " + old.name() + " " + handler.getKey() + ": " + cut(handler.getValue(), 90)
+
+        private void describeHandler(Part before, Part after, String event, String code) {
+            String successor = after.handlers().get(event);
+            result.scripts().add("handler " + before.name() + " " + event + ": " + cut(code, 90)
                     + " -> " + (successor == null ? "?" : successor));
-            boolean isStarted = "load".equals(handler.getKey()) && now.attributes().containsKey("data-start");
-            boolean leads = old.isLinkForAScript() && !"#".equals(now.attributes().getOrDefault("href", "#"));
-            boolean doesNothing = handler.getValue().matches("(?i)\\s*javascript:\\s*(?:void\\s*\\(?\\s*0\\s*\\)?)?\\s*;?\\s*");
-            if (successor == null && !isStarted && !leads && !doesNothing) {
-                toCheck.add(old.name() + " had on" + handler.getKey() + "=\"" + cut(handler.getValue(), 90)
-                        + "\" and names no action now");
+            boolean isStarted = "load".equals(event) && after.attributes().containsKey("data-start");
+            boolean leads = before.isLinkForAScript() && !"#".equals(after.attributes().getOrDefault("href", "#"));
+            boolean doesNothing = code.replaceAll("[\\s;]", "").matches("(?i)javascript:(?:void\\(?0\\)?)?");
+            // The content of a cell can be a button now, and a picture can be in one.
+            boolean isButton = "click".equals(event) && (newButtons.contains(after.element().parent())
+                    || after.element().select("button").stream().anyMatch(newButtons::contains));
+            if (successor == null && !isStarted && !leads && !doesNothing && !isButton) {
+                result.toCheck().add(before.name() + " had on" + event + "=\"" + cut(code, 90) + "\" and names no action now");
             }
         }
     }
@@ -331,6 +481,7 @@ public final class PageComparison {
 
     static boolean report(Map<String, PageRecording> before, Map<String, PageRecording> after, Appendable out) throws IOException {
         int same = 0;
+        int looks = 0;
         Set<String> names = new TreeSet<>(before.keySet());
         names.addAll(after.keySet());
         for (String name : names) {
@@ -343,18 +494,24 @@ public final class PageComparison {
             Result result = compare(old, now);
             boolean isSame = result.differences().isEmpty();
             same += isSame ? 1 : 0;
+            looks += result.look().isEmpty() ? 0 : 1;
             out.append(isSame ? "same      " : "DIFFERENT ").append(name).append("  ").append(cut(now.request(), 160)).append('\n');
-            for (String line : result.differences()) {
-                out.append("    ").append(line).append('\n');
-            }
-            for (String line : result.toCheck()) {
-                out.append("    CHECK ").append(line).append('\n');
-            }
-            for (String line : result.scripts()) {
+            for (String line : lines(result)) {
                 out.append("    ").append(line).append('\n');
             }
         }
-        out.append(String.valueOf(same)).append(" of ").append(String.valueOf(names.size())).append(" answers show the same\n");
+        out.append(same + " of " + names.size() + " answers say and do the same\n");
+        if (looks > 0) {
+            out.append(looks + " have other elements or attributes for the look (LOOK): compare the pictures with scripts/compare-page-look.js\n");
+        }
         return same == names.size() && !names.isEmpty();
+    }
+
+    private static List<String> lines(Result result) {
+        List<String> lines = new ArrayList<>(result.differences());
+        result.toCheck().forEach(line -> lines.add("CHECK " + line));
+        result.look().forEach((change, times) -> lines.add("LOOK " + times + "x " + change));
+        lines.addAll(result.scripts());
+        return lines;
     }
 }
