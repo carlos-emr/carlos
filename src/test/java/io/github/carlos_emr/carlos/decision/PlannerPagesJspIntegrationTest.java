@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.commn.model.Desaprisk;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -61,6 +62,9 @@ class PlannerPagesJspIntegrationTest {
     private static final List<DesAnnualReviewPlan> ANNUAL_PLANS = new ArrayList<>();
     private static final List<Desaprisk> ANTENATAL_PLANS = new ArrayList<>();
     private static final Map<String, String> SETTINGS = new HashMap<>();
+
+    /** A list in the encoding that it names. Its accent is no valid UTF-8. */
+    private static final String LATIN_LIST = "<?xml version='1.0' encoding='ISO-8859-1'?><checklist>FAKE \u00e9lan</checklist>";
 
     @TempDir
     static Path directory;
@@ -310,5 +314,34 @@ class PlannerPagesJspIntegrationTest {
         assertThat(page.expectFirst("[role=alert]").text()).contains("symbolic link");
         assertThat(page.select("input[type=submit]")).isEmpty();
         assertThat(page.select("textarea[readonly]")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({RISK_EDITOR + ", desantenatalplannerrisks_99_12.xml",
+            CHECKLIST_EDITOR + ", desantenatalplannerchecklist_99_12.xml"})
+    void shouldAskForUtf8_whereTheAntenatalListHasAnotherEncoding(String editor, String file) throws Exception {
+        Files.writeString(documents.resolve(file), LATIN_LIST, StandardCharsets.ISO_8859_1);
+
+        Document page = open(editor);
+
+        assertThat(page.expectFirst("[role=alert]").text()).contains("UTF-8");
+        assertThat(page.select("input[type=submit]")).isEmpty();
+        assertThat(page.expectFirst("textarea[readonly]").wholeText()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/decision/annualreview/riskedit, desannualreviewplannerrisk.xml",
+            "/decision/annualreview/checklistedit, desannualreviewplannerriskchecklist.xml"})
+    void shouldAskForUtf8_whereTheAnnualListHasAnotherEncoding(String editor, String file) throws Exception {
+        Path lists = Files.createDirectories(directory.resolve("annual"));
+        Path list = Files.writeString(lists.resolve(file), LATIN_LIST, StandardCharsets.ISO_8859_1);
+        try {
+            JspRenderServer.RenderedPage page = server.open(editor).render(_ -> { });
+
+            assertThat(page.document().expectFirst("[role=alert]").text()).contains("UTF-8");
+            assertThat(page.document().select("textarea, input[type=submit]")).isEmpty();
+        } finally {
+            Files.delete(list);
+        }
     }
 }

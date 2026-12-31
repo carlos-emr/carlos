@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.decision;
 
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -184,8 +185,14 @@ public class AntenatalPlannerController {
     }
 
     private static void openList(String fileName, HttpServletRequest request, Model model) throws IOException {
-        model.addAttribute("xml", AntenatalConfigLocation.read(fileName, request.getServletContext()));
         model.addAttribute("readOnlyReason", AntenatalConfigLocation.readOnlyReason(fileName));
+        try {
+            model.addAttribute("xml", AntenatalConfigLocation.read(fileName, request.getServletContext()));
+        } catch (CharacterCodingException anotherEncoding) {
+            // The planner reads the encoding that the document names. The editor stores UTF-8 and must not guess.
+            model.addAttribute("readOnlyReason", "The configured list is not stored in UTF-8, so it cannot be edited here. "
+                    + "Convert the file to UTF-8 first.");
+        }
     }
 
     /** Shows the editor again with the refused text, so that nobody has to type it twice. */
