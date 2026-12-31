@@ -354,9 +354,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         } catch (NumberFormatException _) {
             throw new SecurityException("missing required patient scope for issue write");
         }
+        // Two refusals, so each names the object that was missing: a user without demographic read was told
+        // they lacked _casemgmt.issues, which their administrator could not fix by granting it.
         if (user == null || patient <= 0
-                || !securityInfoManager.hasPrivilege(user, "_demographic", "r", demographicNo)
-                || !securityInfoManager.hasPrivilege(user, "_casemgmt.issues", "w", demographicNo)
+                || !securityInfoManager.hasPrivilege(user, "_demographic", "r", demographicNo)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(user, "_casemgmt.issues", "w", demographicNo)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(user, patient)) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
         }
@@ -1402,7 +1406,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String demographicNo = getDemographicNo(request);
 
-        if (!hasNoteLock(demographicNo)) {
+        CasemgmtNoteLock chartLock = heldNoteLock(demographicNo);
+        if (chartLock == null) {
             logger.debug("JSON note save skipped because note lock is not held for demographic {}",
                     LogSafe.sanitize(demographicNo));
             return null;
@@ -1544,7 +1549,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         try {
-            note = caseManagementMgr.saveNoteRevision(cpp, note, providerNo, null, null, null).note();
+            CaseManagementCPP summary = cpp;
+            CaseManagementNote submitted = note;
+            note = saveWhileHoldingNoteLock(chartLock,
+                    () -> caseManagementMgr.saveNoteRevision(summary, submitted, providerNo, null, null, null)).note();
+        } catch (NoteLockLostException lost) {
+            return null;
         } catch (RuntimeException e) {
             if (StaleNoteRevisionException.isConflict(e)) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -1618,7 +1628,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         String demo = getDemographicNo(request);
 
-        if (!hasNoteLock(demo)) {
+        CasemgmtNoteLock chartLock = heldNoteLock(demo);
+        if (chartLock == null) {
             logger.debug("issueNoteSave rejected: no valid lock for demographic {}", demo);
             return "windowCloseError";
         }
@@ -1951,10 +1962,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         List<CaseManagementNoteExt> submittedExtensions = readSubmittedCppExtensions(extNames, extKeys);
         String savedStr;
         try {
-            var savedRevision = caseManagementMgr.saveCppNoteRevision(
-                    note, userName, lastSavedNoteString, notePositions, submittedExtensions);
+            CaseManagementNote submitted = note;
+            var savedRevision = saveWhileHoldingNoteLock(chartLock, () -> caseManagementMgr.saveCppNoteRevision(
+                    submitted, userName, lastSavedNoteString, notePositions, submittedExtensions));
             note = savedRevision.note();
             savedStr = savedRevision.legacyChartText();
+        } catch (NoteLockLostException lost) {
+            return "windowCloseError";
         } catch (RuntimeException e) {
             if (!StaleNoteRevisionException.isConflict(e)) throw e;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -3028,26 +3042,38 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      * @return boolean true if this session owns the lock, false otherwise
      */
     private boolean hasNoteLock(String demo) {
+        return heldNoteLock(demo) != null;
+    }
+
+    /** Return the observed row so the save can recheck ownership under a database lock. */
+    private CasemgmtNoteLock heldNoteLock(String demo) {
         HttpSession session = request.getSession();
         CasemgmtNoteLock casemgmtNoteLockSession = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session lock keyed by demographic scope
         try {
             if (casemgmtNoteLockSession == null) {
-                return false;
+                return null;
             }
             CasemgmtNoteLock casemgmtNoteLock = casemgmtNoteLockDao.find(casemgmtNoteLockSession.getId());
             String currentSessionId = session.getId();
             if (casemgmtNoteLock == null || !Objects.equals(currentSessionId, casemgmtNoteLock.getSessionId())) {
-                return false;
+                return null;
             }
             if (!Objects.equals(currentSessionId, casemgmtNoteLockSession.getSessionId())) {
                 replaceCachedNoteLockIfCurrent(session, "casemgmtNoteLock" + demo, casemgmtNoteLockSession,
                         casemgmtNoteLock);
             }
-            return true;
+            return casemgmtNoteLock;
         } catch (Exception e) {
             logger.warn("Lock check failed unexpectedly ({})", e.getClass().getSimpleName());
-            return false;
+            return null;
         }
+    }
+
+    /** A CPP revision is a separate note. Keep the chart lock on the encounter it protects. */
+    private <T> T saveWhileHoldingNoteLock(CasemgmtNoteLock chartLock, java.util.concurrent.Callable<T> save)
+            throws Exception {
+        Long encounter = chartLock.getNoteId();
+        return caseManagementMgr.saveWithOwnedNoteLock(chartLock, save, saved -> encounter);
     }
 
     private void releaseNoteLock(String providerNo, Integer demographicNo, Long noteId) {

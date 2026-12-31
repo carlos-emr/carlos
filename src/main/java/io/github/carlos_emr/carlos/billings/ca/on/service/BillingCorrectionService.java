@@ -672,7 +672,7 @@ public class BillingCorrectionService {
     }
 
     /** The posted lines of a correction, read and checked before anything is written. */
-    private record LineCorrection(String dx, Date serviceDate, List<PostedRow> rows, List<BillingONItem> removed) {
+    private record LineCorrection(Date serviceDate, List<PostedRow> rows, List<BillingONItem> removed) {
     }
 
     /**
@@ -704,11 +704,15 @@ public class BillingCorrectionService {
         if (bCh1.getBillingItems().isEmpty()) {
             return null;
         }
-        String dx = request.getParameter("xml_diagnostic_detail");
-        dx = dx == null ? "" : dx;
-        if (dx.length() > 2) {
-            dx = dx.substring(0, 3);
+        // The single diagnosis input displays the last active line. Only an explicit change
+        // to that value applies to all lines. Compare against the same ordered items as the JSP.
+        String displayedDx = active.isEmpty() ? "" : nullToEmpty(active.getLast().getDx());
+        String postedDx = request.getParameter("xml_diagnostic_detail");
+        String dx = postedDx == null ? displayedDx : postedDx.trim();
+        if (dx.length() > 4) {
+            throw new BillingValidationException("Bill correction rejected: diagnosis exceeds four characters.");
         }
+        boolean diagnosisChanged = !dx.equals(displayedDx.trim());
 
         String serviceDateStr = request.getParameter("xml_appointment_date");
         // A blank date parses to null: a bill with no billing date (an OSCAR 19 row) posts one.
@@ -804,7 +808,7 @@ public class BillingCorrectionService {
             bItem.setServiceCount(unit);
             bItem.setFee(fee);
             bItem.setServiceDate(serviceDate);
-            bItem.setDx(dx);
+            bItem.setDx(stored != null && !diagnosisChanged ? stored.getDx() : dx);
             bItem.setStatusStrict(itemStatus);
             bItem.setCh1Id(bCh1.getId());
             bItem.setTranscId(bCh1.getTranscId());
@@ -815,7 +819,7 @@ public class BillingCorrectionService {
             }
         }
         List<BillingONItem> removed = active.stream().filter(stored -> !kept.contains(stored)).toList();
-        return new LineCorrection(dx, serviceDate, rows, removed);
+        return new LineCorrection(serviceDate, rows, removed);
     }
 
     /** A header edit may keep an existing Ministry line with legacy whole units. */
@@ -953,10 +957,10 @@ public class BillingCorrectionService {
      * changed or deleted line's old values go to the audit trail first.
      */
     private void applyLineCorrection(BillingONCHeader1 bCh1, LineCorrection lines, Locale locale) {
-        String dx = lines.dx();
         Date serviceDate = lines.serviceDate();
         for (PostedRow row : lines.rows()) {
             BillingONItem bItemCurrent = row.item();
+            String dx = bItemCurrent.getDx();
             BillingONItem bItemExisting = row.stored();
             if (bItemExisting != null) {
                 boolean wasSettled = BillingONItem.SETTLED.equals(bItemExisting.correctionStatus());

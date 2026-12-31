@@ -63,6 +63,9 @@ public final class ViewBillingCorrectionReview2Action extends ActionSupport {
             request.setAttribute("correctionError", Boolean.TRUE);
             return ERROR;
         }
+        BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo,
+                SpringUtils.getBean(BillingCorrectionSubmitService.class),
+                ViewBillingCorrectionValid2Action.invoiceNumber(correction.data().getBilling_no()));
         // The names the review page's jsp:useBean declarations look up, in request scope.
         request.setAttribute("billing", correction.billing());
         request.setAttribute("billingDataBean", correction.data());

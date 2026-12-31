@@ -69,6 +69,7 @@ patient scope — identifiers only, never clinical content.
 | `LabUploadWs` | `uploadPDF`, `uploadDocumentReference` | Also `_edoc w` |
 | `ProgramWs` | `getAllPrograms` | `_pmm.programList r`, with the caller’s program domain applied unless the caller holds `_admin r` |
 | `ProgramWs` | `getAllProgramProviders` | `_pmm.staffList r`, with the caller’s program domain applied unless the caller holds `_admin r` |
+| `ProviderWs` | `getProviders`, `getProviders2` | `_admin r`. All provider transfers omit comments, which can contain SLP credentials. |
 | `ProviderWs` | `getLoggedInProviderTransfer` | `_pref r` |
 | `ProviderWs` | `getProviderProperties` | `_pref r` for self-reads; `_admin r` for cross-provider reads |
 | `FacilityWs` | `getAllFacilities` | `_admin r` |
@@ -133,7 +134,5 @@ that needs a grant, and the entry names the object and privilege it was refused.
 
 Policy for these was not clear enough to fix in this pass, and they remain unguarded:
 
-- `ProviderWs.getProviders(...)` and `ProviderWs.getProviders2(...)` — whether the provider directory should be admin-only or readable
-  by any authenticated provider.
 - `FacilityWs.getDefaultFacility()` and the deprecated `getDefaultFacilities()` alias — whether
   default-facility reads should be admin-only or tied to authenticated facility membership.

@@ -137,6 +137,57 @@ final class MaximumDoseValidator {
 
     private SigDoubt checkSpans(List<StepSpan> spans, ExactAmount totalDays, SigPhrase.Maximum maximum,
                                 DayOfWeek firstDay, boolean openLength, boolean singleStep) {
+        if (maximum.perSite() == null) {
+            return checkAmounts(spans, totalDays, maximum, firstDay, openLength, singleStep);
+        }
+        // Keep the original timeline (including gaps) and evaluate each side independently.
+        SigDoubt verdict = null;
+        for (Site.Side side : List.of(Site.Side.LEFT, Site.Side.RIGHT)) {
+            List<StepSpan> selected = new ArrayList<>();
+            for (StepSpan span : spans) {
+                StepSpan part = forSide(span, maximum.perSite(), side);
+                if (part == null) {
+                    return SigDoubt.MAXIMUM_NOT_COMPARABLE;
+                }
+                if (!part.step().doses().isEmpty()) {
+                    selected.add(part);
+                }
+            }
+            SigDoubt result = checkAmounts(selected, totalDays, maximum, firstDay, openLength, singleStep);
+            if (result == SigDoubt.OVER_MAXIMUM || result == SigDoubt.DOSE_OVER_MAXIMUM) {
+                return result;
+            }
+            if (result != null) {
+                verdict = result;
+            }
+        }
+        return verdict;
+    }
+
+    private static StepSpan forSide(StepSpan span, Site.Organ organ, Site.Side side) {
+        SigReading.Step step = span.step();
+        List<SigReading.TimedDose> doses = new ArrayList<>();
+        List<UnitCount> units = new ArrayList<>();
+        for (int i = 0; i < step.doses().size(); i++) {
+            SigReading.TimedDose timed = step.doses().get(i);
+            Site site = timed.site();
+            if (site == null || site.organ() != organ || site.places() == Site.UNKNOWN
+                    || timed.wholeDose() && site.places() > 1) {
+                return null;
+            }
+            if (!site.side().isCertain() || site.side() == side) {
+                doses.add(new SigReading.TimedDose(timed.dose(), timed.schedule(), new Site(organ, 1, side),
+                        false, timed.condition(), timed.division()));
+                units.add(span.units().get(i));
+            }
+        }
+        var selected = new SigReading.Step(doses, step.course(), step.doseCount(), step.counted(),
+                step.relation(), step.startDay());
+        return new StepSpan(selected, span.start(), span.end(), units);
+    }
+
+    private SigDoubt checkAmounts(List<StepSpan> spans, ExactAmount totalDays, SigPhrase.Maximum maximum,
+                                  DayOfWeek firstDay, boolean openLength, boolean singleStep) {
         if (spans.isEmpty()) {
             return null;
         }
@@ -190,7 +241,8 @@ final class MaximumDoseValidator {
                 && isLessThanOneDose(query.spans(), maximum, query.ingredient(), query.bareAsUnits())) {
             return SigDoubt.DOSE_OVER_MAXIMUM;
         }
-        SigDoubt overDoubt = maximum.days() == 0 && (query.singleStep() || maximum.unit() == DoseUnit.UNSTATED)
+        SigDoubt overDoubt = maximum.days() == 0 && !maximum.perPhase()
+                && (query.singleStep() || maximum.unit() == DoseUnit.UNSTATED)
                 ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM;
         if (maximum.days() == 0 && !query.openLength()) {
             return checkWholeCourse(query, overDoubt);
@@ -862,9 +914,19 @@ final class MaximumDoseValidator {
             return null;
         }
         SigReading.TimedDose dose = step.doses().getFirst();
+        int places = placesOf(dose);
+        if (places > 1 && maxima.stream().anyMatch(limit -> limit.perSite() != dose.site().organ())) {
+            return null;
+        }
+        ExactAmount allowed = allowedPerSite(step, dose, resolved, maxima, first);
+        return allowed == null ? null : allowed.times(places);
+    }
+
+    private ExactAmount allowedPerSite(SigReading.Step step, SigReading.TimedDose dose, UnitCount resolved,
+                                       List<SigPhrase.Maximum> maxima, DayOfWeek first) {
         boolean open = dose.dose() != null && resolved != null && !resolved.max().isZero()
                 && step.course() != null && step.doseCount() == 0
-                && (dose.site() == null || dose.site().places() == 1);
+                && (dose.site() == null || dose.site().places() == 1 || !dose.wholeDose() && dose.site().places() > 1);
         if (!open) {
             return null;
         }

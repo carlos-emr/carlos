@@ -8,7 +8,9 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import Mock, patch
 
@@ -335,21 +337,48 @@ class SonarReliabilityReportTest(unittest.TestCase):
         self.assertIn("SONAR_INCLUDE_MAINTAINABILITY: 'true'", post_analysis)
         self.assertNotIn("if ! python3 scripts/sonar_reliability_report.py", workflow)
 
-    def test_workflow_releases_test_memory_before_starting_the_scanner(self):
+    def test_workflow_compiles_without_repeating_the_h2_suite_before_scanning(self):
         root = Path(__file__).resolve().parents[1]
-        steps = (root / ".github/workflows/sonarcloud.yml").read_text().split("\n      - name: ")
-        builds = [step for step in steps if "mvn -B verify" in step]
-        scans = [step for step in steps if "org.sonarsource.scanner.maven:sonar-maven-plugin:" in step]
-        self.assertTrue(builds)
-        self.assertTrue(scans)
-        for scan in scans:
-            for build in builds:
-                self.assertLess(steps.index(build), steps.index(scan), "scanner must start after the test JVMs exit")
-                self.assertIn("-Dtest.forkCount=2", build)
-            self.assertNotIn("-Dsonar.scanner.javaOpts=", scan)
-            self.assertIn("-Dsonar.scanner.responseTimeout=300", scan)
-        heap = ET.parse(root / "pom.xml", forbid_dtd=True).findtext("{*}properties/{*}sonar.scanner.javaOpts")
-        self.assertEqual("-Xmx10g", heap)
+        workflow = (root / ".github/workflows/sonarcloud.yml").read_text()
+        self.assertIn("workflow_call:", workflow)
+        self.assertIn("artifact-ids: ${{ inputs.coverage-artifact-id }}", workflow)
+        self.assertNotIn("mvn -B verify", workflow)
+        self.assertNotIn("-Dmaven.test.failure.ignore", workflow)
+        steps = workflow.split("\n      - name: ")
+        build, = [step for step in steps if "mvn -B test-compile" in step]
+        scan, = [step for step in steps if "org.sonarsource.scanner.maven:sonar-maven-plugin:" in step]
+        self.assertLess(steps.index(build), steps.index(scan))
+        self.assertNotIn("SONAR_TOKEN", build)
+        self.assertNotIn("-Dsonar.scanner.javaOpts=", scan)
+        self.assertIn("-Dsonar.scanner.responseTimeout=300", scan)
+        self.assertIn("-Dsonar.qualitygate.wait=true", scan)
+        pom = ET.parse(root / "pom.xml", forbid_dtd=True)
+        self.assertEqual("-Xmx10g", pom.findtext("{*}properties/{*}sonar.scanner.javaOpts"))
+        self.assertEqual("${project.build.directory}/site/jacoco/jacoco.xml",
+                         pom.findtext("{*}properties/{*}sonar.coverage.jacoco.xmlReportPaths"))
+
+    def test_scanner_requires_the_full_h2_report_even_when_permission_coverage_exists(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/sonarcloud.yml").read_text()
+        step = workflow.split("- name: Install the H2 JaCoCo report for SonarCloud", 1)[1].split("\n      - name:", 1)[0]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            def install():
+                return subprocess.run(["bash", "-e", "-c", script], cwd=directory, capture_output=True,
+                                      env={**os.environ, "RUNNER_TEMP": directory})
+
+            artifact = Path(directory) / "sonar-coverage"
+            permission = artifact / "ci-permission-reports/coverage/jacoco.xml"
+            permission.parent.mkdir(parents=True)
+            permission.write_text("<report name='permission'/>")
+            self.assertNotEqual(0, install().returncode)
+            h2 = artifact / "site/jacoco/jacoco.xml"
+            h2.parent.mkdir(parents=True)
+            h2.touch()
+            self.assertNotEqual(0, install().returncode)
+            h2.write_text("<report name='H2'/>")
+            self.assertEqual(0, install().returncode)
+            self.assertEqual(h2.read_bytes(), (Path(directory) / "target/site/jacoco/jacoco.xml").read_bytes())
 
 
 if __name__ == "__main__":

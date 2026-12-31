@@ -6003,15 +6003,24 @@ clinical profile or establish successful clinical publication.
 
 ### Coordinated workflow execution
 
-The six dedicated CDS CI workflows run their expensive jobs when a change matches
-`scripts/ci/cds-paths.txt` or the existing coordinated test-class inventory, **or on
-every pull request targeting `main`**, regardless of its changed files. The shared
-`cds-change-detection.yml` workflow compares the PR merge base with its head (or
-the before/after commits for existing push triggers), including deleted and renamed
-paths without a file-count cap. PRs retargeted to `main` are also checked. Existing
-manual triggers still run the full workflow. A failed comparison fails the selector
-instead of silently skipping tests. Keep the shared clinical, schema, configuration,
-build and harness dependencies in that path list when CDS acquires new dependencies.
+`cds-change-detection.yml` makes one decision for the native import, coordinated
+transfer, export byte-layer and installed browser/CLI checks. All four run on
+**every pull request targeting `main`**, including retargeted PRs. For other
+eligible PRs and pushes to `main` or `release/**`, they run when paths match
+`scripts/ci/cds-paths.txt` or the coordinated test-class inventory. The selector
+compares the PR merge base with its head or the before/after push commits. It
+includes deleted and renamed paths without a file-count cap. A failed comparison
+fails the selector. Keep the shared clinical, schema, configuration, build and
+harness dependencies in the inventory as they change. Native import, coordinated
+transfer and export byte-layer checks can also run individually by manual dispatch.
+
+The five installed import and four installed export performance profiles run
+on release tag pushes (`20*`) and weekly on the default branch. GitHub starts
+those schedules once the workflows are on the default branch. Scheduled runs
+measure that branch only. Release qualification requires the tagged candidate's
+own evidence. When changing `debian/carlos-ctl.pin`, update the literal companion
+commit in both performance workflows and `package-smoke.yml`. The harness checks
+the companion commit before building the package.
 
 `.github/workflows/cds-transfer.yml` partitions the entire reviewed coordinated
 inventory into import, export and shared jobs on separate fresh runners. Each job

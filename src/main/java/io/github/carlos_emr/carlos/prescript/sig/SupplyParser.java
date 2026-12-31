@@ -84,10 +84,13 @@ final class SupplyParser {
         // In a postfix limit the count belongs to the cap, never to a new administration.
         if (tokens.isNumber(i) && tokens.is(i + 2, "maximum", "max")) {
             AmountParser.Unit unit = amounts.unit(i + 1);
-            ScheduleParser.Period period = schedules.period(i + 3);
-            if (unit != null && unit.next() == i + 2 && period != null) {
-                return periodicMaximum(tokens.at(i).value().times(unit.scale()), unit.unit(), period);
+            if (unit != null && unit.next() == i + 2
+                    && (schedules.period(i + 3) != null || siteAt(i + 3) != null || phaseAt(i + 3))) {
+                return scopedMaximum(i, i + 3, tokens.at(i).value().times(unit.scale()), unit.unit(), false);
             }
+        }
+        if (tokens.is(i, "at") && tokens.is(i + 1, "most")) {
+            return dosesInTime(i + 2);                                            // "at most twice per day"
         }
         boolean upTo = tokens.is(i, "up") && tokens.is(i + 1, "to");
         int at = upTo ? i + 2 : afterMaximumWords(i);
@@ -101,31 +104,75 @@ final class SupplyParser {
             return null;                                                           // "no more than 5 days in a row"
         }
         boolean times = unit == null && tokens.is(next, "times", "time", "x");
-        int eachTime = times ? -1 : afterEachTime(next);
         next = afterDrugName(times ? next + 1 : next);
-        ScheduleParser.Period period = schedules.period(next);
-        if (upTo && (period == null || times || unit != null && unit.unit() == DoseUnit.DOSE)) {
+        if (upTo && (schedules.period(next) == null || times || unit != null && unit.unit() == DoseUnit.DOSE)) {
             // "up to 3 times a day" is a schedule, "up to 2 tabs" a dose
             return null;
         }
         ExactAmount amount = unit == null ? range.max() : range.max().times(unit.scale());
         DoseUnit counted = times ? DoseUnit.DOSE : unit == null ? DoseUnit.UNSTATED : unit.unit();
-        if (eachTime > 0) {
-            return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, SigPhrase.Maximum.ONE_DOSE), eachTime);
-        }
         boolean daily = false;
         for (int k = i; k < at; k++) {
             daily |= tokens.is(k, "daily");
         }
-        int days = period != null ? period.days() : daily ? 1 : 0;
-        if (days == 0 && tokens.is(next, "per") && tokens.is(next + 1, "course")) {
-            return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, 0, true), next + 2);
+        return scopedMaximum(i, next, amount, counted, daily);
+    }
+
+    /** Consume both denominators here so neither becomes a site or schedule of the prescribed dose. */
+    private PhraseMatch<SigPhrase.Maximum> scopedMaximum(int start, int next, ExactAmount amount, DoseUnit unit,
+                                                         boolean daily) {
+        Site.Organ site = siteAt(next);
+        int at = site == null ? next : next + 2;
+        boolean phase = phaseAt(at);
+        PhraseMatch<SigPhrase.Maximum> window = phase
+                ? new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, 0), at + 2)
+                : window(at, amount, unit, daily);
+        int end = window.next();
+        if (site == null) {
+            site = siteAt(end);
+            if (site != null) {
+                end += 2;
+            }
+        }
+        if (site == null && !phase) {
+            return window;
+        }
+        SigPhrase.Maximum max = window.phrase();
+        var scope = new SigPhrase.Maximum.Scope(site, phase, tokens.span(start, end));
+        return new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, max.days(), max.perCourse(),
+                max.rolling24Hours(), scope), end);
+    }
+
+    private Site.Organ siteAt(int at) {
+        if (!tokens.is(at, "per", "each", "/")) {
+            return null;
+        }
+        return switch (tokens.at(at + 1).word()) {
+            case "eye" -> Site.Organ.EYE;
+            case "ear" -> Site.Organ.EAR;
+            case "nostril" -> Site.Organ.NOSTRIL;
+            default -> null;
+        };
+    }
+
+    private boolean phaseAt(int at) {
+        return tokens.is(at, "per", "each", "/") && tokens.is(at + 1, "phase");
+    }
+
+    private PhraseMatch<SigPhrase.Maximum> window(int next, ExactAmount amount, DoseUnit unit, boolean daily) {
+        int eachTime = afterEachTime(next);
+        if (eachTime > 0) {
+            return new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, SigPhrase.Maximum.ONE_DOSE), eachTime);
+        }
+        if (tokens.is(next, "per") && tokens.is(next + 1, "course", "treatment")) {
+            return new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, 0, true), next + 2);
         }
         if (tokens.is(next, "per") && tokens.is(next + 1, "calendar") && tokens.is(next + 2, "day")) {
-            return new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, 1), next + 3);
+            return new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, 1), next + 3);
         }
-        return period == null ? new PhraseMatch<>(new SigPhrase.Maximum(amount, counted, days), next)
-                : periodicMaximum(amount, counted, period);
+        ScheduleParser.Period period = schedules.period(next);
+        return period == null ? new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, daily ? 1 : 0), next)
+                : periodicMaximum(amount, unit, period);
     }
 
     private PhraseMatch<SigPhrase.Maximum> periodicMaximum(ExactAmount amount, DoseUnit unit,
@@ -170,7 +217,7 @@ final class SupplyParser {
 
     /** The position after {@code per dose}, {@code at a time}, {@code at once}, or -1. */
     private int afterEachTime(int i) {
-        if (tokens.is(i, "per", "each", "/") && tokens.is(i + 1, "dose", "application", "time")) {
+        if (tokens.is(i, "per", "each", "/") && tokens.is(i + 1, "dose", "administration", "application", "time")) {
             return i + 2;
         }
         if (!tokens.is(i, "at")) {

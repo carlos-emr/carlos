@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -173,6 +174,7 @@ public class ScheduleDayDataLoader {
     private Map<Integer, String> loadPreventions(SecurityInfoManager.PrivilegeSnapshot access,
                                                  Map<Integer, Demographic> demographics, Set<String> warnings) {
         List<Demographic> permitted = new ArrayList<>();
+        Map<Integer, Optional<String>> results;
         try {
             demographics.forEach((patient, demographic) -> {
                 if (access.hasPrivilegeOrThrow("_prevention", SecurityInfoManager.READ, String.valueOf(patient))) {
@@ -186,19 +188,23 @@ public class ScheduleDayDataLoader {
             if (permitted.size() < demographics.size()) {
                 warnings.add("preventionsHidden");
             }
+            if (permitted.isEmpty()) {
+                return Map.of();
+            }
+            results = preventionManager.getWarningsForPatients(permitted);
         } catch (RuntimeException failure) {
             warn("preventions", failure, warnings);
             return Map.of();
         }
         Map<Integer, String> preventions = new HashMap<>();
         for (Demographic demographic : permitted) {
-            try {
-                String warning = preventionManager.getWarnings(demographic);
-                if (warning != null && !warning.isBlank()) {
-                    preventions.put(demographic.getDemographicNo(), warning);
-                }
-            } catch (RuntimeException failure) {
-                warn("preventions", failure, warnings);
+            Integer patient = demographic.getDemographicNo();
+            // Only a successful evaluation can say that nothing is due.
+            Optional<String> warning = results == null ? null : results.get(patient);
+            if (warning == null || warning.isEmpty()) {
+                warnings.add("preventions");
+            } else if (!warning.get().isBlank()) {
+                preventions.put(patient, warning.get());
             }
         }
         return preventions;

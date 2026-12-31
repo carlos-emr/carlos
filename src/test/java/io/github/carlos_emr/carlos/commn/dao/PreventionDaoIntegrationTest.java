@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -361,6 +362,39 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
             assertThat(mergedDao.findActiveByDemoId(null)).isEmpty();
             assertThat(mergedDao.hasUncertainPreventionDates(null)).isFalse();
             assertThat(mergedDao.findActiveByDemoIds(List.of())).isEmpty();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("schedule warning reads grow by batch for charts with one dose and no merge links")
+        void shouldBoundHistoryAndPrecisionQueries_whenScheduleSpansTwoBatches() {
+            var mergedDao = new PreventionMergedDemographicDaoImpl();
+            mergedDao.entityManager = entityManager;
+            List<Integer> patients = new ArrayList<>();
+            for (int patient = 30001; patient <= 30501; patient++) {
+                patients.add(patient);
+                createPrevention(patient, "Inf", java.sql.Date.valueOf("2025-10-15"), false, false);
+            }
+            entityManager.flush();
+            entityManager.clear();
+
+            var statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+            boolean enabled = statistics.isStatisticsEnabled();
+            statistics.setStatisticsEnabled(true);
+            try {
+                long before = statistics.getPrepareStatementCount();
+                var histories = mergedDao.findActiveByDemoIds(patients);
+                var doses = histories.values().stream().flatMap(List::stream).map(Prevention::getId).toList();
+                assertThat(doses).hasSize(501);
+                // Two merge lookups and two history reads, including extensions.
+                assertThat(statistics.getPrepareStatementCount() - before).isEqualTo(4);
+
+                partialDateDao.findFormatsByTableFieldAndIds(PartialDate.PREVENTION,
+                        PartialDate.PREVENTION_PREVENTIONDATE, doses);
+                assertThat(statistics.getPrepareStatementCount() - before).isEqualTo(6);
+            } finally {
+                statistics.setStatisticsEnabled(enabled);
+            }
         }
 
         @Test

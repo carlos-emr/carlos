@@ -397,6 +397,23 @@ var RxSigCard = (function () {
             }
         }
 
+        // Only mark a literal excerpt still present in the current directions. Keep
+        // abbreviated, stale and unrecognized translations as plain text.
+        function highlightDirections(status, rand) {
+            const message = status.textContent;
+            const start = message.indexOf('“');
+            const first = start < 0 ? message.indexOf('« ') : start;
+            if (first < 0) return;
+            const from = first + (start < 0 ? 2 : 1);
+            const to = message.lastIndexOf(start < 0 ? ' »' : '”');
+            if (to <= from) return;
+            const excerpt = message.slice(from, to);
+            if (!doc().getElementById('instructions_' + rand)?.value.includes(excerpt)) return;
+            const mark = doc().createElement('mark');
+            mark.textContent = excerpt;
+            status.replaceChildren(message.slice(0, from), mark, message.slice(to));
+        }
+
         function showRxCalculationState(card, rand) {
             if (!card) return;
             const errors = Object.keys(card._rxCalculationErrors || {});
@@ -414,6 +431,7 @@ var RxSigCard = (function () {
                         : (pending ? status.dataset.pending
                             : ((card._rxPolicy || []).join(' ')
                                 || (card._rxQuantityNotice ?? status.dataset.quantityNotice ?? ''))));
+                if (!blocked) highlightDirections(status, rand);
             }
             const retry = doc().getElementById('rxCalculationRetry_' + rand);
             if (retry) {

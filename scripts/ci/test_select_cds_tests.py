@@ -137,6 +137,57 @@ class CdsSelectionTest(unittest.TestCase):
         self.assertIn('**skip**', summary.read_text())
 
 
+class CdsWorkflowTest(unittest.TestCase):
+    @staticmethod
+    def workflow(name):
+        return (ROOT / '.github/workflows' / f'cds-{name}.yml').read_text()
+
+    def test_one_branch_decision_controls_all_functional_workflows(self):
+        parent = self.workflow('change-detection')
+        self.assertIn('types: [opened, synchronize, reopened, edited]', parent)
+        self.assertIn("push:\n    branches: [main, 'release/**']", parent)
+        self.assertEqual(1, parent.count('run: python3 scripts/ci/select-cds-tests.py'))
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", parent)
+        # Metadata edits neither replace the current PR run nor schedule another.
+        retarget = "github.event.action != 'edited' || github.event.changes.base.ref.from != ''"
+        self.assertIn(f'({retarget}) && github.event.pull_request.number || github.run_id', parent)
+        self.assertIn('if: ' + retarget, parent)
+        self.assertNotIn('workflow_dispatch:', parent)
+        children = ['import-native', 'transfer', 'export-resources', 'export-installed']
+        self.assertCountEqual(children, re.findall(
+            r"    needs: changes\n    if: needs.changes.outputs.run-tests == 'true'\n"
+            r"    uses: \./\.github/workflows/cds-([\w-]+)\.yml", parent))
+        for name in children:
+            with self.subTest(name=name):
+                workflow = self.workflow(name)
+                self.assertIn('  workflow_call:', workflow)
+                self.assertNotIn('  pull_request:', workflow)
+                self.assertNotIn('branches:', workflow)
+                self.assertNotIn('cds-change-detection.yml', workflow)
+                self.assertEqual(name != 'export-installed', '  workflow_dispatch:' in workflow)
+                self.assertEqual(name == 'import-native', "  push:\n    tags: ['20*']" in workflow)
+
+    def test_only_scheduled_and_tagged_candidates_run_all_installed_profiles(self):
+        pin = (ROOT / 'debian/carlos-ctl.pin').read_text()
+        expected = re.findall(r'^fallback=([a-f0-9]{40})$', pin, re.M)
+        self.assertEqual(1, len(expected))
+        for name, profiles in (
+                ('import-performance', 'scaling, aggregate20, zip64, disk-reserve, disk-enospc'),
+                ('export-performance', 'native-patients, native-charts, imported-patients, imported-charts')):
+            with self.subTest(name=name):
+                workflow = self.workflow(name)
+                triggers = workflow.split('\non:\n')[1].split('\n\n')[0]
+                self.assertCountEqual(['push', 'schedule'], re.findall(r'^  (\w+):', triggers, re.M))
+                self.assertIn("  push:\n    tags: ['20*']", triggers)
+                self.assertNotIn('branches:', triggers)
+                self.assertIn('    - cron:', triggers)
+                self.assertNotIn('cds-change-detection.yml', workflow)
+                self.assertIn(f'profile: [{profiles}]', workflow)
+                self.assertIn('fail-fast: false', workflow)
+                cli = workflow.split('repository: carlos-emr/carlos-ctl\n')[1].split('path:')[0]
+                self.assertEqual(expected, re.findall(r'^ +ref: (\S+)$', cli, re.M))
+
+
 class CdsPathInventoryTest(unittest.TestCase):
     def test_shared_dependencies_and_cds_assets_are_selected(self):
         patterns = SELECT.related_paths()

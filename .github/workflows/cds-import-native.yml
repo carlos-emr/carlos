@@ -2,29 +2,17 @@
 name: CDS import native contracts
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
-    branches: [main, develop, experimental, 'release/*', 'staging/*', 'hotfix/*']
+  workflow_call:
+  workflow_dispatch:
   push:
     tags: ['20*']
-    branches: [main, 'release/**']
-  workflow_dispatch:
-
-concurrency:
-  group: cds-import-native-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
   packages: read
 
 jobs:
-  changes:
-    uses: ./.github/workflows/cds-change-detection.yml
-
   native-contracts:
-    needs: changes
-    if: needs.changes.outputs.run-tests == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

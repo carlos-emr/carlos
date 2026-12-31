@@ -157,7 +157,8 @@ final class CourseCalculator {
     }
 
     private void checkCourseMaxima(List<MaximumDoseValidator.StepSpan> spans, ExactAmount days, DayOfWeek firstDay) {
-        List<SigPhrase.Maximum> maxima = reading.maxima().stream().distinct().toList();
+        // Phase limits were checked on each explicitly separated step. Other windows cross boundaries.
+        List<SigPhrase.Maximum> maxima = reading.maxima().stream().filter(limit -> !limit.perPhase()).distinct().toList();
         if (maxima.isEmpty() || reading.steps().size() <= 1 && reading.cycles() <= 1 && !reading.again()) {
             return;
         }
@@ -500,11 +501,12 @@ final class CourseCalculator {
         return complete ? sum : null;
     }
 
-    /** Only a single, bounded course can use its duration as the period of an explicit course limit. */
+    /** A phase can use its own duration. A course can do so only if it consists of a single bounded step. */
     private SigPhrase.Maximum limitForStep(SigPhrase.Maximum written, SigReading.Step step) {
-        if (written.perCourse() && reading.asNeeded() && reading.steps().size() == 1 && reading.cycles() <= 1
+        if ((written.perPhase() || written.perCourse()) && reading.steps().size() == 1
+                && reading.asNeeded() && reading.cycles() <= 1
                 && !reading.again() && step.course() != null && step.course().days().wholeValue() > 0) {
-            return new SigPhrase.Maximum(written.amount(), written.unit(), step.course().days().wholeValue());
+            return written.forPeriod(step.course().days().wholeValue());
         }
         return written;
     }
@@ -531,7 +533,8 @@ final class CourseCalculator {
             // For as-needed directions, cap at whole doses allowed across all periodic maxima (Decision 3).
             ExactAmount allowed = maximums.upToAll(step, firstUnit, periodic, first);
             if (allowed == null) {
-                doubts.accept(SigDoubt.OVER_MAXIMUM);
+                doubts.accept(periodic.stream().anyMatch(limit -> limit.perSite() != null)
+                        ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM);
             } else if (capped.isAbove(allowed)) {
                 capped = allowed;
             }

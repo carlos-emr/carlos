@@ -282,10 +282,10 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"9000000001,NULL,9000000001", "9000000001,'',9000000001", "123456789,AB,123456789AB", "NULL,NULL,''"},
+    @CsvSource(value = {"9000000001,NULL,9000000001", "9000000001,'',9000000001", "123456789,AB,123456789", "NULL,NULL,''"},
             nullValues = "NULL")
-    @DisplayName("should bill the health number as the chart holds it when the card has no version")
-    void shouldBillTheHealthNumberAlone_whenTheCardHasNoVersion(String hin, String version, String billed)
+    @DisplayName("should keep a local card version out of the PHN")
+    void shouldBillTheHealthNumberAlone_whenTheCardIsLocal(String hin, String version, String billed)
             throws Exception {
         openBillForPatient(patient(hin, version));
 
@@ -393,5 +393,18 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
             // Malformed values never reach the lookup.
             verify(forms, never()).serviceExists(any());
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BC,66,9012372173,66", "'',66,9012372173,66", "ON,AB,9012372173AB,00"})
+    void shouldSeparateDependentAndRegistration_whenStagingClaim(String province, String version,
+                                                                 String number, String dependent) throws Exception {
+        Demographic chart = patient("9012372173", version);
+        chart.setHcType(province);
+        openBillForPatient(chart);
+        assertThat(continueBill("MSP").execute()).isEqualTo(ActionSupport.SUCCESS);
+        BillingSessionBean staged = BcBillStaging.resume(request);
+        assertThat(staged.getPatientPHN()).isEqualTo(number);
+        assertThat(staged.getDependent()).isEqualTo(dependent);
     }
 }

@@ -121,6 +121,7 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         action.caseManagementMgr = manager;
 
         lockDao = mock(CasemgmtNoteLockDao.class);
+        OwnedNoteLockSaves.runWhileHeld(manager, lockDao);
         injectDependency(action, "casemgmtNoteLockDao", lockDao);
         CasemgmtNoteLock lock = new CasemgmtNoteLock();
         lock.setId(10L);

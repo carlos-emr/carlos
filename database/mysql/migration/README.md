@@ -138,7 +138,7 @@ migration/
            V1.0.59.123__widen_eform_value_names.sql
            V1.0.59.125__use_numeric_rules_for_gad7_and_crl.sql
            V1.0.59.130__index_demographic_statuses.sql
-           V1.0.59.132__record_verified_eform_stamp_signer.sql
+           V1.0.59.133__record_verified_eform_stamp_signer.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -169,6 +169,7 @@ migration/
            V1.0.59.128__raise_olis_answer_limit.sql
            V1.0.59.129__record_for_whom_olis_was_asked.sql
            V1.0.59.131__track_lines_deleted_with_bill.sql
+           V1.0.59.132__disable_pho_serology_on_lab_requisitions.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -188,7 +189,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.132`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.133`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -414,11 +415,13 @@ still have the former default, and clears page pointers that polling no longer u
 `common/V1.0.59.130` indexes `demographic.roster_status` and `demographic.patient_status`
 so the master record and add-patient menus can skip repeated values (#7689).
 `on/V1.0.59.131` records the prior status of service lines deleted with a bill. Older deleted lines remain unmarked.
-`common/V1.0.59.132` records the verified strict signature stamp provider separately from editable eForm fields.
+`on/V1.0.59.132` disables superseded Public Health Ontario lab presets.
+`common/V1.0.59.133` records the verified strict signature stamp provider separately from editable eForm fields.
 
 `V1.0.59.96` through `V1.0.59.99` remain unused because the native form migrations merged first.
 Rebuild disposable databases that ran the draft migrations from PR #7555 before their renumbering.
-The next available version is `V1.0.59.132`.
+Rebuild disposable databases that applied the draft eForm migration numbered `V1.0.59.132` in PR #7913.
+The next available version is `V1.0.59.134`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

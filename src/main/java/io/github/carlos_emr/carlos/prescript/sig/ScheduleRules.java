@@ -64,7 +64,7 @@ final class ScheduleRules {
             ScheduleRules::longestCourse, SupplyParser.MAX_LEADERS);
     static final Spec MAXIMUM_SPEC = PhraseRuleTable.specWordsAnd("ScheduleRules.maximum",
             ScheduleRules::maximum, PhraseRuleTable.NUMBER_ONLY,
-            PhraseRuleTable.union(AmountParser.RANGE_WORDS, SupplyParser.MAX_LEADERS, "up"));
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, SupplyParser.MAX_LEADERS, "up", "at"));
     static final Spec WHOLE_DOSE_SPEC = PhraseRuleTable.specWords("ScheduleRules.wholeDose",
             ScheduleRules::wholeDose, PhraseRuleTable.union(WHOLE_DOSE_SPLIT, WHOLE_DOSE_TOTAL, "same", "in"));
     static final Spec AS_NEEDED_SPEC = PhraseRuleTable.specWords("ScheduleRules.asNeeded",
@@ -442,7 +442,8 @@ final class ScheduleRules {
         boolean asNeeded = scan.has(SigPhrase.AsNeeded.class) && scan.hasOneDose();
         if (asNeeded && mostADay == null && (often == null ? !limit.days() : often.isOnceADay())) {
             scan.add(limit.most());                                                // "hs prn, max 3 nights a week"
-        } else if (asNeeded && often == null && mostADay != null && mostADay.days() == 1 && limit.days()) {
+        } else if (asNeeded && often == null && mostADay != null && mostADay.days() == 1
+                && mostADay.scope() == null && limit.days()) {
             scan.replace(mostADay, new SigPhrase.Maximum(mostADay.amount().times(limit.most().amount()),
                     mostADay.unit(), limit.most().days()));                       // "max 2/day and max 3 days per week"
         } else {
@@ -494,6 +495,11 @@ final class ScheduleRules {
         if (maximum == null) {
             return NOT_MINE;
         }
+        int unresolved = unresolvedScopeEnd(scan, maximum);
+        if (unresolved > maximum.next()) {
+            scan.doubt(SigDoubt.UNCONFIRMED_AMOUNT, i, unresolved);
+            return unresolved;
+        }
         if (scan.tokens.is(i, "up") && allowsMore(scan, maximum.phrase())) {
             scan.doubt(SigDoubt.EXTRA_DOSE, i);
         }
@@ -503,6 +509,28 @@ final class ScheduleRules {
         }
         scan.enterDosingUnlessNote();
         return maximum.next();
+    }
+
+    /** A side named only in the limit must never become the site of the prescribed dose. */
+    private static int unresolvedScopeEnd(SigPhraseScan scan, PhraseMatch<SigPhrase.Maximum> limit) {
+        int next = limit.next();
+        int end;
+        if (limit.phrase().perSite() != null && scan.tokens.is(next, "left", "right")) {
+            end = next + 1;                                                        // "par œil droit"
+        } else if (scan.tokens.is(next, "per", "each", "/")) {
+            PhraseMatch<Site> site = scan.sites.site(next);
+            if (site != null) {
+                end = site.next();                                                 // "per right eye"
+            } else if (limit.phrase().scope() != null && scan.tokens.isWord(next + 1)) {
+                end = next + 2;                                                    // an extra or unsupported window
+            } else {
+                return next;
+            }
+        } else {
+            return next;
+        }
+        ScheduleParser.Period period = scan.schedules.period(end);
+        return period == null ? end : period.next();
     }
 
     /** {@code 1 tab daily, up to 2 tabs daily}: the second amount is a limit, or what may be used. */
