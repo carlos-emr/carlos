@@ -42,7 +42,7 @@ class EFormImportedLibraryIntegrationTest extends CarlosTestBase {
         assertThat(EFormUtil.formExistsInDB(title)).isFalse();
         try (var folders = mockStatic(EFormImageFolder.class)) {
             folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
-            assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(bytes.toByteArray()))).isEmpty();
+            assertThat(new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(bytes.toByteArray()))).isEmpty();
         }
         Integer id = forms.findMaxIdForActiveForm(title);
         assertThat(id).isNotNull();

@@ -23,9 +23,6 @@
  */
 package io.github.carlos_emr.carlos.eform.web;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -42,11 +39,12 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Struts 7 GET/HEAD-only MVC action serving interactive eForm APCache database-tag lookups
- * ({@code eform/efmformapconfig_lookup}).
+ * Looks up the values of database tags while an eForm is being filled in.
  *
  * <p>Enforces {@code _eform} read access, single-query saved-form role and patient checks with
  * uniform non-oracle {@code 403} refusals, positive 32-bit {@code fid} validation, canonical
@@ -54,10 +52,9 @@ import org.springframework.web.bind.annotation.GetMapping;
  *
  * @since 2026-12-19
  */
-@PageController
-public class ApConfigLookupController extends PageSupport {
+@Controller
+public class ApConfigLookupController {
 
-    private static final long serialVersionUID = 1L;
     private static final String ACCESS_DENIED_MESSAGE = "Access denied";
     private static final String INVALID_FID_MESSAGE = "Invalid fid";
     public static final String VIEW_MODEL_ATTR = "lookupViewModel";
@@ -65,8 +62,6 @@ public class ApConfigLookupController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final EFormDataDao eFormDataDao;
     private final ApConfigLookupService lookupService;
-
-    private ApConfigLookupViewModel lookupViewModel;
 
     /**
      * @param securityInfoManager privilege and patient-access manager
@@ -82,19 +77,11 @@ public class ApConfigLookupController extends PageSupport {
         this.lookupService = lookupService;
     }
 
-    /**
-     * Executes an authorized {@code GET} or {@code HEAD} APCache lookup request.
-     *
-     * @return {@link #SUCCESS} to render {@code efmformapconfig_lookup.jsp}, or {@link #NONE} on
-     *         HTTP error response
-     * @throws IOException if writing an HTTP error fails
-     */
+    /** The answer is a part of a page. A refusal says the same for every reason, so that it does not tell what is stored. */
     @GetMapping("/eform/efmformapconfig_lookup")
     @RequiresPrivilege("_eform")
-    @Outcome(view = "/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = readAuthenticatedSession(request);
-
+    public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo, Model model)
+            throws IOException {
         final String fid;
         final String rawDemographicNo;
 
@@ -102,20 +89,20 @@ public class ApConfigLookupController extends PageSupport {
             Integer fdid = parse32BitInt(request.getParameter("fdid"));
             if (fdid == null) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);
-                return NONE;
+                return null;
             }
             // Single authoritative load of the saved eForm row
             EFormData saved = eFormDataDao.find(fdid);
             if (saved == null || saved.getFormId() == null) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);
-                return NONE;
+                return null;
             }
             String roleType = saved.getRoleType();
             if (roleType != null && !roleType.isBlank() && !"null".equals(roleType.trim())) {
                 if (!securityInfoManager.hasPrivilege(
                         loggedInInfo, "_eform." + roleType.trim(), SecurityInfoManager.READ, null)) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);
-                    return NONE;
+                    return null;
                 }
             }
             fid = saved.getFormId().toString();
@@ -125,21 +112,21 @@ public class ApConfigLookupController extends PageSupport {
             if (!ApCacheLookupParameterResolver.mayReadPatient(
                     securityInfoManager, loggedInInfo, rawDemographicNo)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);
-                return NONE;
+                return null;
             }
         } else {
             String resolvedFid = ApCacheLookupParameterResolver.resolveFid(request);
             Integer parsedFid = parsePositive32BitInt(resolvedFid);
             if (parsedFid == null) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, INVALID_FID_MESSAGE);
-                return NONE;
+                return null;
             }
             fid = parsedFid.toString();
             rawDemographicNo = ApCacheLookupParameterResolver.resolveDemographicNo(request);
             if (!ApCacheLookupParameterResolver.mayReadPatient(
                     securityInfoManager, loggedInInfo, rawDemographicNo)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);
-                return NONE;
+                return null;
             }
         }
 
@@ -151,7 +138,7 @@ public class ApConfigLookupController extends PageSupport {
             Integer parsedDemo = parse32BitInt(rawDemographicNo);
             if (parsedDemo == null) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);
-                return NONE;
+                return null;
             }
             canonicalDemographicId = parsedDemo;
             canonicalDemographicNo = Integer.toString(parsedDemo);
@@ -164,9 +151,9 @@ public class ApConfigLookupController extends PageSupport {
         String[] keyParams = request.getParameterValues("key");
         List<String> keys = keyParams == null ? List.of() : Arrays.asList(keyParams);
 
-        this.lookupViewModel = lookupService.lookup(
+        ApConfigLookupViewModel found = lookupService.lookup(
                 fid, canonicalDemographicNo, providerNo, appointmentNo, lookupType, keys);
-        request.setAttribute(VIEW_MODEL_ATTR, this.lookupViewModel);
+        model.addAttribute(VIEW_MODEL_ATTR, found);
 
         if (canonicalDemographicId != null && canonicalDemographicId > 0) {
             LogAction.addLogSynchronous(
@@ -178,21 +165,7 @@ public class ApConfigLookupController extends PageSupport {
                     null);
         }
 
-        return SUCCESS;
-    }
-
-    /**
-     * Returns the computed ViewModel for the JSP view.
-     *
-     * @return immutable {@link ApConfigLookupViewModel}
-     */
-    public ApConfigLookupViewModel getLookupViewModel() {
-        return lookupViewModel;
-    }
-
-    private static LoggedInInfo readAuthenticatedSession(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        return LoggedInInfo.getLoggedInInfoFromSession(session);
+        return "eform/efmformapconfig_lookup";
     }
 
     private static String resolveProviderNo(HttpServletRequest request, LoggedInInfo loggedInInfo) {

@@ -397,6 +397,9 @@ normal clinic.
 | Dnew-bc-commn-74 | Requests that no page sends: `/admin/ManageClinic?expectedClinicId=` with something else than a number, `/printReferralLabelAction?billingreferralNo=0` or negative, a negative link number in `ContactSaveList` | 404, 400 and 400, nothing stored |
 | Dnew-bc-commn-75 | Windows of the ticklers: missing or unreadable `tickler_no`; `POST` on a window or on the list, which only show something; a day of the list that cannot be read | 400 (was 403); 405; 400. The names of the states in the list are in the language of the page |
 | Dnew-bc-commn-76 | `POST /tickler/AddTickler` and the other ways to make a tickler | A tickler for several patients is stored for all of them or for none. An unreadable day or patient is 400. If the save fails, the general page with an incident number appears |
+| Dnew-eform-1 | An eForm that was uploaded with a subject lost it. When its name was already in the library, the page came back empty without a reason | The subject is stored, and the page says what was wrong and keeps what was typed |
+| Dnew-eform-2 | Saving an eForm in the editor after somebody else had removed it from the database led to an error page, and the typed HTML was lost | The editor says that the form no longer exists and keeps the HTML |
+| Dnew-eform-3 | The import of eForms led to an error page when no file was chosen or when the description of a form in the archive could not be read | The page says so |
 
 ## Where things are now
 

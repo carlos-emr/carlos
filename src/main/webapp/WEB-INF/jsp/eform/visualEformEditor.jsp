@@ -51,7 +51,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
 	// The template to open pre-loaded (/eform/visualEformEditor?fid=<id>, #3166). The gate,
-	// ViewVisualEFormEditorController, has already validated the id and confirmed the form exists;
+	// VisualEFormEditorController, has already validated the id and confirmed the form exists;
 	// only its parsed integer reaches the page, and 0 opens the editor blank for a new eForm.
 	Object visualEditorInitialFidAttr = request.getAttribute("visualEditorInitialFid");
 	int visualEditorInitialFid = (visualEditorInitialFidAttr instanceof Integer) ? (Integer) visualEditorInitialFidAttr : 0;

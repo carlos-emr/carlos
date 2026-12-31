@@ -211,6 +211,11 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
         return this.getSingleResultOrNull(query);
     }
 
+    @Override
+    public EForm findForUpdate(Integer id) {
+        return entityManager.find(EForm.class, id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
     /**
      * @param current can be null for both
      * @return list of EForms

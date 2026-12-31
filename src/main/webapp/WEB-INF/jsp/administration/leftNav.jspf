@@ -1183,7 +1183,7 @@ $(document).ready(function(){
 		}
 
 		// eForm group mutators made in schedule mode return through this shell
-		// (EFormGroupRedirect) and name the group to reopen; without it the
+		// (EFormGroupController) and name the group to reopen; without it the
 		// panel would open on the first group instead. The value is decoded and
 		// re-encoded so only that one parameter can reach the panel URL.
 		var groupView = getUrlVars()["group_view"];

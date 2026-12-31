@@ -99,7 +99,6 @@ io.github.carlos_emr.carlos.eform.EFormAttachDocs
 io.github.carlos_emr.carlos.eform.EFormAttachEForms
 io.github.carlos_emr.carlos.eform.EFormAttachHRMReports
 io.github.carlos_emr.carlos.eform.EFormAttachLabs
-io.github.carlos_emr.carlos.eform.EFormExportZip
 io.github.carlos_emr.carlos.eform.EFormInstanceService
 io.github.carlos_emr.carlos.eform.EFormUtil
 io.github.carlos_emr.carlos.eform.actions.EFormMeasurement

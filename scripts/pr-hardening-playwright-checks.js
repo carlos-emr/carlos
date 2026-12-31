@@ -22,7 +22,7 @@
  *
  * What this pins, and why each one matters:
  *
- *   1. GET on the eForm restore is refused. RestoreEFormController performed the
+ *   1. GET on the eForm restore is refused. The restore performed the
  *      restore on ANY method. CSRFGuard does not validate tokens on GET, so an
  *      <img src=".../eform/restoreEForm?fid=N"> on any page an eForm
  *      administrator loaded silently restored that form. Giving the page a CSRF

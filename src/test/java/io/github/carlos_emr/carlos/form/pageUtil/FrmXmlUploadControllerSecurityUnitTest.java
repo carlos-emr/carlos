@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.eform.service.EFormArchiveService;
 import io.github.carlos_emr.carlos.form.service.FormArchiveImportService;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,8 +50,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockMultipartHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -104,14 +103,13 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
         registerMock(EFormDao.class, eforms);
         when(eforms.findMaxIdForActiveForm(any())).thenReturn(null);
-        registerMock(PlatformTransactionManager.class, transactions);
         when(transactions.getTransaction(any())).thenAnswer(_ -> new SimpleTransactionStatus());
         doAnswer(stored -> {
             ReflectionTestUtils.setField(stored.<EForm>getArgument(0), "id", 1);
             return null;
         }).when(eforms).persist(any(EForm.class));
         pages = PageServletFixture.with(rights, FrmXmlUploadController.class,
-                () -> new FrmXmlUploadController(new FormArchiveImportService(records)));
+                () -> new FrmXmlUploadController(new FormArchiveImportService(records, new EFormArchiveService(transactions))));
     }
 
     @AfterEach
@@ -120,17 +118,18 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     /** A request with this file, or without one if there is no name. */
-    private MockMultipartHttpServletRequest upload(String name, byte[] content) {
-        MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest(
-                pages.request("GET", "/").getServletContext());
-        request.setMethod("POST");
-        request.setContextPath(PageServletFixture.CONTEXT_PATH);
-        request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/form/xmlUpload");
-        request.setServletPath("/form/xmlUpload");
-        PageServletFixture.signIn(request.getSession());
+    private MockHttpServletRequest upload(String name, byte[] content) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
         if (name != null) {
-            request.addFile(new MockMultipartFile("file1", name, "application/zip", content));
+            body.write(("--FAKE\r\nContent-Disposition: form-data; name=\"file1\"; filename=\"" + name
+                    + "\"\r\nContent-Type: application/zip\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            body.write(content);
+            body.write("\r\n".getBytes(StandardCharsets.UTF_8));
         }
+        body.write("--FAKE--".getBytes(StandardCharsets.UTF_8));
+        MockHttpServletRequest request = pages.signedIn("POST", "/form/xmlUpload");
+        request.setContentType("multipart/form-data; boundary=FAKE");
+        request.setContent(body.toByteArray());
         return request;
     }
 
@@ -325,7 +324,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
                              default -> List.of();
                          };
                      }))) {
-            MockMultipartHttpServletRequest request = upload("forms.zip", eFormArchive("eform.properties"));
+            MockHttpServletRequest request = upload("forms.zip", eFormArchive("eform.properties"));
 
             switch (outcome) {
                 case "security" -> assertThat(pages.send(request).getStatus()).isEqualTo(403);

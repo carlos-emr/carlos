@@ -7,17 +7,14 @@ package io.github.carlos_emr.carlos.app.contract;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
-import io.github.carlos_emr.carlos.commn.model.EFormGroup;
-import io.github.carlos_emr.carlos.commn.model.SystemMessage;
-import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
-import io.github.carlos_emr.carlos.eform.actions.DeleteGroupController;
+import io.github.carlos_emr.carlos.eform.service.EFormGroupService;
+import io.github.carlos_emr.carlos.eform.web.EFormGroupController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationDirectoryPersister;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationServiceController;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
@@ -118,39 +115,33 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPreserveEFormGroupRows_onGetAndHeadWhileMutatingOnPost() throws Exception {
         String groupName = "FAKE-EFG-3059";
+        EFormGroupController controller = new EFormGroupController(new EFormGroupService(eFormGroupDao));
         for (String verb : List.of("GET", "HEAD")) {
-            response = new MockHttpServletResponse();
-            request.setMethod(verb);
-            AddGroupController add = newController(AddGroupController.class);
-            DeclaredMethods.refuse(add, "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            hibernateTemplate.flush();
+            assertThat(refused(controller, "create", verb)).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
         }
 
-        response = new MockHttpServletResponse();
         request.setMethod("POST");
-        AddGroupController addPost = newController(AddGroupController.class);
-        assertThat(addPost.execute(request, groupName))
+        assertThat(controller.create(groupName, request))
                 .isEqualTo("redirect:/eform/efmmanageformgroups?group_view=" + groupName);
-        hibernateTemplate.flush();
-        List<EFormGroup> created = eFormGroupDao.getByGroupName(groupName);
-        assertThat(created).hasSize(1);
-
-        request.setMethod("GET");
-        request.setParameter("group_name", groupName);
-        DeleteGroupController delGet = newController(DeleteGroupController.class);
-        response = new MockHttpServletResponse();
-        DeclaredMethods.refuse(delGet, "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).hasSize(1);
 
+        assertThat(refused(controller, "delete", "GET")).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(eFormGroupDao.getByGroupName(groupName)).hasSize(1);
+
         request.setMethod("POST");
-        DeleteGroupController delPost = newController(DeleteGroupController.class);
-        assertThat(delPost.execute(request)).isEqualTo("redirect:/eform/efmmanageformgroups");
+        assertThat(controller.delete(groupName, request)).isEqualTo("redirect:/eform/efmmanageformgroups");
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
+    }
+
+    private int refused(Object controller, String handler, String verb) throws Exception {
+        response = new MockHttpServletResponse();
+        request.setMethod(verb);
+        DeclaredMethods.refuse(controller, handler, request, response);
+        hibernateTemplate.flush();
+        return response.getStatus();
     }
 
     @Test

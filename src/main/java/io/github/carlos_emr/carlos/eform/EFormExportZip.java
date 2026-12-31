@@ -59,11 +59,7 @@ import java.util.zip.ZipOutputStream;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.ImportZipInputStream;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Utility class for exporting eForms as ZIP archives.
@@ -88,19 +84,21 @@ public class EFormExportZip {
     private static final long MAX_IMPORT_TEXT_ENTRY_BYTES = 16L << 20;
     private static final long MAX_IMPORT_HTML_ENTRY_BYTES = 50L << 20;
     private static final long MAX_IMPORT_TEXT_TOTAL_BYTES = 64L << 20;
-    private final Consumer<Runnable> importTransaction;
+    private final Consumer<Collection<EForm>> registration;
 
+    /** For an export. */
     public EFormExportZip() {
-        this(registrations -> {
-            TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
-            // Finish the real commit while the public links are still protected by the lease.
-            transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            transaction.executeWithoutResult(status -> registrations.run());
+        this(_ -> {
+            throw new IllegalStateException("Made for an export only");
         });
     }
 
-    EFormExportZip(Consumer<Runnable> importTransaction) {
-        this.importTransaction = importTransaction;
+    /**
+     * @param registration puts the forms of an archive into the library, all or none. It has to be committed when it returns:
+     *         only until then no other import can use the names of the published pictures
+     */
+    public EFormExportZip(Consumer<Collection<EForm>> registration) {
+        this.registration = registration;
     }
 
     private record StagedEntry(File file, File archiveDirectory) {}
@@ -376,13 +374,8 @@ public class EFormExportZip {
                     publishImportFiles(imageDir, imageTempFolderDir, eformTable, eformTableFailed, tempFiles, textBytes,
                             errors, publishedAssets);
                     if (!eformTable.isEmpty()) {
-                        importTransaction.accept(() -> {
-                            _log.info("Registering: {} eforms", eformTable.size());
-                            for (EForm eform : eformTable.values()) {
-                                _log.info("New eform: {}", LogSafe.sanitize(eform.getFormName()));
-                                EFormUtil.saveEForm(eform);
-                            }
-                        });
+                        _log.info("Registering: {} eforms", eformTable.size());
+                        registration.accept(eformTable.values());
                     }
                 } catch (IOException | RuntimeException | Error failure) {
                     rollbackPublishedAssets(publishedAssets, failure);

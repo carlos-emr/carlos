@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController;
 import io.github.carlos_emr.carlos.library.eforms.SignatureControlController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -134,7 +135,7 @@ class EFormJspMigrationRegressionTest {
 
     @Test
     @DisplayName("eForm routes should show only existing internal WEB-INF pages")
-    void shouldShowOnlyInternalPages_forEveryEFormRoute() {
+    void shouldShowOnlyInternalPages_forEveryEFormRoute() throws IOException {
         assertThat(PageRoutes.has("/eform/efmshowform_data")).isTrue();
         assertThat(PageRoutes.has("/eform/efmformadd_data")).isTrue();
         assertInternalPages("/eform/");
@@ -345,7 +346,7 @@ class EFormJspMigrationRegressionTest {
 
     @Test
     @DisplayName("form routes should show only existing internal WEB-INF pages")
-    void shouldShowOnlyInternalPages_forEveryFormRoute() {
+    void shouldShowOnlyInternalPages_forEveryFormRoute() throws IOException {
         assertThat(PageRoutes.has("/form/xmlUpload")).isTrue();
         assertThat(PageRoutes.has("/form/formname")).isTrue();
         assertInternalPages("/form/");
@@ -576,13 +577,18 @@ class EFormJspMigrationRegressionTest {
     }
 
     /** Every page below an address is a JSP that exists and that no browser can open itself. */
-    private static void assertInternalPages(String below) {
+    private static void assertInternalPages(String below) throws IOException {
         List<String> pages = PageRoutes.all().stream().filter(route -> route.address().startsWith(below))
                 .flatMap(route -> route.pages().stream()).distinct().toList();
-        assertThat(pages).hasSizeGreaterThan(5).allSatisfy(page -> {
+        assertThat(pages).hasSizeGreaterThan(5);
+        for (String page : pages) {
             assertThat(page).startsWith("/WEB-INF/jsp/").endsWith(".jsp");
-            assertThat(WEBAPP.resolve(page.substring(1))).isRegularFile();
-        });
+            // A star stands for a part that the handler chooses.
+            Path file = WEBAPP.resolve(page.substring(1));
+            try (DirectoryStream<Path> named = Files.newDirectoryStream(file.getParent(), file.getFileName().toString())) {
+                assertThat(named).as(page).isNotEmpty();
+            }
+        }
     }
 
     /** An address of OSCAR 19 must do exactly what the present address does. */

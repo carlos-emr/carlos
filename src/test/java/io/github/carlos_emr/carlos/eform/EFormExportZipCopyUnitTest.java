@@ -111,7 +111,7 @@ class EFormExportZipCopyUnitTest {
                 saved.add(invocation.getArgument(0));
                 return "synthetic-fixture";
             });
-            assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive.toByteArray()))).isEmpty();
+            assertThat(new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive.toByteArray()))).isEmpty();
         }
         assertThat(saved).singleElement().satisfies(form -> {
             assertThat(form.getFormName()).isEqualTo(original.getFormName());
@@ -155,7 +155,7 @@ class EFormExportZipCopyUnitTest {
         try (var imageFolder = mockStatic(EFormImageFolder.class);
              var forms = mockStatic(EFormUtil.class)) {
             imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(failing)).isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(failing)).isInstanceOf(IOException.class);
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
         }
         try (var staging = Files.list(images.resolve("extractFolder"))) {

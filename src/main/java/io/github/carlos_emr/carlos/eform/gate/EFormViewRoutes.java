@@ -71,8 +71,6 @@ public final class EFormViewRoutes {
             Map.entry("eform/eformFloatingToolbar/eform_floating_toolbar",
                     new Route("/WEB-INF/jsp/eform/eformFloatingToolbar/eform_floating_toolbar.jspf",
                             Privilege.EFORM_READ)),
-            Map.entry("eform/visualEformEditor",
-                    new Route("/WEB-INF/jsp/eform/visualEformEditor.jsp", Privilege.ADMIN_EFORM_WRITE)),
             Map.entry("eform/partials/upload",
                     new Route("/WEB-INF/jsp/eform/partials/upload.jsp", Privilege.ADMIN_EFORM_WRITE)),
             Map.entry("eform/partials/import",

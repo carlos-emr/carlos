@@ -35,8 +35,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
 import io.github.carlos_emr.carlos.demographic.service.PatientMergeService;
-import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
-import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmissionService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -514,36 +512,25 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "w"),
                 // --- eform ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormEditorController#edit", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormLibraryController#upload", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormLibraryController#delete", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormLibraryController#restore", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormArchiveController#importForms", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController#upload", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController#delete", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#create", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#addForm", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#removeForm", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#delete", "_admin.eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormErrorController#report", "_eform", "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.EFormAttachDocsController", "_eform", "u"),
+                // Creates a document from a render that somebody has approved although it is incomplete.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.DelEFormController",
-                        "_admin.eform",
-                        "w"),
-                // Creates a document from an approved-but-incomplete render, so a GET must not
-                // reach
-                // saveDocument. Registered explicitly for the same reason DelEFormController is: the
-                // eform
-                // package is not in IN_SCOPE_PACKAGE_PREFIXES, so the discovery scan does not find
-                // it.
+                        "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController", "_eform", "u"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController",
-                        "_eform",
-                        "u"),
-                // Puts a deleted eForm back in the live library. Same shape and same reason as
-                // DelEFormController above; it was missed when delete was fixed, so a GET restored
-                // an eForm with no CSRF token until the guard was added.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.RestoreEFormController",
-                        "_admin.eform",
-                        "w"),
-                // Deletes an image from the eForm Image Library. Same shape and same reason as
-                // DelEFormController above: it had no method guard at all, so a GET (which
-                // CSRFGuard does not protect) could delete a file with no token check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.DelImageController", "_admin.eform", "w"),
+                        "io.github.carlos_emr.carlos.eform.actions.RemEFormController", "_eform", "w"),
                 // --- prescription ---
                 // Staging a favourite, adding a favourite and editing or deleting one are writes; each
                 // rejects non-POST before anything else (#3908).
@@ -589,39 +576,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#save",
                         "_demographic",
-                        "w"),
-                // --- eform (#3059, #4531) ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.EformLogErrorController",
-                        "_eform",
-                        "r"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.RemEFormController",
-                        "_eform",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.AddGroupController",
-                        "_admin.eform",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.AddToGroupController",
-                        "_admin.eform",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.DeleteGroupController",
-                        "_admin.eform",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.RemoveFromGroupController",
-                        "_admin.eform",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.upload.HtmlUploadController",
-                        "_admin.eform",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.upload.ImageUploadController",
-                        "_admin.eform",
                         "w"));
     }
 
@@ -718,13 +672,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
-                    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController",
-                    // Write parameters other than `method` (#3394). Each also appears in
-                    // HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE, which
-                    // shouldRejectGetAndHead_forEveryFilterListedWriteParameter drives against the
-                    // action.
-                    // Manage eForm: GET serves exportEForm(); method=importEForm must be POST (#4531).
-                    "io.github.carlos_emr.carlos.eform.actions.ManageEFormController");
+                    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a
@@ -846,8 +794,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
-                    "io.github.carlos_emr.carlos.eform.actions.HtmlEditController",
-                    "io.github.carlos_emr.carlos.eform.actions.DelEFormController",
                     "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController",
                     // Fax slice: the fax package is not in IN_SCOPE_PACKAGE_PREFIXES, so its gated
                     // mutators register explicitly (clinician queue/cancel plus the two admin
@@ -882,17 +828,13 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController",
                     "io.github.carlos_emr.carlos.eform.actions.AddEFormController",
                     "io.github.carlos_emr.carlos.eform.EFormAttachDocsController",
-                    "io.github.carlos_emr.carlos.eform.actions.RestoreEFormController",
-                    "io.github.carlos_emr.carlos.eform.actions.DelImageController",
-                    "io.github.carlos_emr.carlos.eform.EformLogErrorController",
                     "io.github.carlos_emr.carlos.eform.actions.RemEFormController",
-                    "io.github.carlos_emr.carlos.eform.actions.AddGroupController",
-                    "io.github.carlos_emr.carlos.eform.actions.AddToGroupController",
-                    "io.github.carlos_emr.carlos.eform.actions.DeleteGroupController",
-                    "io.github.carlos_emr.carlos.eform.actions.RemoveFromGroupController",
-                    "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
-                    "io.github.carlos_emr.carlos.eform.upload.HtmlUploadController",
-                    "io.github.carlos_emr.carlos.eform.upload.ImageUploadController");
+                    "io.github.carlos_emr.carlos.eform.web.EFormArchiveController",
+                    "io.github.carlos_emr.carlos.eform.web.EFormEditorController",
+                    "io.github.carlos_emr.carlos.eform.web.EFormErrorController",
+                    "io.github.carlos_emr.carlos.eform.web.EFormGroupController",
+                    "io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController",
+                    "io.github.carlos_emr.carlos.eform.web.EFormLibraryController");
 
     @ParameterizedTest(name = "{0} rejects GET and HEAD without side-effects")
     @MethodSource("unconditionalMutators")
@@ -1034,30 +976,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     privilege[1],
                     httpMethod,
                     Map.of(param, "Ajouter", "messageNo", "1"));
-        }
-    }
-
-    static Stream<Arguments> filterListedWriteMethods() throws Exception {
-        List<Arguments> out = new ArrayList<>();
-        for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
-            for (String method : new TreeSet<>(route.getValue())) {
-                out.add(Arguments.of(writerAt(route.getKey()), method));
-            }
-        }
-        return out.stream();
-    }
-
-    private static final Map<String, String[]> FILTER_LISTED_METHOD_PRIVILEGES = Map.of(
-            "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
-            new String[] {"_admin.eform", "w"});
-
-    @ParameterizedTest
-    @MethodSource("filterListedWriteMethods")
-    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String writer, String method) throws Exception {
-        String[] privilege = FILTER_LISTED_METHOD_PRIVILEGES.getOrDefault(controllerOf(writer),
-                new String[] {"_admin", "w"});
-        for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(writer, privilege[0], privilege[1], httpMethod, Map.of("method", method));
         }
     }
 

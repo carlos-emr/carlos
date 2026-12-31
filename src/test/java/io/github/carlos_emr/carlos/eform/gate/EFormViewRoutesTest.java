@@ -17,7 +17,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -47,7 +46,7 @@ class EFormViewRoutesTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {
         "efmformmanager", "efmformmanagerdeleted", "efmformmanageredit", "efmimagemanager",
         "efmmanageformgroups", "Eform_dbtags", "partials/upload", "partials/import",
-        "partials/upload_image", "eformGenerator", "visualEformEditor"
+        "partials/upload_image", "eformGenerator"
     })
     void shouldRequireLibraryWrite_forLibraryManagementRoutes(String page) {
         assertThat(EFormViewRoutes.resolve("eform/" + page).privilege())
@@ -91,11 +90,6 @@ class EFormViewRoutesTest {
 
     @Test
     void shouldResolveAdminOnlyView() {
-        assertThat(EFormViewRoutes.resolve("eform/visualEformEditor"))
-                .isEqualTo(new EFormViewRoutes.Route(
-                        "/WEB-INF/jsp/eform/visualEformEditor.jsp",
-                        EFormViewRoutes.Privilege.ADMIN_EFORM_WRITE));
-
         assertThat(EFormViewRoutes.resolve("eform/eformGenerator"))
                 .isEqualTo(new EFormViewRoutes.Route(
                         "/WEB-INF/jsp/eform/eformGenerator.jsp",
@@ -117,10 +111,9 @@ class EFormViewRoutesTest {
     }
 
     @Test
-    @DisplayName("every address of the two gates should lead to an existing internal page")
-    void shouldResolveExistingPage_forEveryAddressOfTheGates() {
-        List<PageRoutes.Route> routes = Stream.of(ViewEFormPageController.class, ViewVisualEFormEditorController.class)
-                .flatMap(gate -> PageRoutes.of(gate).stream()).toList();
+    @DisplayName("every address should lead to an existing internal page")
+    void shouldResolveExistingPage_forEveryAddress() {
+        List<PageRoutes.Route> routes = PageRoutes.of(ViewEFormPageController.class);
 
         assertThat(routes).hasSizeGreaterThan(20).allSatisfy(address -> {
             EFormViewRoutes.Route route = EFormViewRoutes.resolve(address.address().substring(1));

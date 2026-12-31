@@ -23,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -69,7 +70,7 @@ class EFormReleaseBundleUnitTest {
         try (var folder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
             folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
 
-            warnings = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(bytes.toByteArray()));
+            warnings = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(bytes.toByteArray()));
 
             forms.verify(() -> EFormUtil.saveEForm(saved.capture()));
         }
@@ -102,7 +103,7 @@ class EFormReleaseBundleUnitTest {
 
         try (var folder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
             folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
-            var importer = new EFormExportZip(registrations -> {
+            var importer = new EFormExportZip(_ -> {
                 throw new AssertionError("A form without HTML reached registration");
             });
 

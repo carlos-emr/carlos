@@ -28,7 +28,7 @@
  */
 package io.github.carlos_emr.carlos.form.service;
 
-import io.github.carlos_emr.carlos.eform.EFormExportZip;
+import io.github.carlos_emr.carlos.eform.service.EFormArchiveService;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -62,9 +62,11 @@ public class FormArchiveImportService {
             Pattern.compile("(?:.*[/\\\\])?eform\\.properties", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private final FormXmlImportService records;
+    private final EFormArchiveService eForms;
 
-    public FormArchiveImportService(FormXmlImportService records) {
+    public FormArchiveImportService(FormXmlImportService records, EFormArchiveService eForms) {
         this.records = records;
+        this.eForms = eForms;
     }
 
     /**
@@ -100,9 +102,9 @@ public class FormArchiveImportService {
         }
     }
 
-    private static List<Problem> importEForms(File archive) {
+    private List<Problem> importEForms(File archive) {
         try (InputStream content = Files.newInputStream(archive.toPath())) {
-            return new EFormExportZip().importForm(content).stream().map(text -> new Problem(null, text)).toList();
+            return eForms.importForms(content).stream().map(text -> new Problem(null, text)).toList();
         } catch (SecurityException refused) {
             throw refused;
         } catch (Exception failure) {

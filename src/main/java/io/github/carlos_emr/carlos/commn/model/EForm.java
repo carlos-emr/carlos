@@ -85,7 +85,7 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
     @Column(name = "roleType")
     private String roleType;
 
-    private boolean stable;
+    private boolean stable = true;
 
     private String errorLog;
 

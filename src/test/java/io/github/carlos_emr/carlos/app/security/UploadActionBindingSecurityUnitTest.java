@@ -93,6 +93,11 @@ class UploadActionBindingSecurityUnitTest {
                         .doesNotContain(File.class, Path.class, UploadedFile.class));
     }
 
+    /** They take a file beside the other work of the library, so their names do not end like those of the others. */
+    private static final Set<Path> EFORM_LIBRARY = Set.of(
+            Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormImageLibraryController.java"),
+            Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormLibraryController.java"));
+
     @Test
     @DisplayName("should classify every UploadController and keep multipart uploads on PathValidationUtils")
     void shouldKeepUploadActionsConsistent_withPathValidationUtilsPattern() throws Exception {
@@ -103,7 +108,7 @@ class UploadActionBindingSecurityUnitTest {
         Set<Path> discoveredActions;
         try (Stream<Path> paths = Files.walk(Path.of("src/main/java"))) {
             discoveredActions = paths
-                    .filter(path -> path.getFileName().toString().endsWith("UploadController.java"))
+                    .filter(path -> path.getFileName().toString().endsWith("UploadController.java") || EFORM_LIBRARY.contains(path))
                     .collect(Collectors.toSet());
         }
 
@@ -133,8 +138,8 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/RaUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/eform/web/EFormLibraryController.java",
+                "src/main/java/io/github/carlos_emr/carlos/eform/web/EFormImageLibraryController.java",
                 "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUploadController.java",
@@ -162,14 +167,7 @@ class UploadActionBindingSecurityUnitTest {
 
     private static Stream<BindingMethod> uploadBindingMethods() {
         return Stream.of(
-                binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtml", File.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlContentType", String.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlFileName", String.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImage", File.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileContentType", String.class),
-                binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileName", String.class),
                 // File fields no request ever fills (#2212).
-                binding("io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "setUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setDocFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setFiledata", File.class)
         );

@@ -40,7 +40,7 @@ function loadProperties(buffer) {
  * needs filename*= (parameter names are case-insensitive). A missing header is a problem too: the form's name is lost.
  */
 function dispositionProblem(header) {
-  if (!/;\s*filename\*?\s*=/i.test(header)) return 'there is no Content-Disposition filename, so the browser names the download after the route (manageEForm.zip)';
+  if (!/;\s*filename\*?\s*=/i.test(header)) return 'there is no Content-Disposition filename, so the browser names the download after the route (exportEForm.zip)';
   const plain = /;\s*filename\s*=/i.test(header);
   const wellFormed = /;\s*filename\s*=\s*(?:"(?:[^"\\]|\\.)*"|[^\s;"]+)\s*(?:;|$)/i.test(header);
   if (plain && !wellFormed) return 'its filename is not a token or a well-formed quoted-string (a quote inside the name is not escaped)';
@@ -99,7 +99,7 @@ async function workflow(s) {
   const exportLink = form => admin.locator(`#eformTbl a[href*="method=exportEForm"][href*="fid=${form.fid}"]`);
 
   const check = async (form, label) => {
-    const file = await x.saveDownload(admin, scratch, () => exportLink(form).click(), { route: /\/eform\/manageEForm$/ });
+    const file = await x.saveDownload(admin, scratch, () => exportLink(form).click(), { route: /\/eform\/exportEForm$/ });
     h.assert(file.status === 200 && /zip/.test(file.headers['content-type'] || ''), `${label}: Export did not answer a zip`);
     const header = file.headers['content-disposition'] || '';
     h.assert(dispositionProblem(header) === null, `${label}: invalid download filename: ${dispositionProblem(header)}`);

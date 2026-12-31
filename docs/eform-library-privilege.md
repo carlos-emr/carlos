@@ -16,14 +16,14 @@ eForm templates and shared scripts run on the application origin with the privil
 
 | Surface | Routes | Required access |
 | --- | --- | --- |
-| Library template changes | `eform/editForm`, `eform/uploadHtml`, `eform/manageEForm?method=importEForm`, `eform/restoreEForm`, `eform/delEForm` | Library write |
+| Library template changes | `eform/editForm`, `eform/uploadHtml`, `eform/importEForm`, `eform/restoreEForm`, `eform/delEForm` | Library write |
 | Shared-asset changes | `eform/imageUpload`, `eform/deleteImage` | Library write |
 | Group changes | `eform/addGroup`, `eform/addToGroup`, `eforms/removeFromGroup`, `eforms/delGroup` | Library write |
 | Management pages | `eform/efmformmanager`, `eform/efmformmanagerdeleted`, `eform/efmformmanageredit`, `eform/efmimagemanager`, `eform/efmmanageformgroups`, `eform/Eform_dbtags` | Library write |
 | Upload and import pages | `eform/partials/upload`, `eform/partials/import`, `eform/partials/upload_image` | Library write |
 | Editors | `eform/eformGenerator`, `eform/visualEformEditor` | Library write, plus `_eform` read to pre-load an existing template in the visual editor |
 | REST writes | `POST /ws/rs/eform/`, `POST /ws/rs/eform/json`, `PUT /ws/rs/eform/{id}`, `PUT /ws/rs/eform/{id}/json` | Library write |
-| Template reads | `eform/manageEForm?method=exportEForm`, `eform/displayImage`, `GET /ws/rs/eform/{id}`, and form preview | `_eform` read |
+| Template reads | `eform/exportEForm`, `eform/displayImage`, `GET /ws/rs/eform/{id}`, and form preview | `_eform` read |
 | Clinical work | `eform/efmformslistadd`, `eform/efmmanageindependent`, `eform/efmmanageindependentdeleted`, and patient form saves | `_eform` write |
 
 The seeded `admin` role has no `_eform` row. Library writers can use the HTML source editor and need a separate `_eform` read grant to preview, export, or pre-load a template in the visual editor. An account with only `_admin.eform` write can reach Forms/eForms through the legacy Administration page at `/admin/ViewAdmin`.

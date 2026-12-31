@@ -111,7 +111,7 @@ class EFormExportZipArchiverMetadataImportUnitTest {
                 saved.add(invocation.getArgument(0));
                 return "1";
             });
-            List<String> errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip));
+            List<String> errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip));
             return new Result(errors, saved);
         }
     }
@@ -132,7 +132,7 @@ class EFormExportZipArchiverMetadataImportUnitTest {
             images.when(EFormImageFolder::getImageFolder).thenReturn(imageFolder.toFile());
             forms.when(() -> EFormUtil.formExistsInDB(any())).thenReturn(variant.equals("existing"));
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(call -> {saved.add(call.getArgument(0)); return "FAKE";});
-            var errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(entries)));
+            var errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip(entries)));
             if (variant.equals("valid")) {
                 assertThat(errors).isEmpty();
                 assertThat(saved).singleElement().satisfies(form -> assertThat(form.getFormHtml()).isEqualTo(HTML));
@@ -163,7 +163,7 @@ class EFormExportZipArchiverMetadataImportUnitTest {
             images.when(EFormImageFolder::getImageFolder).thenReturn(imageFolder.toFile());
             forms.when(() -> EFormUtil.formExistsInDB(any())).thenAnswer(call -> "FAKE existing".equals(call.getArgument(0)));
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(call -> { saved.add(call.getArgument(0)); return "1"; });
-            assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(entries))))
+            assertThat(new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip(entries))))
                     .singleElement().asString().contains("FAKE existing", "already exists");
         }
         assertThat(saved).singleElement().satisfies(form -> assertThat(form.getFormHtml()).contains(html));

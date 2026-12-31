@@ -108,20 +108,9 @@ no transaction: documentManager.upload.DocumentUploadService.runPostSaveFollowUp
 no transaction: documentManager.upload.DocumentUploadService.runPostSaveFollowUp QueueDocumentLinkDao.addActiveQueueDocumentLink
 no transaction: documentManager.upload.DocumentUploadService.saveUserPropertyIfChanged UserPropertyDAO.saveProp
 no transaction: documentManager.upload.DocumentUploadService.storeStandardDocument EDocUtil.addDocumentSQL
-no transaction: eform.EformLogErrorController.execute EFormUtil.logError
 no transaction: eform.actions.AddEFormController.executeSubmission EFormMeasurement.persist
 no transaction: eform.actions.AddEFormController.executeSubmission EFormUtil.addEFormValues
 no transaction: eform.actions.AddEFormController.executeSubmission EFormUtil.writeEformTemplate
-no transaction: eform.actions.AddGroupController.execute EFormUtil.addEFormToGroup
-no transaction: eform.actions.AddToGroupController.execute EFormUtil.addEFormToGroup
-no transaction: eform.actions.DelEFormController.execute EFormUtil.delEForm
-no transaction: eform.actions.DeleteGroupController.execute EFormUtil.delEFormGroup
-no transaction: eform.actions.HtmlEditController.execute EFormUtil.saveEForm
-no transaction: eform.actions.HtmlEditController.execute EFormUtil.updateEForm
-no transaction: eform.actions.ManageEFormController.importEForm EFormExportZip.importForm
-no transaction: eform.actions.RemoveFromGroupController.execute EFormUtil.remEFormFromGroup
-no transaction: eform.actions.RestoreEFormController.execute EFormUtil.restoreEForm
-no transaction: eform.upload.HtmlUploadController.execute EFormUtil.saveEForm
 no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController.save PhoneColumnForm.save
 no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationSpecialistController.save PhoneColumnForm.save
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.parseFlowsheet ImportMeasurementTypes.importMeasurements
@@ -144,7 +133,6 @@ no transaction: form.pageUtil.FrmFormController.appendMeasurements FrmRecordHelp
 no transaction: form.pageUtil.FrmFormController.write2MeasurementTable MeasurementDao.persist
 no transaction: form.pageUtil.SetupFormPageService.addMeasurements EctFindMeasurementTypeUtil.checkMeasurmentTypes
 no transaction: form.pharmaForms.formBPMH.web.BpmhFormRetrieveController.submitSnapshot BpmhForm2Handler.savePreparedHistory
-no transaction: form.service.FormArchiveImportService.importEForms EFormExportZip.importForm
 no transaction: integration.oneid.protocol.OneIdTokenValidator.validateTokenPair OneIdConsumedTokenJtiDao.tryRecordConsumed
 no transaction: integration.oneid.service.OneIdLinkProofService.check NativeLocalAuthBridge.verifyTotpWithReplayGuard
 no transaction: lab.pageUtil.FileLabsController.fileReport CommonLabResultData.fileLabs
@@ -227,7 +215,6 @@ several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetCo
 several transactions: encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionService.submit
 several transactions: flowsheet.FlowsheetDefinitionService.copyOf
 several transactions: form.pageUtil.SetupFormPageService.show
-several transactions: form.service.FormArchiveImportService.importArchive
 several transactions: integration.olis.web.OlisConsentDecisionService.record
 several transactions: integration.olis.web.OlisPatientSearchService.searchOverHl7
 several transactions: integration.olis.web.OlisPcoiSessionService.end

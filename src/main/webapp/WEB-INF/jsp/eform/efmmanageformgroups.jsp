@@ -44,7 +44,7 @@
       scheduleNav - when canonical (ScheduleNav), keeps the schedule-navigation shell.
 
     Every group-changing form is a POST with groupListContextFields, so that the redirect back
-    (EFormListRedirect.toGroup) preserves the sort order and navigation shell. The
+    (EFormGroupController) preserves the sort order and navigation shell. The
     CSRF token reaches these forms, including when they arrive in inserted HTML, through the
     patched CSRFGuard client (issue #4130).
 
@@ -86,7 +86,7 @@
     if ("form_subject".equals(orderByRequest)) orderBy = EFormUtil.SUBJECT;
     else if ("form_name".equals(orderByRequest)) orderBy = EFormUtil.NAME;
     else if ("file_name".equals(orderByRequest)) orderBy = EFormUtil.FILE_NAME;
-    // Carried into every group-changing POST so the redirect back (EFormListRedirect.toGroup)
+    // Carried into every group-changing POST so the redirect back (EFormGroupController)
     // keeps this sort order and the schedule-navigation shell (issue #4130). Only the
     // recognised sort keys are echoed.
     StringBuilder groupListContextFields = new StringBuilder();

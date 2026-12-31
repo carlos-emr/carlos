@@ -20743,7 +20743,7 @@
       "reason": "Pins that HtmlEditController exposes no Struts-bindable file setter, and keeps its POST-only/write-privilege boundary (#2212).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/eform/actions/HtmlEditControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/eform/web/EFormEditorControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20756,7 +20756,7 @@
     "src/main/java/io/github/carlos_emr/carlos/eform/actions/ManageEFormController.java": {
       "reason": "Pins the eForm import page showing a safe translated error, without server paths or forged log lines, when the uploaded ZIP cannot be read or fails with I/O errors.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/eform/actions/ManageEFormImportErrorsUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/eform/web/EFormArchiveControllerUnitTest.java"
       ],
       "checks": [
         "java-all"

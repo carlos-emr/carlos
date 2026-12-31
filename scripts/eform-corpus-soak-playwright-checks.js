@@ -30,7 +30,7 @@
  * corpus compatibility gap instead of guessing at it.
  *
  * IMPORTANT — it imports through the REAL route: a ZIP POST to
- * /eform/manageEForm?method=importEForm (EFormExportZip.importForm), the same path an
+ * /eform/importEForm (EFormExportZip.importForm), the same path an
  * administrator uses. Do NOT "simplify" it to upload the HTML and images separately: that
  * bypasses the importer entirely and produces failures that look like renderer defects but are
  * artifacts of the harness (filenames are normalised differently on the two paths).
@@ -290,7 +290,7 @@ legacyHarness.runLegacyCheck('eform-corpus-soak',async context=>{
         const [response] = await Promise.all([
           importer.waitForResponse(r => r.request().method() === 'POST'
             && new URL(r.url()).origin === config.baseUrl.origin
-            && new URL(r.url()).pathname === new URL(appUrl(config.baseUrl, '/eform/manageEForm')).pathname),
+            && new URL(r.url()).pathname === new URL(appUrl(config.baseUrl, '/eform/importEForm')).pathname),
           importer.locator('input[type="submit"][name="subm"]').click(),
         ]);
     cancellation?.throwIfCancelled();

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
@@ -30,7 +31,9 @@ class EFormImportDefensiveMetadataUnitTest {
             zip.write(new byte[]{1,2,3});
             zip.closeEntry();
         }
-        var importer = new EFormExportZip(registrations -> {throw new AssertionError("Invalid metadata reached registration");}) {
+        var importer = new EFormExportZip(_ -> {
+                throw new AssertionError("Invalid metadata reached registration");
+            }) {
             @Override public EForm createEFormFromProperties(Properties properties) {
                 var form = new EForm();
                 form.setFormName(missingName ? null : "FAKE custom metadata");

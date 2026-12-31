@@ -10,12 +10,11 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.eform.actions;
+package io.github.carlos_emr.carlos.eform.web;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
-import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -33,7 +32,7 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * @since 2026-09-28
  */
-final class EFormListRedirect {
+public final class EFormListRedirect {
 
     private EFormListRedirect() {
     }
@@ -47,7 +46,7 @@ final class EFormListRedirect {
      *                      ones are skipped
      * @return the redirect location, never null
      */
-    static String to(String path, HttpServletRequest request, String... contextParams) {
+    public static String to(String path, HttpServletRequest request, String... contextParams) {
         StringBuilder target = new StringBuilder(path);
         char separator = '?';
         for (String name : contextParams) {
@@ -62,27 +61,5 @@ final class EFormListRedirect {
             separator = '&';
         }
         return target.toString();
-    }
-
-    /**
-     * Returns the eForm Groups page showing {@code groupName}, keeping the sort order and the
-     * schedule-navigation flag of the POST that changed the group.
-     *
-     * <p>The group name is posted as {@code groupName} or {@code group_name}, depending on the
-     * operation, but the page reads {@code group_view}, so it is passed in rather than echoed
-     * by name.
-     *
-     * @param request the group POST
-     * @param groupName the group to show; {@code null} or empty shows the page's default group
-     * @return the redirect location, never null
-     */
-    static String toGroup(HttpServletRequest request, String groupName) {
-        String target = to("/eform/efmmanageformgroups", request, "orderby");
-        if (groupName != null && !groupName.isEmpty()) {
-            target += (target.indexOf('?') < 0 ? '?' : '&') + "group_view="
-                    + URLEncoder.encode(groupName, StandardCharsets.UTF_8);
-        }
-        // ScheduleNav.append() adds the flag only for its canonical value, never an echo.
-        return ScheduleNav.append(target, request);
     }
 }
