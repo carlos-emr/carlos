@@ -20,6 +20,7 @@ import java.util.function.Supplier;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.springframework.context.ApplicationContext;
@@ -218,8 +219,13 @@ public final class PageServletFixture implements AutoCloseable {
     /** Lets the servlet answer. */
     public MockHttpServletResponse send(HttpServletRequest request) throws ServletException, IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        servlet.service(request, response);
+        send(request, response);
         return response;
+    }
+
+    /** Lets the servlet write its answer into this response, for example one that fails while it is written. */
+    public void send(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        servlet.service(request, response);
     }
 
     @Override

@@ -48,7 +48,7 @@ import org.springframework.web.util.WebUtils;
  * <p>
  * {@code SavedPrescriptionController.reprint} stores an entry, and {@code RxSavePrescriptionController} and
  * {@code RxStashController} clear it; {@code PrintedPrescriptionController}, ViewScript2.jsp, Preview2.jsp and the
- * fax header binding in {@code FrmCustomedPDFServlet} read it.
+ * fax header binding in {@link RxFaxContentLoader} read it.
  *
  * @since 2026-09-24
  */

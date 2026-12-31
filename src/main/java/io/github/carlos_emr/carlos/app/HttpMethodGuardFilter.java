@@ -231,6 +231,9 @@ public class HttpMethodGuardFilter implements Filter {
      */
     private static final Set<String> READ_ONLY_ACTION_NAMES = Set.of(
             "createbillingreportaction",  // PDF/CSV download — GET is correct for file downloads
+            "createcustomedpdf",          // RxPrescriptionPdfController prints with GET and POST and itself refuses to
+                                          // fax with anything but POST
+            "createpdf",                  // FormPrintController answers GET and POST with the same refusal
             "createdate",                 // ScheduleCreateDateController: GET shows a month of the calendar,
                                           // only POST makes scheduled dates.
             "addappointment",            // ViewAppointmentWriteController — view gate that loads the
@@ -368,14 +371,8 @@ public class HttpMethodGuardFilter implements Filter {
      */
     static final Set<String> OTHER_SERVLETS = Set.of(
             "/ws/",
-            "/servlet/",
             "/csrfguard",
             "/monitoring",
-            "/imageRenderingServlet",
-            "/contentRenderingServlet/",
-            "/form/createpdf",
-            "/form/createcustomedpdf",
-            "/carlosrx/createcustomedpdf",
             "/eform/createpdf",
             "/EFormViewForPdfGenerationServlet",
             "/EFormSignatureViewForPdfGenerationServlet",

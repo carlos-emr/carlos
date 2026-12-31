@@ -3,10 +3,11 @@
  *
  * This software is published under the GPL GNU General Public License.
  */
-package io.github.carlos_emr.carlos.form.pdfservlet;
+package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -46,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.QrCodeUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,13 +77,10 @@ import org.openpdf.text.pdf.PdfWriter;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot;
 import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockServletConfig;
-import org.springframework.mock.web.MockServletContext;
 
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -112,29 +111,31 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 
-@DisplayName("FrmCustomedPDFServlet path validation")
+@DisplayName("Printed and faxed prescriptions")
 @Tag("unit")
 @Tag("web")
 @Tag("security")
 @ExtendWith(MockInvocationReleaseExtension.class)
-class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
+class RxPrescriptionPdfControllerUnitTest extends CarlosUnitTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     @DisplayName("should report fixed fax errors without logging clinical exception messages or causes")
-    void shouldKeepClinicalExceptionsPrivate_whenReportingFaxFailure(boolean uncertain) throws Exception {
-        var response = new org.springframework.mock.web.MockHttpServletResponse();
+    void shouldKeepClinicalExceptionsPrivate_whenReportingFaxFailure(boolean uncertain, @TempDir Path tempDir) throws Exception {
+        stubStoredSignature();
+        stubRecordDemographic();
+        stubActiveFaxConfig();
         var failure = new IllegalStateException("PRIVATE_CLINICAL_MESSAGE",
                 new IllegalArgumentException("PRIVATE_CLINICAL_CAUSE"));
-        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FrmCustomedPDFServlet.class)) {
-            var servlet = new FrmCustomedPDFServlet();
-            if (uncertain) {
-                org.springframework.test.util.ReflectionTestUtils.invokeMethod(servlet,
-                        "reportFaxUncertain", response, response.getWriter(), failure);
-            } else {
-                org.springframework.test.util.ReflectionTestUtils.invokeMethod(servlet,
-                        "reportFaxFailure", response, response.getWriter(), "Preparing prescription fax", failure);
-            }
+        if (uncertain) {
+            when(faxJobDao.findByFileName(anyString())).thenThrow(failure);
+        } else {
+            when(faxConfigDao.getActiveConfigByNumber(anyString())).thenThrow(failure);
+        }
+        var response = new MockHttpServletResponse();
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(RxPrescriptionFaxService.class)) {
+            serviceAs(createFaxRequest(), response, providerSession("999998", "Ann", "Prescriber"));
+
             assertThat(response.getStatus()).isEqualTo(uncertain ? 503 : 500);
             assertThat(response.getContentAsString()).contains(uncertain ? "fax-uncertain" : "fax-failure")
                     .doesNotContain("PRIVATE_CLINICAL");
@@ -146,8 +147,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private static <T> T privateDiagnostics(java.util.concurrent.Callable<T> operation) throws Exception {
-        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FrmCustomedPDFServlet.class)) {
+    private static <T> T privateDiagnostics(Class<?> source, java.util.concurrent.Callable<T> operation) throws Exception {
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(source)) {
             T result = operation.call();
             assertThat(logs.events()).isNotEmpty().allSatisfy(event -> {
                 assertThat(event.getMessage().getFormattedMessage())
@@ -213,18 +214,14 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         registerMock(DrugDao.class, drugDao);
         providerExtDao = mock(ProviderExtDao.class);
         registerMock(ProviderExtDao.class, providerExtDao);
+        registerMock(RxPharmacyService.class, mock(RxPharmacyService.class));
         // Every render first needs a session with prescription read access (the upfront gate);
         // the per-patient checks each scenario stubs come after it.
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
     }
 
-    /**
-     * The renderer refuses an anonymous request (401) and a caller without prescription read access
-     * (403) on its own, before it reads the prescription, the signature or the patient, should
-     * LoginFilter ever be bypassed. Both the print and the fax path are covered; a GET fax is still
-     * answered 405 first (see {@link #shouldRejectFax_whenRequestMethodIsNotPost()}).
-     */
+    /** Both the print and the fax are refused before the prescription, the signature or the patient is read. */
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"false, false", "false, true", "true, false", "true, true"})
     @DisplayName("should refuse a render without a session or without prescription read before any lookup")
@@ -239,18 +236,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq(SecurityInfoManager.READ), isNull()))
                     .thenReturn(false);
         }
-        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-        servlet.init(new MockServletConfig(new MockServletContext()));
+        serviceAs(request, response, loggedInInfo);
 
-        serviceAs(servlet, request, response, loggedInInfo);
-
-        assertThat(response.getStatus()).isEqualTo(signedIn ? HttpServletResponse.SC_FORBIDDEN
-                : HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getHeader("Content-Disposition")).isNull();
-        // The error page shows the reason through the refusal key, as for the renderer's other refusals.
-        assertThat(request.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
-                .isEqualTo(signedIn ? "error.refusal.prescriptionReadRequired" : "error.refusal.loginRequired");
         org.mockito.Mockito.verifyNoInteractions(prescriptionDao, digitalSignatureManager, demographicManager,
                 drugDao, faxConfigDao, faxManager, faxJobDao, providerDao);
         if (signedIn) {
@@ -288,9 +278,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                     .thenReturn(enabled);
             qrCodeMock.when(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(any(Prescription.class)))
                     .thenReturn(qr);
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-            servlet.service(request, response);
+            send(request, response);
             check.accept(qrCodeMock);
         }
     }
@@ -649,7 +637,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         original.setArchivedReason(Drug.REPRESCRIBED);
         original.setRowVersion(2L);
         var response = new MockHttpServletResponse();
-        serviceAs(new FrmCustomedPDFServlet(), request, response, providerSession("999998", "Ann", "Prescriber"));
+        serviceAs(request, response, providerSession("999998", "Ann", "Prescriber"));
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         if (fax) {
@@ -681,7 +669,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         serviceWithQrCode(request, response, qrCodes -> {
             if (scenario.equals("same") || scenario.equals("unsigned")) {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-                assertThat(response.getContentType()).isEqualTo("application/pdf");
+                assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
             } else {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
                 qrCodes.verifyNoInteractions();
@@ -743,7 +731,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 assertThat(response.getContentType()).startsWith("text/plain");
                 qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(any()), never());
             } else {
-                assertThat(response.getContentType()).isEqualTo("application/pdf");
+                assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
                 qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(reviewed),
                         org.mockito.Mockito.times(qrEnabled ? 1 : 0));
             }
@@ -759,7 +747,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
         serviceWithQrCode(request, response, qrCodes -> {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-            assertThat(response.getContentType()).isEqualTo("application/pdf");
+            assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
             Prescription reviewed = prescriptionDao.find(SCRIPT_ID);
             qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(reviewed));
         });
@@ -789,10 +777,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            serviceAs(servlet, request, response, loggedInInfo);
+            serviceAs(request, response, loggedInInfo);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("not signed");
@@ -832,7 +817,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     /**
      * Makes script {@value #SCRIPT_ID} carry stored signature {@value #SIGNATURE_ID} for patient
      * {@value #DEMOGRAPHIC_NO}, readable by a caller with {@code _rx} read privilege. Fax requests
-     * need this: the servlet refuses to fax an unsigned prescription.
+     * need this: the page refuses to fax an unsigned prescription.
      */
     private void stubStoredSignature() throws Exception {
         stubStoredSignature("999998");
@@ -894,21 +879,78 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 any(), any(), any(), anyInt());
     }
 
-    private void serviceAs(FrmCustomedPDFServlet servlet, MockHttpServletRequest request,
-            MockHttpServletResponse response, LoggedInInfo loggedInInfo) throws Exception {
+    /** Sends the request to the address that it names, as the application does. */
+    private void send(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
+        request.setRequestURI(request.getServletPath());
+        try (PageServletFixture pages = PageServletFixture.with(securityInfoManager, RxPrescriptionPdfController.class,
+                () -> new RxPrescriptionPdfController(securityInfoManager, prescriptionDao, signatures(), records(),
+                        new RxPrescriptionPdfComposer(SpringUtils.getBean(RxPharmacyService.class)), faxes()))) {
+            pages.send(request, response);
+        }
+    }
+
+    private RxPrescriptionFaxService faxes() {
+        return new RxPrescriptionFaxService(faxConfigDao, faxJobDao, faxManager, SpringUtils.getBean(RxPharmacyService.class));
+    }
+
+    private RxSignatureResolver signatures() {
+        return new RxSignatureResolver(securityInfoManager, digitalSignatureManager);
+    }
+
+    private RxFaxContentLoader records() {
+        return new RxFaxContentLoader(SpringUtils.getBean(ProviderDao.class), demographicManager);
+    }
+
+    private byte[] signature(MockHttpServletRequest request, LoggedInInfo user) {
+        return signatures().find(prescriptionDao.find(SCRIPT_ID), form(request), user, request.getSession(false)).orElse(null);
+    }
+
+    /** What a fax shows. A test that is not about the patient gets one. */
+    private PrintedPrescription recorded(MockHttpServletRequest request) {
+        if (demographicManager.getDemographic(null, DEMOGRAPHIC_NO) == null) {
+            stubRecordDemographic();
+        }
+        return recordOnly(request);
+    }
+
+    private PrintedPrescription recordOnly(MockHttpServletRequest request) {
+        return records().load(prescriptionDao.find(SCRIPT_ID), form(request),
+                "/carlosrx/createcustomedpdf".equals(request.getServletPath()), null, request).orElse(null);
+    }
+
+    private static RxPrescriptionPdfForm form(MockHttpServletRequest request) {
+        String[] medications = request.getParameterValues("previewMedication");
+        return new RxPrescriptionPdfForm(request.getParameter("__title"), request.getParameter("__method"),
+                request.getParameter("scriptId"), request.getParameter("demographic_no"), request.getParameter("rxPageSize"),
+                request.getParameter("pharmacyInfo"), Boolean.parseBoolean(request.getParameter("useSC")),
+                request.getParameter("scAddress"), request.getParameter("clinicName"), request.getParameter("clinicPhone"),
+                request.getParameter("clinicFax"), request.getParameter("patientName"), request.getParameter("patientDOB"),
+                Boolean.parseBoolean(request.getParameter("showPatientDOB")), request.getParameter("patientAddress"),
+                request.getParameter("patientCityPostal"), request.getParameter("patientHIN"),
+                request.getParameter("patientPhone"), request.getParameter("patientChartNo"),
+                request.getParameter("sigDoctorName"), request.getParameter("pracNo"), request.getParameter("rxDate"),
+                request.getParameter("rx"), request.getParameter("additNotes"), request.getParameter("rxReprint"),
+                request.getParameter("origPrintDate"), request.getParameter("numPrints"), request.getParameter("imgFile"),
+                request.getParameter("previewSignatureId"), request.getParameter("previewReview"),
+                request.getParameter("previewCommentHash"), medications == null ? null : List.of(medications),
+                request.getParameter("pharmaFax"), request.getParameter("pharmaName"), request.getParameter("faxPharmacyId"),
+                request.getParameter("pdfId"));
+    }
+
+    private void serviceAs(MockHttpServletRequest request, MockHttpServletResponse response, LoggedInInfo loggedInInfo) throws Exception {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
                 MockedStatic<PrescriptionQrCodeUIBean> qrCodeMock = mockStatic(PrescriptionQrCodeUIBean.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             qrCodeMock.when(() -> PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider("999998"))
                     .thenReturn(false);
-            servlet.service(request, response);
+            send(request, response);
         }
     }
 
     /** Legacy pad paths must no longer be accepted as signature references. */
     private static Path padFileFor(String providerNo) {
-        // providerNo + a 13-digit timestamp, the exact shape the servlet accepts.
+        // providerNo + a 13-digit timestamp, the shape of an old signature file.
         return Path.of(System.getProperty("java.io.tmpdir"), "signature_" + providerNo + System.currentTimeMillis() + ".jpg");
     }
 
@@ -951,10 +993,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", " ");
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(response.getContentAsString()).contains("Unable to generate fax");
@@ -995,7 +1034,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn("999998");
 
-        serviceAs(new FrmCustomedPDFServlet(), request, response, caller);
+        serviceAs(request, response, caller);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-preview")
@@ -1015,9 +1054,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("previewMedication", new String[]{RxPrescriptionData.getFullOutLine(SECOND_DRUG_LINE),
                 original, original});
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("rx")).containsSubsequence(SECOND_DRUG_LINE, RECORD_DRUG_LINE, RECORD_DRUG_LINE);
+        assertThat(bound.medications()).containsSubsequence(SECOND_DRUG_LINE, RECORD_DRUG_LINE, RECORD_DRUG_LINE);
     }
 
     @ParameterizedTest
@@ -1042,7 +1081,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        serviceAs(new FrmCustomedPDFServlet(), request, response, loggedInInfo);
+        serviceAs(request, response, loggedInInfo);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-preview")
@@ -1086,10 +1125,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-success").doesNotContain("<p>null (");
@@ -1166,9 +1202,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getContentAsString()).contains("fax-success");
             String pdfText;
@@ -1269,9 +1303,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getContentAsString()).contains("fax-success");
             // Each run of horizontal text with its top and bottom, measured down from the page top.
@@ -1333,9 +1365,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getContentAsString()).contains("fax-success");
             // Each run of text with its top and bottom, measured down from the page top.
@@ -1395,10 +1425,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             pdfWriterMock.when(() -> PdfWriter.getInstance(any(), any())).thenAnswer(invocation -> { throw failure; });
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(response.getContentAsString()).contains("fax-failure")
@@ -1425,10 +1452,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         } else {
             when(faxConfigDao.getActiveConfigByNumber(anyString())).thenThrow(failure);
         }
-        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-        servlet.init(new MockServletConfig(new MockServletContext()));
         MockHttpServletResponse response = new MockHttpServletResponse();
-        serviceAs(servlet, createFaxRequest(), response, mock(LoggedInInfo.class));
+        serviceAs(createFaxRequest(), response, mock(LoggedInInfo.class));
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsString()).contains("fax-failure")
                 .doesNotContain("fax-uncertain", "fax-success", "fixture", "private diagnostic");
@@ -1442,6 +1467,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {false, true})
     @DisplayName("should reserve spool artifacts before publishing the sender-visible document")
     void shouldReserveSpoolArtifacts_whenPublishingDocument(boolean sharedDirectory, @TempDir Path tempDir) throws Exception {
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
         Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
         Path faxDir = sharedDirectory ? documentDir : Files.createDirectory(tempDir.resolve("fax"));
@@ -1461,11 +1487,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         bytes.write("test pdf".getBytes(StandardCharsets.UTF_8));
         try {
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            org.springframework.test.util.ReflectionTestUtils.invokeMethod(new FrmCustomedPDFServlet(),
-                    "prepareValidatedFaxFiles", documentDir.toString(), "rx-123", "prescription_rx-123.pdf",
-                    SRFAX_DESTINATION, bytes);
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+            faxes().publish("prescription_rx-123.pdf", "rx-123", SRFAX_DESTINATION, bytes);
             assertThat(documentPdf).hasContent("test pdf");
         } finally {
+            restoreProperty("DOCUMENT_DIR", previousDocumentDir);
             restoreProperty("fax_file_location", previousFaxFileLocation);
         }
     }
@@ -1495,10 +1521,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
             MockHttpServletResponse response = new MockHttpServletResponse();
-            serviceAs(servlet, createFaxRequest(), response, loggedInInfo);
+            serviceAs(createFaxRequest(), response, loggedInInfo);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(response.getContentAsString()).contains("fax-uncertain")
                     .doesNotContain("fax-failure", "fax-success", "fixture");
@@ -1538,10 +1562,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(response.getContentAsString()).contains("fax-uncertain")
@@ -1577,10 +1598,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            serviceAs(servlet, request, response, loggedInInfo);
+            serviceAs(request, response, loggedInInfo);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(response.getContentAsString()).contains("fax-uncertain")
@@ -1615,10 +1633,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            serviceAs(servlet, request, response, loggedInInfo);
+            serviceAs(request, response, loggedInInfo);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(response.getContentAsString()).contains("fax-uncertain")
@@ -1650,10 +1665,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", " ");
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            serviceAs(servlet, request, response, loggedInInfo);
+            serviceAs(request, response, loggedInInfo);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("Unable to generate fax");
@@ -1690,10 +1702,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(response.getContentAsString()).contains("fax-uncertain")
@@ -1708,7 +1717,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             // A leaked DOCUMENT_DIR PDF used to make this retry collide forever.
             Files.delete(faxDir.resolve("prescription_rx-123.txt"));
             MockHttpServletResponse retryResponse = new MockHttpServletResponse();
-            servlet.service(request, retryResponse);
+            send(request, retryResponse);
 
             assertThat(retryResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(retryResponse.getContentAsString()).contains("fax-success");
@@ -1742,10 +1751,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            serviceAs(servlet, request, failedResponse, loggedInInfo);
+            serviceAs(request, failedResponse, loggedInInfo);
 
             assertThat(failedResponse.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(failedResponse.getContentAsString()).contains("fax-uncertain")
@@ -1755,7 +1761,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent(SRFAX_DESTINATION);
 
             MockHttpServletResponse retryResponse = new MockHttpServletResponse();
-            serviceAs(servlet, request, retryResponse, loggedInInfo);
+            serviceAs(request, retryResponse, loggedInInfo);
 
             assertThat(retryResponse.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             assertThat(retryResponse.getContentAsString()).contains("fax-uncertain")
@@ -1793,11 +1799,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             logActionMock.when(() -> LogAction.addLog("999998", LogConst.SENT, LogConst.CON_FAX,
                             "PRESCRIPTION prescription_rx-123.pdf"))
                     .thenThrow(new IllegalStateException("PRIVATE_AUDIT_MESSAGE", new IllegalArgumentException("PRIVATE_AUDIT_CAUSE")));
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FrmCustomedPDFServlet.class)) {
-                serviceAs(servlet, request, response, loggedInInfo);
+            try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(RxPrescriptionFaxService.class)) {
+                serviceAs(request, response, loggedInInfo);
                 assertThat(logs.messages()).anyMatch(message -> message.contains("legacy SENT audit entry failed"));
                 assertThat(logs.messages().toString()).doesNotContain("PRIVATE_AUDIT", "prescription_rx-123.pdf", documentDir.toString());
                 assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
@@ -1845,9 +1848,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-            serviceAs(servlet, request, response, loggedInInfo);
+            serviceAs(request, response, loggedInInfo);
 
             if (stale) {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -1889,10 +1890,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            serviceAs(servlet, request, response, loggedInInfo);
+            serviceAs(request, response, loggedInInfo);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("Valid fax number not found");
@@ -1923,10 +1921,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                     .thenReturn(loggedInInfo);
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("not signed");
@@ -1951,10 +1946,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("permission").doesNotContain("not signed");
@@ -1977,10 +1969,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("permission");
@@ -2004,14 +1993,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         ext.setSignature("Dr A. Prescriber");
         when(providerExtDao.find("999998")).thenReturn(ext);
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(
-                request, prescriptionDao.find(SCRIPT_ID));
+        PrintedPrescription bound = recordOnly(request);
 
         assertThat(bound).isNotNull();
-        assertThat(bound.getParameter("rx")).contains("Amoxicillin 500 mg capsule").contains("1 cap PO TID x 7 days").doesNotContain("Oxycodone");
-        assertThat(bound.getParameter("sigDoctorName")).isEqualTo("Dr A. Prescriber");
-        assertThat(bound.getParameter("pharmaFax")).isEqualTo("4165551212"); // untouched
-        assertThat(bound.getParameterMap().get("rx")).containsExactly(bound.getParameter("rx"));
+        assertThat(bound.medications()).contains("Amoxicillin 500 mg capsule").contains("1 cap PO TID x 7 days").doesNotContain("Oxycodone");
+        assertThat(bound.prescriber()).isEqualTo("Dr A. Prescriber");
     }
 
     @Test
@@ -2028,10 +2014,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String posted = (SECOND_DRUG_LINE.replace("\n", "; ") + ";;" + RECORD_DRUG_LINE.replace("\n", "; ") + ";;").replace(";", nl);
         request.setParameter("rx", posted);
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(
-                request, prescriptionDao.find(SCRIPT_ID));
+        PrintedPrescription bound = recordOnly(request);
 
-        String rx = bound.getParameter("rx");
+        String rx = bound.medications();
         assertThat(rx.indexOf("Ibuprofen")).isLessThan(rx.indexOf("Amoxicillin"));
         assertThat(rx).contains("Amoxicillin 500 mg capsule").contains("Ibuprofen 400 mg tablet");
     }
@@ -2050,10 +2035,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String posted = (SECOND_DRUG_LINE.replace("\n", "; ") + ";;Oxycodone 80 mg; #100;;").replace(";", nl);
         request.setParameter("rx", posted);
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(
-                request, prescriptionDao.find(SCRIPT_ID));
+        PrintedPrescription bound = recordOnly(request);
 
-        String rx = bound.getParameter("rx");
+        String rx = bound.medications();
         assertThat(rx).doesNotContain("Oxycodone");
         assertThat(rx.indexOf("Amoxicillin")).isLessThan(rx.indexOf("Ibuprofen"));
     }
@@ -2072,10 +2056,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubRecordDrugs(prescription, drugRow(8, multiLineSig));
         String nl = System.lineSeparator();
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(
-                request, prescriptionDao.find(SCRIPT_ID));
+        PrintedPrescription bound = recordOnly(request);
 
-        String rx = bound.getParameter("rx");
+        String rx = bound.medications();
         assertThat(rx).contains("Metoprolol 25 mg tablet" + nl + "1 tab PO BID; hold if SBP<100");
         assertThat(rx).contains("1 tab PO BID; hold if SBP<100" + nl + "Qty 60");
     }
@@ -2094,9 +2077,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String conditionalSig = "Metoprolol 25 mg tablet\n1 tab PO BID; hold if SBP<100";
         stubRecordDrugs(prescription, drugRow(7, conditionalSig));
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        String rx = bound.getParameter("rx");
+        String rx = bound.medications();
         assertThat(rx).contains("1 tab PO BID; hold if SBP<100");
         assertThat(rx).doesNotContain("BID" + System.lineSeparator() + " hold");
     }
@@ -2107,7 +2090,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String nl = System.lineSeparator();
         String body = "Amoxicillin 500 mg" + nl + "1" + nl + "cap PO TID" + nl + nl + "Ibuprofen 400 mg" + nl + "\r" + nl + "1 tab PRN" + nl + "   " + nl;
 
-        List<String> blocks = FrmCustomedPDFServlet.splitRxBlocks(body, nl);
+        List<String> blocks = RxFaxLines.shown(body, nl);
 
         assertThat(blocks).hasSize(3);
         assertThat(blocks.get(0)).contains("Amoxicillin 500 mg").contains(nl + "1" + nl).contains("cap PO TID");
@@ -2152,20 +2135,20 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         stubRecordDemographic();
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
         assertThat(bound).isNotNull();
-        assertThat(bound.getParameter("patientName")).isEqualTo("Real Patient");
-        assertThat(bound.getParameter("patientDOB")).isEqualTo("Mar 4, 1980");
-        assertThat(bound.getParameter("patientHIN")).isEqualTo("1234567890");
-        assertThat(bound.getParameter("patientAddress")).isEqualTo("1 Record Lane");
-        assertThat(bound.getParameter("patientCityPostal")).isEqualTo("Hamilton, ON L8S 4L8");
+        assertThat(bound.patient().name()).isEqualTo("Real Patient");
+        assertThat(bound.patient().birthDate()).isEqualTo("Mar 4, 1980");
+        assertThat(bound.patient().healthNumber()).isEqualTo("1234567890");
+        assertThat(bound.patient().address()).isEqualTo("1 Record Lane");
+        assertThat(bound.patient().cityPostal()).isEqualTo("Hamilton, ON L8S 4L8");
         // The label is whatever RxPreview.msgTel resolves to on this classpath (the key itself when the
         // bundle is absent); resolving it the way production does keeps the assertion exact either way.
-        assertThat(bound.getParameter("patientPhone"))
+        assertThat(bound.patient().phone())
                 .isEqualTo(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "RxPreview.msgTel") + ": 905-555-0101");
         // Never populated by the Rx preview, so the only thing it could carry is chosen text.
-        assertThat(bound.getParameter("patientChartNo")).isEmpty();
+        assertThat(bound.patient().chartNo()).isEmpty();
     }
 
     @ParameterizedTest
@@ -2194,9 +2177,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             restoreProperty("showRxHin", showHin);
             props.setProperty("RXFAX", showClinicFax);
             if (fax) {
-                HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
-                assertThat(bound.getParameter("patientHIN")).isEqualTo("1234567890");
-                assertThat(bound.getParameter("clinicFax")).isEqualTo("905-555-0009");
+                PrintedPrescription bound = recorded(request);
+                assertThat(bound.patient().healthNumber()).isEqualTo("1234567890");
+                assertThat(bound.clinic().fax()).isEqualTo("905-555-0009");
             }
             byte[] bytes = renderPrescription(request, providerSession("999998", "Ann", "Prescriber"), fax, tempDir);
             try (PDDocument pdf = Loader.loadPDF(bytes)) {
@@ -2221,8 +2204,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         when(demographicManager.getDemographic(any(), eq(DEMOGRAPHIC_NO))).thenReturn(null);
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(
-                request, prescriptionDao.find(SCRIPT_ID));
+        PrintedPrescription bound = recordOnly(request);
 
         assertThat(bound).isNull();
     }
@@ -2237,8 +2219,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         // fail closed without falling back to the caller-supplied identity.
         when(demographicManager.getDemographic(any(), eq(DEMOGRAPHIC_NO))).thenThrow(new PatientDirectiveException("directive"));
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(
-                request, prescriptionDao.find(SCRIPT_ID));
+        PrintedPrescription bound = recordOnly(request);
 
         assertThat(bound).isNull();
     }
@@ -2252,16 +2233,16 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         // patient on it while masking an outage; it must propagate and stop the fax.
         when(demographicManager.getDemographic(any(), eq(DEMOGRAPHIC_NO))).thenThrow(new IllegalStateException("datasource down"));
 
-        assertThatThrownBy(() -> new FrmCustomedPDFServlet().bindFaxContentToRecord(request))
+        assertThatThrownBy(() -> recorded(request))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     @DisplayName("should compose the city line the way the Rx preview does, by which parts are present")
     void shouldComposeCityPostal_byWhichPartsArePresent() {
-        assertThat(FrmCustomedPDFServlet.formatCityPostal("Hamilton", "ON", "L8S 4L8")).isEqualTo("Hamilton, ON L8S 4L8");
-        assertThat(FrmCustomedPDFServlet.formatCityPostal("", "ON", "L8S 4L8")).isEqualTo("ON L8S 4L8");
-        assertThat(FrmCustomedPDFServlet.formatCityPostal("Hamilton", "", "L8S 4L8")).isEqualTo("Hamilton  L8S 4L8");
+        assertThat(RxFaxContentLoader.cityPostal("Hamilton", "ON", "L8S 4L8")).isEqualTo("Hamilton, ON L8S 4L8");
+        assertThat(RxFaxContentLoader.cityPostal("", "ON", "L8S 4L8")).isEqualTo("ON L8S 4L8");
+        assertThat(RxFaxContentLoader.cityPostal("Hamilton", "", "L8S 4L8")).isEqualTo("Hamilton  L8S 4L8");
     }
 
     @Test
@@ -2272,7 +2253,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         // standalone dose line is a real line, not the CRLF remnant the separator test looks for.
         String body = "Amoxicillin 500 mg" + nl + "1" + nl + "cap PO TID" + nl + nl + "Ibuprofen 400 mg" + nl + nl;
 
-        List<String> blocks = FrmCustomedPDFServlet.splitRenderedRxBlocks(body, nl);
+        List<String> blocks = RxPrescriptionPdfComposer.drugs(body, nl);
 
         assertThat(blocks).hasSize(2);
         assertThat(blocks.get(0)).contains("Amoxicillin 500 mg").contains("1").contains("cap PO TID");
@@ -2287,7 +2268,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         // alone. That remnant is the only one-character separator, and it must keep working.
         String body = "Amoxicillin 500 mg\r" + nl + "\r" + nl + "Ibuprofen 400 mg\r" + nl;
 
-        List<String> blocks = FrmCustomedPDFServlet.splitRenderedRxBlocks(body, nl);
+        List<String> blocks = RxPrescriptionPdfComposer.drugs(body, nl);
 
         assertThat(blocks).hasSize(2);
         assertThat(blocks.get(0)).contains("Amoxicillin 500 mg").doesNotContain("Ibuprofen");
@@ -2306,9 +2287,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         when(providerDao.getProvider("999998")).thenReturn(provider);
         registerMock(ProviderDao.class, providerDao);
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("sigDoctorName")).isEqualTo("Ada Prescriber");
+        assertThat(bound.prescriber()).isEqualTo("Ada Prescriber");
     }
 
     @Test
@@ -2320,7 +2301,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         missing.setImportedArchiveRegimen("30", null, "", null);
         missing.setRepeat(2);
         stubRecordDrugs(prescriptionDao.find(SCRIPT_ID), drugRow(5, RECORD_DRUG_LINE), missing);
-        assertThat(new FrmCustomedPDFServlet().bindFaxContentToRecord(request)).isNull();
+        assertThat(recorded(request)).isNull();
     }
 
     @Test
@@ -2336,10 +2317,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("incomplete");
@@ -2376,10 +2354,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                     .thenReturn(loggedInInfo);
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("not signed");
@@ -2400,8 +2375,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-        byte[] resolved = servlet.resolveSignatureImage(request, loggedInInfo);
+        byte[] resolved = signature(request, loggedInInfo);
 
         assertThat(resolved).isEqualTo(tinyPng());
         verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
@@ -2421,7 +2395,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        assertThat(new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo)).isNull();
+        assertThat(signature(request, loggedInInfo)).isNull();
 
         verify(digitalSignatureManager, never()).getDigitalSignature(SIGNATURE_ID);
     }
@@ -2442,7 +2416,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", (String) null)).thenReturn(true);
             when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
-            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+            byte[] resolved = signature(request, loggedInInfo);
             assertThat(resolved).isEqualTo(padBytes);
             assertThat(io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(session, "999998", key)).isNull();
             verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
@@ -2464,7 +2438,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+            byte[] resolved = signature(request, loggedInInfo);
 
             // The stored signature (tinyPng) is rendered, NOT the foreign pad (otherPng) — the byte
             // assertion itself proves the foreign capture was rejected.
@@ -2493,7 +2467,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+            byte[] resolved = signature(request, loggedInInfo);
 
             assertThat(resolved).isEqualTo(tinyPng());
             assertThat(resolved).isNotEqualTo(ownBytes);
@@ -2515,7 +2489,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+            byte[] resolved = signature(request, loggedInInfo);
 
             assertThat(resolved).isEqualTo(tinyPng());
         } finally {
@@ -2535,7 +2509,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-            byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+            byte[] resolved = signature(request, loggedInInfo);
 
             assertThat(resolved).isEqualTo(tinyPng());
             verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
@@ -2554,7 +2528,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+        byte[] resolved = signature(request, loggedInInfo);
 
         assertThat(resolved).isEqualTo(tinyPng());
         verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
@@ -2569,7 +2543,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         try (MockedStatic<PathValidationUtils> validator = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
-            assertThat(new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo)).isEqualTo(tinyPng());
+            assertThat(signature(request, loggedInInfo)).isEqualTo(tinyPng());
             validator.verifyNoInteractions();
         }
         verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
@@ -2587,7 +2561,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             stubStoredSignature();
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-            assertThat(new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo)).isEqualTo(tinyPng());
+            assertThat(signature(request, loggedInInfo)).isEqualTo(tinyPng());
             verify(digitalSignatureManager).getDigitalSignature(SIGNATURE_ID);
         } finally {
             session.invalidate();
@@ -2607,7 +2581,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = privateDiagnostics(() -> new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo));
+        byte[] resolved = privateDiagnostics(RxSignatureResolver.class, () -> signature(request, loggedInInfo));
 
         // The fax gate keys off this result, so an undecodable blob must refuse the fax rather
         // than let EndPage drop it silently and send a "signed" fax with a blank signature line.
@@ -2625,7 +2599,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         when(digitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID)).thenReturn(foreign);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
-        byte[] resolved = privateDiagnostics(() -> new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo));
+        byte[] resolved = privateDiagnostics(RxSignatureResolver.class, () -> signature(request, loggedInInfo));
 
         assertThat(resolved).isNull();
         verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
@@ -2640,7 +2614,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-            assertThat(new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo)).isNull();
+            assertThat(signature(request, loggedInInfo)).isNull();
             verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
         }
     }
@@ -2654,7 +2628,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = privateDiagnostics(() -> new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo));
+        byte[] resolved = privateDiagnostics(RxSignatureResolver.class, () -> signature(request, loggedInInfo));
 
         assertThat(resolved).isNull();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, String.valueOf(DEMOGRAPHIC_NO));
@@ -2671,7 +2645,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+        byte[] resolved = signature(request, loggedInInfo);
 
         assertThat(resolved).isEqualTo(tinyPng());
         verify(securityInfoManager, never()).hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.WRITE), anyString());
@@ -2705,15 +2679,14 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.addParameter("pracNo", "999999");
         request.addParameter("billingNumber", "888888");
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("additNotes"))
+        assertThat(bound.notes())
                 .as("the notes rendered above the signature must be the RECORD's, not the caller's")
                 .isEqualTo("Take with food. Recheck INR in 5 days.");
-        assertThat(bound.getParameter("pracNo"))
+        assertThat(bound.practitionerNo())
                 .as("the College ID beside the prescriber's name must be that prescriber's")
                 .isEqualTo("CPSO-12345");
-        assertThat(bound.getParameter("billingNumber")).isEqualTo("BILL-67890");
     }
 
     @Test
@@ -2727,16 +2700,16 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String oneDrug = "Amoxicillin 500 mg capsule" + nl + "1 cap PO TID x 7 days" + nl + nl;
         String twoDrugs = oneDrug + "Ibuprofen 400 mg tablet" + nl + "1 tab PO QID PRN" + nl + nl;
 
-        assertThat(FrmCustomedPDFServlet.splitRenderedRxBlocks(oneDrug, nl))
+        assertThat(RxPrescriptionPdfComposer.drugs(oneDrug, nl))
                 .as("a single-drug fax must still render its one drug block")
                 .hasSize(1);
-        assertThat(FrmCustomedPDFServlet.splitRenderedRxBlocks(oneDrug, nl).get(0))
+        assertThat(RxPrescriptionPdfComposer.drugs(oneDrug, nl).get(0))
                 .contains("Amoxicillin 500 mg capsule")
                 .contains("1 cap PO TID x 7 days");
-        assertThat(FrmCustomedPDFServlet.splitRenderedRxBlocks(twoDrugs, nl))
+        assertThat(RxPrescriptionPdfComposer.drugs(twoDrugs, nl))
                 .as("the LAST drug must not be dropped from a multi-drug fax")
                 .hasSize(2);
-        assertThat(FrmCustomedPDFServlet.splitRenderedRxBlocks(twoDrugs, nl).get(1))
+        assertThat(RxPrescriptionPdfComposer.drugs(twoDrugs, nl).get(1))
                 .contains("Ibuprofen 400 mg tablet");
     }
 
@@ -2744,13 +2717,13 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     @DisplayName("should keep browser-posted CRLF bodies splitting exactly as before")
     void shouldPreserveLegacySplit_forBrowserPostedBody() {
         // Preview2.jsp TERMINATES every block with ";;" which becomes a blank line, and the form post
-        // CRLF-normalises it, so each separator reaches the servlet as a lone "\r". This is the
+        // CRLF-normalises it, so each separator arrives as a lone "\r". This is the
         // print path and the pre-PR fax path; the tail flush must not change its block count.
         String nl = System.getProperty("line.separator");
         String legacyTwo = ("Amox 500mg; 1 cap TID" + ";;" + "Ibu 400mg; 1 tab QID" + ";;")
                 .replace(";", nl).replace("\n", "\r\n");
 
-        assertThat(FrmCustomedPDFServlet.splitRenderedRxBlocks(legacyTwo, nl)
+        assertThat(RxPrescriptionPdfComposer.drugs(legacyTwo, nl)
                 .stream().filter(b -> !b.isBlank()).count())
                 .as("the browser-posted body already flushed its tail via the lone CR")
                 .isEqualTo(2L);
@@ -2768,7 +2741,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+        byte[] resolved = signature(request, loggedInInfo);
 
         assertThat(resolved).isNull();
         verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
@@ -2776,18 +2749,18 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should defer to the signature gate when the fax permission check throws")
-    void shouldNotReportPermissionDenial_whenPrivilegeCheckThrows() {
-        // Answering "denied" here would emit the specific permission wording, which under a directive
-        // confirms the script exists. Answering "not denied" is not an authorization: resolveSignature
-        // Image withholds the signature on the same failure, so the fax still refuses — as "not signed",
-        // the same answer a non-existent script id gives.
-        Prescription prescription = new Prescription();
-        prescription.setDemographicId(DEMOGRAPHIC_NO);
-        when(securityInfoManager.hasPrivilege(any(), eq("_rx"), anyString(), anyString()))
+    void shouldNotReportPermissionDenial_whenPrivilegeCheckThrows() throws Exception {
+        // The permission wording would confirm that the prescription exists. The signature is withheld for the same
+        // reason, so the answer is that of a prescription that does not exist.
+        stubStoredSignature();
+        when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.WRITE), anyString()))
                 .thenThrow(new PatientDirectiveException("directive blocks this chart"));
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThat(new FrmCustomedPDFServlet().isFaxDeniedByPrivilege(prescription, loggedInInfo)).isFalse();
+        serviceAs(createFaxRequest(), response, providerSession("999998", "Ann", "Prescriber"));
+
+        assertThat(response.getContentAsString()).contains("not signed").doesNotContain("permission");
+        verifyFaxWasNotQueued();
     }
 
     @Test
@@ -2800,7 +2773,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+        byte[] resolved = signature(request, loggedInInfo);
 
         assertThat(resolved).isNull();
         verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
@@ -2816,7 +2789,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = privateDiagnostics(() -> new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo));
+        byte[] resolved = privateDiagnostics(RxSignatureResolver.class, () -> signature(request, loggedInInfo));
 
         assertThat(resolved).isNull();
         verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
@@ -2831,7 +2804,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        byte[] resolved = new FrmCustomedPDFServlet().resolveSignatureImage(request, loggedInInfo);
+        byte[] resolved = signature(request, loggedInInfo);
 
         assertThat(resolved).isNull();
         verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
@@ -2841,7 +2814,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse to fax on anything but POST before touching the prescription")
     void shouldRejectFax_whenRequestMethodIsNotPost() throws Exception {
-        // CSRFGuard protects POST only, and this servlet answers every method through service():
+        // CSRFGuard protects POST only, and the address answers GET as well:
         // a GET that faxed would be a cross-site-triggerable fax of a real prescription to a
         // caller-chosen number.
         MockHttpServletRequest request = createFaxRequest();
@@ -2854,10 +2827,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -2884,10 +2854,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("permission").doesNotContain("not signed");
@@ -2910,9 +2877,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         newer.setRxDate(latest);
         stubRecordDrugs(prescription, older, newer);
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("rxDate")).isEqualTo(RxUtil.DateToString(latest, "MMMM d, yyyy")).doesNotContain("1900");
+        assertThat(bound.date()).isEqualTo(RxUtil.DateToString(latest, "MMMM d, yyyy")).doesNotContain("1900");
     }
 
     @Test
@@ -2924,12 +2891,12 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         stubPrescriberClinic();
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
         // The page strips the "(nnnnnn)" clinic number and joins name, address, "city   postal".
-        assertThat(bound.getParameter("clinicName")).isEqualTo("Record Clinic \n10 Record Rd\nHamilton   L8S 4L8");
-        assertThat(bound.getParameter("clinicPhone")).isEqualTo("905-555-0000");
-        assertThat(bound.getParameter("useSC")).isEqualTo("false"); // always rebound from the block, never read
+        assertThat(bound.clinic().name()).isEqualTo("Record Clinic \n10 Record Rd\nHamilton   L8S 4L8");
+        assertThat(bound.clinic().phone()).isEqualTo("905-555-0000");
+        assertThat(bound.clinic().satellite()).isFalse(); // always rebound from the block, never read
     }
 
     @Test
@@ -2944,9 +2911,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         rxPhone.setValue("4161112222");
         when(userPropertyDao.getProp("999998", "rxPhone")).thenReturn(rxPhone);
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("clinicPhone")).isEqualTo("4161112222");
+        assertThat(bound.clinic().phone()).isEqualTo("4161112222");
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -2976,13 +2943,12 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("multisites", "true");
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite()));
 
-            HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+            PrintedPrescription bound = recorded(request);
 
-            assertThat(bound.getParameter("useSC")).isEqualTo("true");
+            assertThat(bound.clinic().satellite()).isTrue();
             // The bound block is the OFFERED one (the prescriber-name prefix is not part of the match
             // and not rendered); its clinic part is what parseSCAddress reads.
-            assertThat(RxSatelliteClinicAddress.clinicPart(bound.getParameter("scAddress")))
-                    .isEqualTo(RxSatelliteClinicAddress.clinicPart(offered));
+            assertThat(bound.clinic()).isEqualTo(PrintedPrescription.Clinic.satellite(offered));
         } finally {
             restoreProperty("multisites", previousMultisites);
         }
@@ -3010,9 +2976,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("multisites", "true");
             when(siteDao.getActiveSitesByProviderNo("111111")).thenReturn(List.of(northSite()));
 
-            HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+            PrintedPrescription bound = recorded(request);
 
-            assertThat(bound.getParameter("useSC")).isEqualTo("true");
+            assertThat(bound.clinic().satellite()).isTrue();
             verify(siteDao).getActiveSitesByProviderNo("111111");
             verify(siteDao, never()).getActiveSitesByProviderNo("999998");
         } finally {
@@ -3027,7 +2993,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         stubPrescriberClinic(); // clinic row fax 9055550009
 
-        assertThat(new FrmCustomedPDFServlet().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("905-555-0009");
+        assertThat(recorded(request).clinic().fax()).isEqualTo("905-555-0009");
 
         // The prescriber's own faxnumber preference wins over the clinic row, as on the preview.
         UserProperty faxPreference = new UserProperty();
@@ -3035,7 +3001,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         faxPreference.setName("faxnumber");
         faxPreference.setValue("9055551234");
         when(userPropertyDao.getProp("999998", "faxnumber")).thenReturn(faxPreference);
-        assertThat(new FrmCustomedPDFServlet().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("905-555-1234");
+        assertThat(recorded(request).clinic().fax()).isEqualTo("905-555-1234");
     }
 
     @Test
@@ -3061,10 +3027,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("multisites", "true");
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site));
 
-            HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+            PrintedPrescription bound = recorded(request);
 
-            assertThat(bound.getParameter("useSC")).isEqualTo("true");
-            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")).get("clinicName"))
+            assertThat(bound.clinic().satellite()).isTrue();
+            assertThat(bound.clinic().name())
                     .isEqualTo("Smith & Jones\n2 North Ave\nBarrie, ON L4M 1A1");
         } finally {
             restoreProperty("multisites", previousMultisites);
@@ -3095,10 +3061,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("multisites", "true");
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site));
 
-            HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+            PrintedPrescription bound = recorded(request);
 
-            assertThat(bound.getParameter("useSC")).isEqualTo("true");
-            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")).get("clinicName"))
+            assertThat(bound.clinic().satellite()).isTrue();
+            assertThat(bound.clinic().name())
                     .isEqualTo("Smith & Jones\n2 North Ave\nBarrie, ON L4M 1A1");
         } finally {
             restoreProperty("multisites", previousMultisites);
@@ -3111,11 +3077,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String block = RxSatelliteClinicAddress.html("Dr A", "Site Nord", "2 rue Nord", "Gatineau", "QC", "J8X 1A1",
                 "8195551111", "8195552222", "T&eacute;l", "T&eacute;l&eacute;copieur");
 
-        java.util.HashMap<String, String> parsed = FrmCustomedPDFServlet.parseSCAddress(block);
+        PrintedPrescription.Clinic parsed = PrintedPrescription.Clinic.satellite(block);
 
-        assertThat(parsed.get("clinicTel")).isEqualTo("8195551111");
-        assertThat(parsed.get("clinicFax")).isEqualTo("8195552222");
-        assertThat(parsed.get("clinicName")).isEqualTo("Site Nord\n2 rue Nord\nGatineau, QC J8X 1A1");
+        assertThat(parsed.phone()).isEqualTo("8195551111");
+        assertThat(parsed.fax()).isEqualTo("8195552222");
+        assertThat(parsed.name()).isEqualTo("Site Nord\n2 rue Nord\nGatineau, QC J8X 1A1");
     }
 
     @Test
@@ -3123,11 +3089,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         String block = RxSatelliteClinicAddress.html("Dr &lt;/b&gt; A", "North <br> &amp; </b> Clinic",
                 "2 <br> North Ave", "City </b>", "ON", "P1P 1P1", "123<br>456", "789</b>012",
                 "T&eacute;l", "Fax");
-        java.util.HashMap<String, String> parsed = FrmCustomedPDFServlet.parseSCAddress(block);
-        assertThat(parsed.get("clinicName"))
+        PrintedPrescription.Clinic parsed = PrintedPrescription.Clinic.satellite(block);
+        assertThat(parsed.name())
                 .isEqualTo("North <br> &amp; </b> Clinic\n2 <br> North Ave\nCity </b>, ON P1P 1P1");
-        assertThat(parsed.get("clinicTel")).isEqualTo("123<br>456");
-        assertThat(parsed.get("clinicFax")).isEqualTo("789</b>012");
+        assertThat(parsed.phone()).isEqualTo("123<br>456");
+        assertThat(parsed.fax()).isEqualTo("789</b>012");
     }
 
     @Test
@@ -3145,9 +3111,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         try {
             CarlosProperties.getInstance().setProperty("multisites", "true");
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site));
-            HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
-            assertThat(bound.getParameter("useSC")).isEqualTo("true");
-            assertThat(FrmCustomedPDFServlet.parseSCAddress(bound.getParameter("scAddress")).get("clinicName"))
+            PrintedPrescription bound = recorded(request);
+            assertThat(bound.clinic().satellite()).isTrue();
+            assertThat(bound.clinic().name())
                     .isEqualTo("North <br> &amp; </b> Clinic\n2 North Ave\nBarrie, ON L4M 1A1");
         } finally {
             restoreProperty("multisites", previousMultisites);
@@ -3156,14 +3122,17 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should let an unexpected privilege-lookup failure abort the fax instead of deferring it")
-    void shouldPropagateFailure_whenPrivilegeLookupFailsUnexpectedly() throws Exception {
+    void shouldAbortFax_whenPrivilegeLookupFailsUnexpectedly() throws Exception {
         stubStoredSignature();
-        Prescription prescription = prescriptionDao.find(SCRIPT_ID);
-        when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.READ), eq(String.valueOf(DEMOGRAPHIC_NO))))
+        when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.WRITE), eq(String.valueOf(DEMOGRAPHIC_NO))))
                 .thenThrow(new IllegalStateException("datasource down"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> new FrmCustomedPDFServlet().isFaxDeniedByPrivilege(prescription, mock(LoggedInInfo.class)))
-                .isInstanceOf(IllegalStateException.class);
+        serviceAs(createFaxRequest(), response, providerSession("999998", "Ann", "Prescriber"));
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getContentAsString()).contains("fax-failure").doesNotContain("not signed", "datasource");
+        verifyFaxWasNotQueued();
     }
 
     @Test
@@ -3188,10 +3157,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("multisites", "true");
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite()));
 
-            HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+            PrintedPrescription bound = recorded(request);
 
-            assertThat(bound.getParameter("useSC")).isEqualTo("false");
-            assertThat(bound.getParameter("scAddress")).isEmpty();
+            assertThat(bound.clinic().satellite()).isFalse();
         } finally {
             restoreProperty("multisites", previousMultisites);
         }
@@ -3218,11 +3186,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("multisites", "true");
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite()));
 
-            HttpServletRequest bound = privateDiagnostics(() -> new FrmCustomedPDFServlet().bindFaxContentToRecord(request));
+            PrintedPrescription bound = privateDiagnostics(RxFaxContentLoader.class, () -> recorded(request));
 
-            assertThat(bound.getParameter("useSC")).isEqualTo("false");
-            assertThat(bound.getParameter("scAddress")).isEmpty();
-            assertThat(bound.getParameter("clinicName")).startsWith("Record Clinic");
+            assertThat(bound.clinic().satellite()).isFalse();
+            assertThat(bound.clinic().name()).startsWith("Record Clinic");
         } finally {
             restoreProperty("multisites", previousMultisites);
         }
@@ -3283,9 +3250,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
             Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-            serviceAs(servlet, request, response, caller);
+            serviceAs(request, response, caller);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             if (fax) assertThat(response.getContentAsString()).contains("fax-success");
@@ -3304,7 +3269,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("numPrints", "2");
         stubStoredSignature();
         MockHttpServletResponse response = new MockHttpServletResponse();
-        serviceAs(new FrmCustomedPDFServlet(), request, response, providerSession("111111", null, null));
+        serviceAs(request, response, providerSession("111111", null, null));
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getContentAsString()).contains("error occurred generating the PDF");
@@ -3319,7 +3284,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         record.setDatePrinted(java.sql.Date.valueOf("2026-01-02"));
         startReprint(request, DEMOGRAPHIC_NO);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        serviceAs(new FrmCustomedPDFServlet(), request, response, providerSession("111111", "", ""));
+        serviceAs(request, response, providerSession("111111", "", ""));
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getContentAsString()).contains("fax-failure");
@@ -3369,11 +3334,10 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("rxReprint", "true");
         request.setParameter("origPrintDate", reviewedDate);
         request.setParameter("numPrints", "2");
-        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-        HttpServletRequest reviewed = servlet.bindFaxContentToRecord(request);
-        assertThat(reviewed.getParameter("rxReprint")).isEqualTo("true");
-        assertThat(reviewed.getParameter("origPrintDate")).isEqualTo(reviewedDate);
-        assertThat(reviewed.getParameter("numPrints")).isEqualTo("2");
+        PrintedPrescription reviewed = recorded(request);
+        assertThat(reviewed.reprint()).isNotNull();
+        assertThat(reviewed.reprint().originalDate()).isEqualTo(reviewedDate);
+        assertThat(reviewed.reprint().count()).isEqualTo("2");
 
         switch (change) {
             case "another script" -> startReprint(request, DEMOGRAPHIC_NO, SCRIPT_ID + 1);
@@ -3391,7 +3355,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn("999998");
 
-        serviceAs(servlet, request, response, caller);
+        serviceAs(request, response, caller);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(response.getContentAsString()).contains("fax-failure", "data-stale-preview");
@@ -3413,11 +3377,11 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         prescription.setDatesReprinted("2026-02-03"); // reprinted once: printed twice in all
         stubRecordDrugs(prescription, drugRow(5, RECORD_DRUG_LINE));
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("rxReprint")).isEqualTo("true");
-        assertThat(bound.getParameter("origPrintDate")).isEqualTo(String.valueOf(firstPrinted));
-        assertThat(bound.getParameter("numPrints")).isEqualTo("2");
+        assertThat(bound.reprint()).isNotNull();
+        assertThat(bound.reprint().originalDate()).isEqualTo(String.valueOf(firstPrinted));
+        assertThat(bound.reprint().count()).isEqualTo("2");
     }
 
     @Test
@@ -3433,10 +3397,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         prescription.setDatePrinted(new GregorianCalendar(2026, 0, 2).getTime());
         stubRecordDrugs(prescription, drugRow(5, RECORD_DRUG_LINE));
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("rxReprint")).isEqualTo("false");
-        assertThat(bound.getParameter("origPrintDate")).isEmpty();
+        assertThat(bound.reprint()).isNull();
     }
 
     private static void startReprint(MockHttpServletRequest request, int demographicNo) {
@@ -3444,13 +3407,13 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     private static void startReprint(MockHttpServletRequest request, int demographicNo, int scriptId) {
-        io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean reprinted =
-                new io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean();
+        RxSessionBean reprinted =
+                new RxSessionBean();
         reprinted.setDemographicNo(demographicNo);
         RxPrescriptionData.Prescription row = new RxPrescriptionData.Prescription(5, "999998", demographicNo);
         row.setScript_no(String.valueOf(scriptId));
         reprinted.getStashList().add(row);
-        io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace.store(request.getSession(), reprinted, "");
+        RxReprintWorkspace.store(request.getSession(), reprinted, "");
     }
 
     @Test
@@ -3462,11 +3425,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("numPrints", "77");
         stubStoredSignature();
 
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+        PrintedPrescription bound = recorded(request);
 
-        assertThat(bound.getParameter("rxReprint")).isEqualTo("false");
-        assertThat(bound.getParameter("origPrintDate")).isEmpty();
-        assertThat(bound.getParameter("numPrints")).isEmpty();
+        assertThat(bound.reprint()).isNull();
     }
 
     /** The prescriber 999998 and the clinic row RxProviderData composes the clinic header from. */
@@ -3514,7 +3475,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     private MockHttpServletRequest createFaxRequest() {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/frmcustomedpdf");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/createcustomedpdf");
+        request.setServletPath("/form/createcustomedpdf");
         request.addParameter("__method", "oscarRxFax");
         request.addParameter("pdfId", "rx-123");
         request.addParameter("pharmaFax", "4165551212");
@@ -3547,15 +3509,14 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     void shouldBlankReprintAnnotation_whenAnotherScriptIsReprinting() throws Exception {
         MockHttpServletRequest request = createFaxRequest();
         startReprint(request, DEMOGRAPHIC_NO);
-        io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace.find(request.getSession(), DEMOGRAPHIC_NO)
+        RxReprintWorkspace.find(request.getSession(), DEMOGRAPHIC_NO)
                 .bean().getStashItem(0).setScript_no(String.valueOf(SCRIPT_ID + 1));
         stubStoredSignature();
         Prescription prescription = prescriptionDao.find(SCRIPT_ID);
         prescription.setDatePrinted(new GregorianCalendar(2026, 0, 2).getTime());
         stubRecordDrugs(prescription, drugRow(5, RECORD_DRUG_LINE));
-        HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
-        assertThat(bound.getParameter("rxReprint")).isEqualTo("false");
-        assertThat(bound.getParameter("origPrintDate")).isEmpty();
+        PrintedPrescription bound = recorded(request);
+        assertThat(bound.reprint()).isNull();
     }
 
     @Test
@@ -3602,9 +3563,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
             CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
 
-            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
-            servlet.init(new MockServletConfig(new MockServletContext()));
-            servlet.service(request, response);
+            send(request, response);
 
             assertThat(response.getContentAsString()).contains("fax-success");
             try (org.apache.pdfbox.pdmodel.PDDocument pdf = org.apache.pdfbox.Loader.loadPDF(

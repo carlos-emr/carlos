@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
-import io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -1920,8 +1919,8 @@ public class EForm extends EFormBase {
         if (signatureLoc > -1) {
             String signatureRequestId = DigitalSignatureUtils.issue(session, providerId,
                     io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.E_FORM, Integer.parseInt(demographicNo));
-            String imageUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
-            String storedImgUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
+            String imageUrl = contextPath + "/imageRenderingServlet?source=signature_preview&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
+            String storedImgUrl = contextPath + "/imageRenderingServlet?source=signature_stored&digitalSignatureId=";
             String browserType = "";
             if (userAgent != null) {
                 if (userAgent.toLowerCase().indexOf("ipad") > -1) {

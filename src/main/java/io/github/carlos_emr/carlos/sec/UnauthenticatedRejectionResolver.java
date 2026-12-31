@@ -52,7 +52,6 @@ public final class UnauthenticatedRejectionResolver {
     private static final List<String> STATUS_CODE_PATHS = List.of(
             "/patientlistbyappt",
             "/servlet/BackupDownload",
-            "/servlet/OscarDownload",
             "/billing/CA/ON/OhipFileDownload",
             "/contentRenderingServlet",
             "/imageRenderingServlet",

@@ -131,27 +131,6 @@ class MeasurementChartDataUnitTest {
         assertThat(((List<Map<String, Object>>) chart.toConfig().get("datasets")).getFirst()).containsEntry("shapes", true);
     }
 
-    /** The scatter servlet: themed scatter in pure red squares; blood pressure as red and blue lines with squares, zero on the axis. */
-    @Test
-    @SuppressWarnings("unchecked")
-    void shouldDescribeTheScatterLook_withTheServletsSeriesColours() {
-        var series = new MeasurementChart.Series("ALT-in U/L"); series.add(0, 23); series.add(549, 37);
-        var scatter = MeasurementChart.scatter("ALT-in U/L", "Day", "Test Results", List.of(series), false);
-        var style = (Map<String, Object>) scatter.toConfig().get("style");
-        assertThat(style).containsEntry("plotBackground", "#c0c0c0").containsEntry("domainMargins", List.of(0.05, 0.05))
-                .containsEntry("rangeMargins", List.of(0.05, 0.05)).containsEntry("rangeIncludesZero", false).containsEntry("domainIncludesZero", false);
-        var dataset = ((List<Map<String, Object>>) scatter.toConfig().get("datasets")).getFirst();
-        assertThat(dataset).containsEntry("paint", "#ff0000").containsEntry("lines", false).containsEntry("shapes", true);
-
-        var systolic = new MeasurementChart.Series("Systolic"); systolic.add(1, 120);
-        var diastolic = new MeasurementChart.Series("Diastolic"); diastolic.add(1, 80);
-        var pressure = MeasurementChart.scatter("BP", "Tests", "Hgmm", List.of(systolic, diastolic), true);
-        assertThat((Map<String, Object>) pressure.toConfig().get("style")).containsEntry("rangeIncludesZero", true);
-        var datasets = (List<Map<String, Object>>) pressure.toConfig().get("datasets");
-        assertThat(datasets.get(0)).containsEntry("paint", "#ff0000").containsEntry("lines", true).containsEntry("shapes", true);
-        assertThat(datasets.get(1)).containsEntry("paint", "#0000ff");
-    }
-
     /** A second measurement type was drawn by a plain renderer in black, without shapes, on its own axis. */
     @Test
     @SuppressWarnings("unchecked")
@@ -163,12 +142,14 @@ class MeasurementChartDataUnitTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void shouldPreserveScatterObservations_whenCoordinatesShareTheSameDay() {
+    void shouldKeepEveryResult_whenTwoShareTheSameTime() {
         var series = new MeasurementChart.Series("Synthetic observations");
         series.add(2, 41);
         series.add(0, 23);
         series.add(0, 37);
-        var chart = MeasurementChart.scatter("Synthetic", "Day", "Results", List.of(series), false);
+        var collection = new MeasurementChart.SeriesCollection();
+        collection.addSeries(series);
+        var chart = MeasurementChart.lines("Synthetic", "Day", "Results", collection);
         var datasets = (List<Map<String, Object>>) chart.toConfig().get("datasets");
         assertThat((List<Map<String, Object>>) datasets.getFirst().get("data")).containsExactly(
                 Map.of("x", 0L, "y", 23.0), Map.of("x", 0L, "y", 37.0), Map.of("x", 2L, "y", 41.0));

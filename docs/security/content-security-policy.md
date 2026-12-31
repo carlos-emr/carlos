@@ -12,7 +12,7 @@ Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'no
 
 This baseline covers:
 - Pages, and downloads and PDFs written by controllers (`@BarePage` handlers included)
-- Other servlets (`/ws/*`, `/form/createpdf`, `/eform/*`, etc.)
+- Other servlets (`/ws/*`, `/eform/createpdf`, etc.)
 - Static resources and Tomcat error dispatches
 - Both standalone Tomcat deployments and packaged Nginx deployments
 

@@ -2,10 +2,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
-package io.github.carlos_emr.carlos.ui.servlet;
+package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -16,9 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,10 +29,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockServletConfig;
-import org.springframework.mock.web.MockServletContext;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
@@ -62,18 +58,17 @@ import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
 @Tag("prescription")
 @Tag("security")
 @DisplayName("Prescription QR code rendering requires prescription read access")
-class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
+class RxPrescriptionQrControllerUnitTest extends CarlosUnitTestBase {
 
     private static final byte[] QR_PNG = {(byte) 0x89, 'P', 'N', 'G'};
 
-    private final MockHttpServletRequest request =
-            new MockHttpServletRequest("GET", "/contentRenderingServlet/prescription_qr_code_5.png");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
     private SecurityInfoManager security;
     private PrescriptionDao prescriptions;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<PrescriptionQrCodeUIBean> qrCodes;
-    private ContentRenderingServlet servlet;
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -85,20 +80,25 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicDao.class, mock(DemographicDao.class));
         registerMock(PrescriptionDao.class, prescriptions);
         registerMock(DrugDao.class, mock(DrugDao.class));
+        pages = PageServletFixture.with(security, RxPrescriptionQrController.class,
+                () -> new RxPrescriptionQrController(security, prescriptions));
         sessions = mockStatic(LoggedInInfo.class);
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
         qrCodes = mockStatic(PrescriptionQrCodeUIBean.class);
         qrCodes.when(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(5)).thenReturn(QR_PNG);
+        request = pages.request("GET", "/contentRenderingServlet/prescription_qr_code_5.png");
+        // As in the application, where this directory belongs to the page servlet.
+        request.setServletPath("/contentRenderingServlet");
+        request.setPathInfo("/prescription_qr_code_5.png");
         request.setParameter("source", "prescriptionQrCode");
         request.setParameter("prescriptionId", "5");
-        servlet = new ContentRenderingServlet(security, prescriptions);
-        servlet.init(new MockServletConfig(new MockServletContext()));
     }
 
     @AfterEach
     void tearDown() {
+        pages.close();
         qrCodes.close();
         sessions.close();
     }
@@ -114,13 +114,13 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should answer 401 without a session before any lookup")
+    @DisplayName("should refuse without a session before any lookup")
     void shouldRefuseQrCode_whenThereIsNoSession() throws Exception {
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(security, prescriptions);
         qrCodes.verifyNoInteractions();
@@ -129,7 +129,7 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should answer 403 for a caller without prescription read access before any lookup")
     void shouldRefuseQrCode_whenPrescriptionReadIsDenied() throws Exception {
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -139,26 +139,12 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should consult the context's security manager when built by the container")
-    void shouldRefuseQrCode_whenBuiltByTheContainerForACallerWithoutPrescriptionRead() throws Exception {
-        registerMock(SecurityInfoManager.class, security);
-        ContentRenderingServlet containerBuilt = new ContentRenderingServlet();
-        containerBuilt.init(new MockServletConfig(new MockServletContext()));
-
-        containerBuilt.doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull());
-        verifyNoInteractions(prescriptions);
-    }
-
-    @Test
     @DisplayName("should answer 404 when the caller may not read the prescription's patient")
     void shouldAnswerNotFound_whenPatientPrescriptionReadIsDenied() throws Exception {
         grantPrescriptionRead();
         prescriptionOf(1373);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"));
@@ -170,7 +156,7 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenPrescriptionDoesNotExist() throws Exception {
         grantPrescriptionRead();
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         qrCodes.verifyNoInteractions();
@@ -182,7 +168,7 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         grantPrescriptionRead();
         prescriptionOf(null);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(security, org.mockito.Mockito.never()).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"),
@@ -199,7 +185,7 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(false);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -215,7 +201,7 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373")))
                 .thenThrow(new PatientDirectiveException("directive"));
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         qrCodes.verifyNoInteractions();
@@ -227,7 +213,7 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         grantPrescriptionRead();
         request.setParameter("prescriptionId", "5x");
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(prescriptions);
@@ -244,7 +230,7 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         grantPrescriptionRead();
         when(prescriptions.find(5)).thenThrow(new IllegalStateException("database unavailable"));
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         qrCodes.verifyNoInteractions();
@@ -259,43 +245,64 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373)))
                 .thenThrow(new IllegalStateException("database unavailable"));
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         qrCodes.verifyNoInteractions();
     }
 
-    @ParameterizedTest(name = "{0}")
-    @CsvSource({"no session, 401", "no prescription read, 403", "no such prescription, 404", "failed lookup, 500"})
-    @DisplayName("should return quietly when the client is gone before an error status can be sent")
-    void shouldReturnQuietly_whenClientIsGoneBeforeAnError(String refusal, int status) {
-        switch (refusal) {
-            case "no session" -> sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(null);
-            case "no prescription read" -> { }
-            case "no such prescription" -> grantPrescriptionRead();
-            default -> {
-                grantPrescriptionRead();
-                when(prescriptions.find(5)).thenThrow(new IllegalStateException("database unavailable"));
-            }
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"none", "''", "document"})
+    @DisplayName("should answer 404 for another kind of content")
+    void shouldAnswerNotFound_forAnotherKindOfContent(String source) throws Exception {
+        grantPrescriptionRead();
+        if (source == null) {
+            request.removeParameter("source");
+        } else {
+            request.setParameter("source", source);
         }
-        List<Integer> attempted = new ArrayList<>();
-        MockHttpServletResponse goneClient = new MockHttpServletResponse() {
-            @Override
-            public void sendError(int code, String message) throws IOException {
-                attempted.add(code);
-                throw new IOException("Broken pipe");
-            }
-        };
 
-        assertThatCode(() -> servlet.doGet(request, goneClient)).doesNotThrowAnyException();
-        assertThat(attempted).as("one attempt, with the status this refusal earns").containsExactly(status);
-        qrCodes.verifyNoInteractions();
+        response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verifyNoInteractions(prescriptions);
+    }
+
+    @Test
+    @DisplayName("should answer 500 when the picture cannot be made")
+    void shouldAnswerServerError_whenThePictureCannotBeMade() throws Exception {
+        mayReadPrescription();
+        qrCodes.when(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(5)).thenReturn(null);
+
+        response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false", "''"})
+    @DisplayName("should let the browser save the picture when asked for a download, whatever the value")
+    void shouldSendTheQrCodeAsAFile_whenDownloadIsAsked(String download) throws Exception {
+        mayReadPrescription();
+        request.setParameter("download", download);
+
+        response = pages.send(request);
+
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream;charset=UTF-8");
+        assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);
+    }
+
+    private void mayReadPrescription() {
+        grantPrescriptionRead();
+        prescriptionOf(1373);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
     }
 
     @Test
     @DisplayName("should render only the prescription notes confirmed in the CARLOS Rx preview")
-    void shouldRequireReviewedComments_whenThePreviewRequestsItsQrCode() {
+    void shouldRequireReviewedComments_whenThePreviewRequestsItsQrCode() throws Exception {
         grantPrescriptionRead();
         Prescription prescription = new Prescription();
         prescription.setDemographicId(1373);
@@ -306,12 +313,11 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         request.addHeader("X-Carlos-Rx-Comment-Hash", RxSourceVersionValidator.commentDigest(prescription.getComments()));
         qrCodes.when(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription)).thenReturn(QR_PNG);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
         assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);
 
         prescription.setComments("Hold until Tuesday");
-        var stale = new MockHttpServletResponse();
-        servlet.doGet(request, stale);
+        var stale = pages.send(request);
         assertThat(stale.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(stale.getContentAsByteArray()).isEmpty();
         qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription));
@@ -320,15 +326,15 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should render the QR code for a caller who may read the patient's prescriptions and record")
     void shouldRenderQrCode_whenPrescriptionReadIsGranted() throws Exception {
-        grantPrescriptionRead();
-        prescriptionOf(1373);
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
+        mayReadPrescription();
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentType()).isEqualTo("image/png");
+        assertThat(response.getContentType()).isEqualTo("image/png;charset=UTF-8");
+        assertThat(response.getContentLength()).isEqualTo(QR_PNG.length);
         assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);
+        logActionMock.verify(() -> LogAction.addLog("999998", "ContentRenderingServlet", "getPrescriptionQrCodeContent",
+                "prescriptionId=5"));
     }
 }

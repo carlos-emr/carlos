@@ -4,7 +4,7 @@
 /*
  * Read a growth-chart PDF the way a clinician sees it, from the bytes the application answered.
  *
- * WHY. The Rourke, Growth Chart and Growth 0-36 forms answer a "graph" as a PDF: FrmPDFServlet
+ * WHY. The Rourke, Growth Chart and Growth 0-36 forms answer a "graph" as a PDF: FormPrintController
  * lays the patient's measurements over a WHO percentile template (the template is an imported page
  * and holds the curves; the page's OWN content stream holds only what the servlet added: the text and
  * one small stroked circle per plotted point). A browser handed a PDF shows its viewer, whose DOM
@@ -56,14 +56,14 @@ function contentStreams(pdf) {
 // A Bezier curve operator: six numbers then `c`. OpenPDF's PdfContentByte.circle() writes four of them.
 const CURVE = /(?:^|\n)(?:-?\d+(?:\.\d+)?\s+){6}c(?=\s|$)/g;
 
-// The line FrmPDFServlet writes to place the imported template page (`q 1 0 0 1 0 0 cm /Xf1 Do Q`): it marks a
+// The line FormPrintController writes to place the imported template page (`q 1 0 0 1 0 0 cm /Xf1 Do Q`): it marks a
 // page's own content stream. The template's own streams (curves, text) are not counted, and nor is a font's.
 const TEMPLATE_PLACEMENT = /\/Xf\d+\s+Do\b/;
 
 /**
  * The circles drawn on each page by the servlet: one entry per page content stream, in page order.
  *
- * @param {Buffer} pdf a complete PDF written by FrmPDFServlet / OpenPDF (Flate content streams)
+ * @param {Buffer} pdf a complete PDF written by FormPrintController / OpenPDF (Flate content streams)
  * @returns {number[]} circles per page; empty for a PDF the servlet did not write
  */
 function plottedPoints(pdf) {

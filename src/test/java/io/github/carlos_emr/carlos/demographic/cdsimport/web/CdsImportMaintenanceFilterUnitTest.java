@@ -211,7 +211,7 @@ class CdsImportMaintenanceFilterUnitTest {
                     new String[] {
                         "/demographic/demographiccontrol",
                         "/ws/PreventionService",
-                        "/servlet/OscarDownload",
+                        "/servlet/BackupDownload",
                         "/EFormViewForPdfGenerationServlet",
                         "/provider/providercontrol"
                     }) {

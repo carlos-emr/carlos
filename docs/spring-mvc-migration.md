@@ -65,10 +65,9 @@ These cases in the address list are worth noting.
 | Address | Before | Now |
 |---|---|---|
 | `/administration/` | 404 | The administration page, as at `/administration` |
-| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before, except that the claim files of Ontario have an address of their own (difference Dnew-on-billing-15) |
+| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/BackupDownload` works as before |
 | `/encounter/Measurements2`, `/encounter/oscarMeasurements/DeleteData2` | Second names of the addresses that save and delete measurements | 404. Use `/encounter/Measurements` and `/encounter/oscarMeasurements/DeleteData` |
 | `/encounter/ConsultationLookup2Action` | The lists of the consultation form, chosen by `method` | 404. The lists are `/encounter/ConsultationLookupServices`, `…Specialists` and `…AllSpecialists` |
-| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
 
 ### Operations with an address of their own
 
@@ -111,6 +110,8 @@ These answer 404 now. No page of CARLOS led to them, or it uses the other addres
 | `/provider/ViewProviderColourErr` | `/setProviderColour`, which says itself that a colour is refused |
 | `/provider/providerSignatureStamp?method=check` | `/provider/ViewProviderPreference`, which shows the stored signature image. The other operations of this address stand in the list of moved operations |
 | `/setProviderStaleDate`, alone and with `method` = `view`, `save`, `remove` or the `view…` and `save…` of one setting of the main preference page, for example `viewDefaultSex`, `saveRxPageSize` or `viewPatientNameLength` | `/provider/ViewProviderPreference`, which shows and stores all these settings. The operations with a window of their own stand in the list of moved operations |
+| `/servlet/OscarDownload` | The address of the page that lists the file: `/billing/CA/ON/OhipFileDownload` for claim files of Ontario, `/billing/CA/BC/DownloadBilling` for those of British Columbia, `/oscarReport/ObecDownload` for an eligibility file |
+| `/servlet/io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet` | `/encounter/GraphMeasurements`, which draws the chart of a measurement |
 
 An address whose operations have all moved can be gone as well. Then it stands in the list of moved operations only.
 
@@ -470,13 +471,17 @@ renamed with their class. These classes have a name that the rule does not give:
 | `TeleplanCorrectionActionWCB2Action` | `TeleplanCorrectionWcbController` |
 | `ViewPreferenceAction2Action` | `ProviderPreferencesController` |
 | `WCBAction22Action` | `WcbFormController` |
+| `FrmPDFServlet` | `FormPrintController` |
+| `FrmCustomedPDFServlet`, `PrescriptionPdfServlet` | `RxPrescriptionPdfController` |
+| `ContentRenderingServlet` | `RxPrescriptionQrController` |
+| `ImageRenderingServlet` | `ImageController` |
 
 Some old names stay, because something outside the code knows them:
 
 | Name | Who knows it |
 |---|---|
 | `Login2Action` and its test | The tests of `carlos-ctl` open the file by its name |
-| Names in stored records, such as `TicklerList2Action` in the audit log and `InsideLabUpload2Action` in imported laboratory results | Older records have the same text, so a search finds both |
+| Names in stored records, such as `TicklerList2Action` and `ContentRenderingServlet` in the audit log and `InsideLabUpload2Action` in imported laboratory results | Older records have the same text, so a search finds both |
 | Names in the comments of Flyway migrations | A published migration is never edited |
 
 Seven classes that no address reached were removed: `EctDisplayDxAction`, `LookupCodeEdit2Action`, `LookupCodeList2Action`,

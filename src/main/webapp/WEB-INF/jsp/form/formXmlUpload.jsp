@@ -1,4 +1,4 @@
-<%@ page import="io.github.carlos_emr.CarlosProperties" %><%--
+<%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -76,18 +76,11 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
 <%
     if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
         return;
     }
-    String user_no;
-    user_no = (String) session.getAttribute("user");
-    String docdownload = oscarVariables.getProperty("project_home");
-    ;
-    session.setAttribute("homepath", docdownload);
-
 %>
 <html>
     <head>

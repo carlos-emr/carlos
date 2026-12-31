@@ -214,6 +214,7 @@ io.github.carlos_emr.carlos.fax.admin.ManageFaxesController	dateBegin:String dat
 io.github.carlos_emr.carlos.flowsheet.FlowsheetController	demographicNo:Integer id:int name:String providerNo:String recommendationColour:String scope:String template:String triggers:String warningColour:String	-
 io.github.carlos_emr.carlos.flowsheet.FlowsheetItemController	displayName:String flowsheetId:int graphable:String guideline:String kind:FlowsheetItemKind measurementType:String measurementTypeId:int measuringInstruction:String preventionType:String type:String validations:Integer	-
 io.github.carlos_emr.carlos.flowsheet.FlowsheetRuleController	condition:String flowsheetId:int hash:String indicator:String kind:FlowsheetItemKind measurementType:String message:String param:String strength:String type:String value:String	-
+io.github.carlos_emr.carlos.form.FormPrintController	demographic_no:String	-
 io.github.carlos_emr.carlos.form.pageUtil.FormForwardController	appointmentNo:String demographic_no:String formId:String formname:String provNo:String	-
 io.github.carlos_emr.carlos.form.pageUtil.FrmSetupFormController	formName:String	-
 io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController	file1:MultipartFile	-
@@ -298,6 +299,9 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController	favori
 io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController	query:String randomId:String term:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController	pharmacyAddress:String pharmacyCity:String pharmacyEmail:String pharmacyId:int pharmacyName:String pharmacyNotes:String pharmacyPostalCode:String pharmacyProvince:String pharmacyServiceLocationId:String preferredOrder:int	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	demoNo:int drugId:int drugIds:String showall:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionPdfController	additNotes:String birthDate:String clinicFax:String clinicName:String clinicPhone:String faxPharmacyId:String healthNumber:String imgFile:String method:String numPrints:String origPrintDate:String patientAddress:String patientChartNo:String patientCityPostal:String patientName:String patientNo:String patientPhone:String pdfId:String pharmaFax:String pharmaName:String pharmacyInfo:String pracNo:String previewCommentHash:String previewMedication:List previewReview:String previewSignatureId:String rx:String rxDate:String rxPageSize:String rxReprint:String scAddress:String scriptId:String showBirthDate:boolean sigDoctorName:String title:String useSC:boolean	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionQrController	download:String prescriptionId:String source:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	drugList:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController	reRxDrugId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController	comment:String deleteRxId:String demographicNo:String drugId:String isLongTerm:String ltDrugId:String originalVersion:String prescriptId:String reason:String swapDrugId:String value:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	din:String genericSearch:String query:String searchRoute:String searchString:String wildcard:boolean	-
@@ -379,5 +383,7 @@ io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController	checkbox:Li
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerWindowController	demographic_no:String demoview:List docId:String docType:String number:int	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListController	demographicNo:Integer listId:Integer onListSince:String waitingListId:Integer waitingListNote:String	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListNameController	done:Done name:String waitingListId:Integer	-
+io.github.carlos_emr.carlos.ui.ImageController	source:String	-
+io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController	message:String selectedWL2:String selectedWL:String wlChangedName:String wlNewName:String	-
 io.github.carlos_emr.carlos.www.ClinicMessageController	carlosFormSubmission:String done:String expiryDate:String expiryTime:String id:Integer message:String siteId:Integer	-
 io.github.carlos_emr.carlos.www.IssueAdminController	carlosFormSubmission:String code:String description:String id:Long role:String saved:boolean	-

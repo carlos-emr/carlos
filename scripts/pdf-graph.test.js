@@ -6,7 +6,7 @@ const zlib = require('node:zlib');
 const pdfGraph = require('./lib/pdf-graph');
 
 /*
- * lib/pdf-graph.js counts what FrmPDFServlet plotted from the bytes of a growth-chart PDF and draws a page as a PNG.
+ * lib/pdf-graph.js counts what FormPrintController plotted from the bytes of a growth-chart PDF and draws a page as a PNG.
  * These tests build small PDFs the way the servlet's output is shaped: a page content stream that places the imported
  * template (`/Xf1 Do`), writes some text, and then draws one circle per point (four Bezier curves each), next to the
  * template's own stream, which also holds curves and must not be counted.

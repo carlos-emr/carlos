@@ -22,7 +22,6 @@ public final class MeasurementChart {
     private static final String PLOT_BACKGROUND = "plotBackground";
     private static final String DOMAIN_MARGINS = "domainMargins";
     private static final String RANGE_MARGINS = "rangeMargins";
-    private static final String RANGE_INCLUDES_ZERO = "rangeIncludesZero";
     private static final String ITEM_LABELS = "itemLabels";
     private static final String FONT_SIZE = "fontSize";
     private static final String FORMAT = "format";
@@ -34,7 +33,6 @@ public final class MeasurementChart {
     private final List<Map<String, Object>> medications = new ArrayList<>();
     private final Map<String, Object> style = new LinkedHashMap<>();
     private String secondAxis;
-    private boolean dateAxis = true;
     private boolean medicationPanel;
 
     private MeasurementChart(String title, String xLabel, String yLabel) {
@@ -45,7 +43,7 @@ public final class MeasurementChart {
         style.put("gridlines", "#ffffff");
         style.put(DOMAIN_MARGINS, List.of(0.02, 0.02));
         style.put(RANGE_MARGINS, List.of(0.05, 0.05));
-        style.put(RANGE_INCLUDES_ZERO, false);
+        style.put("rangeIncludesZero", false);
         style.put("domainIncludesZero", false);
         style.put(ITEM_LABELS, null);
     }
@@ -54,26 +52,6 @@ public final class MeasurementChart {
     static MeasurementChart lines(String title, String xLabel, String yLabel, SeriesCollection series) {
         MeasurementChart chart = new MeasurementChart(title, xLabel, yLabel);
         chart.addSeries(series, "y", null, true, false);
-        return chart;
-    }
-
-    /**
-     * The scatter servlet's {@code createScatterPlot} (squares only) and {@code createXYLineChart}
-     * (lines with square/circle markers, zero on the value axis): numeric axes with 5% margins, the first series
-     * pure red and the second pure blue.
-     */
-    static MeasurementChart scatter(String title, String xLabel, String yLabel, List<Series> series, boolean lines) {
-        MeasurementChart chart = new MeasurementChart(title, xLabel, yLabel);
-        chart.dateAxis = false;
-        chart.style.put(DOMAIN_MARGINS, List.of(0.05, 0.05));
-        chart.style.put(RANGE_INCLUDES_ZERO, lines);
-        SeriesCollection collection = new SeriesCollection();
-        series.forEach(collection::addSeries);
-        String[] paints = {"#ff0000", "#0000ff"};
-        int index = 0;
-        for (Series value : collection.series) {
-            chart.addSeries(value, "y", paints[Math.min(index++, paints.length - 1)], lines, true);
-        }
         return chart;
     }
 
@@ -178,7 +156,7 @@ public final class MeasurementChart {
         config.put("months", java.util.Arrays.asList(symbols.getShortMonths()));
         config.put("amPm", java.util.Arrays.asList(symbols.getAmPmStrings())); config.put("medications", medications);
         if (medicationPanel) config.put("medicationPanel", true);
-        config.put("dateAxis", dateAxis);
+        config.put("dateAxis", true);
         config.put("timeZone", browserTimeZone(ZoneId.systemDefault()));
         config.put("style", style);
         if (secondAxis != null) config.put("secondAxis", secondAxis);
@@ -221,7 +199,7 @@ public final class MeasurementChart {
         Series(String name) { this.name = name; }
         void setKey(String name) { this.name = name; }
         void addOrUpdate(Day day, double value) { values.put(day.start.toEpochMilli(), new ArrayList<>(List.of(value))); }
-        // Both scatter observations and lab results can share an x coordinate.
+        // Lab results can share an x coordinate.
         void add(long x, double y) { values.computeIfAbsent(x, ignored -> new ArrayList<>()).add(y); }
         int getItemCount() { return values.values().stream().mapToInt(List::size).sum(); }
     }

@@ -420,7 +420,7 @@ async function main({cancellation}) {
         headers: { Accept: 'application/json' },
       });
       assert(json.status() === 401, `JSON unauth expected 401, got ${json.status()}`);
-      const download = await api.get(appUrl('/servlet/OscarDownload'));
+      const download = await api.get(appUrl('/servlet/BackupDownload'));
       assert(download.status() === 401, `download unauth expected 401, got ${download.status()}`);
       await api.dispose();
     });

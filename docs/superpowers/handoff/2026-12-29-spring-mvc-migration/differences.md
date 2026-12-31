@@ -81,6 +81,7 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
 | [differences/rx.md](differences/rx.md) | rx-1, rx-2 |
 | [differences/rx-2.md](differences/rx-2.md) | rx-2-1 |
+| [differences/servlets.md](differences/servlets.md) | servlets-1 to servlets-5, and two addresses that go |
 | [differences/sonar.md](differences/sonar.md) | the table of changed translations; its other entries are rows |
 
 The answers that changed in `admin`, `bc-2`, `demographic` and `documents` stand in the notes of these modules (`notes/`).
