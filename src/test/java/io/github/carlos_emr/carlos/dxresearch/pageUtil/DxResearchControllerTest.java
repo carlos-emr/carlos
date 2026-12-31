@@ -247,6 +247,34 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         verifyNoMoreInteractions(registry);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1000000000", "2147483647", "0000012345"})
+    void shouldAskForThePatientAndAdd_whenTheNumberHasTenDigits(String patient) throws Exception {
+        int number = Integer.parseInt(patient);
+        MockHttpServletRequest request = request(ADD);
+        request.setParameter("demographicNo", patient);
+
+        assertThat(pages.send(request).getRedirectedUrl()).endsWith("?demographicNo=" + number + "&providerNo=999998");
+
+        verify(rights).hasPrivilege(any(), eq("_dxresearch"), eq("w"), eq(String.valueOf(number)));
+        verify(rights).hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(number)));
+        verify(registry).add(any(LoggedInInfo.class), eq(number), eq("icd9"), eq("401"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1000000000", "2147483647", "0000012345"})
+    void shouldAskForThePatientAndShowTheRegistry_whenTheNumberHasTenDigits(String patient) throws Exception {
+        int number = Integer.parseInt(patient);
+        MockHttpServletRequest request = request(SHOW);
+        request.setParameter("demographicNo", patient);
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
+
+        verify(rights).hasPrivilege(any(), eq("_dxresearch"), eq("r"), eq(String.valueOf(number)));
+        verify(rights).hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(number)));
+        assertThat(request.getAttribute("demographicNo")).isEqualTo(number);
+    }
+
     @Test
     void shouldNameTheUnknownCodeAndAddTheOthers_whenACodeDoesNotExist() {
         when(registry.add(user, PATIENT, "icd9", "NO-SUCH-CODE")).thenReturn(false);

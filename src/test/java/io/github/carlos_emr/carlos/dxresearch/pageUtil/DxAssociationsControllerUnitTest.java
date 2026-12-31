@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -30,9 +31,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockMultipartHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -95,6 +100,32 @@ class DxAssociationsControllerUnitTest extends CarlosUnitTestBase {
         grant(right);
 
         assertThat(send("POST", address).getStatus()).isEqualTo(403);
+        verifyNoInteractions(associations, rebuildService);
+        logActionMock.verifyNoInteractions();
+    }
+
+    /** A file takes the place of the stored list only when that is chosen, and only for an administrator. */
+    @ParameterizedTest
+    @CsvSource({"true, 403", ", 200"})
+    void shouldStoreNothing_whenTheListMayNotBeReplaced(String replace, int status) throws Exception {
+        grant("w");
+        MockHttpServletRequest signedIn = pages.signedIn("POST", BASE + "dxResearchUploadAssociations");
+        MockMultipartHttpServletRequest upload = new MockMultipartHttpServletRequest(signedIn.getServletContext());
+        upload.setRequestURI(signedIn.getRequestURI());
+        upload.setContextPath(signedIn.getContextPath());
+        upload.setServletPath(signedIn.getServletPath());
+        upload.setSession(signedIn.getSession());
+        upload.addFile(new MockMultipartFile("file", "FAKE.csv", "text/csv",
+                "Issue Type,Issue,Registry Type,Registry\r\nicd9,2500,icd9,250\r\n".getBytes(StandardCharsets.UTF_8)));
+        if (replace != null) {
+            upload.setParameter("replace", replace);
+        }
+
+        assertThat(pages.send(upload).getStatus()).isEqualTo(status);
+
+        if (status == 200) {
+            assertThat(upload.getAttribute("actionErrors")).asInstanceOf(LIST).hasSize(1);
+        }
         verifyNoInteractions(associations, rebuildService);
         logActionMock.verifyNoInteractions();
     }

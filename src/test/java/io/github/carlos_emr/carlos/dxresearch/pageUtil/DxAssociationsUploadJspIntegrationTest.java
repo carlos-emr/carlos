@@ -91,6 +91,14 @@ class DxAssociationsUploadJspIntegrationTest {
     }
 
     @Test
+    void shouldShowNoAlert_beforeAnythingIsSent() throws Exception {
+        Document page = draw(server.open("/oscarResearch/oscarDxResearch/dxResearchLoadAssociations"));
+
+        assertThat(page.select("form[enctype=multipart/form-data] input[type=file][name=file]")).hasSize(1);
+        assertThat(page.select(".alert")).isEmpty();
+    }
+
+    @Test
     void shouldKeepTheStoredList_whenNeitherReplaceNorAppendIsChosen() throws Exception {
         assertNothingChanged(draw(upload(TITLES + "icd9,2500,icd9,250\r\n")), INCOMPLETE);
     }

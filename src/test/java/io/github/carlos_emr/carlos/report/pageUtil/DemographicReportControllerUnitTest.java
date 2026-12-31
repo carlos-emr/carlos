@@ -294,6 +294,16 @@ class DemographicReportControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNameNoPatient_whenNoNumberIsAskedFor() throws Exception {
+        when(reports.rows(any())).thenReturn(List.of(List.of("41")));
+
+        send("POST", RUN, "select", "demographic_no");
+
+        logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq(LogConst.READ), eq(LogConst.CON_DEMOGRAPHIC_REPORT),
+                isNull(), isNull(), eq("run=Run Query; columns=demographic_no; rows=1")));
+    }
+
+    @Test
     void shouldNameAtMost200Patients_inTheEntry() throws Exception {
         send("POST", RUN, "select", "demographic_no", "demoIds",
                 IntStream.rangeClosed(1, 250).mapToObj(String::valueOf).collect(Collectors.joining(" ")));
