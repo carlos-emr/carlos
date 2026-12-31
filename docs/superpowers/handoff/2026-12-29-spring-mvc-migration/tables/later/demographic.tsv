@@ -50,3 +50,7 @@ report/ViewReportonbilledvisitprovider	*	body	.	demographic-12	new addresses and
 oscarReport/reportByTemplate/(?:addEditTemplatesAction|uploadTemplates)	*	*	. && ^new 404 	demographic-13	each operation has an address of its own
 oscarReport/reportByTemplate/(?:ViewAddEditTemplate|ViewViewTemplate|ViewListTemplates)	*	*	. && ^new 405 POST$	demographic-13	the pages are opened by links
 oscarReport/reportByTemplate/(?:ViewAddEditTemplate|ViewReportConfiguration|GenerateReportAction)	*	body	.	demographic-13	new addresses in the forms and the script; no form in a comment
+# demographic-14, groups of report templates
+oscarReport/reportByTemplate/ViewTemplateGroups	*	*	. && ^new 404 	demographic-14	the page without its data; nothing named it
+oscarReport/reportByTemplate/(?:rbtGroup|actions/tempInGroup)	*	*	. && ^new 405 POST$	demographic-14	the pages are opened by links
+oscarReport/reportByTemplate/actions/(?:rbtAddToGroup|remFromGroup|delGroup)	*	*|body	. && ^status 500->400$	demographic-14	a number that is none

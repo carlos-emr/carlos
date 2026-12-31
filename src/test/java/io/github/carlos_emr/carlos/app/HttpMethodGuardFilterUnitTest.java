@@ -938,7 +938,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to rbtAddToGroup (RBTAddToGroupController)")
+        @DisplayName("should block GET to rbtAddToGroup (ReportTemplateGroupsController)")
         void shouldBlock_forGetToRbtAddToGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/rbtAddToGroup");
@@ -1008,7 +1008,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to remFromGroup (RBTRemoveFromGroupController)")
+        @DisplayName("should block GET to remFromGroup (ReportTemplateGroupsController)")
         void shouldBlock_forGetToRemFromGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/remFromGroup");

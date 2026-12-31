@@ -158,12 +158,6 @@ public final class ViewReportController extends PageSupport {
         return execute(response);
     }
 
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewTemplateGroups")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp")
-    public String viewTemplateGroups(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/report/ViewClinicalExport")
     @Outcome(view = "/WEB-INF/jsp/report/ClinicalExport.jsp")
     public String viewClinicalExport(HttpServletResponse response) throws Exception {

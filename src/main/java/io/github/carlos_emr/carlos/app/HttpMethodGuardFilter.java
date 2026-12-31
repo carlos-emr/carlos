@@ -132,7 +132,7 @@ public class HttpMethodGuardFilter implements Filter {
             // links (and the group-definition continuation) open them by GET. Listing them made
             // every one of those forms answer 405 (#3335). Their writes go to AddMeasurementType,
             // AddMeasuringInstruction and AddMeasurementGroup, which the "add" prefix still blocks.
-            "rbtaddtogroup",          // RBTAddToGroupController (starts with "rbt", not "add")
+            "rbtaddtogroup",          // ReportTemplateGroupsController (starts with "rbt", not "add")
             "reportreassign",         // ReportReassignController (reassigns lab reports to other providers)
             "forward",                // ReportReassignController (lab/MDS forwarding — same mutator class, 4 URLs)
             "rxinteractionwarninglevel",

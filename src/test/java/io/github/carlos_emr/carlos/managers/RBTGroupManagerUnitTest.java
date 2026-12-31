@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.time.Duration;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,12 +59,10 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        manager = new RBTGroupManager();
-        injectDependency(manager, "rbtGroupDao", mockRbtGroupDao);
-        injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
+        manager = new RBTGroupManager(mockRbtGroupDao, mockSecurityInfoManager);
     }
 
-    /** Grants the {@code _admin} write privilege that {@code addTemplateToGroup} requires. */
+    /** Grants the {@code _admin} write privilege that each change requires. */
     private void allowAdminWrite() {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", SecurityInfoManager.WRITE, null))
                 .thenReturn(true);
@@ -82,7 +81,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         allowAdminWrite();
         String typed = "O'Brien-Smith Zoë 山田太郎 &amp; a\\b \"q\" <b>";
 
-        manager.addTemplateToGroup(mockLoggedInInfo, typed, 0);
+        manager.createGroup(mockLoggedInInfo, typed);
 
         assertThat(persistedGroup().getGroupName()).isEqualTo(typed);
     }
@@ -92,7 +91,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     void shouldTrimName_beforePersisting() {
         allowAdminWrite();
 
-        manager.addTemplateToGroup(mockLoggedInInfo, "  Diabetes  Clinic \t", 7);
+        manager.addTemplatesToGroup(mockLoggedInInfo, "  Diabetes  Clinic \t", List.of(7));
 
         RBTGroup saved = persistedGroup();
         assertThat(saved.getGroupName()).isEqualTo("Diabetes  Clinic");
@@ -105,7 +104,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         allowAdminWrite();
         String max = "é".repeat(RBTGroupManager.MAX_GROUP_NAME_LENGTH);
 
-        manager.addTemplateToGroup(mockLoggedInInfo, max, 0);
+        manager.createGroup(mockLoggedInInfo, max);
 
         assertThat(persistedGroup().getGroupName()).isEqualTo(max);
     }
@@ -116,7 +115,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         allowAdminWrite();
         String emoji = "\uD83D\uDE00".repeat(RBTGroupManager.MAX_GROUP_NAME_LENGTH);
 
-        manager.addTemplateToGroup(mockLoggedInInfo, emoji, 0);
+        manager.createGroup(mockLoggedInInfo, emoji);
 
         assertThat(persistedGroup().getGroupName()).isEqualTo(emoji);
     }
@@ -127,7 +126,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         allowAdminWrite();
         String emoji = "\uD83D\uDE00".repeat(RBTGroupManager.MAX_GROUP_NAME_LENGTH + 1);
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, emoji, 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, emoji))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(mockRbtGroupDao, never()).persist(any(RBTGroup.class));
     }
@@ -138,7 +137,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         allowAdminWrite();
         String tooLong = "a".repeat(RBTGroupManager.MAX_GROUP_NAME_LENGTH + 1);
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, tooLong, 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, tooLong))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(mockRbtGroupDao, never()).persist(any(RBTGroup.class));
     }
@@ -148,9 +147,9 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     void shouldThrowIllegalArgument_whenNameNullOrBlank() {
         allowAdminWrite();
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, null, 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, " \t ", 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, " \t "))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(mockRbtGroupDao, never()).persist(any(RBTGroup.class));
     }
@@ -160,7 +159,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     void shouldStripUnicodeSpaces_beforePersisting() {
         allowAdminWrite();
 
-        manager.addTemplateToGroup(mockLoggedInInfo, "\u00A0\u3000Diabetes\u00A0", 0);
+        manager.createGroup(mockLoggedInInfo, "\u00A0\u3000Diabetes\u00A0");
 
         assertThat(persistedGroup().getGroupName()).isEqualTo("Diabetes");
     }
@@ -172,7 +171,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         String padding = " ".repeat(300_000);
 
         assertTimeoutPreemptively(Duration.ofSeconds(5),
-                () -> manager.addTemplateToGroup(mockLoggedInInfo, padding + "Diabetes" + padding + "\uFEFF", 0));
+                () -> manager.createGroup(mockLoggedInInfo, padding + "Diabetes" + padding + "\uFEFF"));
 
         assertThat(persistedGroup().getGroupName()).isEqualTo("Diabetes");
     }
@@ -182,7 +181,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     void shouldThrowIllegalArgument_whenNameOnlyUnicodeSpaces() {
         allowAdminWrite();
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "\u00A0\u3000", 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, "\u00A0\u3000"))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(mockRbtGroupDao, never()).persist(any(RBTGroup.class));
     }
@@ -192,9 +191,9 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     void shouldThrowIllegalArgument_whenNameHasControlCharacters() {
         allowAdminWrite();
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "Diab\netes", 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, "Diab\netes"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "Diab\u0000etes", 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, "Diab\u0000etes"))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(mockRbtGroupDao, never()).persist(any(RBTGroup.class));
     }
@@ -203,9 +202,9 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse to create a group the database cannot tell apart from an existing one")
     void shouldThrowIllegalArgument_whenGroupAlreadyExists() {
         allowAdminWrite();
-        when(mockRbtGroupDao.getByGroupName("Zoe")).thenReturn(java.util.List.of(new RBTGroup()));
+        when(mockRbtGroupDao.getByGroupName("Zoe")).thenReturn(List.of(new RBTGroup()));
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, " Zoe ", 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, " Zoe "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("already exists");
         verify(mockRbtGroupDao, never()).persist(any(RBTGroup.class));
@@ -216,7 +215,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
     void shouldSkipDuplicateCheck_whenAddingTemplate() {
         allowAdminWrite();
 
-        manager.addTemplateToGroup(mockLoggedInInfo, "Diabetes", 12);
+        manager.addTemplatesToGroup(mockLoggedInInfo, "Diabetes", List.of(12));
 
         verify(mockRbtGroupDao, never()).getByGroupName(any());
         assertThat(persistedGroup().getTemplateId()).isEqualTo(12);
@@ -228,7 +227,7 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", SecurityInfoManager.WRITE, null))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "x", 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, "x"))
                 .isInstanceOf(RuntimeException.class);
         verifyNoInteractions(mockRbtGroupDao);
     }
@@ -250,8 +249,8 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", SecurityInfoManager.READ, null))
                 .thenReturn(true);
         RBTGroup member = new RBTGroup();
-        when(mockRbtGroupDao.getGroupNames()).thenReturn(java.util.List.of("Clinic"));
-        when(mockRbtGroupDao.getByGroupName("Clinic")).thenReturn(java.util.List.of(member));
+        when(mockRbtGroupDao.getGroupNames()).thenReturn(List.of("Clinic"));
+        when(mockRbtGroupDao.getByGroupName("Clinic")).thenReturn(List.of(member));
 
         assertThat(manager.getTemplateGroups(mockLoggedInInfo)).containsExactly("Clinic");
         assertThat(manager.getGroup(mockLoggedInInfo, "Clinic")).containsExactly(member);
@@ -262,9 +261,9 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", SecurityInfoManager.WRITE, null))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "Clinic", 0))
+        assertThatThrownBy(() -> manager.createGroup(mockLoggedInInfo, "Clinic"))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> manager.addTemplateToGroup(mockLoggedInInfo, "Clinic", 1))
+        assertThatThrownBy(() -> manager.addTemplatesToGroup(mockLoggedInInfo, "Clinic", List.of(1)))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> manager.remTemplateFromGroup(mockLoggedInInfo, "Clinic", 1))
                 .isInstanceOf(AccessDeniedException.class);
@@ -282,5 +281,17 @@ class RBTGroupManagerUnitTest extends CarlosUnitTestBase {
 
         verify(mockRbtGroupDao).deleteByNameAndTemplateId("Clinic", 1);
         verify(mockRbtGroupDao).deleteByName("Clinic");
+    }
+
+    @Test
+    void shouldAddNothing_whenOneOfTheNumbersIsNotPositive() {
+        allowAdminWrite();
+
+        for (List<Integer> numbers : List.of(List.of(11, 0), List.of(11, -1), java.util.Arrays.asList(11, null))) {
+            assertThatThrownBy(() -> manager.addTemplatesToGroup(mockLoggedInInfo, "Clinic", numbers))
+                    .isInstanceOf(RBTGroupManager.GroupValidationException.class)
+                    .hasMessage("Report by Template template IDs must be positive");
+        }
+        verifyNoInteractions(mockRbtGroupDao);
     }
 }

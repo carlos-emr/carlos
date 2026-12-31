@@ -947,23 +947,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.eform.upload.ImageUploadController",
                         "_admin.eform",
                         "w"),
-                // --- report by template groups (#3059) ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroupController",
-                        "_report",
-                        "r"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddToGroupController",
-                        "_report",
-                        "r"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTRemoveFromGroupController",
-                        "_report",
-                        "r"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroupController",
-                        "_report",
-                        "r"),
                 // --- encounter consultation configuration (#4620) ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqRespController",
