@@ -74,6 +74,9 @@
         <div class="card-body">
             <form action="${pageContext.request.contextPath}/ClinicMessageSave" method="post">
                 <input type="hidden" name="id" value="${carlos:forHtmlAttribute(clinicMessage.id)}"/>
+                <c:if test="${submissionToken != null}">
+                    <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(submissionToken)}"/>
+                </c:if>
 
                 <div class="mb-3">
                     <label for="clinicMessageText" class="form-label fw-semibold">Message</label>

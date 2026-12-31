@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.www;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.ClinicMessageRefusedException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -70,29 +75,53 @@ public class ClinicMessageController {
     /** The form, empty for a new message. */
     @GetMapping("/ClinicMessageEdit")
     @RequiresPrivilege(value = {"_admin", "_admin.systemMessage"}, level = SecurityInfoManager.WRITE)
-    public String edit(@RequestParam(required = false) Integer id, LoggedInInfo user, PageMessages messages, Model model) {
+    public String edit(@RequestParam(required = false) Integer id, LoggedInInfo user, PageMessages messages, Model model,
+            HttpServletRequest request) {
         if (id == null) {
-            return formPage(ClinicMessageForm.empty(), true, user, model);
+            return formPage(ClinicMessageForm.empty(), true, user, model, request);
         }
         SystemMessage stored = clinicMessages.getMessageForEdit(user, id);
         if (stored == null) {
             messages.addError("admin.clinicMessages.msgNotFound");
             return listPage(user, model);
         }
-        return formPage(ClinicMessageForm.of(stored), true, user, model);
+        return formPage(ClinicMessageForm.of(stored), true, user, model, request);
     }
 
+    /**
+     * Stores a message. A new one is stored once for each form that was opened: the same form sent again, by a second
+     * click or a reload, ends where the first one did.
+     */
     @PostMapping("/ClinicMessageSave")
     @RequiresPrivilege(value = {"_admin", "_admin.systemMessage"}, level = SecurityInfoManager.WRITE)
-    public String save(@ModelAttribute("clinicMessage") ClinicMessageForm form, LoggedInInfo user, PageMessages messages,
-            Model model) {
-        try {
-            clinicMessages.saveMessage(user, form.id(), form.message(), form.siteId(), form.expiry());
-        } catch (ClinicMessageRefusedException refused) {
-            messages.addError(refused.textKey());
-            return formPage(form, false, user, model);
+    public String save(@ModelAttribute("clinicMessage") ClinicMessageForm form,
+            @RequestParam(name = FormSubmissionGuard.PARAMETER, required = false) String token, LoggedInInfo user,
+            PageMessages messages, Model model, HttpServletRequest request, HttpServletResponse response) {
+        String sent = DigestUtils.sha256Hex(form.toString());
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.CLINIC_MESSAGE_ADD,
+                null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case ABSENT, PROCEED -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    clinicMessages.saveMessage(user, form.id(), form.message(), form.siteId(), form.expiry());
+                    if (claim != null) {
+                        claim.saved(sent);
+                    }
+                } catch (ClinicMessageRefusedException refused) {
+                    messages.addError(refused.textKey());
+                    return formPage(form, false, user, model, request);
+                }
+                return "redirect:/ClinicMessage?done=saved";
+            }
+            case ALREADY_SAVED -> {
+                if (sent.equals(attempt.result())) {
+                    return "redirect:/ClinicMessage?done=saved";
+                }
+                FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+            }
+            default -> FormSubmissionGuard.refuse(request, response, attempt.verdict());
         }
-        return "redirect:/ClinicMessage?done=saved";
+        return "common/formSubmissionRefused";
     }
 
     @PostMapping("/ClinicMessageExpire")
@@ -122,8 +151,13 @@ public class ClinicMessageController {
     }
 
     /** @param stored whether the site of the form comes from the stored message, not from the request */
-    private String formPage(ClinicMessageForm form, boolean stored, LoggedInInfo user, Model model) {
+    private String formPage(ClinicMessageForm form, boolean stored, LoggedInInfo user, Model model,
+            HttpServletRequest request) {
         model.addAttribute("clinicMessage", form);
+        if (form.id() == null) {
+            model.addAttribute("submissionToken",
+                    FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.CLINIC_MESSAGE_ADD, null));
+        }
         model.addAttribute("siteChoice", sites.choiceFor(user, form.siteId(), stored));
         return "admin/messages/clinicMessageForm";
     }

@@ -139,6 +139,10 @@ public final class FormSubmissionGuard {
         BPMH_REVIEW,
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
+        /** {@code ClinicMessageSave} from Administration &gt; Clinic Messages &gt; Add Clinic Message. */
+        CLINIC_MESSAGE_ADD,
+        /** {@code issueAdminSave} from Administration &gt; Issue Editor &gt; Add Issue. */
+        ISSUE_ADD,
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */

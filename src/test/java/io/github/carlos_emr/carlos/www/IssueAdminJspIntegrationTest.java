@@ -43,6 +43,7 @@ class IssueAdminJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static volatile String session;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -80,6 +81,7 @@ class IssueAdminJspIntegrationTest {
 
     @BeforeEach
     void storeOneOfEachKind() {
+        session = null;
         STORED.clear();
         STORED.add(issue(12, "FAKE12", Issue.CUSTOM_ISSUE));
         STORED.add(issue(55, "250", "icd9"));
@@ -95,12 +97,20 @@ class IssueAdminJspIntegrationTest {
         return issue;
     }
 
-    private static Document answer(JspRenderServer.Request request) throws Exception {
+    /** Sends a request in the session of the one before it. */
+    private static JspRenderServer.RenderedPage send(JspRenderServer.Request request) throws Exception {
+        if (session != null) {
+            request.header("Cookie", "JSESSIONID=" + session);
+        }
         return request.header("Accept-Language", "en").render(setup -> {
             PageServletFixture.signIn(setup.getSession());
             setup.getSession().setAttribute("userrole", "doctor");
-        })
-                .assertOk().document();
+            session = setup.getSession().getId();
+        });
+    }
+
+    private static Document answer(JspRenderServer.Request request) throws Exception {
+        return send(request).assertOk().document();
     }
 
     private static Document follow(Element link) throws Exception {
@@ -109,10 +119,7 @@ class IssueAdminJspIntegrationTest {
 
     /** Presses the button, expects that the browser is sent on, and returns the page it gets then. */
     private static Document pressAndFollow(Element button) throws Exception {
-        var answer = server.press(button).render(setup -> {
-            PageServletFixture.signIn(setup.getSession());
-            setup.getSession().setAttribute("userrole", "doctor");
-        });
+        var answer = send(server.press(button));
         assertThat(answer.status()).isEqualTo(302);
         return answer(server.open(answer.header("Location").orElseThrow().substring(JspRenderServer.CONTEXT_PATH.length())));
     }
@@ -141,8 +148,10 @@ class IssueAdminJspIntegrationTest {
         form.select("[name=role] option").removeAttr("selected");
         form.select("[name=role] option").last().attr("selected", "selected");
 
+        pressAndFollow(saveButton(form));
         Document page = pressAndFollow(saveButton(form));
 
+        assertThat(STORED).hasSize(3);
         assertThat(page.select(".alert-success").text()).isEqualTo("Issue has been saved successfully.");
         assertThat(page.select("tbody tr").last().select("td").eachText())
                 .containsExactly("FAKE77", DESCRIPTION, "FAKE \"role\"", "Custom", "Edit");

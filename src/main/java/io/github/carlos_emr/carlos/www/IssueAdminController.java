@@ -27,6 +27,10 @@
 
 package io.github.carlos_emr.carlos.www;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -42,6 +46,7 @@ import io.github.carlos_emr.carlos.admin.service.IssueEditorService.IssueRefused
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -70,36 +75,60 @@ public class IssueAdminController {
     /** The form, empty for a new issue. */
     @GetMapping("/issueAdminEdit")
     @RequiresPrivilege(value = {"_admin", "_admin.issueEditor"}, level = SecurityInfoManager.WRITE)
-    public String edit(@RequestParam(required = false) Long id, PageMessages messages, Model model) {
+    public String edit(@RequestParam(required = false) Long id, PageMessages messages, Model model,
+            HttpServletRequest request) {
         if (id == null) {
-            return formPage(new IssueAdminForm(null, null, null, null), model);
+            return formPage(new IssueAdminForm(null, null, null, null), model, request);
         }
         requirePositive(id);
         try {
-            return formPage(IssueAdminForm.of(issues.editable(id)), model);
+            return formPage(IssueAdminForm.of(issues.editable(id)), model, request);
         } catch (IssueNotEditableException refused) {
             messages.addError(refused.textKey());
             return listPage(model);
         }
     }
 
+    /**
+     * Stores an issue. A new one is stored once for each form that was opened: the same form sent again, by a second
+     * click or a reload, ends where the first one did.
+     */
     @PostMapping("/issueAdminSave")
     @RequiresPrivilege(value = {"_admin", "_admin.issueEditor"}, level = SecurityInfoManager.WRITE)
-    public String save(@ModelAttribute("issueAdmin") IssueAdminForm form, LoggedInInfo user, PageMessages messages,
-            Model model) {
+    public String save(@ModelAttribute("issueAdmin") IssueAdminForm form,
+            @RequestParam(name = FormSubmissionGuard.PARAMETER, required = false) String token, LoggedInInfo user,
+            PageMessages messages, Model model, HttpServletRequest request, HttpServletResponse response) {
         if (form.id() != null) {
             requirePositive(form.id());
         }
-        try {
-            issues.save(user, form.id(), form.code(), form.description(), form.role());
-        } catch (IssueNotEditableException refused) {
-            messages.addError(refused.textKey());
-            return listPage(model);
-        } catch (IssueRefusedException refused) {
-            messages.addError(refused.textKey());
-            return formPage(form, model);
+        String sent = DigestUtils.sha256Hex(form.toString());
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.ISSUE_ADD, null,
+                FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case ABSENT, PROCEED -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    issues.save(user, form.id(), form.code(), form.description(), form.role());
+                    if (claim != null) {
+                        claim.saved(sent);
+                    }
+                } catch (IssueNotEditableException refused) {
+                    messages.addError(refused.textKey());
+                    return listPage(model);
+                } catch (IssueRefusedException refused) {
+                    messages.addError(refused.textKey());
+                    return formPage(form, model, request);
+                }
+                return "redirect:/issueAdmin?saved=true";
+            }
+            case ALREADY_SAVED -> {
+                if (sent.equals(attempt.result())) {
+                    return "redirect:/issueAdmin?saved=true";
+                }
+                FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+            }
+            default -> FormSubmissionGuard.refuse(request, response, attempt.verdict());
         }
-        return "redirect:/issueAdmin?saved=true";
+        return "common/formSubmissionRefused";
     }
 
     private static void requirePositive(long id) {
@@ -113,8 +142,12 @@ public class IssueAdminController {
         return "admin/issues/issueAdminList";
     }
 
-    private String formPage(IssueAdminForm form, Model model) {
+    private String formPage(IssueAdminForm form, Model model, HttpServletRequest request) {
         model.addAttribute("issueAdmin", form);
+        if (form.id() == null) {
+            model.addAttribute("submissionToken",
+                    FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.ISSUE_ADD, null));
+        }
         model.addAttribute("roles", issues.roleNames());
         return "admin/issues/issueAdminForm";
     }

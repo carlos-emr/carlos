@@ -199,7 +199,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount);
 
-        assertThat(controller.save(draft, loggedInInfo, PageRequests.messageKeys(), new ExtendedModelMap()))
+        assertThat(controller.save(draft, null, loggedInInfo, PageRequests.messageKeys(), new ExtendedModelMap(),
+                request, response))
                 .isEqualTo("redirect:/ClinicMessage?done=saved");
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount + 1);

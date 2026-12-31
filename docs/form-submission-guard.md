@@ -42,6 +42,12 @@ lock also prevents two different forms from creating concurrent current episodes
 still needed after completion: replaying an old create must not start another episode. Opening
 Add again issues a fresh token for an intentional later pregnancy.
 
+Add Clinic Message uses `CLINIC_MESSAGE_ADD` and Add Issue uses `ISSUE_ADD`, both without a binding.
+`ClinicMessageController.edit` and `IssueAdminController.edit` issue the token for a new record, and
+a refused form is shown again with a new one. What they record is a SHA-256 of the posted fields: a
+repeat with the same fields goes to the list as the first save did, one with other fields (the user
+went back and changed the text) is refused as `UNCONFIRMED`. Forms of stored records carry no token.
+
 The Messenger compose page uses `MESSENGER_SEND` for every way a message is written: new,
 reply, reply all, forward, and a refused send shown again. `CreateMessage.jsp` issues the token
 itself, so each rendering has its own. `MsgCreateMessageController` claims it before it validates

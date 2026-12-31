@@ -36,6 +36,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -46,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -414,5 +416,70 @@ class ClinicMessageControllerUnitTest extends CarlosUnitTestBase {
         assertThat(((ClinicMessageSiteLoader.SiteChoice) request.getAttribute("siteChoice")).inactive().getName())
                 .isEqualTo("FAKE Closed");
         verifyNoInteractions(messages);
+    }
+
+    /** Opens the form for a new message and returns the token it was given. */
+    private String openedForm(MockHttpSession session) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("GET", "/ClinicMessageEdit");
+        request.setSession(session);
+        return (String) page(request, FORM).getAttribute("submissionToken");
+    }
+
+    private MockHttpServletResponse send(MockHttpSession session, String token, String... fields) throws Exception {
+        MockHttpServletRequest request = form(fields);
+        request.setSession(session);
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        return servlet.send(request);
+    }
+
+    private MockHttpSession session() {
+        return (MockHttpSession) servlet.signedIn("GET", "/ClinicMessage").getSession();
+    }
+
+    @Test
+    void shouldStoreOneMessage_whenTheFormIsSentTwice() throws Exception {
+        grant("_admin", "w");
+        MockHttpSession session = session();
+        String token = openedForm(session);
+
+        assertThat(send(session, token).getRedirectedUrl()).isEqualTo("/carlos/ClinicMessage?done=saved");
+        assertThat(send(session, token).getRedirectedUrl()).isEqualTo("/carlos/ClinicMessage?done=saved");
+
+        verify(messages).persist(any());
+    }
+
+    @Test
+    void shouldAcceptTheCorrectedForm_afterARefusal() throws Exception {
+        grant("_admin", "w");
+        MockHttpSession session = session();
+        String token = openedForm(session);
+        MockHttpServletRequest refused = form("message", "", FormSubmissionGuard.PARAMETER, token);
+        refused.setSession(session);
+
+        String next = (String) page(refused, FORM).getAttribute("submissionToken");
+
+        assertThat(send(session, next).getRedirectedUrl()).isEqualTo("/carlos/ClinicMessage?done=saved");
+        verify(messages).persist(any());
+    }
+
+    @Test
+    void shouldStoreNothing_forAFormThisSessionDidNotOpen() throws Exception {
+        grant("_admin", "w");
+
+        MockHttpServletResponse response = send(session(), "FAKE-unknown");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        verifyNoInteractions(messages);
+    }
+
+    @Test
+    void shouldGiveNoToken_toTheFormOfAStoredMessage() throws Exception {
+        grant("_admin", "w");
+        stored(5, null);
+        MockHttpServletRequest request = servlet.signedIn("GET", "/ClinicMessageEdit");
+        request.setParameter("id", "5");
+
+        assertThat(page(request, FORM).getAttribute("submissionToken")).isNull();
     }
 }

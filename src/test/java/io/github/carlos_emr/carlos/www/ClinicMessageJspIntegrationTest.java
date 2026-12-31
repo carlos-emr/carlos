@@ -49,6 +49,7 @@ class ClinicMessageJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static volatile String session;
     private static String multisites;
 
     @BeforeAll
@@ -90,6 +91,7 @@ class ClinicMessageJspIntegrationTest {
     @BeforeEach
     void storeTwoMessages() {
         multisites(null);
+        session = null;
         CALLS.clear();
         STORED.clear();
         STORED.add(message(5, "2099-02-03 04:05:00", null));
@@ -121,20 +123,25 @@ class ClinicMessageJspIntegrationTest {
         return site;
     }
 
-    private static Document answer(JspRenderServer.Request request) throws Exception {
+    /** Sends a request in the session of the one before it. */
+    private static JspRenderServer.RenderedPage send(JspRenderServer.Request request) throws Exception {
+        if (session != null) {
+            request.header("Cookie", "JSESSIONID=" + session);
+        }
         return request.header("Accept-Language", "en").render(setup -> {
             PageServletFixture.signIn(setup.getSession());
             setup.getSession().setAttribute("userrole", "doctor");
-        })
-                .assertOk().document();
+            session = setup.getSession().getId();
+        });
+    }
+
+    private static Document answer(JspRenderServer.Request request) throws Exception {
+        return send(request).assertOk().document();
     }
 
     /** Presses the button, expects that the browser is sent on, and returns the page it gets then. */
     private static Document pressAndFollow(Element button) throws Exception {
-        var answer = server.press(button).render(setup -> {
-            PageServletFixture.signIn(setup.getSession());
-            setup.getSession().setAttribute("userrole", "doctor");
-        });
+        var answer = send(server.press(button));
         assertThat(answer.status()).isEqualTo(302);
         return answer(server.open(answer.header("Location").orElseThrow().substring(JspRenderServer.CONTEXT_PATH.length())));
     }
@@ -192,6 +199,7 @@ class ClinicMessageJspIntegrationTest {
         assertThat(form.select("h4").text()).isEqualTo("New Clinic Message");
         form.selectFirst("textarea[name=message]").text(TEXT);
 
+        pressAndFollow(button(form, "Save Message"));
         Document page = pressAndFollow(button(form, "Save Message"));
 
         assertThat(CALLS).containsExactly("save null " + TEXT + " null");

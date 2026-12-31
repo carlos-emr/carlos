@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.admin.service.IssueEditorService;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
@@ -43,6 +44,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.IssueAdminManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -326,6 +328,62 @@ class IssueAdminControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(page(form("code", "ASTHMA"), FORM).getAttribute("actionErrors")).asList()
                 .containsExactly("Issue code already exists.");
+        verify(issues, never()).saveIssueAdmin(any());
+    }
+
+    /** Opens the form for a new issue and returns the token it was given. */
+    private String openedForm(MockHttpSession session) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("GET", "/issueAdminEdit");
+        request.setSession(session);
+        return (String) page(request, FORM).getAttribute("submissionToken");
+    }
+
+    private MockHttpServletRequest sent(MockHttpSession session, String token, String... fields) {
+        MockHttpServletRequest request = form(fields);
+        request.setSession(session);
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        return request;
+    }
+
+    private MockHttpSession session() {
+        return (MockHttpSession) servlet.signedIn("GET", "/issueAdmin").getSession();
+    }
+
+    @Test
+    void shouldReportTheIssueAsSaved_whenTheFormIsSentTwice() throws Exception {
+        grant("_admin.issueEditor", "w");
+        when(issues.saveIssueAdmin(any())).thenAnswer(call -> {
+            when(issues.findCandidatesByCode("FAKE01")).thenReturn(List.of(call.<Issue>getArgument(0)));
+            return call.getArgument(0);
+        });
+        MockHttpSession session = session();
+        String token = openedForm(session);
+
+        assertThat(servlet.send(sent(session, token)).getRedirectedUrl()).isEqualTo("/carlos/issueAdmin?saved=true");
+        assertThat(servlet.send(sent(session, token)).getRedirectedUrl()).isEqualTo("/carlos/issueAdmin?saved=true");
+
+        verify(issues).saveIssueAdmin(any());
+    }
+
+    @Test
+    void shouldAcceptTheCorrectedForm_afterARefusal() throws Exception {
+        grant("_admin.issueEditor", "w");
+        MockHttpSession session = session();
+
+        String next = (String) page(sent(session, openedForm(session), "code", ""), FORM).getAttribute("submissionToken");
+
+        assertThat(servlet.send(sent(session, next)).getRedirectedUrl()).isEqualTo("/carlos/issueAdmin?saved=true");
+        verify(issues).saveIssueAdmin(any());
+    }
+
+    @Test
+    void shouldStoreNothing_forAFormThisSessionDidNotOpen() throws Exception {
+        grant("_admin.issueEditor", "w");
+
+        MockHttpServletResponse response = servlet.send(sent(session(), "FAKE-unknown"));
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
         verify(issues, never()).saveIssueAdmin(any());
     }
 }

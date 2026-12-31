@@ -91,6 +91,9 @@
         <div class="card-body">
             <form action="${pageContext.request.contextPath}/issueAdminSave" method="post">
                 <input type="hidden" name="id" value="${carlos:forHtmlAttribute(issueAdmin.id)}"/>
+                <c:if test="${submissionToken != null}">
+                    <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(submissionToken)}"/>
+                </c:if>
 
                 <div class="mb-3">
                     <label for="issueCode" class="form-label fw-semibold"><fmt:message key="issueAdmin.code"/></label>
