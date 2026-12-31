@@ -28,6 +28,12 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
+
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -37,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -131,5 +138,45 @@ class AppointmentCardControllerUnitTest {
         when(rights.hasPrivilege(any(), eq("_appointment"), eq(right), isNull())).thenReturn(false);
 
         assertThat(open(method, address, "appointment_no", "11").getStatus()).isEqualTo(403);
+    }
+
+    private MockHttpServletResponse logo(String configured) throws Exception {
+        CarlosProperties settings = CarlosProperties.getInstance();
+        Object before = settings.setProperty("CLINIC_LOGO_FILE", configured);
+        try {
+            return pages.send(pages.signedIn("GET", "/appointment/ClinicLogo"));
+        } finally {
+            if (before == null) {
+                settings.remove("CLINIC_LOGO_FILE");
+            } else {
+                settings.put("CLINIC_LOGO_FILE", before);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"png", "jpeg", "gif"})
+    void shouldSendTheLogoOfTheClinic_withItsType(String format, @TempDir Path directory) throws Exception {
+        Path file = directory.resolve("logo.bin");
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), format, file.toFile());
+
+        MockHttpServletResponse response = logo(file.toString());
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("image/" + format);
+        assertThat(response.getContentAsByteArray()).containsExactly(Files.readAllBytes(file));
+    }
+
+    @Test
+    void shouldSendNoPage_whenTheLogoIsNoPicture(@TempDir Path directory) throws Exception {
+        Path file = Files.writeString(directory.resolve("logo.png"), "<html><body>FAKE</body></html>");
+
+        assertThat(logo(file.toString()).getContentType()).isEqualTo("image/jpeg");
+    }
+
+    @Test
+    void shouldAnswerNotFound_withoutALogo(@TempDir Path directory) throws Exception {
+        assertThat(logo("  ").getStatus()).isEqualTo(404);
+        assertThat(logo(directory.resolve("FAKE-missing.png").toString()).getStatus()).isEqualTo(404);
     }
 }

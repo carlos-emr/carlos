@@ -109,7 +109,7 @@
                         <tr>
                             <c:if test="${pageScope.showClinicLogo}">
                                 <td style="padding-right: 10px">
-                                    <img src="${pageContext.request.contextPath}/imageRenderingServlet?source=clinic_logo" width="200" alt=""/>
+                                    <img src="${pageContext.request.contextPath}/appointment/ClinicLogo" width="200" alt=""/>
                                 </td>
                             </c:if>
                             <td colspan="${pageScope.showClinicLogo ? 1 : 2}">

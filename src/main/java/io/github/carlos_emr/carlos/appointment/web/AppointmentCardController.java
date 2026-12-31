@@ -49,10 +49,21 @@
  */
 package io.github.carlos_emr.carlos.appointment.web;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.net.URLConnection;
+
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.io.FileUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -85,6 +96,29 @@ public class AppointmentCardController {
         }
         model.addAttribute("appointment", appointment);
         return "appointment/appointmentviewrecordcard";
+    }
+
+    /** Sends the logo that the clinic has configured for the card, or 404 without one. */
+    @GetMapping("/appointment/ClinicLogo")
+    @RequiresSignIn("the logo is on the letterhead of the clinic")
+    public void sendLogo(HttpServletResponse response) throws IOException {
+        File logo = ClinicLogoUtility.resolveAppointmentCardLogo();
+        byte[] image = null;
+        if (logo != null) {
+            try {
+                image = FileUtils.readFileToByteArray(logo);
+            } catch (IOException failure) {
+                MiscUtils.getLogger().warn("The logo of the clinic could not be read: {}", LogSafe.exceptionTrace(failure));
+            }
+        }
+        if (image == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        String type = URLConnection.guessContentTypeFromStream(new ByteArrayInputStream(image));
+        response.setContentType(type != null && type.startsWith("image/") ? type : "image/jpeg");
+        response.setContentLength(image.length);
+        response.getOutputStream().write(image); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- a picture sent with the type of a picture
     }
 
     /** The page holds the receipt in a frame, and names the printer that the user has chosen for it. */

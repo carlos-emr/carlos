@@ -75,7 +75,7 @@ class AppointmentCardLogoJspIntegrationTest {
             Element branded = contactRow(server, account);
             assertThat(branded.children()).hasSize(2);
             assertThat(branded.child(0).select("img").eachAttr("src"))
-                    .containsExactly(JspRenderServer.CONTEXT_PATH + "/imageRenderingServlet?source=clinic_logo");
+                    .containsExactly(JspRenderServer.CONTEXT_PATH + "/appointment/ClinicLogo");
         } finally {
             if (previous == null) settings.remove(LOGO);
             else settings.put(LOGO, previous);
