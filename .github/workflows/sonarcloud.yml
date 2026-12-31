@@ -167,6 +167,9 @@ jobs:
           docker exec -e MAVEN_OPTS=-Xmx4g carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B test-compile \
             -Pskip-dependency-lock -Dcheckstyle.skip=true
 
+      - name: Prefetch SonarCloud scanner from Maven Central
+        run: docker exec -e SONAR_SCANNER_VERSION carlos-tomcat-dev bash scripts/ci/prefetch-sonar-scanner.sh
+
       - name: Analyze compiled project with SonarCloud
         id: sonar_scan
         shell: bash
@@ -179,9 +182,7 @@ jobs:
           PR_BASE: ${{ github.base_ref }}
         # After compilation exits, the scanner engine can use the heap specified in the POM.
         # Release reports can exceed the default 60-second HTTP response timeout on upload.
-        # This step passes SONAR_TOKEN and GITHUB_TOKEN into Maven, so it runs the
-        # container's own Maven, not the wrapper: a Central 429 here fails the step instead
-        # of fetching the scanner through the mirror into the process that holds both tokens.
+        # Keep Maven offline while it holds both tokens. The scanner itself still contacts SonarCloud.
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             scope=(
@@ -197,7 +198,7 @@ jobs:
           # GNU tee -p continues writing to the log if that optional reader exits early.
           set +e
           docker exec -e GITHUB_TOKEN -e SONAR_TOKEN -e MAVEN_OPTS=-Xmx2g \
-            carlos-tomcat-dev mvn -B "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_SCANNER_VERSION}:sonar" \
+            carlos-tomcat-dev mvn -B -o "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_SCANNER_VERSION}:sonar" \
             -Pskip-dependency-lock \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.scanner.responseTimeout=300 \
