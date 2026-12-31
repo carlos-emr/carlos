@@ -99,6 +99,11 @@ one row of a custom prevention selection, so check compatibility before rollback
 
 ## Changes to know before upgrading or rolling back
 
+- **Alternating schedules.** Week A and week B now alternate every Sunday,
+  even across New Year. Upgrading leaves stored days unchanged. Saving an
+  older period again restores the rotation from its original start date.
+  If the weeks had switched at New Year, check both weeks in the calendar
+  after saving to confirm the provider's working days, hours and sites.
 - **Spring configuration.** CARLOS has removed AspectJ. REST auditing and CDS
   authorization now use Spring advisors with Spring's infrastructure-only
   auto-proxy creator. A second auto-proxy creator in the same context stops
