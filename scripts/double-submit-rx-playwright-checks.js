@@ -28,7 +28,7 @@ const isPost = (route) => (response) => response.request().method() === 'POST' &
 async function stage(rx) {
   const before = await rx.locator('[id^="drugName_"]').count();
   await Promise.all([
-    rx.waitForResponse((r) => h.pathOnly(r.url()).endsWith('/rx/searchDrug') && r.request().method() === 'POST', { timeout: 60000 }),
+    rx.waitForResponse((r) => h.pathOnly(r.url()).endsWith('/rx/searchDrugSuggestions') && r.request().method() === 'POST', { timeout: 60000 }),
     rx.locator('#searchString').pressSequentially(DRUG_TERM, { delay: 60 }),
   ]);
   const option = rx.locator('ul.ui-autocomplete li.ui-menu-item').filter({ hasText: DRUG_NAME }).first();

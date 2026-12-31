@@ -32,7 +32,7 @@
  *      is POST-only now and the link goes through the rx/ViewEditFavorites2 read gate.
  *   2. Choosing a drug (here the custom-drug link on the results page) POSTs to rx/chooseDrug and
  *      lands on the main prescribing page. It used to be a GET link, staging a card outside CSRFGuard.
- *   3. rx/chooseDrug, the legacy rx/rePrescribe2 reprint path, rx/hideCpp and rx/reorderDrug
+ *   3. rx/chooseDrug, rx/reprintPrescription, rx/hideCpp and rx/reorderDrug
  *      refuse GET with 405 rather than mutating the chart.
  *   4. rx/useFavorite stages only the caller's own favourite: another provider's favourite is
  *      403, an unknown id 404, a malformed id 400, and the caller's own favourite is staged.
@@ -489,11 +489,11 @@ async function workflow(session) {
     });
   }
 
-  await session.step('chooseDrug, legacy reprint, hideCpp and reorderDrug refuse GET', async () => {
+  await session.step('chooseDrug, reprintPrescription, hideCpp and reorderDrug refuse GET', async () => {
     const base = String(config.baseUrl).replace(/\/$/, '');
     const probes = [
       `/rx/chooseDrug?demographicNo=${patient}&BN=&drugId=`,
-      `/rx/rePrescribe2?demographicNo=${patient}&drugList=1`,
+      `/rx/reprintPrescription?demographicNo=${patient}&scriptNo=1`,
       '/rx/hideCpp?prescriptId=1&value=true',
       '/rx/reorderDrug?prescriptId=1&position=1',
     ];

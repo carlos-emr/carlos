@@ -28,8 +28,8 @@
  * is removed in cleanup, which asserts none remain. Needs DrugRef data for the search terms
  * (defaults: atorvastatin / ATORVASTATIN for the allergy, LIPITOR 20MG to prescribe). A picked
  * allergen is used because it carries its ATC code; a free-text one depends on DrugRef resolving
- * the name. Staging also asks DrugRef for the product's market status (rx/searchDrug inactive
- * date), so the drug must be one this DrugRef knows: on the 15 Oct dev DrugRef, amoxil products
+ * the name. Staging also asks DrugRef for the product's market status
+ * (rx/searchDrugInactiveDate), so the drug must be one this DrugRef knows: on the 15 Oct dev DrugRef, amoxil products
  * fail that lookup (503) while LIPITOR 20MG passes.
  */
 const h = require('./lib/playwright-harness');
@@ -52,7 +52,7 @@ const squash = text => String(text).replace(/\s+/g, ' ').trim();
 async function stageFromSearch(rx, term, name) {
   const before = await rx.locator('[id^="drugName_"]').count();
   const [search] = await Promise.all([
-    rx.waitForResponse(r => isPost('/rx/searchDrug')(r)
+    rx.waitForResponse(r => isPost('/rx/searchDrugSuggestions')(r)
       && new URLSearchParams(r.request().postData() || '').get('query') === term.toUpperCase(), { timeout: 60000 }),
     rx.locator('#searchString').pressSequentially(term, { delay: 60 }),
   ]);
@@ -87,7 +87,7 @@ async function enterInstructions(rx, card, text) {
 async function viewScriptFrame(page, timeout = 60000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const frame = page.frames().find(f => /\/rx\/viewScript\?/.test(f.url()));
+    const frame = page.frames().find(f => /\/rx\/viewScript(?:WithStamp)?\?/.test(f.url()));
     if (frame) return frame;
     await page.waitForTimeout(250);
   }

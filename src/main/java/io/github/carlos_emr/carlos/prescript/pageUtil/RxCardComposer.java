@@ -140,6 +140,64 @@ class RxCardComposer {
         return Optional.of(rx);
     }
 
+    /**
+     * A drug that the prescriber chose on the page with the search results. The entry "drug not found" there has no
+     * number: the prescriber names that drug on the card.
+     */
+    Prescription composeChosenDrug(RxSessionBean bean, String drugId) throws Exception {
+        Prescription rx = newCard(bean, null);
+        // DrugRef does not refuse a missing number as a wrong one, so it is not asked (#3908).
+        if (StringUtils.isBlank(drugId)) {
+            leaveNameToThePrescriber(rx);
+        } else {
+            try {
+                fillChosenDrug(rx, new RxDrugData().getDrug(drugId), drugId);
+            } catch (NumberFormatException _) {
+                leaveNameToThePrescriber(rx);
+            }
+        }
+        rx.setEndDate(null);
+        rx.setTakeMin(1);
+        rx.setTakeMax(1);
+        rx.setFrequencyCode("OID");
+        rx.setDuration("30");
+        rx.setDurationUnit("D");
+        return rx;
+    }
+
+    private static void leaveNameToThePrescriber(Prescription rx) {
+        rx.setBrandName(null);
+        rx.setCustomName("");
+        rx.setGCN_SEQNO("0");
+    }
+
+    /** The generic name lists the components with their strengths, and the dosage is their combined strength. */
+    private static void fillChosenDrug(Prescription rx, DrugMonograph monograph, String drugId) {
+        // Two products of one brand are told apart by this number, also when a card is staged twice.
+        rx.setGCN_SEQNO(drugId);
+        rx.setAtcCode(monograph.atc);
+        rx.setBrandName(monograph.product);
+        rx.setRegionalIdentifier(monograph.regionalIdentifier);
+        StagedSigCalculator.applyMonographFormAndRoute(rx, monograph);
+        if (monograph.components == null) {
+            rx.setDosage("");
+            rx.setGenericName(monograph.name);
+            return;
+        }
+        StringBuilder dosage = new StringBuilder();
+        StringBuilder genericName = new StringBuilder();
+        for (Object component : monograph.components) {
+            DrugComponent dc = (DrugComponent) component;
+            if (!dosage.isEmpty()) {
+                dosage.append(" / ");
+            }
+            dosage.append(dc.strength).append(' ').append(dc.unit);
+            genericName.append(dc.name).append(' ').append(dc.strength).append(' ').append(dc.unit).append(' ');
+        }
+        rx.setDosage(dosage.toString());
+        rx.setGenericName(genericName.toString());
+    }
+
     /** The page names the key of the card; it must be unused among the staged cards (#3908). */
     private static Prescription newCard(RxSessionBean bean, String key) {
         Prescription rx = new RxPrescriptionData().newPrescription(bean.getProviderNo(), bean.getDemographicNo());

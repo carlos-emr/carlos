@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -845,14 +844,6 @@ public class RxPrescriptionData {
         PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
         dao.persist(rx);
         return rx.getId().toString();
-    }
-
-    public String getScriptComment(String scriptNo) {
-        PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
-        io.github.carlos_emr.carlos.commn.model.Prescription p = dao.find(ConversionUtils.fromIntString(scriptNo));
-        if (p == null) return null;
-
-        return p.getComments();
     }
 
     /**
@@ -2070,8 +2061,10 @@ public class RxPrescriptionData {
 
         /** Whether the written course ends after the last year that an end date can be stored in. */
         public boolean isEndBeyondCalendar() {
-            return getRxDate() != null && StringUtils.isNotBlank(duration) && numericCourse(duration) != null
-                    && RxUtil.findNDays(durationUnit) > 0 && calculatedCourseEnd() == null;
+            // Without a duration, the dispensed amount gives the course if it is a time, such as 90 days.
+            boolean hasCourse = StringUtils.isBlank(duration) ? isMitte()
+                    : numericCourse(duration) != null && RxUtil.findNDays(durationUnit) > 0;
+            return hasCourse && getRxDate() != null && calculatedCourseEnd() == null;
         }
 
         /** End dates have day precision. Include every fill before rounding a partial day upward. */
@@ -2839,29 +2832,6 @@ public class RxPrescriptionData {
 
         public boolean Save() {
             return Save(null);
-        }
-
-
-        public boolean Print(LoggedInInfo loggedInInfo) {
-            PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
-            io.github.carlos_emr.carlos.commn.model.Prescription p = dao.find(ConversionUtils.fromIntString(getScript_no()));
-            String providerNo = loggedInInfo.getLoggedInProviderNo();
-
-            if (p == null) return false;
-
-            String dates_reprinted = p.getDatesReprinted();
-            String now = DateUtils.format("yyyy-MM-dd HH:mm:ss", new Date());
-            if (dates_reprinted != null && dates_reprinted.length() > 0) {
-                dates_reprinted += "," + now + ";" + providerNo;
-            } else {
-                dates_reprinted = now + ";" + providerNo;
-            }
-            p.setDatesReprinted(dates_reprinted);
-            dao.merge(p);
-            this.setNumPrints(this.getNumPrints() + 1);
-
-            return true;
-
         }
 
         public int getNextPosition() {

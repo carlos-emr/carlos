@@ -280,7 +280,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 9	1	0	0	0	0	2	1	WEB-INF/jsp/carlosrx/Print.jsp
 78	3	0	3	0	0	3	1	WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
 44	1	0	3	0	0	0	0	WEB-INF/jsp/carlosrx/RenalDosing.jsp
-100	4	5	30	1	0	21	1	WEB-INF/jsp/carlosrx/SearchDrug.jsp
+98	4	5	30	1	0	21	1	WEB-INF/jsp/carlosrx/SearchDrug.jsp
 31	2	1	3	1	0	7	1	WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp
 47	1	2	2	0	0	5	1	WEB-INF/jsp/carlosrx/SelectReason.jsp
 42	1	1	0	0	0	6	1	WEB-INF/jsp/carlosrx/ShowAllergies2.jsp

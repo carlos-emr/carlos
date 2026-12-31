@@ -35,7 +35,7 @@ async function workflow(s) {
       await rx.locator('#searchString').fill('');
       // The search fires per typed prefix; wait for the response to the COMPLETE term, and require it succeeded.
       const [searched] = await Promise.all([
-        rx.waitForResponse(r => isPost('/rx/searchDrug')(r)
+        rx.waitForResponse(r => isPost('/rx/searchDrugSuggestions')(r)
           && decodeURIComponent((r.request().postData() || '').replace(/\+/g, ' ')).includes(item.term), { timeout: 60000 }),
         rx.locator('#searchString').pressSequentially(item.term, { delay: 40 }),
       ]);

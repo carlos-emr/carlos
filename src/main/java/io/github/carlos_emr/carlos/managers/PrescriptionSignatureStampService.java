@@ -53,7 +53,7 @@ import org.springframework.stereotype.Service;
  * {@code rx_signature_enabled} (or {@code rx_fax_enabled}) must be on; the session facility must
  * allow digital signatures; and the provider must have a stamp on file (enforced again inside
  * {@link DigitalSignatureManager#saveStampSignature}). Reprints never reach this:
- * {@code RxViewScriptController} skips stamping while the session is in reprint mode, and a reprint
+ * {@code PrintedPrescriptionController} stamps only the script that "Save And Print" has just stored, and a reprint
  * renders the signature stored when the script was first printed.</p>
  *
  * <p>The applied stamp is a default, not a lock: the signature pad stays available on the page and
@@ -140,7 +140,7 @@ public class PrescriptionSignatureStampService {
         if (patientId == null) {
             return null;
         }
-        // Patient-scoped authorization. The caller (RxViewScriptController) holds
+        // Patient-scoped authorization. The caller (PrintedPrescriptionController) holds
         // only a GLOBAL _rx write check (null target), which proves nothing about this chart, and
         // scriptId is request-supplied. The prescriber guard below narrows this to the caller's own
         // scripts, but a clinician who keeps global _rx write after losing access to a particular

@@ -106,6 +106,31 @@ public class RxStashController {
                 bean -> cards.composeDrug(bean, randomId, drugId, text, cards.defaultQuantity(user)));
     }
 
+    /** The drug that the prescriber chose on the page with the search results becomes a card. */
+    @PostMapping("/rx/chooseDrug")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addChosenDrug(@RequestParam(required = false) String drugId, LoggedInInfo user,
+            HttpServletRequest request) {
+        return stageChosenDrug(drugId, user, request) ? "rx/SearchDrug3" : "redirect:/rx/error.html";
+    }
+
+    /** The same for the pages of CARLOS Rx. */
+    @PostMapping("/carlosrx/chooseDrug")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addChosenDrugInCarlosRx(@RequestParam(required = false) String drugId, LoggedInInfo user,
+            HttpServletRequest request) {
+        return stageChosenDrug(drugId, user, request) ? "carlosrx/SearchDrug" : "redirect:/carlosrx/error.html";
+    }
+
+    private boolean stageChosenDrug(String drugId, LoggedInInfo user, HttpServletRequest request) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
+        if (bean == null) {
+            return false;
+        }
+        addCard(request, user, bean, open -> Optional.of(cards.composeChosenDrug(open, drugId)));
+        return true;
+    }
+
     /** A drug that the prescriber names becomes a card. */
     @PostMapping("/rx/writeScriptNewCustomDrug")
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
@@ -156,7 +181,6 @@ public class RxStashController {
      *
      * @return {@code false} if the patient has no open page and the request was refused
      */
-    @SuppressWarnings("java:S2445") // The workspace of the patient is the lock of all its windows.
     private boolean stage(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, NewCard card)
             throws IOException {
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -164,6 +188,12 @@ public class RxStashController {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
+        addCard(request, user, bean, card);
+        return true;
+    }
+
+    @SuppressWarnings("java:S2445") // The workspace of the patient is the lock of all its windows.
+    private static void addCard(HttpServletRequest request, LoggedInInfo user, RxSessionBean bean, NewCard card) {
         synchronized (bean) {
             try {
                 Optional<Prescription> composed = card.compose(bean);
@@ -180,7 +210,6 @@ public class RxStashController {
                 request.setAttribute(RxStagedCards.STAGE_ERROR_KEY_ATTRIBUTE, RxStagedCards.STAGE_LOAD_FAILED_KEY);
             }
         }
-        return true;
     }
 
     /** Draws the cards of the patient again, and nothing if there are none. */

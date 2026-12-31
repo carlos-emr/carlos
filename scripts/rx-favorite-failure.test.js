@@ -14,7 +14,7 @@ function harness() {
   const context = { ctx: '/carlos', jsMsg: { requestRefused: 'Favorite unavailable' },
     alert: message => alerts.push(message), renderRxStage: () => renders++,
     CarlosAjax: { updater: (target, url, options) => { request = { target, url, options }; } } };
-  vm.runInNewContext(source.slice(start, end) + source.slice(source.indexOf('function reportRefusedRequest('), source.indexOf('//represcribe a drug')), context);
+  vm.runInNewContext(source.slice(start, end) + source.slice(source.indexOf('function reportRefusedRequest('), source.indexOf('function updateReRxStatusForPrescribedDrug(')), context);
   context.useFav2(42);
   return { context, alerts, get request() { return request; }, get renders() { return renders; } };
 }

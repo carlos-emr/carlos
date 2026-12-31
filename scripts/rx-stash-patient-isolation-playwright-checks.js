@@ -149,7 +149,7 @@ function consumeExpectedConflict(recorder, response, since, baseUrl, endpoint = 
   const appUrl = new URL(baseUrl);
   const contextPath = appUrl.pathname.replace(/\/$/, '');
   const responseUrl = new URL(response.url());
-  h.assert(responseUrl.origin === appUrl.origin && ['/rx/writeScriptSaveAllDrugs', '/rx/writeScriptRemoveFromReRxList', '/rx/rePrescribe2', '/rx/deleteStashCard'].includes(endpoint)
+  h.assert(responseUrl.origin === appUrl.origin && ['/rx/writeScriptSaveAllDrugs', '/rx/writeScriptRemoveFromReRxList', '/rx/rePrescribeSelected', '/rx/deleteStashCard'].includes(endpoint)
     && responseUrl.pathname === `${contextPath}${endpoint}`,
     'the expected conflict must belong to this application prescription endpoint');
   const errors = recorder.badResponses.slice(since.responses);
@@ -434,11 +434,10 @@ async function workflow(session) {
       AND last_name=${h.sqlString(marker)}`));
     const box = rx.locator(`#reRxCheckBox_${source}`);
     await box.check();
-    const pattern = /\/rx\/rePrescribe2(?:\?|$)/;
+    const pattern = /\/rx\/rePrescribeSelected(?:\?|$)/;
     const handler = async route => {
       const request = route.request();
       const data = new URLSearchParams(request.postData() || '');
-      if (data.get('method') !== 'represcribeMultiple') return route.continue();
       data.set('demographicNo', unopened);
       const url = new URL(request.url());
       url.searchParams.delete('demographicNo');
@@ -450,7 +449,7 @@ async function workflow(session) {
     let refusal;
     try {
       const dialogs = await h.withExpectedDialogs(rx, async () => {
-        const pending = rx.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/rePrescribe2')
+        const pending = rx.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rx/rePrescribeSelected')
           && response.request().method() === 'POST');
         await rx.locator('#reRxConfirmBox input[name="stage"]').click();
         refusal = await pending;
@@ -458,7 +457,7 @@ async function workflow(session) {
       });
       h.assert(dialogs.length === 1 && dialogs[0].text === await rx.evaluate(() => jsMsg.requestRefused),
         'refused staging did not report its failure');
-      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl, '/rx/rePrescribe2');
+      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl, '/rx/rePrescribeSelected');
       h.assert(await box.isChecked(), 'refused staging unchecked the selected medication');
       h.assert(await rx.locator('#selectedCount').innerText() === '1', 'refused staging lost the selection');
       h.assert(await rx.locator('#rxText').innerText() === '', 'the staging pane contains a refused response');

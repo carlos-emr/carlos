@@ -249,7 +249,7 @@ async function workflow(s) {
     let failedResponse;
     const dialogs = await h.withExpectedDialogs(page, async () => {
       const [response] = await Promise.all([
-        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/rePrescribe2')
+        page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/rePrescribeDrugToStash')
           && r.request().method() === 'POST'),
         page.waitForEvent('dialog', {timeout: 20000}),
         page.waitForEvent('console', { timeout: 20000, predicate: message => message.type() === 'error'

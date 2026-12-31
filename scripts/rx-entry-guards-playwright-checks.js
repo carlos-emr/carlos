@@ -27,7 +27,7 @@ async function workflow(s){
     h.assert(requests.length===0,'The stopped entry action still posted a write');
     h.assert(await rx.locator('[id^="drugName_"]').count()===0,'The stopped entry action staged a medication');
     h.assert(s.sql.value(`SELECT (SELECT COUNT(*) FROM drugs WHERE demographic_no=${s.patient})+(SELECT COUNT(*) FROM prescription WHERE demographic_no=${s.patient})`)==='0','The stopped entry action saved clinical rows');
-    h.assert(rx.frames().every(frame=>!new URL(frame.url()==='about:blank'?'https://invalid/':frame.url()).pathname.endsWith('/rx/viewScript')),'Empty Save opened a prescription print window');
+    h.assert(rx.frames().every(frame=>!new URL(frame.url()==='about:blank'?'https://invalid/':frame.url()).pathname.endsWith('/rx/viewScriptWithStamp')),'Empty Save opened a prescription print window');
     if(decline)h.assert(await rx.locator('#searchString').inputValue()===text,'Declining the warning lost the typed search');
   });
 }

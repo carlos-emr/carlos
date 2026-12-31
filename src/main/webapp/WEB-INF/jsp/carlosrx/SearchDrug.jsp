@@ -644,21 +644,6 @@ function renderRxStage() {
     document.getElementById('prescriptionStageSet').style.display = '';
 }
 
-     //not used , represcribe a drug
-    function represcribeOnLoad(drugId){
-        var data="method=saveReRxDrugIdToStash&drugId="+encodeURIComponent(drugId) + "&rand=" + Math.floor(Math.random()*10001);
-        var url= ctx + "/carlosrx/rePrescribe2";
-        stageCards(url, {onFailure: reportRefusedRequest, method:'POST',parameters:data,
-          requestHeaders: { 'Accept': 'application/json' },
-          evalScripts:true,insertion: 'bottom',
-            onSuccess:function(transport){
-                renderRxStage();
-                    }
-                });
-
-    }
-
-
     function moveDrug(direction, drugId, swapDrugId, demographicNo) {
         CarlosAjax.request('${carlos:forJavaScript(ctx)}/carlosrx/reorderDrug', {
             method: 'post',
@@ -832,20 +817,20 @@ function renderRxStage() {
                     <details id="advanceSearchParameters">
                         <summary><fmt:message key="carlosrx.searchOptions"/></summary>
                         <fieldset id="drugCategorySet">
-                            <input type="radio" id="allCategories" name="method"
+                            <input type="radio" id="allCategories" name="drugCategory"
                                    value="searchAllCategories" class="trigger"
                                    checked="checked"/>
                             <label for="allCategories"><fmt:message key="SearchDrug.drugCategory.all"/></label>
 
-                            <input type="radio" id="brandName" name="method"
+                            <input type="radio" id="brandName" name="drugCategory"
                                    value="searchBrandName" class="trigger" disabled/>
                             <label for="brandName"><fmt:message key="SearchDrug.drugCategory.brand"/></label>
 
-                            <input type="radio" id="genericName" name="method"
+                            <input type="radio" id="genericName" name="drugCategory"
                                    value="searchGenericName" class="trigger" disabled/>
                             <label for="genericName"><fmt:message key="SearchDrug.drugCategory.ingredient"/></label>
 
-                            <input type="radio" id="naturalRemedy" name="method"
+                            <input type="radio" id="naturalRemedy" name="drugCategory"
                                    disabled="disabled"
                                    value="searchNaturalRemedy" class="trigger" />
                             <label for="naturalRemedy"><fmt:message key="SearchDrug.drugCategory.natural"/></label>
@@ -983,14 +968,6 @@ function renderRxStage() {
                     <span class="discontinued"><fmt:message key="SearchDrug.legend.discontinued"/></span>
                     <span class="external"><fmt:message key="SearchDrug.legend.external"/></span>
                 </div>
-                <% if (hasRxWriteAccess) { %>
-                    <%-- Re-prescribing stages drugs, so carlosrx/rePrescribe is POST-only (#3908); the input needs a
-                             name to be submitted at all. --%>
-                    <form action="${pageContext.request.contextPath}/carlosrx/rePrescribe" method="post">
-                        <input type="hidden" name="drugList" />
-                        <input type="hidden" name="method">
-                </form>
-                <% } %>
             </section>
             <section class="rx-other">
                 <h2><fmt:message key="SearchDrug.otherMedications"/> <span><fmt:message key="carlosrx.otherHint"/></span></h2>
@@ -1513,7 +1490,7 @@ function renderRxStage() {
         const list = document.getElementById('reprint');
         if (list.inert) return false;
         list.inert = true;
-        const url = ctx + "/carlosrx/rePrescribe2?method=reprint2";
+        const url = ctx + "/carlosrx/reprintPrescription";
         try {
             changeDraft(tracked => CarlosAjax.request(url, tracked), {
                 method: 'post', postBody: 'scriptNo=' + encodeURIComponent(scriptNo),
@@ -1679,8 +1656,8 @@ function renderRxStage() {
             target.textContent = 'Drug status could not be checked. Please verify before prescribing.';
             target.dataset.checkStatus = 'review';
         }
-        var data = 'method=inactiveDate&din=' + encodeURIComponent(dinNumber) + '&id=' + encodeURIComponent(id);
-        CarlosAjax.request(ctx + '/carlosrx/searchDrug', {method: 'post', postBody: data, failureTimeoutMs: 15000,
+        var data = 'din=' + encodeURIComponent(dinNumber);
+        CarlosAjax.request(ctx + '/carlosrx/searchDrugInactiveDate', {method: 'post', postBody: data, failureTimeoutMs: 15000,
             onSuccess: function(transport) {
                 var result;
                 try { result = JSON.parse(transport.responseText); } catch (error) { unavailable(); return; }
@@ -1769,9 +1746,8 @@ function renderRxStage() {
 //represcribe long term meds
     function RePrescribeLongTerm(){
        var demoNo='<%=patient.getDemographicNo()%>';
-        var data="demoNo="+demoNo+"&showall=<%=showall%>&rand=" +  Math.floor(Math.random()*10001);
-        var url= ctx + "/carlosrx/rePrescribe2";
-        data += "&method=repcbAllLongTerm";
+        var data="demoNo="+demoNo+"&showall=<%=showall%>";
+        var url= ctx + "/carlosrx/rePrescribeAllLongTerm";
         stageCards(url, {
             onFailure: reportRefusedRequest, method: 'post', parameters: data, insertion: 'bottom',
             evalScripts: true, onSuccess: renderRxStage
@@ -1852,19 +1828,19 @@ function popForm2(scriptId, saveAndPrint){
         const historyList = document.getElementById('reprint');
         if (historyList.inert) return;
         try{
-            var url = RxPatientContext.withPatient(ctx + "/carlosrx/viewScript?scriptId="+scriptId);
+            var preview = ctx + (saveAndPrint === true ? "/carlosrx/viewScriptWithStamp" : "/carlosrx/viewScript") + "?scriptId=" + scriptId;
+            var url = RxPatientContext.withPatient(preview);
             var calcs = jQuery("#Calcs").val();
             if( calcs != null && calcs != "" ) {
                 try {
                     var pharmacy = JSON.parse(calcs);
                     if( pharmacy != null && pharmacy.id != null ) {
-                        url= RxPatientContext.withPatient(ctx + "/carlosrx/viewScript?scriptId="+scriptId+"&pharmacyId="+encodeURIComponent(pharmacy.id));
+                        url= RxPatientContext.withPatient(preview+"&pharmacyId="+encodeURIComponent(pharmacy.id));
                     }
                 } catch (e) {
                     oscarLog(e);
                 }
             }
-            if (saveAndPrint === true) url += '&saveAndPrint=true';
             var modalBody = document.getElementById('carlosModalBody');
             var csrfToken = document.querySelector('input[name="CSRF-TOKEN"]');
             if (!csrfToken || !csrfToken.value) {
@@ -2264,12 +2240,9 @@ function reportRefusedDelete() {
     }
 
     function rePrescribeMulti(drugIds) {
-        const url = ctx + "/carlosrx/rePrescribe2";
-        let rePrescribeMultiData = "method=represcribeMultiple&rand=" + Math.floor(Math.random() * 10001);
+        const url = ctx + "/carlosrx/rePrescribeSelected";
         // Pass drug IDs directly to avoid race condition with async session update
-        if (drugIds && drugIds.length > 0) {
-            rePrescribeMultiData += "&drugIds=" + encodeURIComponent(drugIds.join(','));
-        }
+        const rePrescribeMultiData = "drugIds=" + encodeURIComponent(drugIds.join(','));
         stageCards(url, {
             method: 'post', parameters: rePrescribeMultiData, synchronous: true, evalScripts: true,
             insertion: 'bottom', onFailure: reportRefusedRequest,

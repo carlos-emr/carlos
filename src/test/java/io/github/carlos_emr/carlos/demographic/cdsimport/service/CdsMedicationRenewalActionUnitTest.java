@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
@@ -52,11 +52,9 @@ class CdsMedicationRenewalActionUnitTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "represcribe",
-                "represcribeMultiple",
-                "repcbAllLongTerm",
-                "saveReRxDrugIdToStash",
-                "represcribe2"
+                "addSelected",
+                "addAllLongTerm",
+                "addDrug"
             })
     void shouldRefuseClinicalUncertaintyInAllForms_withoutChangingExistingDraft(String operation)
             throws Exception {
@@ -120,15 +118,9 @@ class CdsMedicationRenewalActionUnitTest {
                                             security, request, "_rx", "w"))
                     .thenReturn(bean);
             var action = newController(RxRePrescribeController.class);
-            String outcome =
-                    switch (operation) {
-                        case "represcribe" -> action.represcribe(request, response, "6,7");
-                        case "represcribeMultiple" -> action.represcribeMultiple(request, response);
-                        case "repcbAllLongTerm" -> action.repcbAllLongTerm(request, response);
-                        case "represcribe2" -> action.represcribe2(request, response);
-                        default -> action.saveReRxDrugIdToStash(request, response);
-                    };
-            assertEquals(PageSupport.NONE, outcome);
+            var refusal = assertThrows(CdsMedicationCompatibilityException.class,
+                    () -> PageRequests.call(action, operation, request, response));
+            action.refuse(refusal, response);
             assertEquals(409, response.getStatus());
             assertEquals("cds-reconciliation", response.getHeader("X-Carlos-Rx-Review"));
             assertTrue(
@@ -137,13 +129,9 @@ class CdsMedicationRenewalActionUnitTest {
             assertEquals(List.of(draft), bean.getStashList());
             assertEquals(List.of("99"), bean.getReRxDrugIdList());
             assertNull(request.getAttribute("listRxDrugs"));
-            if (operation.equals("represcribe")
-                    || operation.equals("represcribeMultiple")
-                    || operation.equals("repcbAllLongTerm")) {
-                verify(data.constructed().get(0), never())
-                        .newPrescription(
-                                anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
-            }
+            verify(data.constructed().get(0), never())
+                    .newPrescription(
+                            anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
         }
     }
 }

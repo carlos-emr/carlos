@@ -37,6 +37,13 @@ import io.github.carlos_emr.carlos.commn.model.Prescription;
 
 public interface PrescriptionDao extends AbstractDao<Prescription>, CdsExportPatientTableReadDao {
 
+    /**
+     * Reads a prescription and locks its row until the transaction ends.
+     *
+     * @return {@code null} if there is no such prescription
+     */
+    Prescription findForUpdate(int scriptNo);
+
     public List<Prescription> findByDemographicId(Integer demographicId);
 
     public List<Prescription> findByDemographicIdUpdatedAfterDate(

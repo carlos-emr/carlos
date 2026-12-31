@@ -23,7 +23,7 @@ async function workflow(s){
     h.assert(sql.value(`SELECT COUNT(*) FROM prescription WHERE demographic_no=${patient}`)==='1','Double click duplicated the prescription');
     h.assert(await rx.locator('[id^="drugName_"]').count()===(print?1:0),'Double click left an unexpected number of cards');
     if(print){
-      const frames=rx.frames().filter(f=>new URL(f.url()==='about:blank'?'https://invalid/':f.url()).pathname.endsWith('/rx/viewScript'));
+      const frames=rx.frames().filter(f=>new URL(f.url()==='about:blank'?'https://invalid/':f.url()).pathname.endsWith('/rx/viewScriptWithStamp'));
       h.assert(frames.length===1,'Double click opened other than one print window');
       const script=new URL(frames[0].url()).searchParams.get('scriptId');
       h.assert(sql.value(`SELECT COUNT(*) FROM prescription WHERE demographic_no=${patient} AND script_no=${Number(script)}`)==='1','Print window names another prescription');

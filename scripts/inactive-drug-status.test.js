@@ -37,9 +37,9 @@ for (const [name, body] of Object.entries({empty: '', legacyEmpty: '{}', malform
 test('HTTP failure does not clear the warning', () => {
   assert.match(check('', true).target.textContent, /could not be checked/);
 });
-test('request values are encoded individually', () => {
+test('the product is asked for by its number', () => {
   const {sent} = check('{"checked":true,"inactiveDate":null}');
-  assert.equal(new URLSearchParams(sent.options.postBody).get('id'), 'row&1');
+  assert.equal(sent.url, '/carlos/rx/searchDrugInactiveDate');
   assert.equal(new URLSearchParams(sent.options.postBody).get('din'), '02245547');
 });
 

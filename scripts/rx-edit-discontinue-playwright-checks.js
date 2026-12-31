@@ -40,7 +40,7 @@ const isPost = (route) => response => response.request().method() === 'POST'
 async function stageFromSearch(rx, term, name) {
   const before = await rx.locator('[id^="drugName_"]').count();
   const [search] = await Promise.all([
-    rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/searchDrug') && r.request().method() === 'POST'
+    rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/searchDrugSuggestions') && r.request().method() === 'POST'
       && new URLSearchParams(r.request().postData() || '').get('query') === term.toUpperCase(), { timeout: 60000 }),
     rx.locator('#searchString').pressSequentially(term, { delay: 60 }),
   ]);
@@ -305,7 +305,7 @@ async function workflow(s) {
     rx = await openRx('rx-module-restage');
     const term = DRUG_TERM;
     await Promise.all([
-      rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/searchDrug') && r.request().method() === 'POST'
+      rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/searchDrugSuggestions') && r.request().method() === 'POST'
         && new URLSearchParams(r.request().postData() || '').get('query') === term.toUpperCase(), { timeout: 60000 }),
       rx.locator('#searchString').pressSequentially(term, { delay: 60 }),
     ]);

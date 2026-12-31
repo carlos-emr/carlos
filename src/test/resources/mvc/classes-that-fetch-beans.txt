@@ -269,7 +269,6 @@ io.github.carlos_emr.carlos.prescript.data.RxProviderData
 io.github.carlos_emr.carlos.prescript.data.RxSatelliteClinicAddress
 io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess
 io.github.carlos_emr.carlos.prescript.pageUtil.AllergyHelperBean
-io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot
 io.github.carlos_emr.carlos.prescript.util.DrugPriceLookup
 io.github.carlos_emr.carlos.prescript.util.LimitedUseLookup
 io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolver

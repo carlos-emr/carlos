@@ -73,7 +73,7 @@ async function workflow(s) {
   async function search(term) {
     await box.fill('');
     const [response] = await Promise.all([
-      answered(rx, response => isPost('/rx/searchDrug')(response) && formOf(response.request()).get('query') === term.toUpperCase(),
+      answered(rx, response => isPost('/rx/searchDrugSuggestions')(response) && formOf(response.request()).get('query') === term.toUpperCase(),
         `the drug search for ${term}`),
       box.pressSequentially(term, { delay: 30 }),
     ]);
@@ -114,7 +114,7 @@ async function workflow(s) {
     for (const [selector, wildcard] of [['#wildCardRight', 'true'], ['#wildCardBoth', 'false']]) {
       const [response] = await Promise.all([
         answered(rx, response => {
-          if (!isPost('/rx/searchDrug')(response)) return false;
+          if (!isPost('/rx/searchDrugSuggestions')(response)) return false;
           const form = formOf(response.request());
           return form.get('query') === SEARCH_TERM.toUpperCase() && form.get('wildcard') === wildcard;
         }, `the live search for wildcard=${wildcard}`),

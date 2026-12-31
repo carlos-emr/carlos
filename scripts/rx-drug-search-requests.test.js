@@ -36,7 +36,8 @@ function fixture() {
     function jQuery(selector) {
         if (selector === '#searchString') return box;
         if (selector === '#searchParamSet, #drugCategorySet') return box;
-        return {serialize: () => selector === '#drugCategorySet' ? 'method=searchAllCategories' : 'wildcard=' + state.exact};
+        assert.equal(selector, '#searchParamSet');
+        return {serialize: () => 'wildcard=' + state.exact};
     }
     jQuery.map = (values, mapper) => values.map(mapper);
     jQuery.ajax = options => {

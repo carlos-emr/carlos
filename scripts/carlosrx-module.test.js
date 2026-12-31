@@ -41,8 +41,9 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     assert.match(webXml, /<url-pattern>\/carlosrx\/createcustomedpdf<\/url-pattern>/);
     const mapped = new Set(routes.map(route => route.address));
     assert.ok(mapped.size >= 72, mapped.size + ' addresses');
-    for (const route of ['prescribe', 'allergies', 'writeScriptSaveAllDrugs', 'rePrescribe2', 'favoriteGroups',
-        'ViewListDrugs', 'viewScript', 'saveDigitalSignature', 'managePharmacy']) {
+    for (const route of ['prescribe', 'allergies', 'writeScriptSaveAllDrugs', 'rePrescribeSelected', 'favoriteGroups',
+        'ViewListDrugs', 'viewScript', 'viewScriptWithStamp', 'reprintPrescription', 'saveDigitalSignature',
+        'managePharmacy']) {
         assert.ok(mapped.has('/carlosrx/' + route), route);
     }
     // The unavailable-chart notice is the only shared Rx page (#7850).

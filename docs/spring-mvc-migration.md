@@ -266,6 +266,9 @@ refer to the 1,284 of the old version.
 | Dnew-admin-48 | When a part of the Preferences page could not be stored, the parts before it were stored all the same | All of it is stored or nothing, and a second window that saves at the same moment waits |
 | Dnew-documents-1 | "Copy" in "Manage Emails", for an email that may still be sending or that is no longer there, filled the new window with program text | The window says so in the language of the user and can be closed |
 | Dnew-documents-3 | "Restart Scheduler" in "Configure Fax" said nothing when the server could not restart it | The page says that the restart failed |
+| Dnew-rx-1 | After "Reprint", the footer of a prescription with several drugs showed one print too few until it was opened again. Of two reprints at the same moment, one could be missing from the list of prints | The footer counts the new print, and both are in the list |
+| Dnew-rx-2 | When a quantity, a dose or a frequency gave a course that ends after the year 9999, the prescription was stored without an end date and nobody was told | The card says so, and it is not saved until that is corrected |
+| Dnew-rx-3 | Several drugs that were ticked and renewed together came without the question whether a drug that was discontinued, for example because of an adverse reaction, shall be prescribed again | Each of them asks, as when it is renewed alone |
 
 ### Administrators and packagers
 

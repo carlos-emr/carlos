@@ -16,6 +16,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import static io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.commentDigest;
 import static org.assertj.core.api.Assertions.*;
 
 @ExtendWith(SpringExtension.class)
@@ -56,8 +57,8 @@ class RxConcurrencyIntegrationTest extends CarlosUnitTestBase {
                 var managed = em.find(Drug.class, drug.getId());
                 var header = em.find(Prescription.class, script.getId());
                 long next = concurrency.updateForm("999998", 1001, drug.getId(), drug.getRowVersion(), "Capsule");
-                long updated = concurrency.updateComment("999998", 1001, script.getId(), script.getRowVersion(),
-                        "Initial", true, "Revised");
+                long updated = concurrency.updateComment("999998", 1001, script.getId(),
+                        commentDigest("Initial"), "Revised");
                 assertThat(managed.getDrugForm()).isEqualTo("Capsule");
                 assertThat(managed.getRowVersion()).isEqualTo(next);
                 assertThat(header.getComments()).isEqualTo("Revised");
@@ -123,10 +124,10 @@ class RxConcurrencyIntegrationTest extends CarlosUnitTestBase {
             var header = new Prescription(); header.setDemographicId(1001); header.setProviderNo("999998");
             header.setComments("Original"); em.persist(header); return header;
         });
-        long updated = concurrency.updateComment("999998", 1001, saved.getId(), null, "Original", true, "First edit");
-        assertThatThrownBy(() -> concurrency.updateComment("999998", 1001, saved.getId(), null, "Original", true, "Stale edit"))
+        long updated = concurrency.updateComment("999998", 1001, saved.getId(), commentDigest("Original"), "First edit");
+        assertThatThrownBy(() -> concurrency.updateComment("999998", 1001, saved.getId(), commentDigest("Original"), "Stale edit"))
                 .isInstanceOf(RxSourceVersionValidator.Conflict.class);
-        assertThat(concurrency.updateComment("999998", 1001, saved.getId(), null, "Original", true, "First edit")).isEqualTo(updated);
+        assertThat(concurrency.updateComment("999998", 1001, saved.getId(), commentDigest("Original"), "First edit")).isEqualTo(updated);
         String actualComment = tx().execute(status -> em.find(Prescription.class, saved.getId()).getComments());
         assertThat(actualComment).isEqualTo("First edit");
     }
@@ -135,13 +136,13 @@ class RxConcurrencyIntegrationTest extends CarlosUnitTestBase {
             var header = new Prescription(); header.setDemographicId(1001); header.setProviderNo("999998");
             header.setComments(null); em.persist(header); return header;
         });
-        assertThat(concurrency.updateComment("999998", 1001, saved.getId(), null, "", true, ""))
+        assertThat(concurrency.updateComment("999998", 1001, saved.getId(), commentDigest(""), ""))
                 .isEqualTo(saved.getRowVersion());
-        long updated = concurrency.updateComment("999998", 1001, saved.getId(), null, "", true, "First notes");
+        long updated = concurrency.updateComment("999998", 1001, saved.getId(), commentDigest(""), "First notes");
         assertThat(updated).isGreaterThan(saved.getRowVersion());
-        assertThatThrownBy(() -> concurrency.updateComment("999998", 1001, saved.getId(), null, "", true, "Stale notes"))
+        assertThatThrownBy(() -> concurrency.updateComment("999998", 1001, saved.getId(), commentDigest(""), "Stale notes"))
                 .isInstanceOf(RxSourceVersionValidator.Conflict.class);
-        assertThat(concurrency.updateComment("999998", 1001, saved.getId(), null, "", true, "First notes")).isEqualTo(updated);
+        assertThat(concurrency.updateComment("999998", 1001, saved.getId(), commentDigest(""), "First notes")).isEqualTo(updated);
         String stored = tx().execute(status -> em.find(Prescription.class, saved.getId()).getComments());
         assertThat(stored).isEqualTo("First notes");
     }
@@ -152,10 +153,10 @@ class RxConcurrencyIntegrationTest extends CarlosUnitTestBase {
             var header = new Prescription(); header.setDemographicId(1001); header.setProviderNo("999998");
             header.setComments("Original clinical prose"); em.persist(header); return header;
         });
-        String digest = RxSourceVersionValidator.commentDigest("Original clinical prose");
-        long version = concurrency.updateCommentDigest("999998", 1001, saved.getId(), null, digest, "First edit");
-        assertThat(concurrency.updateCommentDigest("999998", 1001, saved.getId(), null, digest, "First edit")).isEqualTo(version);
-        assertThatThrownBy(() -> concurrency.updateCommentDigest("999998", 1001, saved.getId(), null, digest, "Stale edit"))
+        String digest = commentDigest("Original clinical prose");
+        long version = concurrency.updateComment("999998", 1001, saved.getId(), digest, "First edit");
+        assertThat(concurrency.updateComment("999998", 1001, saved.getId(), digest, "First edit")).isEqualTo(version);
+        assertThatThrownBy(() -> concurrency.updateComment("999998", 1001, saved.getId(), digest, "Stale edit"))
                 .isInstanceOf(RxSourceVersionValidator.Conflict.class);
         assertThat(concurrency.currentForm(1001, -1)).isNull();
     }

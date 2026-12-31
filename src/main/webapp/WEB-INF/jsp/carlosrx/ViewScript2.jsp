@@ -118,29 +118,6 @@
         <c:set var="ctx" value="${pageContext.request.contextPath}"/>
         <%!
             ProviderManager providerManager = SpringUtils.getBean(ProviderManager.class);
-
-            /**
-             * The first candidate the fax/print servlet would accept as a script id, or "" when none
-             * qualify. This mirrors FrmCustomedPDFServlet.parsePositiveInt EXACTLY — 1-10 digits that
-             * parse to a positive {@code int} — so a value the servlet rejects (0, or a 10-digit value
-             * above Integer.MAX_VALUE such as 9999999999) can never "win" over a later valid source
-             * and reintroduce the unsigned-fax failure this helper prevents. Used to resolve the
-             * scriptId across the server-resolved request attribute and displayed stash.
-             */
-            private static String firstValidScriptId(String... candidates) {
-                for (String candidate : candidates) {
-                    if (candidate != null && candidate.matches("\\d{1,10}")) {
-                        try {
-                            if (Integer.parseInt(candidate) > 0) {
-                                return candidate;
-                            }
-                        } catch (NumberFormatException ignored) {
-                            // > Integer.MAX_VALUE: the servlet would reject it, so skip to the next.
-                        }
-                    }
-                }
-                return "";
-            }
         %>
         <%
             RxSessionBean bean = (RxSessionBean) pageContext.findAttribute("bean");
@@ -170,32 +147,15 @@
             RxReprintWorkspace.Entry reprintEntry = RxReprintWorkspace.findForRequest(request, session, viewScriptDemographicNo);
             String reprint = reprintEntry != null ? "true" : "false";
 
-            if (reprintEntry != null) {
-                bean = reprintEntry.bean();
-            }
-            // Use the prescription resolved by the controller, falling back to the displayed stash
-            // for direct reprints. A caller-supplied scriptId must not override this identity:
-            // otherwise the page can show/save notes for A while faxing signed prescription B.
-            // Resolve once before rendering any client code; notes, preview, signature and fax
-            // all use this same server-selected target.
-            String scriptIdForFax = firstValidScriptId(
-                    request.getAttribute("scriptId") == null ? "" : String.valueOf(request.getAttribute("scriptId")),
-                    (reprintEntry != null && bean.getStashSize() > 0 && bean.getStashItem(0).getScript_no() != null)
-                            ? bean.getStashItem(0).getScript_no() : "");
-            RxPreviewSnapshot previewSnapshot = null;
-            if (!scriptIdForFax.isEmpty()) {
-                previewSnapshot = (RxPreviewSnapshot) request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE);
-                if (previewSnapshot == null) {
-                    previewSnapshot = RxPreviewSnapshot.load(viewScriptDemographicNo, scriptIdForFax);
-                }
-                if (previewSnapshot == null) {
-                    response.sendError(404);
-                    return;
-                }
+            // The controller loads the saved prescription of this window for this request. Notes, preview,
+            // signature and fax all take its number from here: otherwise the page could show the notes
+            // of one prescription and fax another one. Without a prescription the page stays empty, also
+            // when another request stages a drug before this JSP renders.
+            RxPreviewSnapshot previewSnapshot = (RxPreviewSnapshot) request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE);
+            String scriptIdForFax = previewSnapshot == null ? "" : previewSnapshot.scriptId();
+            if (previewSnapshot != null) {
                 bean = previewSnapshot.bean();
             } else {
-                // An empty preview must stay empty if another request stages a drug
-                // before this JSP renders. The controller alone selects ordinary saved scripts.
                 RxSessionBean emptyPreview = new RxSessionBean();
                 emptyPreview.setDemographicNo(viewScriptDemographicNo);
                 emptyPreview.setProviderNo(bean.getProviderNo());
@@ -1540,7 +1500,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
         headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': getCsrfToken()},
         credentials: 'same-origin',
         // Names the window's patient: the server refuses a script of any other patient (#3908).
-        body: 'method=saveDigitalSignature&digitalSignatureId=' + encodeURIComponent(digitalSignatureId) + '&scriptId=' + encodeURIComponent(scriptId)
+        body: 'digitalSignatureId=' + encodeURIComponent(digitalSignatureId) + '&scriptId=' + encodeURIComponent(scriptId)
             + '&demographicNo=<%= viewScriptDemographicNo %>'
     }).then(function (response) {
         if (!response.ok || response.redirected || response.headers.get('X-Carlos-Signature-Write') !== 'written') {

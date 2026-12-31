@@ -78,7 +78,7 @@ function rxLetterhead(sql, providerNo, typed) {
 async function rxPreviewFrame(page, timeout = 60000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const script = page.frames().find(f => /\/rx\/viewScript\?/.test(f.url()));
+    const script = page.frames().find(f => /\/rx\/viewScript(?:WithStamp)?\?/.test(f.url()));
     const preview = script && script.childFrames().find(f => /\/rx\/ViewPreview2\?/.test(f.url()));
     if (preview && await preview.locator('#clinicAddress').count()) return preview;
     await page.waitForTimeout(250);

@@ -92,7 +92,7 @@ async function workflow(s) {
       await modal.waitFor({ state: 'visible' });
       await rx.locator('#carlosModal.show').waitFor({ state: 'attached' });
       // Dismiss the preview the prescriber has seen: wait for the print window and its preview to load.
-      const script = await waitForFrame(rx, /\/rx\/viewScript\?/);
+      const script = await waitForFrame(rx, /\/rx\/viewScript(?:WithStamp)?\?/);
       await script.waitForLoadState('load');
       const preview = await waitForFrame(rx, /\/rx\/ViewPreview2\?/);
       await preview.waitForLoadState('load');

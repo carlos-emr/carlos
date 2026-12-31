@@ -27,11 +27,10 @@
                     source: function (request, respond) {
                         cancelDrugSearch();
                         const sequence = drugSearchSequence;
-                        const parameters = jQuery("#drugCategorySet").serialize()
-                            + "&" + jQuery("#searchParamSet").serialize()
+                        const parameters = jQuery("#searchParamSet").serialize()
                             + "&query=" + encodeURIComponent(request.term.toUpperCase());
                         const search = jQuery.ajax({
-                            url: "${ctx}/${carlos:forJavaScript(rxActionPath)}/searchDrug",
+                            url: "${ctx}/${carlos:forJavaScript(rxActionPath)}/searchDrugSuggestions",
                             type: "POST",
                             timeout: 30000,
                             data: parameters,

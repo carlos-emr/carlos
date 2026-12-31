@@ -521,7 +521,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     // request entirely.
     await Promise.all([
       rxPage.waitForResponse(
-        (r) => r.url().includes('/rx/searchDrug') && r.request().method() === 'POST',
+        (r) => r.url().includes('/rx/searchDrugSuggestions') && r.request().method() === 'POST',
         { timeout: 60000 },
       ),
       searchBox.pressSequentially(drugTerm, { delay: 120 }),
@@ -638,7 +638,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
       await typedSearchBox.waitFor({ state: 'visible', timeout: 20000 });
       await Promise.all([
         typedRxPage.waitForResponse(
-          (r) => r.url().includes('/rx/searchDrug') && r.request().method() === 'POST',
+          (r) => r.url().includes('/rx/searchDrugSuggestions') && r.request().method() === 'POST',
           { timeout: 60000 },
         ),
         typedSearchBox.pressSequentially(typedDrugTerm, { delay: 120 }),

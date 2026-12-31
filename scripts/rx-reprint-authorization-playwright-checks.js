@@ -4,7 +4,7 @@
  * Reprint audit authorization (#3585), against a disposable CARLOS deployment.
  * Uses the standard BASE_URL, TEST_USER/TEST_PASSWORD/TEST_PIN and MYSQL_* contract.
  * A browser signs in, opens Rx and reprints a saved synthetic script. Database assertions
- * verify dates_reprinted and REPRINT logs. Both reprint routes refuse GET/HEAD, tokenless
+ * verify dates_reprinted and REPRINT logs. The reprint address refuses GET/HEAD, tokenless
  * POSTs, read-only logins and patient-specific write restrictions without audit changes.
  * Fixtures: one owned patient, prescription/drug and two throwaway roles/logins, removed
  * and verified at teardown. Run exclusively, without concurrent fixture-writing checks.
@@ -57,11 +57,9 @@ async function workflow(s) {
   const auditQuery = `SELECT COUNT(*) FROM log WHERE demographic_no=${patient}
     AND action='reprint' AND content='prescription' AND contentId=${q(script)}`;
   const auditCount = () => Number(sql.value(auditQuery));
-  const endpoint = (method) => method === 'reprint' ? 'rx/rePrescribe' : 'rx/rePrescribe2';
-  const fields = (method) => ({ method, scriptNo: script, drugList: script, demographicNo: patient });
-  const send = async (context, method, verb, token) => {
-    const url = new URL(urlFor(config, endpoint(method)));
-    const params = fields(method);
+  const send = async (context, verb, token) => {
+    const url = new URL(urlFor(config, 'rx/reprintPrescription'));
+    const params = { scriptNo: script, demographicNo: patient };
     if (verb !== 'POST') Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
     return context.request.fetch(url.href, {
       method: verb, maxRedirects: 0, failOnStatusCode: false,
@@ -77,27 +75,23 @@ async function workflow(s) {
     return page;
   };
 
-  await s.step('GET and HEAD reject both reprint dispatches without changing persisted audit history', async () => {
+  await s.step('GET and HEAD cannot reprint and leave the audit history unchanged', async () => {
     const before = snapshot();
-    for (const method of ['reprint', 'reprint2']) {
-      for (const verb of ['GET', 'HEAD']) {
-        const response = await send(s.context, method, verb);
-        h.assert(response.status() === 405 && response.headers().allow === 'POST', `${verb} ${method} did not answer 405/Allow POST`);
-        h.assert(snapshot() === before, `${verb} ${method} changed persisted audit history`);
-      }
+    for (const verb of ['GET', 'HEAD']) {
+      const response = await send(s.context, verb);
+      h.assert(response.status() === 405 && response.headers().allow === 'POST', `${verb} did not answer 405/Allow POST`);
+      h.assert(snapshot() === before, `${verb} changed persisted audit history`);
     }
   });
 
   await s.step('tokenless POSTs cannot record reprints', async () => {
     const before = snapshot();
-    for (const method of ['reprint', 'reprint2']) {
-      const response = await send(s.context, method, 'POST');
-      h.assert(response.status() === 403, `Tokenless ${method} did not answer 403`);
-      h.assert(snapshot() === before, `Tokenless ${method} changed persisted audit history`);
-    }
+    const response = await send(s.context, 'POST');
+    h.assert(response.status() === 403, 'Tokenless reprint did not answer 403');
+    h.assert(snapshot() === before, 'Tokenless reprint changed persisted audit history');
   });
 
-  await s.step('read-only and patient-restricted writers cannot record either reprint', async () => {
+  await s.step('read-only and patient-restricted writers cannot record a reprint', async () => {
     for (const patientRestricted of [false, true]) {
       const role = fixture.addRole({ ...WRITE_RESTRICTED_PRIVILEGES, _rx: patientRestricted ? 'w' : 'r' });
       if (patientRestricted) {
@@ -113,12 +107,10 @@ async function workflow(s) {
         await open(restricted.context);
         const token = await csrfToken(restricted.context, config);
         const before = snapshot();
-        for (const method of ['reprint', 'reprint2']) {
-          const response = await send(restricted.context, method, 'POST', token);
-          h.assert(response.status() === 403 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
-            `${patientRestricted ? 'Patient-restricted' : 'Read-only'} ${method} was not refused by CARLOS`);
-          h.assert(snapshot() === before, `Unauthorized ${method} changed persisted audit history`);
-        }
+        const response = await send(restricted.context, 'POST', token);
+        h.assert(response.status() === 403 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
+          `${patientRestricted ? 'Patient-restricted' : 'Read-only'} reprint was not refused by CARLOS`);
+        h.assert(snapshot() === before, 'Unauthorized reprint changed persisted audit history');
       } finally { await restricted.context.close(); }
     }
   });
@@ -129,10 +121,10 @@ async function workflow(s) {
     const beforeAudit = auditCount();
     await page.locator('a[onclick*="getElementById(\'reprint\')"]').click();
     const printed = page.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/rx/rePrescribe2'));
+      && new URL(response.url()).pathname.endsWith('/rx/reprintPrescription'));
     await page.locator(`a[onclick="reprint2('${script}')"]`).first().click();
     const response = await printed;
-    h.assert(response.status() === 200, `Browser reprint answered ${response.status()}`);
+    h.assert(response.status() === 204, `Browser reprint answered ${response.status()}`);
     const view = page.frameLocator('#carlosModalBody iframe');
     const printedScript = view.frameLocator('#preview').locator('#preview2Form');
     await printedScript.waitFor({ state: 'attached', timeout: 30000 });
@@ -143,23 +135,15 @@ async function workflow(s) {
     await page.close();
   });
 
-  await s.step('the legacy POST reprint records one stamp with write access', async () => {
-    const before = stamps().length;
-    const beforeAudit = auditCount();
+  await s.step('a reprint of a script that the patient does not have records nothing', async () => {
+    const before = snapshot();
     const token = await csrfToken(s.context, config);
-    const response = await send(s.context, 'reprint', 'POST', token);
-    h.assert(response.status() === 200, `Legacy reprint answered HTTP ${response.status()}`);
-    // ViewScript2 renders the prescription in a child frame, so inspect that response too.
-    const frame = /src="([^"]*\/rx\/ViewPreview2\?[^"]*)"/.exec(await response.text());
-    h.assert(frame, 'Legacy reprint did not provide a prescription preview');
-    const previewUrl = new URL(frame[1].replace(/&amp;/g, '&'), config.baseUrl);
-    h.assert(previewUrl.origin === config.baseUrl.origin && previewUrl.searchParams.get('scriptId') === script
-      && previewUrl.searchParams.get('demographicNo') === patient, 'Legacy preview names a different script or patient');
-    const preview = await s.context.request.get(previewUrl.href);
-    h.assert(preview.status() === 200 && (await preview.text()).includes(marker), 'Legacy preview did not render the owned script');
-    h.assert(stamps().length === before + 1 && stamps().at(-1).endsWith(`;${provider}`),
-      'Legacy reprint did not record exactly one stamp for the provider');
-    await expectValue(sql, auditQuery, String(beforeAudit + 1), 'Legacy reprint did not record exactly one REPRINT log');
+    const response = await s.context.request.post(urlFor(config, 'rx/reprintPrescription'), {
+      form: { scriptNo: '2147483647', demographicNo: patient, 'CSRF-TOKEN': token },
+      maxRedirects: 0, failOnStatusCode: false,
+    });
+    h.assert(response.status() === 404, `Reprint of a missing script answered HTTP ${response.status()}`);
+    h.assert(snapshot() === before, 'Reprint of a missing script changed persisted audit history');
   });
 }
 

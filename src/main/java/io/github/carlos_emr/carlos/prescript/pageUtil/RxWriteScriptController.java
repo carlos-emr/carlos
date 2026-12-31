@@ -223,8 +223,8 @@ public class RxWriteScriptController {
         result.put("calQuantity", calQuantity);
         result.put("unitName", rx.getUnitName());
         result.put("priceQuantity", DrugPriceEstimate.dispenseQuantity(rx.getQuantity(), rx.getUnitName(), rx.getDrugForm()));
-        result.put("policyViolations", rx.getStagedSig().isUnchangedIssuedRenewal(sequence)
-                ? List.of() : StagedSigNoticeFormatter.localizedPolicyViolations(rx, request));
+        result.put("policyViolations", StagedSigNoticeFormatter.openQuestions(rx,
+                rx.getStagedSig().isUnchangedIssuedRenewal(sequence), StagedSigNoticeFormatter.resolveLocale(request)));
         result.put(FIELD_QUANTITY_NOTICE, StagedSigNoticeFormatter.notice(rx, request));
         return result;
     }
@@ -341,7 +341,7 @@ public class RxWriteScriptController {
                     }
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMax()) != 0;
                     if (clinicalFieldUpdated && dose < rx.getTakeMin()) {
-                        RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+                        RxSaveRefusals.reportInvalidDoseRange(response);
                         return;
                     }
                     if (clinicalFieldUpdated) rx.setTakeMax(dose);

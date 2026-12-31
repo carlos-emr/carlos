@@ -39,8 +39,7 @@ async function workflow(s) {
   const invoke = () => page.evaluate(({ id, din }) => checkIfInactive(id, din), { id, din });
   await s.step('real inactive date survives DrugRef XML-RPC and CARLOS JSON serialization', async () => {
     const [response] = await Promise.all([
-      page.waitForResponse(r => r.url().includes('/rx/searchDrug')
-        && new URLSearchParams(r.request().postData() || '').get('method') === 'inactiveDate'),
+      page.waitForResponse(r => r.url().includes('/rx/searchDrugInactiveDate')),
       invoke(),
     ]);
     assert(response.status() === 200, `Inactive lookup returned HTTP ${response.status()}`);
@@ -49,13 +48,12 @@ async function workflow(s) {
     assert(result.checked === true && result.inactiveDate === date, 'Inactive lookup lost its checked calendar date');
     await target.filter({ hasText: `Inactive Drug Since: ${date}` }).waitFor();
   });
-  // The lookup URL carries the patient (rx/searchDrug?demographicNo=...), so match the path, not
+  // The lookup URL carries the patient (rx/searchDrugInactiveDate?demographicNo=...), so match the path, not
   // the whole URL.
-  const pattern = /\/rx\/searchDrug(\?|$)/;
+  const pattern = /\/rx\/searchDrugInactiveDate(\?|$)/;
   for (const body of ['{}', '{"checked":false}', '{"checked":true,"inactiveDate":"2026-02-31"}', '<html>failure</html>']) {
     await s.step(`unusable response is visibly unchecked: ${body}`, async () => {
-      const handler = route => new URLSearchParams(route.request().postData() || '').get('method') === 'inactiveDate'
-        ? route.fulfill({ status: 200, contentType: 'application/json', body }) : route.continue();
+      const handler = route => route.fulfill({ status: 200, contentType: 'application/json', body });
       await page.route(pattern, handler);
       try {
         await invoke();
@@ -85,7 +83,7 @@ async function workflow(s) {
         'Selecting the temporary Rx drug unexpectedly persisted a prescription; retain the fixture for investigation');
     });
     const [response] = await Promise.all([
-      page.waitForResponse(r => r.url().includes('/rx/searchDrug')
+      page.waitForResponse(r => r.url().includes('/rx/searchDrugSuggestions')
         && new URLSearchParams(r.request().postData() || '').get('query') === searchName.toUpperCase()),
       page.locator('#searchString').pressSequentially(searchName, { delay: 30 }),
     ]);
@@ -94,9 +92,7 @@ async function workflow(s) {
     const index = payload.findIndex(item => productIds.has(String(item.id)));
     assert(index >= 0, `The inactive product is missing from the rendered search result payload (expected public index IDs ${[...productIds].join(',')}; received ${payload.map(item => item.id).join(',')})`);
     const [status] = await Promise.all([
-      page.waitForResponse(r => r.url().includes('/rx/searchDrug')
-        && new URLSearchParams(r.request().postData() || '').get('method') === 'inactiveDate'
-        && new URLSearchParams(r.request().postData() || '').get('id') !== id),
+      page.waitForResponse(r => r.url().includes('/rx/searchDrugInactiveDate')),
       page.locator('ul.ui-autocomplete li.ui-menu-item').nth(index).click(),
     ]);
     assert(new URLSearchParams(status.request().postData()).get('din') === din, 'The selected drug does not match the fixture DIN');

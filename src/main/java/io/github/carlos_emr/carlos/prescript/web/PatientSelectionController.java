@@ -42,6 +42,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -116,6 +117,27 @@ public class PatientSelectionController {
     @RequiresPrivilege("_demographic")
     public String openInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
         return openWorkspace(user, request) ? "carlosrx/SearchDrug" : PATIENT_UNAVAILABLE;
+    }
+
+    /** The prescribing page as it was left, for a patient whose page is open in this session. */
+    @GetOrPostMapping("/rx/prescribing")
+    @RequiresPrivilege("_rx")
+    public String show(HttpServletRequest request) {
+        requireOpenWorkspace(request);
+        return "rx/SearchDrug3";
+    }
+
+    @GetOrPostMapping("/carlosrx/prescribing")
+    @RequiresPrivilege("_rx")
+    public String showInCarlosRx(HttpServletRequest request) {
+        requireOpenWorkspace(request);
+        return "carlosrx/SearchDrug";
+    }
+
+    private void requireOpenWorkspace(HttpServletRequest request) {
+        if (RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r") == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
     }
 
     private void requireRightToNamedPatient(LoggedInInfo user, HttpServletRequest request) {

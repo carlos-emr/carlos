@@ -98,7 +98,7 @@ public class RxSessionBean implements java.io.Serializable {
 
     /**
      * Adds a source drug id to the ReRx list; the save archives a listed source when its
-     * replacement is saved. Callers that stage a copy use {@code RxRePrescribeController.recordReRxSource},
+     * replacement is saved. Callers that stage a copy use {@code RxRePrescribeController.stageCopy},
      * which adds an id once.
      *
      * @param s the source drug id

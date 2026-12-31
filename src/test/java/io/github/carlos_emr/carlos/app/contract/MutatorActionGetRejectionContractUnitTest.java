@@ -572,11 +572,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
                         "_rx",
                         "u"),
-                // Choosing a drug stages a card in the patient's stash (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
-                        "_rx",
-                        "w"),
                 // Writing the script to the encounter note is a chart write.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
@@ -678,15 +673,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // intent.
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
-                    // Prescription: reprint/reprint2 (audit writes), staging (represcribe,
-                    // represcribe2, saveReRxDrugIdToStash,
-                    // repcbAllLongTerm, represcribeMultiple) and saveDigitalSignature are
-                    // POST-only;
-                    // viewPrescribing only renders the workspace and permits GET (#3908). Covered
-                    // by
-                    // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost
-                    // and shouldRejectUnsafeMethod_forPrescriptionReprintDispatch below.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
                     // Favourite sharing/copying writes require POST; the selection page permits
                     // GET.
                     // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.
@@ -836,7 +822,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; the BPMH form's
@@ -903,28 +888,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "w",
                     httpMethod,
                     Map.of("dispatch", dispatch));
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"reprint", "reprint2"})
-    @DisplayName("Prescription reprint audit writes should reject GET and HEAD")
-    void shouldRejectUnsafeMethod_forPrescriptionReprintDispatch(String method) throws Exception {
-        for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    "_rx",
-                    "w",
-                    httpMethod,
-                    Map.of(
-                            "method",
-                            method,
-                            "scriptNo",
-                            "12",
-                            "drugList",
-                            "12",
-                            "demographicNo",
-                            "1"));
         }
     }
 

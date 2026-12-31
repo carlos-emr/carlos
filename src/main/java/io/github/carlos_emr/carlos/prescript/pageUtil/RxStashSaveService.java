@@ -71,8 +71,6 @@ import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
-import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -80,7 +78,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Checks the cards staged in a prescribing window against the page that asks to save them, and saves them
- * as one prescription. {@link RxSavePrescriptionController} and {@link RxViewScriptController} both save with it.
+ * as one prescription, for {@link RxSavePrescriptionController}.
  */
 @Service
 class RxStashSaveService {
@@ -162,16 +160,6 @@ class RxStashSaveService {
         return RxSubmissionReceiptService.contentFingerprint(draftToken, fields);
     }
 
-    /** Validates the complete workspace that a page showed. Call under its lock. */
-    boolean validateRenderedStash(HttpServletRequest request, HttpServletResponse response, RxSessionBean bean) throws IOException {
-        List<String> keys = renderedDraftKeys(request);
-        if (keys.isEmpty()) {
-            RxSaveRefusals.refuseStaleStash(response);
-            return false;
-        }
-        return validateSubmittedStash(request, response, bean, keys, keys.size());
-    }
-
     /** The staged cards the submitted page showed, by the revision field each of them carries. */
     static List<String> renderedDraftKeys(HttpServletRequest request) {
         List<String> keys = new ArrayList<>();
@@ -183,41 +171,6 @@ class RxStashSaveService {
             }
         }
         return keys;
-    }
-
-    /**
-     * Validates both workspace revision/acknowledgement and clinical direction save blockers before
-     * {@link RxViewScriptController} writes the staged cards without re-parsing submitted form text. A refusal
-     * is shown as a page.
-     *
-     * @param bean         RxSessionBean the locked patient workspace
-     * @return boolean {@code true} when every staged card is safe to persist
-     * @throws IOException if writing an error response fails
-     */
-    boolean validateStashForDirectPersist(HttpServletRequest request, HttpServletResponse response, RxSessionBean bean) throws IOException {
-        if (!validateRenderedStash(request, response, bean)) return false;
-        for (int i = 0; i < bean.getStashSize(); i++) {
-            RxPrescriptionData.Prescription card = bean.getStashItem(i);
-            if (card == null || card.isCustomNote()) continue;
-            try {
-                card.requireOrderedDose();
-                PrescriptionDispensingFooter.requireConsistentDispensing(card.getSpecial(), card.getRecordedQuantity(),
-                        card.getRecordedUnitName(), card.getRecordedRepeat());
-            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
-                RxSaveRefusals.reportDispensingConflict(response, conflict);
-                return false;
-            } catch (Drug.InvalidDoseRangeException invalid) {
-                RxSaveRefusals.reportInvalidDoseRange(request, response, true);
-                return false;
-            }
-            if (card.isUnchangedIssuedRenewal()) continue;
-            String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(card), card, request);
-            if (blocker != null) {
-                RxSaveRefusals.reportLegacyHtmlError(request, response, HttpServletResponse.SC_BAD_REQUEST, blocker);
-                return false;
-            }
-        }
-        return true;
     }
 
     /**
@@ -305,9 +258,7 @@ class RxStashSaveService {
      * Persists the stash as one prescription and settles its re-prescriptions: every staged item
      * is written under the new script, the sources whose replacement was just written are
      * archived as REPRESCRIBED, and the ReRx list is cleared so a later save cannot archive them
-     * again. Every path that writes the stash (the save of the cards and the
-     * write-script fallback in RxViewScriptController) goes through here, so the ReRx invariant -- a
-     * source is archived exactly when its replacement is saved -- holds on all of them (#3908).
+     * again. So a source is archived exactly when its replacement is saved (#3908).
      * Runs under the bean's monitor: a card closed from another window of the same patient
      * mid-save can neither shift the indexes being written nor be half-saved.
      *
@@ -537,10 +488,10 @@ class RxStashSaveService {
 
         // The stamp is NOT applied here. saveDrug is a separate AJAX request whose response is JSON,
         // so the RX_STAMP_SIGNATURE_APPLIED signal it would set could not reach the ViewScript2
-        // render that follows (opened by popForm2 -> RxViewScriptController), and the pad would be
-        // hidden. The stamp is applied by the CSRF-protected POST to RxViewScriptController,
-        // which reuses this same script row and renders the page — keeping the pad available
-        // to override the stamp. Ordinary GET/HEAD preview navigation never stamps or saves.
+        // render that follows (opened by popForm2 -> PrintedPrescriptionController), and the pad would be
+        // hidden. The stamp is applied by the CSRF-protected POST to PrintedPrescriptionController,
+        // which signs this same script row and renders the page — keeping the pad available
+        // to override the stamp. Ordinary GET/HEAD preview navigation never stamps.
 
         // The rows of the medications this save replaces name the script that replaced them.
         String replacedBy = "scriptNo=" + scriptId;

@@ -195,7 +195,35 @@ public final class StagedSigNoticeFormatter {
         if (!policyViolations.isEmpty()) {
             return String.join(" ", policyViolations);
         }
-        return null;
+        return missingEndDate(rx, locale);
+    }
+
+    /**
+     * Says that the course of a card would be stored without an end date, because it ends after the year 9999. A
+     * favourite asks the prescriber for the end date instead.
+     *
+     * <p>An unchanged renewal is not exempt: the directions of an issued prescription are not checked again, but its end
+     * date is a new one.</p>
+     *
+     * @return the message, or {@code null} if the course has an end date
+     */
+    static String missingEndDate(Prescription rx, Locale locale) {
+        return rx.isFavoriteCourse() || !rx.isEndBeyondCalendar()
+                ? null : LocaleUtils.getMessage(effectiveLocale(locale), "WriteScript.policy.noEndDate");
+    }
+
+    /**
+     * What a card has to say before it is saved.
+     *
+     * @param unchangedRenewal whether the card repeats an issued prescription as it is, so that its directions are not
+     *                         checked again
+     */
+    static List<String> openQuestions(Prescription rx, boolean unchangedRenewal, Locale locale) {
+        if (!unchangedRenewal || rx.isCustomNote()) {
+            return localizedPolicyViolations(rx, locale);
+        }
+        String missingEndDate = missingEndDate(rx, locale);
+        return missingEndDate == null ? List.of() : List.of(missingEndDate);
     }
 
     /**
@@ -241,6 +269,10 @@ public final class StagedSigNoticeFormatter {
                 localized.add(RxUtil.clarificationMessage(clarification, resolved));
             }
         }
+        String missingEndDate = missingEndDate(rx, resolved);
+        if (missingEndDate != null) {
+            localized.add(missingEndDate);
+        }
         return localized;
     }
 
@@ -257,7 +289,7 @@ public final class StagedSigNoticeFormatter {
     }
 
     /**
-     * Returns the localized initial policy notice rendered on a staged card, omitting violations only
+     * Returns the localized initial policy notice rendered on a staged card, omitting violations of the directions only
      * on unchanged renewals of already-issued prescriptions (never newly staged favorite templates or
      * newly authored cards) so client rendering matches the server-side S19 {@code asIssued} rule.
      *
@@ -277,10 +309,10 @@ public final class StagedSigNoticeFormatter {
      * @return String joined localized policy/clarification notice, or empty string when clear or exempt
      */
     public static String initialPolicyNotice(Prescription rx, Locale locale) {
-        if (rx == null || rx.isCustomNote() || rx.isUnchangedIssuedRenewal()) {
+        if (rx == null) {
             return "";
         }
-        return String.join(" ", localizedPolicyViolations(rx, locale));
+        return String.join(" ", openQuestions(rx, rx.isUnchangedIssuedRenewal(), locale));
     }
 
     static Locale resolveLocale(ServletRequest request) {
