@@ -1271,12 +1271,15 @@ rate-limits /ws/services and /ws/oauth/authorize per client address
     package makes it readable only by the web server's account and group adm,
     and keeps it for 14 days (/etc/logrotate.d/nginx).
 
-Of the CARLOS logs, only the ModSecurity logs are handled by logrotate.
-Tomcat's access log, the JULI container log and the application's own Log4j2
-files each rotate and expire themselves (30, 30 and 7 generations
-respectively); putting logrotate on top of a file its writer already manages is
-how audit trails end up truncated. The relevant settings are in
-/etc/carlos-emr/tomcat/server.xml, /etc/carlos-emr/tomcat/logging.properties,
+Of the CARLOS logs, only the ModSecurity logs are handled by logrotate. The
+programs that write the others also rotate them; putting logrotate on top of a
+file its writer already manages is how audit trails end up truncated. Tomcat
+deletes its access log and its container log after 30 days. The application
+keeps the last seven files of requests.log. It starts csrf.log and waf.log,
+which record refused requests, anew every day, and nothing deletes the files of
+past days: if your retention rule limits them, remove csrf-*.log.gz and
+waf-*.log.gz in /var/log/carlos-emr/tomcat/ yourself. The relevant settings are
+in /etc/carlos-emr/tomcat/server.xml, /etc/carlos-emr/tomcat/logging.properties,
 and the application's log4j2.xml.
 
 None of these logs is part of the backup that carlos-emr-backup makes: it takes
