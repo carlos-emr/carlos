@@ -199,14 +199,15 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
     @Test
     void shouldKeepTheRecordAsItWas_whenAPartOfAChangeFails() {
         add(form(Map.of("sites", at(0))), sites);
-        ProviderRecordForm form = form(Map.of("last_name", "FAKE-Changed", "billcenter", "GP", "sites", at(1)));
+        ProviderRecordForm form = form(Map.of("last_name", "FAKE-Changed", "officialLastName", "FAKE-Changed",
+                "billcenter", "GP", "sites", at(1)));
         ProviderSiteDao failing = failingSites();
 
         assertThatThrownBy(() -> change(form, failing)).isInstanceOf(IllegalStateException.class).hasMessage("FAKE failure");
 
         assertThat(providers.getProvider(NUMBER).getLastName()).isEqualTo("FAKE-Persister");
         assertThat(billCentres.find(NUMBER).getBillCenterCode()).isEqualTo("FC");
-        assertThat(properties.getProp(NUMBER, UserProperty.OFFICIAL_LAST_NAME)).isNull();
+        assertThat(properties.getStringValue(NUMBER, UserProperty.OFFICIAL_LAST_NAME)).isEqualTo("FAKE-Official");
         assertThat(storedSites()).isEqualTo(at(0));
         assertThat(versionsInTheHistory()).isZero();
     }
