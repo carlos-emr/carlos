@@ -73,7 +73,7 @@ class ClinicalProseWafExclusionRegressionTest {
      * so they have no route rule of their own, but their bodies carry prose all the same.
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
-            "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
+            "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/ContactSaveList",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
             "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke");
     /**
@@ -244,7 +244,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1160", "/carlos/(?:lab/CA/ALL/createLabLabel|oscarMDS/UpdateStatus|oscarMDS/AddReportComment|"
                         + "oscarMDS/RunMacro|lab/CA/ALL/PrintPDF)", "POST", List.of("label")),
                 Arguments.of("1161", "/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", "POST", List.of("comments")),
-                Arguments.of("1162", "/carlos/demographic/Contact", "POST", List.of("contact.note", "pcontact.note")),
+                Arguments.of("1162", "/carlos/demographic/ContactSave", "POST", List.of("note")),
+                Arguments.of("1162", "/carlos/demographic/ContactSaveProfessional", "POST", List.of("note")),
                 Arguments.of("1163", "/carlos/billing/CA/BC/UpdateBilling", "POST", List.of("messageNotes")),
                 Arguments.of("1164", "/carlos/billing/CA/BC/formwcb", "POST",
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),

@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
-import io.github.carlos_emr.carlos.commn.web.ContactController;
 import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
@@ -137,8 +136,8 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
  * search route {@code ViewZdemographicFullTitleSearch} (a page controller) and the two
  * health-care-team fragments, which load their own data.</p>
  *
- * <p>The webapp loader gives {@code ContactController} and {@code demographic.pageUtil.Util}
- * fixture-local copies of their static DAOs. {@code OtherIdManager} is called only for
+ * <p>The webapp loader gives {@code demographic.pageUtil.Util} fixture-local copies of its static
+ * DAOs. {@code OtherIdManager} is called only for
  * {@code meditech_id}, which is pinned off so these pages never initialise it.</p>
  */
 @Tag("integration")
@@ -1112,7 +1111,7 @@ class MasterRecordEditPageJspIntegrationTest {
         return extensions;
     }
 
-    /** An external personal contact; ContactController.fillContactNames takes its name from ContactDao. */
+    /** An external personal contact; ContactDirectoryService takes its name from ContactDao. */
     private static DemographicContact contact() {
         DemographicContact contact = new DemographicContact();
         contact.setDemographicNo(Integer.parseInt(PATIENT));

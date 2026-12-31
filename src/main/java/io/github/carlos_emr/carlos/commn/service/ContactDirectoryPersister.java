@@ -25,12 +25,15 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from Contact2Action.java.
  */
 package io.github.carlos_emr.carlos.commn.service;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,9 +48,11 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister;
 
 /**
- * Writes the clinic's contact directory: people, professionals entered by hand, and new specialists.
+ * Writes the clinic's contact directory: people, professionals entered by hand, and specialists. An entry without an id
+ * is added.
  *
  * <p>The phone numbers come from the request, because their rules need the text that the user saw and typed.
  * {@link PhoneColumnForm.Refused} says which of them cannot be stored.
@@ -56,56 +61,47 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Transactional
 public class ContactDirectoryPersister {
 
+    /** Fields of the forms, which have the names of the properties. */
+    private static final String HOME_PHONE = "residencePhone";
+    private static final String CELL_PHONE = "cellPhone";
+    private static final String WORK_PHONE = "workPhone";
+    private static final String WORK_EXTENSION = "workPhoneExtension";
+
     private final ContactDao contactDao;
     private final ProfessionalContactDao professionalDao;
     private final ProfessionalSpecialistDao specialistDao;
+    private final SpecialistContactEditPersister specialistEdits;
 
     public ContactDirectoryPersister(ContactDao contactDao, ProfessionalContactDao professionalDao,
-            ProfessionalSpecialistDao specialistDao) {
+            ProfessionalSpecialistDao specialistDao, SpecialistContactEditPersister specialistEdits) {
         this.contactDao = contactDao;
         this.professionalDao = professionalDao;
         this.specialistDao = specialistDao;
+        this.specialistEdits = specialistEdits;
     }
 
-    /**
-     * Changes a person, or adds one when {@code entered} has no id.
-     *
-     * @return the stored entry, or {@code null} when the directory has none with this id
-     * @throws OptimisticLockingFailureException when somebody has removed the entry
-     */
-    public Contact savePerson(Contact entered, HttpServletRequest request, String prefix) {
-        return save(contactDao, new Contact(), entered, request, prefix);
+    /** @throws OptimisticLockingFailureException when the directory has no such person any more */
+    public Contact savePerson(Contact entered, HttpServletRequest request) {
+        return save(contactDao, Contact.class, new Contact(), entered, request);
     }
 
-    /** Changes or adds a professional entered by hand, in the same way as {@link #savePerson}. */
-    public ProfessionalContact saveProfessional(ProfessionalContact entered, HttpServletRequest request, String prefix) {
-        return save(professionalDao, new ProfessionalContact(), entered, request, prefix);
+    /** @throws OptimisticLockingFailureException when the directory has no such professional any more */
+    public ProfessionalContact saveProfessional(ProfessionalContact entered, HttpServletRequest request) {
+        return save(professionalDao, ProfessionalContact.class, new ProfessionalContact(), entered, request);
     }
 
-    /** Adds a specialist. {@code SpecialistContactEditPersister} changes one. */
-    public ProfessionalSpecialist addSpecialist(LoggedInInfo user, ProfessionalContact entered, HttpServletRequest request) {
-        ProfessionalSpecialist row = new ProfessionalSpecialist();
-        PhoneColumnForm phones = DemographicContactCreator.specialistPhones(request, row);
-        phones.save(phones.requireValid(), () -> {
-            DemographicContactCreator.copySpecialistDetails(user, entered, row);
-            specialistDao.persist(row);
-        }, row::getId);
-        return row;
-    }
+    private <T extends Contact> T save(AbstractDao<T> dao, Class<T> kind, T newRow, T entered,
+            HttpServletRequest request) {
+        // The whole row is written back. Locked before it is read, it cannot undo what a colleague saves meanwhile.
+        T row = isNew(entered) ? newRow : contactDao.findForUpdate(kind, entered.getId());
+        if (row == null || row.isDeleted()) throw new OptimisticLockingFailureException("Contact is no longer available");
 
-    private <T extends Contact> T save(AbstractDao<T> dao, T newRow, T entered, HttpServletRequest request, String prefix) {
-        Integer id = entered.getId();
-        boolean isNew = id == null || id == 0;
-        T row = isNew ? newRow : dao.find(id.intValue());
-        if (row == null) return null;
-        if (row.isDeleted()) throw new OptimisticLockingFailureException("Contact is no longer available");
-
-        PhoneColumnForm phones = phones(row, request, prefix);
+        PhoneColumnForm phones = phones(row, request);
         phones.save(phones.requireValid(), () -> {
             // The phone numbers are written by their own rules; "phone" and "organizationName" are aliases.
-            BeanUtils.copyProperties(entered, row, "id", "deleted", "organizationName", "phone", "residencePhone",
-                    "cellPhone", "workPhone", "workPhoneExtension", "fax");
-            if (isNew) {
+            BeanUtils.copyProperties(entered, row, "id", "deleted", "organizationName", "phone", HOME_PHONE,
+                    CELL_PHONE, WORK_PHONE, WORK_EXTENSION, "fax");
+            if (isNew(entered)) {
                 dao.persist(row);
             } else {
                 contactDao.mergeActive(row);
@@ -114,18 +110,48 @@ public class ContactDirectoryPersister {
         return row;
     }
 
-    private static PhoneColumnForm phones(Contact row, HttpServletRequest request, String prefix) {
+    private static boolean isNew(Contact entered) {
+        return entered.getId() == null || entered.getId() == 0;
+    }
+
+    private static PhoneColumnForm phones(Contact row, HttpServletRequest request) {
         String label = "demographic.contactForm.";
         PhoneColumnForm phones = new PhoneColumnForm(request, "Contact", label + "note");
-        phones.add("residencePhone", prefix + "residencePhone", label + "resPhone", row.getResidencePhone(),
+        phones.add(HOME_PHONE, HOME_PHONE, label + "resPhone", row.getResidencePhone(),
                 row::setResidencePhone, () -> row.residencePhoneAsNumber().stored());
-        phones.add("cellPhone", prefix + "cellPhone", label + "cellPhone", row.getCellPhone(),
+        phones.add(CELL_PHONE, CELL_PHONE, label + "cellPhone", row.getCellPhone(),
                 row::setCellPhone, () -> row.cellPhoneAsNumber().stored());
-        phones.addWithExtension("workPhone", prefix + "workPhone", label + "workPhone", row.getWorkPhone(),
+        phones.addWithExtension(WORK_PHONE, WORK_PHONE, label + "workPhone", row.getWorkPhone(),
                 row::setWorkPhone, row::storedWorkPhone,
-                "workPhoneExtension", prefix + "workPhoneExtension", label + "ext",
+                WORK_EXTENSION, WORK_EXTENSION, label + "ext",
                 row.getWorkPhoneExtension(), row::setWorkPhoneExtension, row::getWorkPhoneExtension);
-        phones.add("fax", prefix + "fax", label + "fax", row.getFax(), row::setFax, () -> row.faxAsNumber().stored());
+        phones.add("fax", "fax", label + "fax", row.getFax(), row::setFax, () -> row.faxAsNumber().stored());
         return phones;
+    }
+
+    /**
+     * @param editVersion the version of the specialist that the editor showed
+     * @param shownRole   the role shown as the specialty, see {@link SpecialistContactEditPersister#update}
+     * @throws DuplicateKeyException when another specialist has the referral number of a new one
+     * @throws java.util.ConcurrentModificationException when the specialist has changed since the editor was opened
+     * @throws IllegalArgumentException for an address that cannot be stored
+     */
+    public ProfessionalSpecialist saveSpecialist(LoggedInInfo user, ProfessionalContact entered, String editVersion,
+            String shownRole, HttpServletRequest request) {
+        return isNew(entered) ? addSpecialist(user, entered, request)
+                : specialistEdits.update(user, entered, editVersion, request, shownRole);
+    }
+
+    private ProfessionalSpecialist addSpecialist(LoggedInInfo user, ProfessionalContact entered, HttpServletRequest request) {
+        if (specialistDao.getByReferralNo(StringUtils.trim(entered.getCpso())) != null) {
+            throw new DuplicateKeyException("Another specialist has this referral number");
+        }
+        ProfessionalSpecialist row = new ProfessionalSpecialist();
+        PhoneColumnForm phones = DemographicContactCreator.specialistPhones(request, row);
+        phones.save(phones.requireValid(), () -> {
+            DemographicContactCreator.copySpecialistDetails(user, entered, row);
+            specialistDao.persist(row);
+        }, row::getId);
+        return row;
     }
 }

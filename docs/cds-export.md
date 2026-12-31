@@ -260,7 +260,7 @@ mapper fills from every carried decision.
 | An active pharmacy link to a missing row, a status no screen writes, two links ranked first, a consent flag of another spelling, a preferred pharmacy without a name (`CDS_EXPORT_NATIVE_PHARMACY_LINK_DANGLING`, `..._LINK_STATUS_UNKNOWN`, `..._FIRST_PREFERENCE_TIED`, `..._CONSENT_UNKNOWN`, `..._NAME_REQUIRED`) | SQL outside CARLOS; concurrent ranking | No PreferredPharmacy is asserted from such a link; links and pharmacies are carried. For an imported chart the imported element is removed too (`CdsExportRetainedPharmacyReconciler`), never kept as if it were the one preference. |
 | An imported contact edited in CARLOS in a way its imported element could not follow (`EDITED_COMPOUND_OR_UNPROJECTED_CONTACT_VALUE_REQUIRES_REVIEW`) | The contact editor (first name, phones, note); Manage Contacts (relationship, EC, SDM, note; every save rewrites those columns of every listed contact) | The edited part takes its current value by the rule of a contact added in CARLOS and the imported element it replaces is listed as replaced; the rest stays the import's projection (`CdsExportContactFieldReconciler`). First name: the column holds the source's first and middle names together, so FirstName is replaced and MiddleName removed. Relationship, EC or SDM of a contact with several source purposes: only the purposes that column was projected from are replaced, so the purposes behind the marker stay while the relationship still holds the marker. Phone: the source phones projected into the column (equal repeats of a type; a home or cell number with its extension folded in) are replaced; phones the import kept as source only stay and a number typed since is a further PhoneNumber. Notes that now differ between the contact and its association: no Note element, both carried; when the element holds nothing kept only in the import's source, the element is removed and the contact decided from its current rows (`Result.current`). |
 | An imported contact with several source purposes picked again from the contact search (`RETAINED_CONTACT_PURPOSE_RECONCILIATION_REQUIRED`, `CDS_EXPORT_CONTACT_MAPPING_REQUIRES_REVIEW`) | Manage Contacts, contact search | The imported element stays with its purposes and the further relationship's purposes join it (the reconciler decides the further association's columns). The marker "Multiple source purposes; see imported Contact details" is never a ContactPurpose: on any row the stored text is carried. |
-| An imported association pointed at another contact row (`CDS_EXPORT_CONTACT_RECONCILIATION_SCOPE_INVALID`, a job stop) | The server accepts another contact on an existing association (`ContactController.linkContactToDemographic`); the forms do not offer it (an existing row's search link is rendered without text) | The imported element is removed, its source fields listed as replaced, and the association is exported with the contact it names, like any added contact (`CdsExportContactFieldReconciler.repointed`, which still proves the association against its import baseline). |
+| An imported association pointed at another contact row (`CDS_EXPORT_CONTACT_RECONCILIATION_SCOPE_INVALID`, a job stop) | The server accepts another contact on an existing association (`PatientContactService.saveLists`); the forms do not offer it (an existing row's search link is rendered without text) | The imported element is removed, its source fields listed as replaced, and the association is exported with the contact it names, like any added contact (`CdsExportContactFieldReconciler.repointed`, which still proves the association against its import baseline). |
 
 | An imported family or referring physician that the Health Care Team removed, made inactive, moved to the other role, joined with a second member in the role, or whose team entry now names another contact row (`ORIGINAL_PROFESSIONAL_RELATIONSHIP_MISSING_OR_MOVED`, `ORIGINAL_PROFESSIONAL_CONTACT_REFERENCE_CHANGED`, `CDS_EXPORT_PROFESSIONAL_RELATIONSHIP_REQUIRES_REVIEW`) | Health Care Team (a changed contact only through the server, as above) | The imported element is replaced by the chart's current physician of that role, or removed when there is none (`CdsExportRetainedProfessionalContactReconciler`); its source fields stay in the import's retained source, replaced. |
 | A Family or Referring Doctor added to the team of an imported chart whose source physician the import did not file (`UNPROJECTED_SOURCE_PROFESSIONAL_RELATIONSHIP_CONFLICT`) | Health Care Team. The import files no team entry only for a source physician that names nobody (a missing or blank name, `CDS_CONTEXT_PHYSICIAN_SOURCE_ONLY`) | The element states the chart's physician; the source element's fields are listed as replaced. |
@@ -273,9 +273,9 @@ that one patient; until now most of them failed the whole job as a plain I/O fai
 - a contact or association row that left the capture (`CDS_EXPORT_CONTACT_DELETION_REQUIRES_REVIEW`),
   or an imported physician's team entry that left the capture or names another chart
   (`ORIGINAL_PROFESSIONAL_RELATIONSHIP_MISSING_OR_MOVED` with no row): no code deletes a
-  `Contact`, `ProfessionalContact` or `DemographicContact` row (`ContactController.removeContact`
-  sets `deleted`), `ContactController.linkContactToDemographic` changes only a team entry the chart
-  owns (`requireOwnedContact`), and `DemographicManager.createUpdateDemographicContact` has no
+  `Contact`, `ProfessionalContact` or `DemographicContact` row (`PatientContactService.remove`
+  sets `deleted`), `PatientContactService` changes only an entry the chart
+  owns (`owned`), and `DemographicManager.createUpdateDemographicContact` has no
   caller;
 - a row two import units claim (`CDS_EXPORT_CONTACT_ALIAS_REQUIRES_REVIEW`): the importer inserts
   new rows for every contact and physician it files (`CdsContactPersister`,
@@ -294,7 +294,7 @@ that one patient; until now most of them failed the whole job as a plain I/O fai
   `CDS_EXPORT_PROFESSIONAL_PREPARED_PROJECTION_NOT_PROVEN`,
   `CDS_EXPORT_PROFESSIONAL_ORIGINAL_RELATIONSHIP_REQUIRES_REVIEW`);
 - an association `deleted` or `active` flag other than 0 or 1
-  (`EDITED_IMPORTED_CONTACT_ASSOCIATION_STATE_REQUIRES_REVIEW`): `ContactController` stores only
+  (`EDITED_IMPORTED_CONTACT_ASSOCIATION_STATE_REQUIRES_REVIEW`): `PatientContactService` stores only
   those.
 
 **Not yet decided.** One contact row named both by a family or referring physician's team entry
@@ -366,7 +366,7 @@ decision names the rule.
   source note the native column could not hold
   (`EDITED_CURRENT_PATIENT_NOTE_SUPERSEDES_SOURCE_ONLY_NOTE`).
 - Contacts (`CdsExportContactFieldReconciler`, `CdsExportContactRetainedAssembler`): Manage
-  Contacts "Delete" (`ContactController.removeContact`, deleted=1) or "Inactive" (active=0) on an
+  Contacts "Delete" (`PatientContactService.remove`, deleted=1) or "Inactive" (active=0) on an
   imported association removes its `Contact` element (the change names every source field of the
   element, which the receipt lists as replaced). The rows are decided by the personal-contact
   mapper as for a native association: a removed one is not exported

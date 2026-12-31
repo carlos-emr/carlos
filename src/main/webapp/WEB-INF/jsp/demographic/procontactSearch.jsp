@@ -175,18 +175,11 @@
 
                 var id1 = '<carlos:encode value='<%= elementId %>' context="javaScriptBlock"/>';
                 var id2 = '<carlos:encode value='<%= elementName %>' context="javaScriptBlock"/>';
-                var contactType = data1.split("_")[0].trim();
-                var contactId = data1.split("_")[1].trim();
+                var data = {contactRole: '', demographicContactId: '0', contactType: data1.split("_")[0].trim()};
+                data[id1] = data1.split("_")[1].trim();
+                data[id2] = data2;
 
-                var data = '{"' +
-                    id1 + '":"' + contactId +
-                    '","' + id2 + '":"' + data2 +
-                    '","contactRole":"' +
-                    '","demographicContactId":"0' +
-                    '","method":"saveManage' +
-                    '","contactType":"' + contactType + '"}';
-
-                opener.popUpData(data);
+                opener.popUpData(JSON.stringify(data));
                 self.close();
             }
 
@@ -321,7 +314,7 @@
 
         <tr>
             <td>
-                <a href="<%= request.getContextPath() %>/demographic/Contact?method=addProContact&keyword=<carlos:encode value='<%= StringUtils.noNull(keyword) %>' context="uriComponent"/>&contactRole=<carlos:encode value='<%= contactRole %>' context="uriComponent"/>&contactType=<carlos:encode value='<%= contactType %>' context="uriComponent"/>&parentForm=<carlos:encode value='<%= form %>' context="uriComponent"/>&parentElementName=<carlos:encode value='<%= elementName %>' context="uriComponent"/>&parentElementId=<carlos:encode value='<%= elementId %>' context="uriComponent"/>"
+                <a href="<%= request.getContextPath() %>/demographic/ContactAddProfessional?keyword=<carlos:encode value='<%= StringUtils.noNull(keyword) %>' context="uriComponent"/>&contactRole=<carlos:encode value='<%= contactRole %>' context="uriComponent"/>&contactType=<carlos:encode value='<%= contactType %>' context="uriComponent"/>&parentForm=<carlos:encode value='<%= form %>' context="uriComponent"/>&parentElementName=<carlos:encode value='<%= elementName %>' context="uriComponent"/>&parentElementId=<carlos:encode value='<%= elementId %>' context="uriComponent"/>"
                    style="font:inherit;display:block;margin:10px;">
                     Add/Edit Professional Contact
              <c:set var="__enc_1"><carlos:encode value='<%= form %>' context="uriComponent"/></c:set>

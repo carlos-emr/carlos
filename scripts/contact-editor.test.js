@@ -24,8 +24,8 @@ function setup(locale, includeLastName = true) {
   const events = [];
   const last = { value: 'Contact', focus() { events.push('focus'); }, select() { events.push('select'); } };
   const first = { value: 'Synthetic' };
-  const elements = { 'contact.firstName': first };
-  if (includeLastName) elements['contact.lastName'] = last;
+  const elements = { firstName: first };
+  if (includeLastName) elements.lastName = last;
   const context = vm.createContext({ document: { currentScript: { dataset: variables }, forms: [{ elements }] }, focus() {}, alert: value => events.push(value) });
   vm.runInContext(source, context);
   return { context, events, last, first, message };

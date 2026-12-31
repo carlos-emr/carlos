@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  unevaluatedSource, unevaluatedMarkup, KEYWORD, CONTACT_TYPE,
+  unevaluatedSource, unevaluatedMarkup, KEYWORD, PARENT_FORM,
 } = require('./el-jstl-pages-playwright-checks');
 
 test('JSP EL source that reached the browser is reported with its context', () => {
@@ -66,7 +66,7 @@ test('template literals in scripts, styles, comments and inline handlers are not
 });
 
 test('the probe values hold every character the encoders must neutralise, and no ${...} the WAF refuses', () => {
-  for (const value of [KEYWORD, CONTACT_TYPE]) {
+  for (const value of [KEYWORD, PARENT_FORM]) {
     for (const character of ['"', '\'', '&', '<', '>']) {
       assert.ok(value.includes(character), `${JSON.stringify(value)} lacks ${character}`);
     }

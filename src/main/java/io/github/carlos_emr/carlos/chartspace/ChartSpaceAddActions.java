@@ -123,7 +123,7 @@ public class ChartSpaceAddActions {
             case FamilyDoctorBlockLoader.BLOCK_ID -> link("/demographic/DemographicEdit?demographic_no=" + patient);
             case HealthCareTeamBlockLoader.BLOCK_ID -> link(HealthCareTeamBlockLoader.usesCareTeamEditor()
                     ? "/demographic/ViewManageHealthCareTeam?view=detached&demographicNo=" + patient
-                    : "/demographic/Contact?method=manage&demographic_no=" + patient);
+                    : "/demographic/Contact?demographic_no=" + patient);
             case DecisionSupportBlockLoader.BLOCK_ID -> link("/encounter/decisionSupport/guidelineAction?method=list&provider_no="
                     + provider + "&demographic_no=" + patient + "&parentAjaxId=Guidelines");
             case MeasurementBlockLoader.BLOCK_ID -> groups.findAll().stream().map(group -> group.getGroupName())

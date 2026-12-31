@@ -813,7 +813,7 @@ def body_smuggling_targets(repo):
         "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
         "encounter/Measurements": ("comments-1", ()),
         "oscarMDS/SubmitLab": ("test_1.labnotes", ()),
-        "demographic/Contact": ("contact_1.note", ()),
+        "demographic/ContactSaveList": ("contact_1.note", ()),
         "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
         "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
         "setProviderStaleDate": ("labMacroJSON.value", (("method", "saveLabMacroPrefs"),)),
@@ -1152,7 +1152,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         # AFTER-CRS file exempts on every route and method (its documented trade-off).
         cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
                                   SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
-        if route not in ("encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
+        if route not in ("encounter/Measurements", "oscarMDS/SubmitLab", "demographic/ContactSaveList",
                          "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
                          "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke"):
             cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,
@@ -1222,7 +1222,8 @@ def build_cases(phrases, corpus, repo=ROOT):
             "lab/CA/ALL/createLabLabel", "oscarMDS/UpdateStatus", "oscarMDS/AddReportComment", "oscarMDS/RunMacro",
             "lab/CA/ALL/PrintPDF")],
         ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", ("comments",), ()),
-        ("/carlos/demographic/Contact", ("contact.note", "pcontact.note"), ()),
+        ("/carlos/demographic/ContactSave", ("note",), ()),
+        ("/carlos/demographic/ContactSaveProfessional", ("note",), ()),
         ("/carlos/billing/CA/BC/UpdateBilling", ("messageNotes",), ()),
         ("/carlos/billing/CA/BC/formwcb", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
         ("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB",

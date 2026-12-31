@@ -104,7 +104,7 @@ public class EctDisplayContactsController extends EctDisplayController {
                 height = 400;
             } else {
                 pathview = request.getContextPath() + "/demographic/ViewProfessionalSpecialistSearch?keyword=&submit=Search";
-                pathedit = request.getContextPath() + "/demographic/Contact?method=manage&demographic_no=" + bean.demographicNo;
+                pathedit = request.getContextPath() + "/demographic/Contact?demographic_no=" + bean.demographicNo;
                 width = 650;
                 height = 900;
             }
@@ -186,16 +186,15 @@ public class EctDisplayContactsController extends EctDisplayController {
                     } else {
                         url = "popupPage(650,500,'" + hash + "','" +
                                 request.getContextPath() +
-                                "/demographic/Contact?method=editHealthCareTeam&contactId=" +
-                                contact.getId() + "&role=" +
-                                contact.getRole() +
+                                "/demographic/ContactEditTeamMember?id=" +
+                                contact.getId() +
                                 "'); return false;";
                     }
 
                 } else {
 
                     if (contact.getType() == DemographicContact.TYPE_CONTACT) {
-                        url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/demographic/Contact?method=editProContact&pcontact.id=" + contact.getContactId() + "'); return false;";
+                        url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/demographic/ContactEditProfessional?id=" + contact.getContactId() + "'); return false;";
                     } else if (contact.getType() == DemographicContact.TYPE_PROVIDER) {
                         String roles = (String) request.getSession().getAttribute("userrole");
                         if (roles != null && roles.contains("admin"))

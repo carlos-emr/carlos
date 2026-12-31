@@ -25,6 +25,7 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from Contact2Action.java.
  */
 package io.github.carlos_emr.carlos.commn.service;
 
@@ -157,7 +158,7 @@ public class PatientContactService {
         try {
             related = positive(link.getContactId());
             requireRecord(user, related, SecurityInfoManager.READ);
-        } catch (SecurityException | NumberFormatException unavailable) {
+        } catch (SecurityException | NumberFormatException _) {
             return "";
         }
         Demographic patient = patientDao.getClientByDemographicNo(related);
@@ -175,6 +176,8 @@ public class PatientContactService {
     @Transactional
     public void saveLists(LoggedInInfo user, int patient, List<Entry> personal, List<Entry> professional,
             List<Integer> removed) {
+        // Colleagues save the same record. Nothing is read before their changes are complete.
+        patientDao.lockForMerge(patient);
         List<Change> changes = new ArrayList<>();
         changes.addAll(check(user, patient, DemographicContact.CATEGORY_PERSONAL, personal));
         changes.addAll(check(user, patient, DemographicContact.CATEGORY_PROFESSIONAL, professional));
@@ -257,7 +260,7 @@ public class PatientContactService {
         if (type != DemographicContact.TYPE_PROVIDER) positive(contactId);
 
         // A page whose answer was lost sends the request again. The lock lets the second request see the first.
-        patientDao.findForUpdate(patient);
+        patientDao.lockForMerge(patient);
         boolean present = linkDao.findByDemographicNoAndCategory(patient, DemographicContact.CATEGORY_PROFESSIONAL)
                 .stream().anyMatch(other -> other.isActive() && other.getType() == type
                         && sameContact(type, contactId, other.getContactId())
@@ -306,6 +309,22 @@ public class PatientContactService {
         }
         requireRecord(user, member.getDemographicNo(), SecurityInfoManager.WRITE);
         requireCategory(member, DemographicContact.CATEGORY_PROFESSIONAL);
+        return member;
+    }
+
+    /**
+     * The team member whose directory entry the user saves.
+     *
+     * @param contactId the entry
+     * @throws OptimisticLockingFailureException when the member was removed
+     * @throws SecurityException also when the member is another contact
+     */
+    public DemographicContact teamMember(LoggedInInfo user, int id, Integer contactId) {
+        DemographicContact member = teamMember(user, id);
+        if (member.isDeleted()) throw new OptimisticLockingFailureException("The team member was removed");
+        if (contactId == null || !contactId.equals(ContactIds.numeric(member.getContactId()))) {
+            throw new SecurityException("Contact association does not match the stored contact");
+        }
         return member;
     }
 

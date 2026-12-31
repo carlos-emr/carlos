@@ -244,7 +244,7 @@ class RecordBlockLoadersUnitTest {
             assertThat(titles(dto)).containsExactly("* FAKE-Pharm,FAKE-Ann  555-0100");
             assertThat(dto.items().get(0).hint()).isEqualTo("FAKE-Pharm,FAKE-Ann 555-0100 Do not contact");
             assertThat(dto.items().get(0).path())
-                    .isEqualTo("/demographic/Contact?method=editHealthCareTeam&contactId=10&role=Pharmacist");
+                    .isEqualTo("/demographic/ContactEditTeamMember?id=10");
         }
 
         @Test

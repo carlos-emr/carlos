@@ -97,7 +97,7 @@ async function workflow(s) {
     s.cleanup(() => sql.execute('DELETE FROM DemographicContact WHERE id=? AND demographicNo=?', [contact, patient]));
     async function editor() {
         const page = await context.newPage();
-        await h.gotoApp(page, config.baseUrl, `/demographic/Contact?method=editHealthCareTeam&contactId=${contact}`);
+        await h.gotoApp(page, config.baseUrl, `/demographic/ContactEditTeamMember?id=${contact}`);
         await page.locator('#addEditProfessionalForm').waitFor();
         return page;
     }
@@ -114,7 +114,7 @@ async function workflow(s) {
         h.assert(await saveEditor(page) === status, 'Specialist edit did not return its expected rejection');
         const refused = recorder.badResponses.slice(badBefore);
         h.assert(refused.length === 1 && refused[0].status === status && refused[0].method === 'POST'
-            && new URL(refused[0].url).pathname.endsWith('/demographic/Contact'), 'Rejected edit produced an unrelated HTTP failure');
+            && new URL(refused[0].url).pathname.endsWith('/demographic/ContactSaveProfessional'), 'Rejected edit produced an unrelated HTTP failure');
         recorder.badResponses.splice(badBefore, 1);
         for (let index = recorder.consoleIssues.length - 1; index >= consoleBefore; index--) {
             const entry = recorder.consoleIssues[index];
@@ -131,9 +131,9 @@ async function workflow(s) {
                 '1 Fake St\nTestville ON']) {
             sql.execute('UPDATE professionalSpecialists SET address=? WHERE specId=?', [address, referrals.specId]);
             const page = await editor();
-            if (address.startsWith('a,')) h.assert(await page.locator('[name="pcontact.country"]').inputValue() === 'CA', 'Country was not parsed');
-            if (address.includes(', ZZ,')) h.assert(await page.locator('[name="pcontact.province"]').inputValue() === 'ZZ', 'Unknown province defaulted');
-            if (address.includes(', ON|PE,')) h.assert(await page.locator('[name="pcontact.province"]').inputValue() === 'ON|PE', 'Compound province defaulted');
+            if (address.startsWith('a,')) h.assert(await page.locator('[name="country"]').inputValue() === 'CA', 'Country was not parsed');
+            if (address.includes(', ZZ,')) h.assert(await page.locator('[name="province"]').inputValue() === 'ZZ', 'Unknown province defaulted');
+            if (address.includes(', ON|PE,')) h.assert(await page.locator('[name="province"]').inputValue() === 'ON|PE', 'Compound province defaulted');
             h.assert(await saveEditor(page) === 200, 'Unchanged specialist save failed');
             h.assert(await saveEditor(page) === 200, 'Successful edit did not retain a usable version');
             h.assert(sql.value('SELECT HEX(address) FROM professionalSpecialists WHERE specId=?', [referrals.specId])
@@ -141,17 +141,17 @@ async function workflow(s) {
             await page.close();
         }
         const invalid = await editor();
-        await invalid.locator('[name="pcontact.address"]').fill('street, unit');
-        await invalid.locator('[name="pcontact.city"]').fill('Toronto');
+        await invalid.locator('[name="address"]').fill('street, unit');
+        await invalid.locator('[name="city"]').fill('Toronto');
         await expectRejectedEdit(invalid, 400);
-        await invalid.locator('[name="pcontact.address"]').fill('123 Valid Street');
+        await invalid.locator('[name="address"]').fill('123 Valid Street');
         h.assert(await saveEditor(invalid) === 200, 'Corrected address could not be saved after validation refusal');
         const first = await editor(); const stale = await editor();
-        await first.locator('[name="pcontact.workPhone"]').fill('613-555-0109');
+        await first.locator('[name="workPhone"]').fill('613-555-0109');
         h.assert(await saveEditor(first) === 200, 'Fresh specialist edit failed');
-        await stale.locator('[name="pcontact.workPhone"]').fill('613-555-0110');
+        await stale.locator('[name="workPhone"]').fill('613-555-0110');
         await expectRejectedEdit(stale, 409);
-        h.assert(await stale.locator('[name="pcontact.workPhone"]').inputValue() === '613-555-0110', 'Rejected edit lost submitted text');
+        h.assert(await stale.locator('[name="workPhone"]').inputValue() === '613-555-0110', 'Rejected edit lost submitted text');
         h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [referrals.specId]) === '+16135550109', 'Stale edit overwrote the newer contact');
         await expectRejectedEdit(stale, 409);
         h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [referrals.specId]) === '+16135550109',

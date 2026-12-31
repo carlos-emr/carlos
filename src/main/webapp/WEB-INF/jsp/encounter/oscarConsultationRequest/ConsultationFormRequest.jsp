@@ -3140,7 +3140,7 @@ if (userAgent != null) {
                                             </td>
                                             <td class="consult-form-label" style="font-size:11px;">
                                                 <a href="javascript:void(0);"
-                                                   onclick="popupPage(500,700,'${ctx}/demographic/Contact?method=manageContactList&contactList=HCT&view=detached&demographic_no=<carlos:encode value='${__enc_7}' context="javaScriptAttribute"/>' ); return false;">
+                                                   onclick="popupPage(500,700,'${ctx}/demographic/Contact?demographic_no=<carlos:encode value='${__enc_7}' context="javaScriptAttribute"/>' ); return false;">
                                                     edit Health Care Team
                                                 </a>
                                             </td>
@@ -3898,7 +3898,7 @@ function removeUnavailableHrmAttachments(button) {
             //--> Autocomplete searches
             jQuery("#searchHealthCareTeamInput").autocomplete({
                 source: function (request, response) {
-                    var url = ctx + "/demographic/Contact?method=searchAllContacts&searchMode=search_name&orderBy=c.lastName,c.firstName";
+                    var url = ctx + "/demographic/ContactSearchAll";
                     jQuery.ajax({
                         url: url,
                         type: "GET",

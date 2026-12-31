@@ -151,6 +151,12 @@ refer to the 1,284 of the old version.
 | Dnew-td-5 | When a user assigned an issue that the open note listed already, the next save of the note set it to chronic, uncertain and not major | Acute, certain and major stay as they were. A resolved issue is open again after the save, as before |
 | Dnew-waf-1 | With the packaged firewall, "Print" of the Mental Health forms, of the British Columbia antenatal, birth and newborn records and of the Invoice got the page "403 Forbidden" when a text held a semicolon or `&` before certain everyday words, `../`, a link to a numeric address at its beginning, or a line that ends in "post op". Saving the same text worked. The same happened with "Print" and the macros of a laboratory report after a comment or a label was typed on it, and with the macros of a document that has such a comment | Such a text is treated in the same way when a form is saved and when it is printed |
 | Dnew-waf-2 | "Print Pdf" of the Position Hazard form put all answers into the address of the new window | It sends them in the body, like the other forms |
+| Dnew-bc-commn-1 | In the lists of diagnoses, service codes and referral doctors beside a BC bill, "Update" cut the code to its last three or five characters. So it erased the description of another code. The chosen code went to the form of a new bill, whichever page had opened the list | "Update" saves under the whole code, and the choice goes to the page that opened the list. An erased description does not come back by itself: `SELECT diagnostic_code FROM diagnosticcode WHERE description IS NULL` finds them, and the list can fill them in again |
+| Dnew-bc-commn-2 | When an appointment page asked who else is booking a slot and the slot had no date or time, the answer was a failure, and the Search button stayed disabled | Nobody is shown, and the button works |
+| Dnew-bc-commn-3 | A new contact started with the province Ontario in every clinic, and the page that shows a contact always said Ontario | A new contact starts with the province of the installation. The page shows the stored province |
+| Dnew-bc-commn-4 | After a contact was saved, reloading the page saved it again, as a second contact | Reloading only shows the contact |
+| Dnew-bc-commn-5 | When somebody else had removed a contact in the meantime, saving it gave an empty page and the typed values were lost | The form comes back with the typed values and says so |
+| Dnew-bc-commn-6 | When the lists of a patient's contacts could not be saved, the window was empty | The error page comes, with an incident number |
 
 ### Administrators and packagers
 
@@ -217,6 +223,7 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | 78 | After "Cancel", the page for MCEDT downloads got the name of a service that nothing asked for. The page for a new message wrote an empty patient number, or the word `null`, back into its form | Neither happens |
 | 79 | With the packaged firewall, a chart opened from an appointment came without its notes when the reason for the visit held a semicolon or `&` before certain everyday words ("DM2; start insulin"), `../`, or a link to a numeric address at its beginning. ChartSpace did not open at all | Both open, with the notes |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
+| Dnew-bc-commn-7 | On the pages for contacts, an unreadable patient number gave 403, an unknown contact or contact type 500 | 400 for a number or type that cannot be read, 404 for an unknown contact |
 
 ## Where things are now
 

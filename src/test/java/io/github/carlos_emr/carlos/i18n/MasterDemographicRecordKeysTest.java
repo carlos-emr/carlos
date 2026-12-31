@@ -68,7 +68,6 @@ class MasterDemographicRecordKeysTest {
      * a French (or any non-English) browser hits when navigating to the MDR.
      */
     private static final String[] MDR_JSPS = {
-            "src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.jsp",
             "src/main/webapp/WEB-INF/jsp/demographic/edit.jsp",
             "src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp",
             "src/main/webapp/WEB-INF/jsp/demographic/edit-form-personal.jsp",

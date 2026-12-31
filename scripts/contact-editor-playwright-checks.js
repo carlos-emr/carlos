@@ -31,26 +31,25 @@ async function workflow(s, checkRemoval = false) {
   let contact;
   let contactId;
 
-  async function save(expectedStatus = 200) {
+  // After a save the editor is opened again by a redirect.
+  async function save(expectedStatus = 302) {
     const [response] = await Promise.all([
       contact.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/demographic/Contact')),
+        && new URL(r.url()).pathname.endsWith('/demographic/ContactSave')),
       clickAndAwaitReload(contact, contact.locator('input[type="submit"][name="submit"]'), { label: 'Save contact' }),
     ]);
     h.assert(response.status() === expectedStatus, `Expected contact save status ${expectedStatus}, got ${response.status()}`);
-    h.assert(new URLSearchParams(response.request().postData()).get('method') === 'saveContact',
-      'Contact Save did not submit the expected action');
   }
 
   await s.step('Contacts manager opens Add/Edit Contact and Save creates one directory record without script errors', async () => {
-    const manager = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
+    const manager = await s.popup(s.master, masterRecordLink(s.master, '/demographic/Contact?demographic_no=').first(), 'contacts');
     await manager.locator('a[onclick="addContact();"]').click();
     await manager.locator('[name="contact_1.type"]').selectOption('2');
     contact = await s.popup(manager, manager.locator('a[onclick*="doPersonalSearch"]').first(), 'contact-search');
-    await clickAndAwaitReload(contact, contact.locator('a[href*="/demographic/Contact?method=addContact"]').first());
-    await contact.locator('input[name="contact.lastName"]').fill(lastName);
-    await contact.locator('input[name="contact.firstName"]').fill('Directory');
-    await contact.locator('select[name="contact.province"]').selectOption('BC');
+    await clickAndAwaitReload(contact, contact.locator('a[href*="/demographic/ContactAdd"]').first());
+    await contact.locator('input[name="lastName"]').fill(lastName);
+    await contact.locator('input[name="firstName"]').fill('Directory');
+    await contact.locator('select[name="province"]').selectOption('BC');
     await save();
     await expectValue(sql, `SELECT COUNT(*) FROM Contact WHERE lastName=${q(lastName)} AND firstName='Directory'`, '1',
       'Save did not create exactly one directory contact');
@@ -59,25 +58,25 @@ async function workflow(s, checkRemoval = false) {
   });
 
   await s.step('the saved editor focuses the real name field and updates the same contact with quoted text', async () => {
-    h.assert(await contact.locator('input[name="contact.id"]').inputValue() === contactId,
+    h.assert(await contact.locator('input[name="id"]').inputValue() === contactId,
       'The saved editor did not retain its contact identifier');
-    h.assert(await contact.evaluate(() => document.activeElement?.name) === 'contact.lastName',
+    h.assert(await contact.evaluate(() => document.activeElement?.name) === 'lastName',
       'The editor did not focus its last-name field');
-    h.assert(await contact.locator('select[name="contact.province"]').inputValue() === 'BC',
+    h.assert(await contact.locator('select[name="province"]').inputValue() === 'BC',
       'A saved contact was returned with a different province');
     const firstName = 'Directory "quoted"';
     const note = 'Synthetic O\'Brien & "quoted" note';
-    await contact.locator('input[name="contact.firstName"]').fill(firstName);
-    await contact.locator('input[name="contact.note"]').fill(note);
+    await contact.locator('input[name="firstName"]').fill(firstName);
+    await contact.locator('input[name="note"]').fill(note);
     await save();
     await expectValue(sql, `SELECT CONCAT(firstName,'|',note,'|',province) FROM Contact WHERE id=${contactId}`,
       `${firstName}|${note}|BC`, 'The contact edit did not persist literal quoted text');
     h.assert(sql.value(`SELECT COUNT(*) FROM Contact WHERE lastName=${q(lastName)}`) === '1',
       'Editing the contact created a duplicate record');
-    h.assert(await contact.locator('input[name="contact.id"]').inputValue() === contactId,
+    h.assert(await contact.locator('input[name="id"]').inputValue() === contactId,
       'The contact edit changed its identifier');
-    h.assert(await contact.locator('input[name="contact.firstName"]').inputValue() === firstName
-      && await contact.locator('input[name="contact.note"]').inputValue() === note,
+    h.assert(await contact.locator('input[name="firstName"]').inputValue() === firstName
+      && await contact.locator('input[name="note"]').inputValue() === note,
     'The returned editor did not preserve the saved text');
   });
 
@@ -87,13 +86,13 @@ async function workflow(s, checkRemoval = false) {
     const owner = `id=${contactId} AND lastName=${q(lastName)}`;
     sql.execute(`UPDATE Contact SET deleted=1 WHERE ${owner}`);
     const draft = 'New note in stale editor';
-    await contact.locator('input[name="contact.note"]').fill(draft);
+    await contact.locator('input[name="note"]').fill(draft);
     const mark = failureMark(s.recorder);
     await save(409);
-    consumeExpectedFailure(s.recorder, mark, {status: 409, path: /\/demographic\/Contact$/});
+    consumeExpectedFailure(s.recorder, mark, {status: 409, path: /\/demographic\/ContactSave$/});
     h.assert(await contact.getByRole('alert').filter({hasText: /no longer available/i}).isVisible(),
       'A removed contact must produce a visible warning');
-    h.assert(await contact.locator('input[name="contact.note"]').inputValue() === draft,
+    h.assert(await contact.locator('input[name="note"]').inputValue() === draft,
       'The contact warning lost the submitted note');
     h.assert(sql.value(`SELECT COUNT(*) FROM Contact WHERE ${owner} AND deleted=1 AND note<>${q(draft)}`) === '1',
       'The stale contact edit restored or updated a removed contact');

@@ -254,6 +254,6 @@ Parameters: form, elementId and elementName identify opener fields; keyword,
     %>
     </form>
     <br>
-    <a href="<%= request.getContextPath() %>/demographic/Contact?method=addContact"><fmt:message key="demographic.contactSearch.addEditContact"/></a>
+    <a href="<%= request.getContextPath() %>/demographic/ContactAdd"><fmt:message key="demographic.contactSearch.addEditContact"/></a>
     </body>
 </html>

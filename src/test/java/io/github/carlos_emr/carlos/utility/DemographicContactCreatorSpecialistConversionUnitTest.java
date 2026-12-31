@@ -90,17 +90,17 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         assertThat(shown.getWorkPhone()).isEqualTo("604-555-0100");
         assertThat(shown.getWorkPhoneExtension()).isEqualTo("22");
         var request = new org.springframework.mock.web.MockHttpServletRequest();
-        request.setParameter("pcontact.workPhone", shown.getWorkPhone());
-        request.setParameter("pcontact.workPhoneExtension", "22");
+        request.setParameter("workPhone", shown.getWorkPhone());
+        request.setParameter("workPhoneExtension", "22");
         assertThat(DemographicContactCreator.specialistPhones(request, row).check().toStore()).isEmpty();
-        request.setParameter("pcontact.workPhone", "604-555-0101 x33");
+        request.setParameter("workPhone", "604-555-0101 x33");
         assertThat(DemographicContactCreator.specialistPhones(request, row).check().errors())
-                .containsEntry("pcontact.workPhone", "phone.error.extensionConflict");
-        request.removeParameter("pcontact.workPhone");
-        request.setParameter("pcontact.workPhoneExtension", "33");
+                .containsEntry("workPhone", "phone.error.extensionConflict");
+        request.removeParameter("workPhone");
+        request.setParameter("workPhoneExtension", "33");
         var form = DemographicContactCreator.specialistPhones(request, row);
         var checked = form.check();
-        assertThat(checked.toStore()).containsEntry("pcontact.workPhone", "+16045550100;ext=33");
+        assertThat(checked.toStore()).containsEntry("workPhone", "+16045550100;ext=33");
         form.save(checked, () -> {}, row::getId);
         assertThat(row.phoneNumberAsNumber().stored()).isEqualTo("+16045550100;ext=33");
     }
@@ -109,8 +109,8 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
     void shouldArchiveAJoinedSpecialistFixUnderItsPhysicalColumn() {
         var row = new ProfessionalSpecialist(37);
         var req = new org.springframework.mock.web.MockHttpServletRequest();
-        req.setParameter("pcontact.workPhone", "604=555-0100");
-        req.setParameter("pcontact.workPhoneExtension", "22");
+        req.setParameter("workPhone", "604=555-0100");
+        req.setParameter("workPhoneExtension", "22");
         var form = DemographicContactCreator.specialistPhones(req, row);
         var checked = form.check();
         assertThat(checked.serverFixes()).singleElement().satisfies(fix -> {
@@ -138,10 +138,10 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
     void shouldArchiveTheFinalPhoneAndFaxValues_whenTheSpecialistIsWritten(boolean clearedByWriter) {
         var row = new ProfessionalSpecialist(37);
         var request = new org.springframework.mock.web.MockHttpServletRequest();
-        request.setParameter("pcontact.workPhone", "604=555-0100");
-        request.setParameter("pcontact.fax", "604=555-0101");
-        request.setParameter("pcontact.residencePhone", "604=555-0102");
-        request.setParameter("pcontact.cellPhone", "604=555-0103");
+        request.setParameter("workPhone", "604=555-0100");
+        request.setParameter("fax", "604=555-0101");
+        request.setParameter("residencePhone", "604=555-0102");
+        request.setParameter("cellPhone", "604=555-0103");
         var form = DemographicContactCreator.specialistPhones(request, row);
         var checked = form.requireValid();
         createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
