@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcFeeImportService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.75,
+    "sourceBlob": "80178597e4e2ccd60ea149f8dad4dd1e0b660b00"
+  },
+  "evidenceSha256": "fe7b9b5f1dd0732b90c120c5816d5450572d9ce1cbd8b350ce62c9fe2359be88"
+}

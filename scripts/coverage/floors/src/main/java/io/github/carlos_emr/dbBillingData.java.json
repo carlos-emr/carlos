@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/dbBillingData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 26,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "8630d3d4f79ce88a7452f4ae6f4cf84078d41bb2"
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "951f595015bdc731f98cfffb0b8f373f4bbd772b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "fe7b9b5f1dd0732b90c120c5816d5450572d9ce1cbd8b350ce62c9fe2359be88"
 }
