@@ -32,7 +32,6 @@ import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -45,21 +44,22 @@ final class EbsFixtureContracts {
     private static final String VERSION = "AB";
     private static final String XOP = "http://www.w3.org/2004/08/xop/include";
     private static final ObjectFactory EDT = new ObjectFactory();
-    private static final Schemas EDT_SCHEMAS = new Schemas("edt/EDTService", 4, 3);
-    private static final Schemas HCV_SCHEMAS = new Schemas("hcv/HCValidationService", 3, 4);
+    private static final OntarioTestContracts CONTRACTS = OntarioTestContracts.load();
+    private static final Schemas EDT_SCHEMAS = new Schemas("edt.xsd", "edt/EDTService", 4, 3);
+    private static final Schemas HCV_SCHEMAS = new Schemas("hcv.xsd", "hcv/HCValidationService", 3, 4);
 
     private record Schemas(Schema body, Schema ebs, Schema idp, Schema fault) {
-        Schemas(String prefix, int body, int ebs) {
-            this(load(prefix, body), load(prefix, ebs), load(prefix, 6), load(prefix, 2));
+        Schemas(String fixture, String prefix, int body, int ebs) {
+            this(load(fixture, prefix, body), load("ebs.xsd", prefix, ebs),
+                    load("idp.xsd", prefix, 6), load("fault.xsd", prefix, 2));
         }
-        private static Schema load(String prefix, int number) {
+        private static Schema load(String fixture, String prefix, int number) {
             try {
                 var factory = SchemaFactory.newDefaultInstance();
                 factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
                 factory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
                 factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                return factory.newSchema(Path.of("archive/config/MCEDT-WSDL-SNAPSHOT",
-                        prefix + ".xsd" + number + ".xsd").toFile());
+                return factory.newSchema(CONTRACTS.select(fixture, prefix + ".xsd" + number + ".xsd"));
             } catch (SAXException invalid) {
                 throw new ExceptionInInitializerError(invalid);
             }

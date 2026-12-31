@@ -89,7 +89,7 @@ records the staged persistence migration and module follow-ups.
 | [Runtime Directories](runtime-directories.md) | Required filesystem directories and permissions |
 | [Login page customization](CustomizeLoginPage.md) | Clinic and support contact details, logos and the acceptable use agreement |
 | [Historical OSCAR audit requirements](AuditRequirements.md) | Background on the Infoway, OntarioMD, CPSO and OLIS requirements that informed the audit trail. Check current specifications before using these for compliance. |
-| Interior Health Physician Office Integration (IHAPOI) | The `docs/lab_interfaces/IHAPOI/` directory contains the original LAB and OE version 2.0 specifications and the RAD version 2.1 specification. |
+| Interior Health Physician Office Integration (IHAPOI) | The historical HL7 specifications are LAB v2.0, OE Dept. v2.0 and RAD v2.1. See Interior Health’s [Clinical Data Exchange Service](https://www.interiorhealth.ca/information-for/medical-staff/e-access-virtual-care-meditech-and-mfa/clinical-data-exchange-service) for EMR connections and [Electronic Results Distribution](https://www.interiorhealth.ca/information-for/medical-staff/electronic-results-distribution) for delivery settings. |
 | [Response-filter lifecycle](response-filter-lifecycle.md) | Response capture ownership, nested forwards, error sanitization, and the Tomcat compatibility contract |
 | [Resources Directory](resources-directory.md) | Application resources structure |
 | [Container-provided Jakarta APIs](container-provided-apis.md) | Which web-tier Jakarta APIs Tomcat 11 supplies (`provided`), why JSTL still ships in the WAR, and the checks that hold it |

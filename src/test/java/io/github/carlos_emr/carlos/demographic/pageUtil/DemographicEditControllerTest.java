@@ -591,6 +591,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);
+            verify(pages).assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any());
 
             assertThat(mockRequest.getAttribute("demographic")).isEqualTo(testDemographic);
             assertThat(mockRequest.getAttribute("demographic_no")).isEqualTo(DEMO_NO);
@@ -746,11 +747,18 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
 
         @Test
         void rejectedPhoneRetainsOriginalVersionForConcurrentEditDetection() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            var model = mock(MasterRecordViewModel.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
+                    .thenReturn(model);
+            action = newController(DemographicEditController.class, mockSecurityInfoManager, pages);
             String submitted = "a".repeat(64);
             addRequestParameter(DemographicEditVersion.PARAMETER, submitted);
             mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
             assertThat(executeAction(action, messages)).isEqualTo("phonePostback");
             assertThat(mockRequest.getAttribute("patientPhoneEdit")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);
+            verify(pages).assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any());
             assertThat(mockRequest.getAttribute("demographicEditVersion")).isEqualTo(submitted);
         }
 

@@ -120,6 +120,11 @@ The filters of `web.xml` run before the servlet, in the order of their mappings.
 
 No handler runs for an HTTP method that the address does not accept, nor for `OPTIONS`, which asks what it accepts. After the steps 3 and 4 the answer is 405, or 200 for `OPTIONS`. Both name the accepted methods in the header `Allow`. This includes the question a browser asks before it sends a request of another web site: no page is open to such requests.
 
+Spring normally dispatches `HEAD` to a `GET` handler. The export protocol requires a 405 for `HEAD` on
+`/form/cdsExportSettings` and `/form/exportForms`. Those two `@GetMapping` methods declare `@NoHead`.
+The page servlet uses the same set of methods for dispatch and `Allow`, so a refusal runs no export code.
+The route table records the exception as `no-head`.
+
 Address and HTTP method choose the handler; parameters, headers and content types do not. Two handlers cannot share both. A wildcard such as `/form/*` answers only for addresses that no other handler declares.
 
 ### How a right is checked

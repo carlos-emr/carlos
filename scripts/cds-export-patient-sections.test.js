@@ -77,3 +77,15 @@ test('a Height reading is read whatever prefix its parts carry', () => {
 test('the failure detail names elements without their values', () => {
   assert.deepEqual(tagNames(SECTIONS.allergy()), ['AllergiesAndAdverseReactions', 'OffendingAgentDescription', 'Reaction']);
 });
+
+test('an ineligible vaccination must be expressly flagged and retain the reason', () => {
+  const { checkIneligible } = require('./cds-export-patient-sections-playwright-checks');
+  const want = { withheldName: 'FAKE eligibility' };
+  const event = '<Immunizations><ImmunizationName>FAKE eligibility</ImmunizationName>'
+    + '<RefusedFlag><cdsd:ynIndicatorsimple>Y</cdsd:ynIndicatorsimple></RefusedFlag>'
+    + '<Notes>Ineligible</Notes></Immunizations>';
+  checkIneligible(event, want);
+  for (const invalid of ['', event + event, event.replace('>Y<', '>N<'), event.replace('Ineligible', 'Refused')]) {
+    assert.throws(() => checkIneligible(invalid, want));
+  }
+});

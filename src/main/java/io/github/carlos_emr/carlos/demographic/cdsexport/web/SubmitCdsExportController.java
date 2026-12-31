@@ -21,33 +21,35 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.Set;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 /** POST records immutable disclosure intent before the worker can capture clinical data. */
-@PageController
-public class SubmitCdsExportController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient CdsExportWebService web;
-    private final transient CdsExportWebCommandParser parser;
-    private final transient CdsExportService exports;
+@Controller
+public final class SubmitCdsExportController {
+    private final ExportPatientSets sets;
+    private final SecurityInfoManager securityInfoManager;
+    private final CdsExportWebService web;
+    private final CdsExportWebCommandParser parser;
+    private final CdsExportService exports;
 
     public SubmitCdsExportController(
             CdsExportWebService web,
             CdsExportWebCommandParser parser,
             CdsExportService exports,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager,
+            ExportPatientSets sets) {
+        this.sets = sets;
         this.web = web;
         this.parser = parser;
         this.exports = exports;
@@ -56,7 +58,8 @@ public class SubmitCdsExportController extends PageSupport {
 
     @PostMapping("/form/cdsExportSubmit")
     @RequiresSignIn("answers a missing _demographic or _cds_export right with JSON")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SubmitCdsExportForm form) throws Exception {
+    public void execute(HttpServletRequest request, HttpServletResponse response,
+            @ModelAttribute SubmitCdsExportForm form) throws Exception {
         try {
             var actor = web.authorize(request, securityInfoManager);
             web.parameters(
@@ -69,19 +72,37 @@ public class SubmitCdsExportController extends PageSupport {
                             "selection",
                             "physicianNos",
                             "patientNos",
+                            "patientSet",
                             "categories",
                             "recipientId",
+                            "acknowledged",
                             "auditPlanId"),
                     false);
+            if (CdsExportClinicSettings.UNPROTECTED.equals(form.recipientId())
+                    && !"yes".equals(form.acknowledged())) {
+                throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");
+            }
+            String selection = form.selection();
+            String patientNos = form.patientNos();
+            if ("PATIENT_SET".equals(selection)) {
+                if (patientNos != null || form.physicianNos() != null) {
+                    throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");
+                }
+                patientNos = sets.members(form.patientSet()).stream()
+                        .map(String::valueOf).collect(Collectors.joining(","));
+                selection = "SELECTED_PATIENTS";
+            } else if (form.patientSet() != null) {
+                throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");
+            }
             var command =
                     parser.parse(
                             form.submissionKey(),
                             form.providerNo(),
                             form.facilityId(),
                             form.profile(),
-                            form.selection(),
+                            selection,
                             form.physicianNos(),
-                            form.patientNos(),
+                            patientNos,
                             form.categories(),
                             form.recipientId(),
                             form.auditPlanId());
@@ -99,6 +120,5 @@ public class SubmitCdsExportController extends PageSupport {
         } catch (Exception failure) {
             web.failure(response, failure);
         }
-        return NONE;
     }
 }

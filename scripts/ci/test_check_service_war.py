@@ -1,9 +1,11 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Unit tests for scripts/ci/check_service_war.py."""
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import check_service_war
@@ -29,23 +31,45 @@ class CheckServiceWarTest(unittest.TestCase):
         omit: str | None = None,
     ) -> Path:
         war_path = Path(directory) / "carlos.war"
-        archive = check_service_war.ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
         with ZipFile(war_path, "w") as war:
             war.writestr("WEB-INF/lib/spring-webmvc.jar", _jar_bytes(*(check_service_war.REQUIRED - {omit})))
             for name, entries in (extra_jars or {}).items():
                 war.writestr(f"WEB-INF/lib/{name}", _jar_bytes(*entries))
             for cls in (extra_classes or ()):
                 war.writestr(f"WEB-INF/classes/{cls}", b"fixture")
-            for service in ("edt", "hcv"):
-                for snapshot in sorted((archive / service).iterdir()):
-                    if snapshot.suffix in {".wsdl", ".xsd"}:
-                        entry = "WEB-INF/classes/META-INF/ontario/" + snapshot.relative_to(archive).as_posix()
-                        war.writestr(entry, snapshot.read_bytes())
         return war_path
 
-    def test_accepts_war_with_spring_mvc_and_ontario_contracts(self):
+    def test_historical_ontario_snapshot_is_absent_from_the_checkout(self):
+        snapshot = check_service_war.ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
+        self.assertFalse(any(path.is_file() for path in snapshot.rglob("*")))
+
+    def test_accepts_published_services_without_ontario_contracts(self):
         with tempfile.TemporaryDirectory() as directory:
-            check_service_war.check(self._build_war(directory))
+            check_service_war.check(self._build_war(directory, extra_classes=(
+                "wsdl/published/BookingService.wsdl",
+                "ca/ontario/health/edt/EDTService.class",
+                "ca/ontario/health/hcv/HCValidationService.class",
+            )))
+
+    def test_rejects_ontario_contracts_and_test_schemas_in_war_or_dependency(self):
+        for name in ("META-INF/ontario/hcv/other.wsdl", "ebs/fixture/edt.xsd",
+                     "elsewhere/EDTService_2021-11-05.wsdl", "HCValidationService.xsd4.xsd"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, "Ontario contract"):
+                    check_service_war.check(self._build_war(directory, extra_classes=(name,)))
+                with self.assertRaisesRegex(ValueError, "Ontario contract.*repackaged.jar"):
+                    check_service_war.check(self._build_war(directory, {"repackaged.jar": (name,)}))
+
+    def test_rejects_renamed_contract_in_public_web_resources_by_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            war = self._build_war(directory)
+            data = b"<synthetic/>"
+            with ZipFile(war, "a") as archive:
+                archive.writestr("public/renamed.xml", data)
+            pins = {"original.xsd": sha256(data).hexdigest()}
+            with patch.object(check_service_war, "_ontario_contracts", return_value=pins):
+                with self.assertRaisesRegex(ValueError, "Ontario contract.*public/renamed.xml"):
+                    check_service_war.check(war)
 
     def test_debian_checks_the_selected_war_after_both_source_and_prebuilt_branches(self):
         rules = (check_service_war.ROOT / "debian/rules").read_text()

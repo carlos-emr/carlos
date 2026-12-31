@@ -2,6 +2,7 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Verify the candidate WAR itself, including classes inside renamed dependency JARs."""
 import argparse
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import re
@@ -50,9 +51,33 @@ REQUIRED = {
 }
 
 
+def _ontario_contracts():
+    """Only the historical filenames and digests are needed, never the Ministry files."""
+    manifest = ROOT / "src/test/resources/wsdl/models.properties"
+    pins = {}
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        if line.startswith("META-INF/ontario/"):
+            path, _, digest = line.partition("=")
+            pins[Path(path).name.lower()] = digest
+    if len(pins) != 12 or any(not re.fullmatch("[0-9a-f]{64}", digest) for digest in pins.values()):
+        raise ValueError(f"Expected 12 Ontario contract hashes in {manifest}")
+    return pins
+
+
 def check(war_path):
     missing = REQUIRED.copy()
     mail_classes = set()
+    contracts = _ontario_contracts()
+
+    def reject_contract(origin, archive, entry):
+        if entry.is_dir():
+            return
+        name = "/" + entry.filename.lower()
+        if ("/meta-inf/ontario/" in name or "/ebs/fixture/" in name
+                or name.rsplit("/", 1)[-1] in contracts
+                or (name.endswith((".wsdl", ".xsd", ".xml"))
+                    and sha256(archive.read(entry)).hexdigest() in contracts.values())):
+            raise ValueError(f"Ontario contract or test fixture in {origin}: {entry.filename}")
 
     def inspect(origin, name, archive, entry):
         name = VERSIONED.sub("", name)
@@ -78,6 +103,7 @@ def check(war_path):
     with ZipFile(war_path) as war:
         for item in war.infolist():
             entry = item.filename
+            reject_contract(war_path, war, item)
             if entry.startswith("WEB-INF/classes/"):
                 inspect("WEB-INF/classes", entry.removeprefix("WEB-INF/classes/"), war, item)
             if entry.startswith("WEB-INF/lib/") and entry.endswith(".jar"):
@@ -90,22 +116,15 @@ def check(war_path):
                     raise ValueError(f"Retired library: {entry}")
                 with ZipFile(BytesIO(war.read(item))) as jar:
                     for member in jar.infolist():
+                        reject_contract(entry, jar, member)
                         inspect(entry, member.filename, jar, member)
         if missing:
             raise ValueError(f"Missing service classes: {sorted(missing)}")
-        archive = ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
-        for service in ("edt", "hcv"):
-            for snapshot in sorted((archive / service).iterdir()):
-                if snapshot.suffix not in {".wsdl", ".xsd"}:
-                    continue
-                entry = "WEB-INF/classes/META-INF/ontario/" + snapshot.relative_to(archive).as_posix()
-                if war.read(entry) != snapshot.read_bytes():
-                    raise ValueError(f"Packaged Ontario contract differs from the archive: {entry}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("war", type=Path)
     check(parser.parse_args().war)
-    print("Verified Spring MVC, Aalto, StAX2 and packaged Ontario contracts. "
+    print("Verified Spring MVC, Aalto, StAX2 and exclusion of Ontario contracts and EBS test fixtures. "
           "No Metro, CXF, wsdl4j, ha-api, Jersey, HK2, JAX-RS, Struts or Woodstox in the WAR.")

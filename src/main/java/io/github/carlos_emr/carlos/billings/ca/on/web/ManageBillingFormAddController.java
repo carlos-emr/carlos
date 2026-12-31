@@ -88,7 +88,7 @@ public class ManageBillingFormAddController extends PageSupport {
         }
 
         // Check for duplicate service type ID
-        if (ctlBillingServiceDao.findByServiceTypeId(input.typeId()).size() > 0) {
+        if (!ctlBillingServiceDao.findByServiceTypeId(input.typeId()).isEmpty()) {
             String errMessage = "Error: Service Type ID '" + input.typeId() + "' already exists.";
             response.sendRedirect(input.errorRedirect(request.getContextPath(), errMessage));
             return NONE;

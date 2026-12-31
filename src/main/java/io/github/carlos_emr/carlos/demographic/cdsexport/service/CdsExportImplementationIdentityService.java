@@ -124,6 +124,7 @@ public class CdsExportImplementationIdentityService {
             }
             for (Class<?> dependency :
                     List.of(
+                            net.lingala.zip4j.io.outputstream.ZipOutputStream.class,
                             org.bouncycastle.cms.CMSAuthEnvelopedDataParser.class,
                             org.bouncycastle.jce.provider.BouncyCastleProvider.class,
                             org.bouncycastle.asn1.cms.CMSObjectIdentifiers.class)) {

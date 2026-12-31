@@ -43,7 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Paged, read-only, repeatable-read cohort discovery of a roster of any size. Provider requests discover every
- * matching patient status; selected requests retain exactly their explicit IDs or refuse
+ * status unless the command explicitly restricts the roster to active patients.
+ * Selected requests retain exactly their explicit IDs or refuse
  * a missing member. All bytes are encrypted while streaming. This is the deliberate
  * bounded-spooling exception to the no-I/O transaction rule: no rendering/publication or
  * HTTP call occurs here. The caller supplies fresh authorization and a durable owner /
@@ -132,11 +133,9 @@ public class CdsExportSelectionService {
                                             staging.stage(
                                                     "PATIENT_SELECTION",
                                                     output -> {
-                                                        if (command.selection()
-                                                                == CdsExportCommand.Selection
-                                                                        .PHYSICIAN_ROSTER) {
+                                                        if (command.selection().isRoster()) {
                                                             roster(
-                                                                    command.physicianNos(),
+                                                                    command,
                                                                     output,
                                                                     count,
                                                                     checkpoint);
@@ -200,11 +199,13 @@ public class CdsExportSelectionService {
      * single cursor it always was.
      */
     private void roster(
-            List<String> physicians,
+            CdsExportCommand command,
             OutputStream output,
             long[] count,
             Runnable checkpoint)
             throws IOException {
+        var physicians = command.physicianNos();
+        boolean activeOnly = command.selection() == CdsExportCommand.Selection.ACTIVE_PHYSICIAN_ROSTER;
         var cursors =
                 new java.util.PriorityQueue<RosterCursor>(
                         java.util.Comparator.comparingInt(RosterCursor::head));
@@ -212,7 +213,8 @@ public class CdsExportSelectionService {
             var cursor =
                     new RosterCursor(
                             physicians.subList(
-                                    offset, Math.min(physicians.size(), offset + GROUP)));
+                                    offset, Math.min(physicians.size(), offset + GROUP)),
+                            activeOnly);
             if (cursor.fill(checkpoint)) cursors.add(cursor);
         }
         Integer previous = null;
@@ -237,7 +239,10 @@ public class CdsExportSelectionService {
         private Integer after;
         private boolean exhausted;
 
-        RosterCursor(List<String> physicians) {
+        private final boolean activeOnly;
+
+        RosterCursor(List<String> physicians, boolean activeOnly) {
+            this.activeOnly = activeOnly;
             this.physicians = physicians;
             // A HashSet answers a row with no physician; an immutable set would throw.
             members = new HashSet<>(physicians);
@@ -257,7 +262,9 @@ public class CdsExportSelectionService {
             if (exhausted) return false;
             checkpoint.run();
             List<CdsExportSelectionRowDto> rows =
-                    demographics.findCdsExportRosterAfter(physicians, after, PAGE);
+                    activeOnly
+                            ? demographics.findCdsExportActiveRosterAfter(physicians, after, PAGE)
+                            : demographics.findCdsExportRosterAfter(physicians, after, PAGE);
             if (rows.size() > PAGE) throw new IOException("CDS_EXPORT_SELECTION_PAGE_INVALID");
             for (var row : rows) {
                 checkpoint.run();

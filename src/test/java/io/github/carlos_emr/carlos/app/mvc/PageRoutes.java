@@ -80,11 +80,11 @@ public final class PageRoutes {
      * One address and a handler behind it.
      *
      * @param address what follows the context path
-     * @param methods the HTTP methods; GET includes HEAD
+     * @param methods the HTTP methods as declared
      * @param controller the name of the controller class
      * @param handler the name of the method that answers
      * @param flags who may use it ({@code right:<object>,<object>:<level>}, {@code sign-in} or {@code public}),
-     *              {@code only:<province>}, {@code bare}, {@code uploads} and {@code on-failure:<outcome>}
+     *              {@code only:<province>}, {@code bare}, {@code no-head}, {@code uploads} and {@code on-failure:<outcome>}
      * @param outcomes where the declared outcomes lead, for example {@code success} to
      *                 {@code view:/WEB-INF/jsp/x.jsp}
      * @param answers where a controller without declared outcomes leads, in the same form
@@ -94,9 +94,10 @@ public final class PageRoutes {
 
         private static final String VIEW = "view:";
 
-        /** Whether the handler takes requests with this method; HEAD comes with GET. */
+        /** GET also answers HEAD unless the protocol expressly refuses it. */
         public boolean takes(String method) {
-            return methods.contains(method.equals("HEAD") ? "GET" : method);
+            return methods.contains(method)
+                    || method.equals("HEAD") && methods.contains("GET") && !flags.contains("no-head");
         }
 
         /** The controller class, not initialised. */

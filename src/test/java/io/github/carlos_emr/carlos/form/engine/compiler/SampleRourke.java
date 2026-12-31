@@ -57,7 +57,8 @@ public final class SampleRourke {
         if (!"2017".equals(year) && !"2020".equals(year)) throw new IllegalArgumentException("Unsupported Rourke edition");
         String id = "rourke-" + year;
         String source = "formRourke" + year;
-        String title = "FAKE Guides " + year;
+        // The real package supplies the title and edition separately. Keep the questions and artwork synthetic.
+        String title = "Rourke Baby Record";
         return SamplePackage.of("shape-map")
                 .edit("manifest.json", file -> file.put("id", id).put("edition", year).put("title", title).putObject("requires").putArray("operations"))
                 .edit(SamplePackage.QUESTIONNAIRE, file -> {
@@ -79,6 +80,7 @@ public final class SampleRourke {
                 .edit("assets/registration.json", file -> {
                     file.removeAll().put("format", 1).putObject("names").put("en", title);
                     file.putArray("entries").addObject().put("id", id).put("label", title);
+                    file.putObject("chartExport").put("report", "print").put("selection", "all");
                     file.putObject("history").putArray("sources").add(source);
                 })
                 .edit("assets/behaviour.json", file -> file.removeAll().put("format", 1))

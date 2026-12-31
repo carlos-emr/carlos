@@ -25,15 +25,19 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.validation.SchemaBaseValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.QuestionnaireResponseComposer;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -122,6 +126,43 @@ class QuestionnaireResponseComposerUnitTest {
 
         assertThat(result.isSuccessful()).as("%s", result.getMessages()).isTrue();
         assertThat(wrong.isSuccessful()).as("the schema is really applied").isFalse();
+    }
+
+    @Test
+    void shouldKeepTheSameAnswersAndReleaseMetadata_inCapturedFhirXmlAndJson() {
+        var context = FhirContext.forR4Cached();
+        var saved = new ExportedForm(plan, full(), WebFixture.ZONE, true);
+        var xml = new String(QuestionnaireResponseComposer.capturedXml(saved), StandardCharsets.UTF_8);
+        var json = new String(QuestionnaireResponseComposer.captured(saved), StandardCharsets.UTF_8);
+        var checker = context.newValidator().registerValidatorModule(new SchemaBaseValidator(context));
+        var result = checker.validateWithResult(xml);
+        assertThat(result.isSuccessful()).as("%s", result.getMessages()).isTrue();
+        var actual = context.newXmlParser().parseResource(QuestionnaireResponse.class, xml);
+        var expected = context.newJsonParser().parseResource(QuestionnaireResponse.class, json);
+        assertThat(actual.equalsDeep(expected)).isTrue();
+        assertThat(actual.getStatus()).isEqualTo(QuestionnaireResponse.QuestionnaireResponseStatus.AMENDED);
+        assertThat(xml).contains("manifestSha256", "savedManifestSha256", plan.manifest(),
+                "undisplayed-value", "stored-value", "value=\"-0.50\"");
+    }
+
+    @Test
+    void shouldPreserveHistoricalTextOutsideXml10_inBothFhirEncodings() throws Exception {
+        String text = "synthetic\tline\nnext\rline\0note \u00e9";
+        String unrepresented = "old\u000bscore";
+        String hidden = "retained\uffff";
+        var answers = new Answers(Map.of("note", Answer.of(text),
+                "score", new Answer(Answer.State.UNREPRESENTED, unrepresented)), Map.of());
+        var record = WebFixture.record(new RecordRef("fake-visit", 1), answers,
+                List.of(new StoredRecord.Undisplayed("old", null, hidden)), true);
+        var saved = new ExportedForm(plan, record, WebFixture.ZONE);
+        var json = new String(QuestionnaireResponseComposer.captured(saved), StandardCharsets.UTF_8);
+        var xml = new String(QuestionnaireResponseComposer.capturedXml(saved), StandardCharsets.UTF_8);
+        var context = FhirContext.forR4Cached();
+        var decoded = context.newXmlParser().parseResource(QuestionnaireResponse.class, xml);
+        assertThat(decoded.equalsDeep(context.newJsonParser().parseResource(QuestionnaireResponse.class, json))).isTrue();
+        assertThat(WebFixture.JSON.readTree(json).findValuesAsText("valueBase64Binary"))
+                .extracting(value -> new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8))
+                .containsExactlyInAnyOrder(text, unrepresented, hidden);
     }
 
     @Test

@@ -57,7 +57,7 @@ final class PageDeclaration {
     /** Spring's own words for a page controller and what goes with them. */
     private static final Set<Class<?>> ON_CONTROLLER = Set.of(Controller.class, ChangesProvider.class, OnlyInProvince.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
-    private static final Set<Class<?>> ON_HANDLER = Set.of(BarePage.class, ChangesProvider.class,
+    private static final Set<Class<?>> ON_HANDLER = Set.of(BarePage.class, ChangesProvider.class, NoHead.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
     /** The older form, with declared outcomes; the rest may be written as in the standard one already. */
     private static final Set<Class<?>> ON_OUTCOME_CONTROLLER = Set.of(PageController.class, ChangesProvider.class,
@@ -182,6 +182,9 @@ final class PageDeclaration {
             } else if (!onHandler.contains(type)) {
                 mistakes.add("nothing acts on @" + type.getSimpleName() + " on a page handler");
             }
+        }
+        if (method.isAnnotationPresent(NoHead.class) && !method.isAnnotationPresent(GetMapping.class)) {
+            mistakes.add("@NoHead belongs only on a @GetMapping");
         }
         if (addresses > 1) {
             mistakes.add("only the first of its " + addresses + " mappings would count");

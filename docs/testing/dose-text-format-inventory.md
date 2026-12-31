@@ -53,10 +53,9 @@ exponents.
 | Quantity | `prescript/util/RxUtil.java` carried over the first run of digits of the previous quantity | previous "2.5" gave the default **`2`** | Default quantity of a new prescription for the same drug |
 | Quantity | `webserv/rest/conversion/DrugConverterImpl.java`, `FavoriteConverterImpl.java` parsed the stored text with `Integer.parseInt` | "2.5" or "100 mL" failed the whole read | REST drug list and favourites. A quantity the `Integer` field cannot carry is now left out (`commn/model/Drug.java`); the instruction text still states it, and an update that states no quantity keeps the stored one (`managers/RxManagerImpl.java`) |
 
-Fixed earlier under the same issue: the legacy CDS 4 export `Dosage`
-(`demographic/pageUtil/DemographicExportController.java`, #6326) and the CDS 5.2 export
-dose and numeric strength (#5706). The CDS 5.2 formatter now uses `DoseText`. The legacy CDS 4
-export retains the formatter tested in #6326.
+The CDS 5.2 export uses `DoseText` for doses and numeric strengths (#5706).
+The CDS 4 dosage fix in #6326 applies to historical exports. CARLOS retired that writer
+in #7672. The importer still checks recorded dosing and dispensing units in older archives.
 
 ### What storing the strength without its zero touches
 
@@ -104,7 +103,7 @@ The following findings also need separate changes.
 | The "discontinued before" check matches by brand and generic name text and by `archived_reason = ''`; favourites are matched on every text field | `prescript/util/RxUtil.java`, `commn/dao/DrugDaoImpl.java`, `commn/dao/FavoriteDaoImpl.java` |
 | The instruction parser reads a quantity with `Integer.parseInt` when it derives a duration from it | `prescript/util/RxUtil.java` |
 | Quantity text with grouped digits, a fraction or a range is still split at its first number ("1,000 mL" gives `Qty:1 ,000 mL`) | `prescript/util/RxUtil.java` |
-| Unused code that still has the old habit | `demographic/pageUtil/DemographicExportHelper.java`, `util/UtilMisc.java`, `integration/fhir/model/Immunization.java`, and `prescript/data/RxDrugData.java` `getStrengths` and `getStrengthsLists` (deprecated, no callers; they join DrugRef's strength text to its unit as sent) |
+| Unused code that still has the old habit | `util/UtilMisc.java`, `integration/fhir/model/Immunization.java`, and `prescript/data/RxDrugData.java` `getStrengths` and `getStrengthsLists` (deprecated, no callers; they join DrugRef's strength text to its unit as sent) |
 | Out of scope, measurement text: range messages print bounds with `Double.toString` ("0.0") | `encounter/oscarMeasurements/pageUtil/EctMeasurementsController.java`, `encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java` |
 
 ### Stored values

@@ -131,7 +131,7 @@ function draw(fields, saved) {
  * `answer` is what the server says to the tickler request, `pageScript: false` leaves the form on its own.
  */
 async function use(form, { now = AFTERNOON, saved = null, answer = { status: 200, body: '{"status":"SUCCESS"}' },
-  pageScript = true, submits = true, act = () => document.getElementById('SubmitButton').click() } = {}) {
+  pageScript = true, beforeToolbar = false, submits = true, act = () => document.getElementById('SubmitButton').click() } = {}) {
   const [head, fields] = form.split('<!--fields-->');
   const context = await browser.newContext({ timezoneId: 'America/Toronto' });
   const page = await context.newPage();
@@ -151,7 +151,9 @@ async function use(form, { now = AFTERNOON, saved = null, answer = { status: 200
         return route.fulfill({ contentType: 'text/html', body: '<title>saved</title>' });
       }
       if (!route.request().isNavigationRequest()) {
-        return route.fulfill({ contentType: 'text/html', body: url.pathname.endsWith('/eform_floating_toolbar') ? TOOLBAR : '' });
+        const isToolbar = url.pathname.endsWith('/eform_floating_toolbar');
+        if (isToolbar && beforeToolbar) return; // Leave this request in flight until the save navigates away.
+        return route.fulfill({ contentType: 'text/html', body: isToolbar ? TOOLBAR : '' });
       }
       return route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html><html><head><script>${jquery}</script>${head}</head><body>
            <form id="FormName" name="FormName" method="post" action="/carlos/eform/addEForm">
@@ -161,7 +163,12 @@ async function use(form, { now = AFTERNOON, saved = null, answer = { status: 200
            <div id="oscar-spinner-screen"></div><div id="oscar-spinner"></div>
            ${pageScript ? `<script>${toolbar}</script>` : ''}</body></html>` });
     });
-    await page.goto('http://carlos.invalid/carlos/eform/page');
+    // Page load does not wait for the toolbar XHR. Its empty test fragment carries the localized alerts.
+    await Promise.all([
+      beforeToolbar ? page.waitForRequest('**/eform_floating_toolbar') : null,
+      page.goto('http://carlos.invalid/carlos/eform/page'),
+    ]);
+    if (pageScript && !beforeToolbar) await page.locator('#eform_floating_toolbar').waitFor({ state: 'attached' });
     await page.evaluate(act);
     // Read the captured form only after the browser has loaded the save response.
     if (submits) await page.waitForFunction(() => document.title === 'saved');
@@ -198,6 +205,15 @@ for (const [name, form] of FORMS) {
     assert.deepEqual(again.errors, []);
   });
 
+  test(`${name} saved again before the toolbar arrives gives the fallback notice without a second tickler`, async () => {
+    const { ticklers, messages, forms, errors } = await use(form(), { saved: {}, beforeToolbar: true });
+    assert.deepEqual(ticklers, []);
+    assert.deepEqual(messages, ['This eForm was saved before, so saving it now does not create a follow-up tickler. '
+      + 'If you still need one, please add it yourself.']);
+    assert.equal(forms.length, 1);
+    assert.deepEqual(errors, []);
+  });
+
   test(`${name} can be downloaded again`, async () => {
     const { ticklers, messages, forms } = await use(form(), { saved: {}, act: () => window.remoteDownload() });
     assert.deepEqual(ticklers, []);
@@ -219,6 +235,15 @@ for (const [name, form] of FORMS) {
       assert.deepEqual(errors, []);
     });
   }
+
+  test(`${name} submitted before the toolbar arrives gives the fallback warning for a refused tickler`, async () => {
+    const { ticklers, messages, forms, errors } = await use(form(), { beforeToolbar: true, answer: { status: 403, body: '{}' } });
+    assert.equal(ticklers.length, 1);
+    assert.deepEqual(messages, ['The follow-up tickler for this eForm could not be created. Please arrange this follow-up '
+      + 'yourself. The eForm will still be saved.']);
+    assert.equal(forms.length, 1);
+    assert.deepEqual(errors, []);
+  });
 
   test(`${name} is saved with a warning when its weeks are no date`, async () => {
     const { messages, forms, errors } = await use(form(), { answer: { status: 400, body: '{}' }, act: () => {

@@ -62,11 +62,12 @@ function pageRoutes(table = fs.readFileSync(ROUTE_TABLE, 'utf8')) {
 /**
  * The route of an address, for example `/tickler/AddTickler`; fails when CARLOS has no such page.
  *
- * @param {string} [method] needed for an address with two handlers; HEAD comes with GET
+ * @param {string} [method] needed for an address with two handlers. GET also answers HEAD unless flagged no-head.
  */
 function pageRoute(address, routes = pageRoutes(), method = undefined) {
   const found = routes.filter((route) => route.address === address
-    && (method === undefined || route.methods.includes(method === 'HEAD' ? 'GET' : method)));
+    && (method === undefined || route.methods.includes(method)
+      || (method === 'HEAD' && route.methods.includes('GET') && !route.flags.includes('no-head'))));
   if (found.length === 0) {
     throw new Error(`no controller answers ${address}`);
   }

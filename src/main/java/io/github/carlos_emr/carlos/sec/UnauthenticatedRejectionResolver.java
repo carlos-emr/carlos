@@ -69,15 +69,16 @@ public final class UnauthenticatedRejectionResolver {
     /**
      * Rejects an unauthenticated request using the route-type policy.
      *
-     * <p>Interactive browser pages are redirected to the legacy logout page so users land on the
-     * normal login-recovery path. AJAX, API-like, and download routes receive a status code instead
+     * <p>Browser pages carrying an expired session ID go directly to sign-in, as in
+     * {@link #rejectEndedSessionRequest}. Other pages retain the legacy logout flow.
+     * AJAX, API-like, and download routes receive a status code instead
      * of login HTML. JSON-preferring status routes receive {@code application/json}; other
      * status-code routes receive {@code text/plain}.</p>
      */
     public static void rejectUnauthenticatedRequest(
             HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        reject(request, response, LOGOUT_PATH);
+        reject(request, response, SessionEndedDuringRequest.sessionEnded(request) ? SIGN_IN_PATH : LOGOUT_PATH);
     }
 
     /**

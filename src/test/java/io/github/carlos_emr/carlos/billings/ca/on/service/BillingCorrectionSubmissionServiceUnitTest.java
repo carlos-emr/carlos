@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -143,7 +144,7 @@ class BillingCorrectionSubmissionServiceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> service.submit(loggedInInfo, command, next))
                 .isInstanceOf(BillingValidationException.class).hasMessageContaining("Reopen");
 
-        verify(billingDao, org.mockito.Mockito.times(3)).findForUpdate(42);
+        verify(billingDao, times(3)).findForUpdate(42);
         verify(recycleBinDao, never()).persist(any(RecycleBin.class));
         verify(billingDao, never()).merge(any(Billing.class));
         verify(billingDetailDao, never()).merge(any(BillingDetail.class));

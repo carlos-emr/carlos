@@ -99,6 +99,46 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("Data Management guards both chart and form exports with the destination access check")
+    void shouldGuardBothExportLinks_withTheCdsExportPageCheck() throws IOException {
+        for (Path navFile : ADMIN_NAV_FILES) {
+            String jsp = Files.readString(navFile);
+            assertThat(jsp).as(navFile.toString()).doesNotContain("/demographic/DemographicExport", "/demographic/eRourkeExport");
+            int guard = jsp.indexOf("<% if (CdsExportWebService.mayOpen(");
+            assertThat(guard).as("The export links require the same rights as their destinations").isNotNegative();
+            int end = jsp.indexOf("<% } %>", guard);
+            assertThat(end).isGreaterThan(guard);
+            for (String link : List.of("/form/cdsExport", "/form/exportForms")) {
+                assertThat(jsp).as(navFile.toString()).containsOnlyOnce(link);
+                assertLinkGuardedBy(jsp, link, "_admin,_admin.backup", "r");
+                assertThat(jsp.substring(guard, end)).contains(link);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Both chart toolbars open only the authorized CDS page and preselect via a fragment")
+    void shouldOfferOnlyCds_forChartExports() throws IOException {
+        var assembler = Path.of("src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil",
+                "MasterRecordViewModelAssembler.java");
+        assertThat(Files.readString(assembler))
+                .containsOnlyOnce("CdsExportWebService.maySubmitFromChart(login, access, exports::submissionEnabled)");
+        String link = "${pageContext.request.contextPath}/form/cdsExport#patient="
+                + "${carlos:forUriComponent(requestScope.demographic.demographicNo)}";
+        String button = "data-url=\"${carlos:forHtmlAttribute(cdsExportUrl)}\"";
+        for (String name : List.of("edit.jsp", "edit-form-clinical.jsp")) {
+            String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic", name));
+            assertThat(jsp).as(name).containsOnlyOnce(link).containsOnlyOnce(button)
+                    .doesNotContain("/demographic/DemographicExport", "/demographic/eRourkeExport");
+            int start = jsp.indexOf("<c:if test=\"${requestScope.masterRecord.cdsExportVisible}\">");
+            assertThat(start).as(name).isNotNegative();
+            int end = jsp.indexOf("</c:if>", start);
+            assertThat(end).as(name).isGreaterThan(start);
+            assertThat(jsp.substring(start, end)).as(name).containsSubsequence("var=\"cdsExportUrl\"", link, button);
+        }
+    }
+
+    @Test
     @DisplayName("Group preference link should use an existing address")
     void shouldUseExistingAddress_forGroupPreferenceLink() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {

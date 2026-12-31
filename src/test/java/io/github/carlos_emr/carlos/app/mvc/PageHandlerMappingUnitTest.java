@@ -144,6 +144,7 @@ class PageHandlerMappingUnitTest {
                 Arguments.of(ByHeader.class, "chosen by address and HTTP method only"),
                 Arguments.of(OnClass.class, "write the whole address on the method"),
                 Arguments.of(TwoMappings.class, "only the first of its 2 mappings would count"),
+                Arguments.of(NoHeadOnPost.class, "@NoHead belongs only on a @GetMapping"),
                 Arguments.of(Options.class, "OPTIONS is answered"), Arguments.of(Trace.class, "TRACE for none"),
                 Arguments.of(Hidden.class, "public instance method"),
                 Arguments.of(OtherArgument.class, "nothing says where the argument String"),
@@ -225,6 +226,15 @@ class PageHandlerMappingUnitTest {
         @GetMapping("/page")
         @PostMapping("/save")
         public void page() {
+        }
+    }
+
+    @Controller
+    @RequiresPrivilege("_admin")
+    public static class NoHeadOnPost {
+        @PostMapping("/save")
+        @NoHead
+        public void save(HttpServletResponse response) {
         }
     }
 

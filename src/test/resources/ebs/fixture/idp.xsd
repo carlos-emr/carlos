@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  The local peer checks synthetic service user identifiers.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://idp.ebs.health.ontario.ca/" elementFormDefault="unqualified">
+    <xs:element name="IDP">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="ServiceUserMUID">
+                    <xs:simpleType>
+                        <xs:restriction base="xs:string">
+                            <xs:maxLength value="10"/>
+                        </xs:restriction>
+                    </xs:simpleType>
+                </xs:element>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+</xs:schema>

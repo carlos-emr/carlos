@@ -4,7 +4,7 @@
 # The address of every CARLOS page, read from the Spring mappings by PageRouteTableUnitTest. Scripts read it too.
 # Do not edit a row by hand: mvn test -Dtest=PageRouteTableUnitTest -Dcarlos.updateRouteSnapshot=true
 #
-# address	methods (GET includes HEAD)	handler	flags	outcomes: name=kind:target
+# address	methods (GET includes HEAD unless flagged no-head)	handler	flags	outcomes: name=kind:target
 /BillingInvoice	POST	io.github.carlos_emr.carlos.commn.web.BillingInvoiceController#execute	right:_billing:r	-
 /BillingInvoiceListPrint	POST	io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController#execute	right:_billing:r bare	-
 /BillingInvoicePrint	POST	io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController#execute	right:_billing:r bare	-
@@ -505,7 +505,6 @@
 /demographic/DemographicAddRecord	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecordController#execute	right:_demographic:w	duplicate=forward:/demographic/DemographicAdd phoneError=forward:/demographic/DemographicAdd submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/demographic/demographicaddarecord.jsp validationError=forward:/demographic/DemographicAdd
 /demographic/DemographicApptHistory	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicappthistory.jsp
 /demographic/DemographicEdit	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditController#execute	right:_demographic:r	phonePostback=view:/WEB-INF/jsp/demographic/phonePostback.jsp success=view:/WEB-INF/jsp/demographic/edit.jsp
-/demographic/DemographicExport	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportController#execute	right:_demographic:r	fail=view:/WEB-INF/jsp/demographic/demographicExport.jsp success=view:/WEB-INF/jsp/demographic/demographicExport.jsp
 /demographic/DemographicLinkMsg	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicLinkMsgController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/messenger/msgSearchDemo.jsp
 /demographic/DemographicPdfLabel	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPdfLabelController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/demographicpdflabel.jsp
 /demographic/DemographicSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#search	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicsearchresults.jsp
@@ -544,7 +543,6 @@
 /demographic/ViewZdemographicSwipe	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewZdemographicSwipeController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/zdemographicswipe.jsp
 /demographic/cdsSourceFieldContent	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsSourceFieldContentController#execute	right:_demographic:r	input=status:400
 /demographic/cdsSourceFields	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsSourceFieldsController#execute	right:_demographic:r	input=status:400 success=view:/WEB-INF/jsp/demographic/cdsSourceFields.jsp
-/demographic/eRourkeExport	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.RourkeExportController#execute	right:_demographic:r	display=view:/WEB-INF/jsp/demographic/rourkeExport.jsp
 /demographic/printClientLabLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintClientLabLabelController#execute	right:_demographic:r	-
 /demographic/printDemoAddressLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoAddressLabelController#execute	right:_demographic:r	-
 /demographic/printDemoChartLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoChartLabelController#execute	right:_demographic:r	-
@@ -861,10 +859,12 @@
 /form/RHPrevention	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPreventionController#execute	right:_form:w	success=view:/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp
 /form/SetupForm	GET,POST	io.github.carlos_emr.carlos.form.pageUtil.FrmSetupFormController#execute	sign-in	-
 /form/SubmitForm	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmFormController#execute	sign-in	-
-/form/cdsExport	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.ViewCdsExportController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicCdsExport.jsp
+/form/cdsExport	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.ViewCdsExportController#execute	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicCdsExport.jsp
 /form/cdsExportControl	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportControlController#execute	sign-in	input=status:400
 /form/cdsExportDownload	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportDownloadController#execute	sign-in	-
 /form/cdsExportReport	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController#execute	sign-in	-
+/form/cdsExportSettings	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController#show	right:_admin:w no-head	view:/WEB-INF/jsp/demographic/cdsExportSettings.jsp
+/form/cdsExportSettings	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController#save	right:_admin:w	-
 /form/cdsExportStatus	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportStatusController#execute	sign-in	input=status:400
 /form/cdsExportSubmit	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.SubmitCdsExportController#execute	sign-in	-
 /form/cdsImportControl	POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportControlController#execute	right:_demographic:w	input=status:400
@@ -873,6 +873,8 @@
 /form/cdsImportStatus	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportStatusController#execute	right:_demographic:w	input=status:400
 /form/cdsImportSubmit	POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.SubmitCdsImportController#execute	right:_demographic:w	input=status:400
 /form/cdsUpload	POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#execute	right:_demographic:w	input=status:400
+/form/exportForms	GET	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#selection	sign-in no-head	view:/WEB-INF/jsp/form/engine/export-forms.jsp
+/form/exportForms	POST	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#download	sign-in	-
 /form/formXmlUpload	GET	io.github.carlos_emr.carlos.form.gate.ViewFormXmlUploadController#execute	right:_admin.eform,_admin:w	-
 /form/formname	GET,POST	io.github.carlos_emr.carlos.form.FrmController#execute	right:_form:r	exit=view:/WEB-INF/jsp/encounter/close.jsp failure=view:/WEB-INF/jsp/error/errorpage.jsp graph=forward:/form/createpdf print=forward:/form/createpdf printAll=forward:/form/createpdf printAllJasperReport=forward:/form/createpdf printLabReq=forward:/form/createpdf
 /form/forwardname	GET,POST	io.github.carlos_emr.carlos.form.pageUtil.FormForwardNamedController#execute	right:_eChart:r	-

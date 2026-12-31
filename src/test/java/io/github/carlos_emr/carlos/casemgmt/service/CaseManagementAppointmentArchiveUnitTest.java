@@ -7,11 +7,16 @@ package io.github.carlos_emr.carlos.casemgmt.service;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteSaveResult;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
+import io.github.carlos_emr.carlos.commn.dao.DxDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.DxAssociation;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,6 +134,33 @@ class CaseManagementAppointmentArchiveUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> save(verify)).isInstanceOf(IllegalStateException.class);
         assertOriginalAppointment();
         verify(appointments, never()).merge(any());
+    }
+
+    @Test
+    void shouldSaveGeneratedDiagnosisBeforeRevision_whenSigningWithACertainIssue() throws Exception {
+        DxDao associations = mock(DxDao.class);
+        DxresearchDAO registry = mock(DxresearchDAO.class);
+        manager.setDxDao(associations);
+        manager.setDxresearchDAO(registry);
+        Issue issue = new Issue();
+        issue.setType("icd9");
+        issue.setCode("250");
+        CaseManagementIssue certain = new CaseManagementIssue();
+        certain.setCertain(true);
+        certain.setIssue(issue);
+        note.getIssues().add(certain);
+        DxAssociation mapping = new DxAssociation();
+        mapping.setDxCode("E11");
+        mapping.setDxCodeType("icd10");
+        when(associations.findAssociation("icd9", "250")).thenReturn(mapping);
+
+        save(false);
+
+        var order = inOrder(registry, manager);
+        order.verify(registry).reuseEntry(any());
+        order.verify(registry).save(argThat(dx -> dx.getAssociation() == 1 && dx.getDemographicNo() == 101
+                && "icd10".equals(dx.getCodingSystem()) && "E11".equals(dx.getDxresearchCode())));
+        order.verify(manager).saveNoteRevision(any(), any(), any(), any(), any(), any());
     }
 
     @Test

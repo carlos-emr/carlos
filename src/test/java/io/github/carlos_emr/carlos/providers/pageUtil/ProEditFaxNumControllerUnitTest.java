@@ -29,11 +29,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -71,7 +72,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("security")
 @DisplayName("ProEditFaxNumController method gate and value check")
-class ProEditFaxNumControllerUnitTest {
+class ProEditFaxNumControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String PROVIDER_NO = "999998";
 
@@ -80,15 +81,15 @@ class ProEditFaxNumControllerUnitTest {
                        PropertyDao properties, SecurityInfoManager security) {
     }
 
-    private static Run run(String method, String value, boolean asParameter) throws Exception {
+    private Run run(String method, String value, boolean asParameter) throws Exception {
         return run(method, value, asParameter, true);
     }
 
-    private static Run run(String method, String value, boolean asParameter, boolean loggedIn) throws Exception {
+    private Run run(String method, String value, boolean asParameter, boolean loggedIn) throws Exception {
         return run(method, value, asParameter, loggedIn, List.of());
     }
 
-    private static Run run(String method, String value, boolean asParameter, boolean loggedIn, List<Property> stored)
+    private Run run(String method, String value, boolean asParameter, boolean loggedIn, List<Property> stored)
             throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod(method);
@@ -96,25 +97,13 @@ class ProEditFaxNumControllerUnitTest {
             request.setParameter("faxNumber", value);
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        PropertyDao properties = mock(PropertyDao.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        PropertyDao properties = createAndRegisterMock(PropertyDao.class);
+        createAndRegisterMock(ClinicDAO.class);
+        registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
         when(properties.findByNameAndProvider(any(String.class), eq(PROVIDER_NO))).thenReturn(stored);
 
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-             MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
-            spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
-                Class<?> type = call.getArgument(0);
-                if (type.equals(SecurityInfoManager.class)) {
-                    return security;
-                }
-                if (type.equals(PropertyDao.class)) {
-                    return properties;
-                }
-                if (type.equals(PlatformTransactionManager.class)) {
-                    return new RecordingTransactionManager();
-                }
-                return mock(type);
-            });
+        try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
             LoggedInInfo user = mock(LoggedInInfo.class);
             when(user.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedIn ? user : null);

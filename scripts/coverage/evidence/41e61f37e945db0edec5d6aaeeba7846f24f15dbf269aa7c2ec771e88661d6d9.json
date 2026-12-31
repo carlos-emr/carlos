@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1f6790ececb72c438ab5a71ca2643e941997e722",
+  "comparisonSha256": "81bd1252165b3957e0767e5617b8792a59fbbcc8241081e88254cfa445421ff8",
+  "baselineCommit": "f0611ade829086195243801f83d59d613d61d6b5",
+  "baselineSourceTree": "1f6790ececb72c438ab5a71ca2643e941997e722",
+  "baselineReportSha256": "2f456b3adde281f8624144d19eda20807e516756c606100f3027020f420c464b",
+  "baselineLane": "JDK 25 Ontario MariaDB CDS tests with ledger, CLI and web status checks",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportJobDto.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "ea1a00d08cebf369d4cc9f863a9f5804803cd96e"
+    }
+  }
+}

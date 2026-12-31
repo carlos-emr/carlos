@@ -129,7 +129,7 @@ public final class CdsExportHistoryFieldReconciler {
             throws IOException {
         return reconcile(
                 patient, category, address, index, checked, inventory, access, context, retained,
-                values, control, null);
+                values, control, null, null);
     }
 
     Result reconcile(
@@ -144,7 +144,8 @@ public final class CdsExportHistoryFieldReconciler {
             List<CdsExportRetainedFieldDto> retained,
             CdsExportRetainedSectionWriter.Values values,
             CdsExportRunControl control,
-            CdsExportNativeHistoryMapper.Result nativeHistory)
+            CdsExportNativeHistoryMapper.Result nativeHistory,
+            CdsExportHistoryExtensions extensions)
             throws IOException {
         Objects.requireNonNull(control);
         control.checkpoint();
@@ -279,6 +280,8 @@ public final class CdsExportHistoryFieldReconciler {
                                 checked,
                                 retained,
                                 control::checkpoint);
+        if (extensions == null)
+            extensions = new CdsExportHistoryExtensions(index, control::checkpoint);
         var result =
                 nativeHistory == null
                         ? choose(
@@ -294,7 +297,10 @@ public final class CdsExportHistoryFieldReconciler {
                                 source.sourceFields(),
                                 index.sourceManifestSha256(),
                                 address,
-                                control::checkpoint)
+                                control::checkpoint,
+                                false,
+                                extensions.verified(patient, category, address, checked, current,
+                                        fields, source, values, control::checkpoint))
                         : reconcileNative(
                                 patient,
                                 category,
@@ -391,7 +397,8 @@ public final class CdsExportHistoryFieldReconciler {
                         manifest,
                         address,
                         checkpoint,
-                        true);
+                        true,
+                        Map.of());
         if (guard.fields().values().stream()
                 .anyMatch(
                         f ->
@@ -508,7 +515,7 @@ public final class CdsExportHistoryFieldReconciler {
         return carried;
     }
 
-    private static String text(
+    static String text(
             CdsExportRetainedSectionWriter.Values values,
             CdsExportRetainedFieldDto field,
             Runnable checkpoint)
@@ -557,7 +564,8 @@ public final class CdsExportHistoryFieldReconciler {
                 manifest,
                 address,
                 checkpoint,
-                false);
+                false,
+                Map.of());
     }
 
     private Result choose(
@@ -574,7 +582,8 @@ public final class CdsExportHistoryFieldReconciler {
             String manifest,
             String address,
             Runnable checkpoint,
-            boolean nativeContext)
+            boolean nativeContext,
+            Map<String, String> projections)
             throws IOException {
         checkpoint.run();
         var note = current.note().value();
@@ -715,6 +724,7 @@ public final class CdsExportHistoryFieldReconciler {
                 baseline,
                 dateChanged,
                 nativeContext && (category == CdsCategory.CLINICAL_NOTES || dateChanged),
+                projections,
                 decisions,
                 checkpoint);
         checkIssues(
@@ -743,6 +753,7 @@ public final class CdsExportHistoryFieldReconciler {
             Map<String, CdsNativeRowState> baseline,
             boolean dateChanged,
             boolean nativeDate,
+            Map<String, String> projections,
             Map<CdsExportNativeFieldKeyDto, CdsExportFieldAssessmentDto> decisions,
             Runnable checkpoint)
             throws IOException {
@@ -800,6 +811,13 @@ public final class CdsExportHistoryFieldReconciler {
             var fields = new CdsExportNativeFieldAssessments(row, decisions);
             fields.operational("id", "EXACT_NATIVE_EXTENSION_IDENTITY");
             fields.operational("note_id", "EXACT_CURRENT_REVISION_PARENT");
+            String projection = projections.get(id);
+            if (projection != null) {
+                for (String column : List.of("key_val", "value", "date_value"))
+                    fields.set(column, Outcome.MAPPED, projection,
+                            "VERIFIED_UNCHANGED_IMPORTED_CPP_EXTENSION");
+                continue;
+            }
             boolean preserved =
                     expected.containsKey(name)
                             && seen.add(name)

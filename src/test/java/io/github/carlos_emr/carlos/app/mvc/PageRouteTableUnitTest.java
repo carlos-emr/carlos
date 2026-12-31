@@ -203,6 +203,9 @@ class PageRouteTableUnitTest {
         if (handler.hasMethodAnnotation(BarePage.class)) {
             flags.add("bare");
         }
+        if (handler.hasMethodAnnotation(NoHead.class)) {
+            flags.add("no-head");
+        }
         if (takesFiles(handler)) {
             flags.add("uploads");
         }

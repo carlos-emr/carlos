@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportController.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 2700,
-    "lines": 85.33604887983707,
-    "instructions": 86.37339055793991,
-    "branches": 100.0,
-    "sourceBlob": "aa5310d8aa7688d2fa2b1e24fb598bb419e66cfc"
-  },
-  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportController.java"
 }

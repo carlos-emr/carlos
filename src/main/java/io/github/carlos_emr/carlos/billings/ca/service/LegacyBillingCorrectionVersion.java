@@ -95,11 +95,13 @@ public final class LegacyBillingCorrectionVersion {
 
     /** Length-prefixed, so no field's text can be read as a boundary between two fields. */
     private static void appendField(StringBuilder state, Object field) {
-        String text = field instanceof Date date ? Long.toString(date.getTime()) : field == null ? null : field.toString();
-        if (text == null) {
+        if (field == null) {
             state.append("-;");
-        } else {
-            state.append(text.length()).append(':').append(text).append(';');
+            return;
         }
+        // The persisted fields include JDBC dates and times. Their toInstant() is unsupported.
+        // Keep the epoch milliseconds used by existing review forms.
+        String text = field instanceof Date date ? Long.toString(date.getTime()) : field.toString();
+        state.append(text.length()).append(':').append(text).append(';');
     }
 }

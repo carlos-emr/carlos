@@ -48,6 +48,7 @@ import java.util.Set;
  */
 public final class CdsExportDataSummaryRegistry {
     private static final String FORM_ID_COLUMN = "form_id";
+    public static final String ENGINE_REVISIONS = "native_form_revision";
     private static final String ROURKE_2017_TABLE = "formRourke2017";
 
     /** One exported record kind: its SubClass label and its CDS 5.2 ReportClass. */
@@ -301,15 +302,27 @@ public final class CdsExportDataSummaryRegistry {
         return rule;
     }
 
+    /** Only reviewed original form tables share the numeric record and ledger contract. */
+    public static boolean formRoot(String table) {
+        return FORMS.contains(table);
+    }
+
+    /** Include empty relations so an uncaptured table cannot look like an unanswered question. */
+    public static List<String> formChildren(String table) {
+        return RULES.values().stream()
+                .filter(rule -> rule.links().stream().anyMatch(link -> link.parent().equals(table)))
+                .map(Rule::table).toList();
+    }
+
     private static Map<String, Rule> rules() {
         var rules = new LinkedHashMap<String, Rule>();
         for (String form : FORMS)
             root(rules, form, Kind.ENCOUNTER_FORM, true, new Event("formCreated", null), Map.of());
         // Forms of the generic engine: the revisions of one record are numbered together.
         rules.put(
-                "native_form_revision",
+                ENGINE_REVISIONS,
                 new Rule(
-                        "native_form_revision",
+                        ENGINE_REVISIONS,
                         Kind.ENCOUNTER_FORM,
                         true,
                         List.of(),
@@ -322,7 +335,7 @@ public final class CdsExportDataSummaryRegistry {
                 Kind.ENCOUNTER_FORM,
                 null,
                 new Link(
-                        "native_form_revision",
+                        ENGINE_REVISIONS,
                         List.of("demographic_no", "revision_id"),
                         List.of("demographic_no", "revision_id"),
                         null));

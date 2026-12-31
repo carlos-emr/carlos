@@ -141,11 +141,9 @@ public class DemographicSetsDaoImpl extends AbstractDaoImpl<DemographicSets> imp
 
     @Override
     public List<String> findSetNames() {
-        String sql = "select distinct(x.name) from DemographicSets x";
-        Query query = entityManager.createQuery(sql);
-        @SuppressWarnings("unchecked")
-        List<String> results = query.getResultList();
-        return results;
+        // DISTINCT follows the site's collation. Keep names differing by case or accent selectable.
+        return entityManager.createQuery("select x.name from DemographicSets x", String.class)
+                .getResultList().stream().distinct().toList();
     }
 
     @Override

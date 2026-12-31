@@ -72,7 +72,10 @@ public final class CdsExportDeliveryComposer {
     public static final String PARTS_PROFILE = "tar-cms-aes256gcm-rsa-oaep-sha256-v2";
 
     /** Every delivery profile this build writes and a retained artifact may carry. */
-    public static final java.util.Set<String> PROFILES = java.util.Set.of(PROFILE, PARTS_PROFILE);
+    public static final String PASSWORD_PROFILE = "zip-aes256-password-v1";
+    public static final String PLAIN_PROFILE = "zip-unprotected-v1";
+    public static final java.util.Set<String> PROFILES =
+            java.util.Set.of(PROFILE, PARTS_PROFILE, PASSWORD_PROFILE, PLAIN_PROFILE);
 
     /**
      * The largest ZIP delivered as one CMS object: half of what one AES-GCM message can carry, so
@@ -319,6 +322,44 @@ public final class CdsExportDeliveryComposer {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    /** The private store still encrypts both ZIP variants at rest. Only a pinned, acknowledged
+     * unprotected delivery may use the plain path. No intermediate plaintext file is created. */
+    static CdsExportDeliveryDto zip(InputStream validatedZip, OutputStream target, String fingerprint,
+                                    long length, String sha256, String choice, char[] password,
+                                    Runnable checkpoint) throws IOException {
+        boolean protectedZip = CdsExportClinicSettings.PASSWORD.equals(choice);
+        if (protectedZip ? password == null || password.length < 32
+                : !CdsExportClinicSettings.UNPROTECTED.equals(choice) || password != null)
+            throw new IOException("CDS_EXPORT_DELIVERY_INPUT_INVALID");
+        var counted = new CountingOutput(target, checkpoint);
+        var input = new java.security.DigestInputStream(validatedZip, sha256());
+        long bytes;
+        if (protectedZip) {
+            try (var zip = new net.lingala.zip4j.io.outputstream.ZipOutputStream(counted, password)) {
+                var entry = new net.lingala.zip4j.model.ZipParameters();
+                entry.setFileNameInZip("cds-export.zip");
+                entry.setCompressionMethod(net.lingala.zip4j.model.enums.CompressionMethod.STORE);
+                entry.setEntrySize(length);
+                entry.setEncryptFiles(true);
+                entry.setEncryptionMethod(net.lingala.zip4j.model.enums.EncryptionMethod.AES);
+                entry.setAesKeyStrength(net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256);
+                zip.putNextEntry(entry);
+                bytes = input.transferTo(zip);
+                zip.closeEntry();
+            } finally {
+                java.util.Arrays.fill(password, (char) 0);
+            }
+        } else {
+            bytes = input.transferTo(counted);
+        }
+        byte[] actual = input.getMessageDigest().digest();
+        if (bytes != length || sha256 == null || !sha256.matches("[0-9a-f]{64}")
+                || !MessageDigest.isEqual(actual, HexFormat.of().parseHex(sha256))) changed();
+        String digest = HexFormat.of().formatHex(actual);
+        return new CdsExportDeliveryDto(protectedZip ? PASSWORD_PROFILE : PLAIN_PROFILE,
+                fingerprint, digest, length, HexFormat.of().formatHex(counted.digest.digest()), counted.bytes);
     }
 
     private static final class CountingOutput extends FilterOutputStream {

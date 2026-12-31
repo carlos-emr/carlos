@@ -45,10 +45,13 @@ test('the table gives every address with its controller, methods and answers', (
 test('an address can have a handler for showing and one for saving, with answers without a name', () => {
   const rows = Array.from({ length: FEWEST_ROUTES }, (_, i) => `/page${i}\tGET,POST\ta.B#show\tsign-in\t-`);
   const routes = pageRoutes([...rows,
+    '/limited\tGET\ta.X#show\tsign-in no-head\t-',
     '/x\tGET\ta.X#show\tright:_x,_y:r\tview:/WEB-INF/jsp/x.jsp',
     '/x\tPOST\ta.X#save\tright:_x:w\tredirect:/x?id=* view:/WEB-INF/jsp/x.jsp'].join('\n'));
 
   assert.equal(pageRoute('/x', routes, 'HEAD').handler, 'show');
+  assert.equal(pageRoute('/limited', routes, 'GET').handler, 'show');
+  assert.throws(() => pageRoute('/limited', routes, 'HEAD'), /no controller answers \/limited/);
   const save = pageRoute('/x', routes, 'POST');
   assert.deepEqual([save.answers, save.outcomes, save.pages, save.flags],
     [['redirect:/x?id=*', 'view:/WEB-INF/jsp/x.jsp'], {}, ['/WEB-INF/jsp/x.jsp'], ['right:_x:w']]);
@@ -83,6 +86,13 @@ for (const [mistake, row, expected] of [
   ['a page that does not exist', '/show\tGET\ta.Show#show\t-\tx=view:/WEB-INF/gone.jsp', /no such page \/WEB-INF\/gone\.jsp/],
   ['an answer nobody can read', '/show\tGET\ta.Show#show\t-\tx=jump:/show', /cannot read the outcome x=jump:\/show/],
   ['an address listed twice', '/show\tGET,POST\ta.Show#show\t-\t-\n/show\tHEAD\ta.Show#show\t-\t-', /\/show: listed twice for GET/],
+  ['separate GET and HEAD handlers', '/show\tGET\ta.Show#show\tsign-in no-head\t-\n/show\tHEAD\ta.Show#show\t-\t-', null],
+  ['a duplicate GET despite no-head', '/show\tGET\ta.Show#show\tno-head\t-\n/show\tGET\ta.Show#show\t-\t-',
+    /\/show: listed twice for GET/],
+  ['a duplicate explicit HEAD', '/show\tHEAD\ta.Show#show\t-\t-\n/show\tHEAD\ta.Show#show\t-\t-',
+    /\/show: listed twice for HEAD/],
+  ['no-head on a write', '/show\tPOST\ta.Show#show\tno-head\t-', /\/show: no-head belongs only on GET/],
+  ['no-head on a shared handler', '/show\tGET,POST\ta.Show#show\tno-head\t-', /\/show: no-head belongs only on GET/],
   ['a broken row', '/show GET', /routes\.tsv:1: not a row/],
 ]) {
   test(`the check of the table reports ${mistake}`, (t) => {

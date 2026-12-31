@@ -433,19 +433,9 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
                         "2026-01-01", "9999-12-31", false, "3,color:red;", "10.00", "90.00"));
         AddEditServiceCodeViewModel page = assembler.assemble(addReq, null, refusal);
 
-        assertThat(page.getAlert()).isEqualTo("danger");
-        assertThat(page.getMessage()).contains("The selected Service Code has an entry for this Issue Date.");
-        assertThat(page.getAction()).isEqualTo("editA003A");
-        assertThat(page.getCodes()).containsExactly(Map.entry("42", "2026-01-01"));
-        // The JSP selects the submitted row ID.
-        Properties rendered = page.getProp();
-        assertThat(rendered.getProperty("billingservice_date")).isEqualTo("2026-01-01");
-        assertThat(rendered.getProperty("displaystyle")).isEqualTo("3");
-        assertThat(rendered.getProperty("value")).isEmpty();
-        assertThat(rendered.getProperty("percentage")).isEqualTo("0.50");
-        assertThat(rendered.getProperty("min")).isEqualTo("10.00");
-        assertThat(rendered.getProperty("max")).isEqualTo("90.00");
+        assertSameDateRefusal(page);
         verify(billingPercLimitDao, never()).persist(any(BillingPercLimit.class));
+        Properties rendered = page.getProp();
         String postedRowId = rendered.getProperty("billingservice_no");
 
         // The next Save posts what the page rendered.
@@ -472,6 +462,20 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         assertThat(stored.getValue().getMax()).isEqualTo("90.00");
         assertThat(MyDateFormat.getMyStandardDate(stored.getValue().getEffective_date())).isEqualTo("2026-01-01");
         verify(billingPercLimitDao, never()).merge(any(BillingPercLimit.class));
+    }
+
+    private static void assertSameDateRefusal(AddEditServiceCodeViewModel page) {
+        assertThat(page.getAlert()).isEqualTo("danger");
+        assertThat(page.getMessage()).contains("The selected Service Code has an entry for this Issue Date.");
+        assertThat(page.getAction()).isEqualTo("editA003A");
+        assertThat(page.getCodes()).containsExactly(Map.entry("42", "2026-01-01"));
+        Properties rendered = page.getProp();
+        assertThat(rendered.getProperty("billingservice_date")).isEqualTo("2026-01-01");
+        assertThat(rendered.getProperty("displaystyle")).isEqualTo("3");
+        assertThat(rendered.getProperty("value")).isEmpty();
+        assertThat(rendered.getProperty("percentage")).isEqualTo("0.50");
+        assertThat(rendered.getProperty("min")).isEqualTo("10.00");
+        assertThat(rendered.getProperty("max")).isEqualTo("90.00");
     }
 
     /**

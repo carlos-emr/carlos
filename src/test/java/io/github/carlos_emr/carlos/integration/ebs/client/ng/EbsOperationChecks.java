@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Observable outcomes for Ontario SOAP clients using the existing Ministry-generated ports. */
 final class EbsOperationChecks {
-    /** Guard against the empty HCV requests, overlong MUID and missing result rows accepted by JAXB alone. */
+    /** Exercise schema constraints that the JAXB bindings alone do not enforce. */
     static void rejectMalformedXml() throws Exception {
         var doc = EbsHttpsTestFixture.parse("""
                 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
@@ -42,13 +42,23 @@ final class EbsOperationChecks {
                 """.getBytes(StandardCharsets.UTF_8));
         var request = (Element) doc.getElementsByTagNameNS("http://hcv.health.ontario.ca/", "validate").item(0);
         EbsFixtureContracts.validateRequest(request, Map.of());
-        for (var field : Map.of("ServiceUserMUID", "fixture-service", "healthNumber", "abc", "requests", "").entrySet()) {
+        for (var field : Map.of("ServiceUserMUID", "fixture-service", "healthNumber", "abc", "requests", "",
+                "versionCode", "ABC", "SoftwareConformanceKey", "x".repeat(37), "AuditId", "x".repeat(129)).entrySet()) {
             var malformed = (org.w3c.dom.Document) doc.cloneNode(true);
             malformed.getElementsByTagName(field.getKey()).item(0).setTextContent(field.getValue());
             var operation = (Element) malformed.getElementsByTagNameNS(request.getNamespaceURI(), "validate").item(0);
             assertThatThrownBy(() -> EbsFixtureContracts.validateRequest(operation, Map.of()))
                     .as(field.getKey()).isInstanceOf(SAXException.class);
         }
+        var download = doc.createElementNS("http://edt.health.ontario.ca/", "edt:download");
+        for (int i = 1; i <= 5; i++) {
+            download.appendChild(doc.createElement("resourceIDs")).setTextContent(Integer.toString(i));
+        }
+        EbsFixtureContracts.validateRequest(download, Map.of());
+        download.appendChild(doc.createElement("resourceIDs")).setTextContent("6");
+        assertThatThrownBy(() -> EbsFixtureContracts.validateRequest(download, Map.of()))
+                .as("more than five download IDs").isInstanceOf(SAXException.class);
+
         var binding = JAXBContext.newInstance(ca.ontario.health.edt.ObjectFactory.class,
                 ca.ontario.health.hcv.ObjectFactory.class);
         for (var op : List.of("validate", "download")) {

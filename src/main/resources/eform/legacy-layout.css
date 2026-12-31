@@ -10,6 +10,11 @@
     }
     :where(input:not([type=image i]), textarea) { box-sizing: border-box; }
     :where(form) { margin-block-end: 1em; }
+    /* The PDF renderer measures the canvas box. Baseline alignment reserves
+       space below it and can push a signature at the bottom onto a new sheet. */
+    @media print {
+        :where(html:has(#eform-browser-pdf-page-size) canvas.jSignature) { vertical-align: top; }
+    }
     :where(img[align=left i]) { margin-right: 3px; }
     :where(img[align=right i]) { margin-left: 3px; }
 }

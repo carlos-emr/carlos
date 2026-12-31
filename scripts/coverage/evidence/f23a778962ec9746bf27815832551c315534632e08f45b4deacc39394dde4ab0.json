@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d0270168699e6fa0c8fb6f93d754b1ec1dc5c54a",
+  "comparisonSha256": "f9e686f34301c1af155a4971b65eeb4b33fe2a83d5289a9fece64efe9c71e1c9",
+  "baselineCommit": "a56c4e0ed25ae21e5f7c2e46de188f4b62c827b6",
+  "baselineSourceTree": "d0270168699e6fa0c8fb6f93d754b1ec1dc5c54a",
+  "baselineReportSha256": "421e7eccbb8773b5ef5f5c2b766f7f6a269fa8a2ec133cd3be6a9b3e6b1fc473",
+  "baselineLane": "Focused JDK 25 Ontario CDS chart and native form tests (2315 passed, zero skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java": {
+      "executableLines": 479,
+      "lines": 93.94572025052192,
+      "instructions": 93.4119560797072,
+      "branches": 72.89473684210526,
+      "sourceBlob": "63b8ceb2e3d673f6d810aaa406bc1b542611c25b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/assembler/CdsExportViewModelAssembler.java": {
+      "executableLines": 27,
+      "lines": 96.29629629629629,
+      "instructions": 93.82716049382717,
+      "branches": 83.33333333333333,
+      "sourceBlob": "ab1202adeb1f6fcc847c37765b61c0c15d13484e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "96d4c69a0a6b39297b74f64a79683837ab287da3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportArtifactContextDto.java": {
+      "executableLines": 21,
+      "lines": 85.71428571428571,
+      "instructions": 92.10526315789474,
+      "branches": 51.515151515151516,
+      "sourceBlob": "1091e85b7e39e7438029d9daadce7188fd04145a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCapturedTableDto.java": {
+      "executableLines": 73,
+      "lines": 95.89041095890411,
+      "instructions": 93.37349397590361,
+      "branches": 71.52777777777777,
+      "sourceBlob": "d2d166a93d36b5916b1179e0a58a3bfdc9430a74"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportNativeCaptureDto.java": {
+      "executableLines": 29,
+      "lines": 75.86206896551724,
+      "instructions": 83.09859154929578,
+      "branches": 52.77777777777778,
+      "sourceBlob": "6d9d4a5a647eec504292052987fdac70cf49c479"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAccessService.java": {
+      "executableLines": 602,
+      "lines": 80.06644518272425,
+      "instructions": 79.61460446247465,
+      "branches": 69.95412844036697,
+      "sourceBlob": "f501aba10c2fb559490f923de5e0547853db1802"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportArtifactService.java": {
+      "executableLines": 262,
+      "lines": 66.03053435114504,
+      "instructions": 63.29113924050633,
+      "branches": 51.08695652173913,
+      "sourceBlob": "290513bfec0475bd445c6c37bbb7dff67589b934"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartFingerprints.java": {
+      "executableLines": 90,
+      "lines": 74.44444444444444,
+      "instructions": 68.09815950920246,
+      "branches": 71.42857142857143,
+      "sourceBlob": "ea554ec04f47ebd24bf818e525b9be7d3a366855"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartInputs.java": {
+      "executableLines": 18,
+      "lines": 22.22222222222222,
+      "instructions": 18.75,
+      "branches": 12.5,
+      "sourceBlob": "c7568d437025cc156620e65a3398a9e8c242abbd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportClinicSettings.java": {
+      "executableLines": 54,
+      "lines": 72.22222222222223,
+      "instructions": 78.328173374613,
+      "branches": 48.0,
+      "sourceBlob": "d838267c3ee0b643a18be58097442bcecb20047e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConfigurationService.java": {
+      "executableLines": 88,
+      "lines": 82.95454545454545,
+      "instructions": 85.29411764705883,
+      "branches": 69.6969696969697,
+      "sourceBlob": "e12f97a2136ac3d25c144b252c1832ebbfe47b92"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryOccurrenceService.java": {
+      "executableLines": 714,
+      "lines": 60.78431372549019,
+      "instructions": 60.15646828723107,
+      "branches": 50.0,
+      "sourceBlob": "6074feaf4297123344268fc137a6c45d98f0231c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPdfService.java": {
+      "executableLines": 272,
+      "lines": 95.95588235294117,
+      "instructions": 95.30315969257045,
+      "branches": 82.48587570621469,
+      "sourceBlob": "f0aaed41e4fff63483c2a020c298cf590f22d62e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java": {
+      "executableLines": 214,
+      "lines": 99.06542056074767,
+      "instructions": 99.44258639910814,
+      "branches": 94.11764705882354,
+      "sourceBlob": "15355ddcc696d1d48ca78e9c87db2751ec58049e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummarySourceReader.java": {
+      "executableLines": 78,
+      "lines": 80.76923076923077,
+      "instructions": 77.75,
+      "branches": 63.888888888888886,
+      "sourceBlob": "1d6854601d71534478c6cf20f25b53eebcf80837"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposer.java": {
+      "executableLines": 183,
+      "lines": 92.89617486338798,
+      "instructions": 91.95544554455445,
+      "branches": 65.21739130434783,
+      "sourceBlob": "328e57f4e51ee60a36426063a4810a3015465afa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryService.java": {
+      "executableLines": 104,
+      "lines": 83.65384615384616,
+      "instructions": 83.97129186602871,
+      "branches": 51.92307692307692,
+      "sourceBlob": "2b52164c0f99ae247ff4482087a3bef202f654e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyService.java": {
+      "executableLines": 128,
+      "lines": 89.0625,
+      "instructions": 92.19600725952813,
+      "branches": 59.63855421686747,
+      "sourceBlob": "b51ea6922e7b15809f2a0deb3fe21fbfbbec4cf8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposer.java": {
+      "executableLines": 72,
+      "lines": 80.55555555555556,
+      "instructions": 75.64102564102564,
+      "branches": 66.25,
+      "sourceBlob": "4b1ca792582acd16bb5d402dcc183c27b0c4ae3b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java": {
+      "executableLines": 126,
+      "lines": 96.03174603174604,
+      "instructions": 93.37899543378995,
+      "branches": 86.36363636363636,
+      "sourceBlob": "7d1e97adea243920a2a7a50b677a6699e47ebed9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImplementationIdentityService.java": {
+      "executableLines": 93,
+      "lines": 93.54838709677419,
+      "instructions": 91.45496535796767,
+      "branches": 63.23529411764706,
+      "sourceBlob": "0b62cdf93e56c9dde07eb8a3950ce45997473a61"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerService.java": {
+      "executableLines": 1242,
+      "lines": 16.666666666666668,
+      "instructions": 14.640242813783253,
+      "branches": 6.720430107526882,
+      "sourceBlob": "c32978c14b3eaf27589688c07b469512cc7b56ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeCaptureService.java": {
+      "executableLines": 712,
+      "lines": 65.73033707865169,
+      "instructions": 63.506658211794544,
+      "branches": 48.59550561797753,
+      "sourceBlob": "9c2e7781435db243ae783e66375708b70b155259"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeSourceReader.java": {
+      "executableLines": 20,
+      "lines": 90.0,
+      "instructions": 90.0,
+      "branches": 75.0,
+      "sourceBlob": "2ea774c05ec8ae80317b9be38390f398e9fe15b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportDownload2Action.java": {
+      "executableLines": 48,
+      "lines": 81.25,
+      "instructions": 77.8409090909091,
+      "branches": 50.0,
+      "sourceBlob": "f07a74dfabc6e4eb0450fcc3b334c858add046eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportSettings2Action.java": {
+      "executableLines": 53,
+      "lines": 90.56603773584905,
+      "instructions": 91.45299145299145,
+      "branches": 57.142857142857146,
+      "sourceBlob": "65a0d90cfc3375b651b94c0a233fd7fc2f1fef59"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ExportPatientSets.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 96.96969696969697,
+      "branches": 66.66666666666667,
+      "sourceBlob": "8a0361b40e90d663c1f6877389491216fc0a06f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/SubmitCdsExport2Action.java": {
+      "executableLines": 58,
+      "lines": 93.10344827586206,
+      "instructions": 94.90196078431373,
+      "branches": 78.57142857142857,
+      "sourceBlob": "f1ab320cf31eb101416f255af4b6f5c2caefe692"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ViewCdsExport2Action.java": {
+      "executableLines": 28,
+      "lines": 64.28571428571429,
+      "instructions": 55.2,
+      "branches": 20.0,
+      "sourceBlob": "101cfbccbc968938c64703fb5b0527e521a45590"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/DefaultPackageCompiler.java": {
+      "executableLines": 237,
+      "lines": 99.57805907172995,
+      "instructions": 98.89724310776943,
+      "branches": 94.89795918367346,
+      "sourceBlob": "5e961f35556a65062fe5b9915ff2f5c6060ab9f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/ExportCompiler.java": {
+      "executableLines": 34,
+      "lines": 97.05882352941177,
+      "instructions": 90.36144578313252,
+      "branches": 78.125,
+      "sourceBlob": "6a3b2dafe456176bc0bcd8757a3a080afd8ae373"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/RegistrationCompiler.java": {
+      "executableLines": 131,
+      "lines": 98.47328244274809,
+      "instructions": 96.10778443113773,
+      "branches": 87.73584905660377,
+      "sourceBlob": "2057baa66a8c294eff960a0e9780cf53b29edc64"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CapturedReportService.java": {
+      "executableLines": 99,
+      "lines": 100.0,
+      "instructions": 92.94436906377204,
+      "branches": 70.53571428571429,
+      "sourceBlob": "703f2f401749dde0d9f6355188d2f09c1535f0b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/OutsideFormExport.java": {
+      "executableLines": 60,
+      "lines": 88.33333333333333,
+      "instructions": 79.71830985915493,
+      "branches": 60.294117647058826,
+      "sourceBlob": "8bfa27626ea47f9be29fbabc46f6048bb31b7b55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/ExportFormat.java": {
+      "executableLines": 3,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3c9b8e8d7d03f4374ba3cf72e30039e4eca588af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/FormPlan.java": {
+      "executableLines": 54,
+      "lines": 81.48148148148148,
+      "instructions": 90.59080962800876,
+      "branches": 68.75,
+      "sourceBlob": "9e0dec9fe956ecf3aa1ec541fb4a82c39afd8b41"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/Registration.java": {
+      "executableLines": 24,
+      "lines": 100.0,
+      "instructions": 97.7859778597786,
+      "branches": 87.5,
+      "sourceBlob": "48e17980ceaa6314c62d50ff6a675ed7e9323ba6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/report/AnswerTables.java": {
+      "executableLines": 120,
+      "lines": 95.0,
+      "instructions": 93.50348027842227,
+      "branches": 84.21052631578948,
+      "sourceBlob": "cde228349aecdb0074ff0765008411a30fd9c710"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/report/PdfReportRenderer.java": {
+      "executableLines": 197,
+      "lines": 95.93908629441624,
+      "instructions": 96.34433962264151,
+      "branches": 93.43434343434343,
+      "sourceBlob": "2aa92c94e2f69c0541f005136ce9ec118f07f35d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecord.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ffe07a04c8070ff24d84b116e3ca0e481779e69a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReader.java": {
+      "executableLines": 65,
+      "lines": 93.84615384615384,
+      "instructions": 90.5241935483871,
+      "branches": 63.513513513513516,
+      "sourceBlob": "0651ca137c5a01a6f00de18ea26cb06e84de4c86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/ExportForms2Action.java": {
+      "executableLines": 125,
+      "lines": 55.2,
+      "instructions": 52.332361516034986,
+      "branches": 37.5,
+      "sourceBlob": "5d700ce91edd2fd57ef07b2241933e135b53852c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposer.java": {
+      "executableLines": 81,
+      "lines": 100.0,
+      "instructions": 99.84227129337539,
+      "branches": 92.5925925925926,
+      "sourceBlob": "28864fd4d914ea8b9edcbfa52f8398a8873dfafc"
+    }
+  }
+}

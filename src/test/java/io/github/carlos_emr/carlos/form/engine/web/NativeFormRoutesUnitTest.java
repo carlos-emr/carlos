@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -113,7 +114,9 @@ class NativeFormRoutesUnitTest {
 
     private Exchange export(String... parameters) throws Exception {
         Exchange exchange = Exchange.get("/form/nativeExport", parameters);
-        assertThat(new NativeFormExportController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
+        new NativeFormExportController(forms, audit).nativeExport(exchange.request, exchange.response);
+        assertThat(exchange.response.getForwardedUrl()).isNull();
+        assertThat(exchange.response.getRedirectedUrl()).isNull();
         return exchange;
     }
 
@@ -283,7 +286,7 @@ class NativeFormRoutesUnitTest {
     void shouldHideAFailure_fromTheBrowserAndKeepAnswersOutOfTheLog() throws Exception {
         when(forms.save(any(), any(), any())).thenThrow(new IllegalStateException("SECRET-ANSWER"));
 
-        try (LogCapture log = LogCapture.forLogger(FormRouteController.class)) {
+        try (LogCapture log = LogCapture.forLogger(NativeFormResponse.class)) {
             Exchange exchange = save(SAVE);
 
             assertRefused(exchange, 500, "failed");
@@ -522,6 +525,32 @@ class NativeFormRoutesUnitTest {
     }
 
     // Export
+
+    @Test
+    void shouldSendARecordDirectly_onlyForASignedInRead() throws Exception {
+        StoredRecord record = WebFixture.record(plan, new Answers(Map.of("closing", Answer.of("x")), Map.of()));
+        when(forms.export(any(), eq("fake-visit"), eq(12), eq(41), eq(null))).thenReturn(new ExportedForm(plan, record, WebFixture.ZONE));
+        String route = "/form/nativeExport";
+        try (var pages = PageServletFixture.with(NativeFormExportController.class, () -> new NativeFormExportController(forms, audit))) {
+            assertThat(pages.send(pages.request("GET", route)).getStatus()).isEqualTo(403);
+            var refused = pages.send(pages.signedIn("POST", route));
+            assertThat(refused.getStatus()).isEqualTo(405);
+            assertThat(refused.getHeader("Allow")).isEqualTo("GET, HEAD");
+            verifyNoInteractions(forms, audit);
+
+            var get = pages.signedIn("GET", route);
+            get.addParameter("form", "fake-visit");
+            get.addParameter("demographic_no", "12");
+            get.addParameter("formId", "41");
+            var file = pages.send(get);
+            assertThat(file.getStatus()).isEqualTo(200);
+            assertThat(file.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"fake-visit-41.json\"");
+            assertThat(file.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(file.getForwardedUrl()).isNull();
+            assertThat(file.getContentAsString()).contains("QuestionnaireResponse");
+            verify(forms).export(any(), eq("fake-visit"), eq(12), eq(41), eq(null));
+        }
+    }
 
     @Test
     void shouldExportOneSavedRecord_readOnly() throws Exception {

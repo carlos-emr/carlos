@@ -5,7 +5,7 @@
   "exclusion": {
     "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
     "tests": [
-      "PhoneReviewControllerUnitTest",
+      "PhoneReview2ActionUnitTest",
       "PhoneReviewViewModelAssemblerUnitTest"
     ]
   },

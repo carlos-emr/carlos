@@ -21,30 +21,30 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
-import java.util.Set;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.GetMapping;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Set;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /** GET page composition never performs export source work. */
-@PageController
-public class ViewCdsExportController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient CdsExportWebService web;
-    private final transient CdsExportViewModelAssembler assembler;
+@Controller
+public final class ViewCdsExportController {
+    private final ExportPatientSets sets;
+    private final SecurityInfoManager securityInfoManager;
+    private final CdsExportWebService web;
+    private final CdsExportViewModelAssembler assembler;
 
     public ViewCdsExportController(
             CdsExportWebService web,
             CdsExportViewModelAssembler assembler,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager,
+            ExportPatientSets sets) {
+        this.sets = sets;
         this.web = web;
         this.assembler = assembler;
         this.securityInfoManager = securityInfoManager;
@@ -52,13 +52,24 @@ public class ViewCdsExportController extends PageSupport {
 
     @GetMapping("/form/cdsExport")
     @RequiresPrivilege("_demographic")
-    @Outcome(view = "/WEB-INF/jsp/demographic/demographicCdsExport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model) throws Exception {
         var actor = web.authorize(request, securityInfoManager);
         web.parameters(request, Set.of("runId"), true);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        request.setAttribute("model", assembler.assemble(actor));
-        return SUCCESS;
+        var clinic = assembler.clinic();
+        if (clinic != null && clinic.managed()) {
+            model.addAttribute("managed", true);
+            model.addAttribute("mayConfigure", securityInfoManager.hasPrivilege(actor, "_admin", "w", (String) null));
+            var policy = clinic.current();
+            if (policy != null) {
+                model.addAttribute("hasCertificate", !policy.certificate().isEmpty());
+                model.addAttribute("allowUnprotected", policy.allowUnprotected());
+                model.addAttribute("recipientName", policy.recipient());
+            }
+        }
+        model.addAttribute("patientSets", sets.names());
+        model.addAttribute("model", assembler.assemble(actor));
+        return "demographic/demographicCdsExport";
     }
 }

@@ -926,39 +926,34 @@ uses `grantEpisodeModule` to grant the test login's provider number access for t
 run and restores or removes each provider row during cleanup. No manual role-wide
 grant is needed; see `scripts/lib/episode-module-access.js`.
 
-`cds-export-lab-documents-playwright-checks.js` (#3946) needs one more
-fixture, and it deliberately does **not** relax the package's
-`demographic.export.encryptedOnly=true` default: it gives the install a PGP
-recipient instead. A fresh install has no PGP (`PGP_BIN` names a nonexistent
-`/usr/bin/pgpgpg`), so without this the export page warns, the action refuses
-every export, and the check SKIPs naming this fixture. `PGPEncrypt` runs
-`PGP_BIN PGP_CMD FILE PGP_KEY` with only `PGP_ENV` in the environment and
-expects `FILE.pgp` (the PGP 2 convention); the wrapper below maps that onto
-GnuPG. The key is a throwaway validation key, never an operator's.
+For `cds-export-lab-documents` (#3946) and `cds-export-patient-sections`,
+use a disposable installation with the [CDS managed settings](../cds-export-operator-guide.md#start-on-a-new-debian-installation).
+Enter fictitious sender, clinic, contact and recipient details. Keep password
+protection selected, enable chart exports and verify the worker is running.
+Use a provider with chart export rights and access to the synthetic chart.
+The lab check also requires `_lab_sensitive` read access. Run the checks
+exclusively because they create appointments on the provider's day sheet.
 
-```bash
-lxc exec carlos-test -- bash -c '
-  set -e
-  apt-get install -y gnupg libxml2-utils
-  G=/var/lib/carlos-emr/export-gnupg
-  install -d -o carlos -g carlos -m 0700 "$G"
-  runuser -u carlos -- gpg --homedir "$G" --batch --passphrase "" \
-      --quick-gen-key "CARLOS Export Validation <export-validation@carlos.invalid>" default default never
-  printf "%s\n" "#!/bin/sh" \
-    "# PGP 2-style front end for GnuPG: carlos-export-pgp -e FILE RECIPIENT -> FILE.pgp" \
-    "[ \"\$1\" = -e ] && [ -n \"\$2\" ] && [ -n \"\$3\" ] || exit 2" \
-    "exec /usr/bin/gpg --batch --yes --trust-model always --output \"\$2.pgp\" --recipient \"\$3\" --encrypt \"\$2\"" \
-    > /usr/local/bin/carlos-export-pgp
-  chmod 0755 /usr/local/bin/carlos-export-pgp
-  sed -i "s#^PGP_BIN: .*#PGP_BIN: /usr/local/bin/carlos-export-pgp#;
-          s#^PGP_KEY: .*#PGP_KEY: export-validation@carlos.invalid#;
-          s#^PGP_ENV: .*#PGP_ENV: GNUPGHOME=$G#" /etc/carlos-emr/carlos.properties'
-```
+The disposable Docker wrapper sets `CDS_EXPORT_INITIALIZE_FIXTURE=true`.
+On its loopback test site, the first chart check saves synthetic values in
+an empty settings page through the administrator's session. This requires
+`CARLOS_DISPOSABLE_VM=true` and `EXCLUSIVE=1`. It leaves existing policies
+alone. The enabled test policy lasts until you discard the container.
 
-The keyring sits under `/var/lib/carlos-emr`, the only tree the hardened
-`carlos-emr.service` may write (gpg writes its trust database and lock files
-there). Export `CDS_EXPORT_GNUPGHOME=/var/lib/carlos-emr/export-gnupg` for the
-suite; the check runs as root and decrypts the `.pgp` download with it.
+The checks submit the owned chart, wait for the worker to finish and
+retrieve the password separately. The runner needs a JDK and the installed
+zip4j library to open the AES archive and validate its patient XML. Set
+`CDS_EXPORT_ZIP4J` if the runner uses a different path from
+`/usr/share/carlos-emr/webapp/carlos/WEB-INF/lib/zip4j-2.12.0.jar`.
+Keep the disposable installation private. Job history and audit records
+remain subject to the clinic's retention settings.
+
+For `gap-records-rourke-export`, install and approve the external Rourke
+2009 package with its XML format. Give the test operator access to
+**Administration → Data Management → Export forms** and the saved form.
+The check creates a synthetic patient set and an incomplete pre-tracking
+record. It verifies the field review, then explicitly requests incomplete
+XML and a FHIR R4 copy and checks that both identify the same record.
 
 `rx-unique-medication-list-playwright-checks.js` (#4420) reads a new
 consultation's Current Medications, which the form fills from the chart only
@@ -984,10 +979,15 @@ medication list remains a FAIL. The Docker helper writes this export to
 `/root/suite-env.sh`. Keep the package default off; on an existing manual
 validation install, restore the original property value and restart when done.
 
-Restart once after loading so nothing serves from a pre-load cache:
+Restart once after loading so nothing serves from a pre-load cache. Once CARLOS
+is serving again, repeat the health check. Its live lookup initializes DrugRef
+after the restart. On a cold install this can take longer than the five seconds
+allowed by the browser page's verify request. The Docker helper makes a bounded
+read-only DrugRef call before starting the same browser check.
 
 ```bash
 lxc exec carlos-test -- carlos-ctl restart
+lxc exec carlos-test -- carlos-ctl check
 ```
 
 ### Checks that need their own fixture

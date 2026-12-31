@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "679b9d0fb6a96757cbdb62408c2a0a7804c76355",
+  "comparisonSha256": "254f71694119a9588e4ce57c649e2df22ed31783a3a3ea2b77ee560bb2b84efb",
+  "baselineCommit": "9018ac17f29ceea39766364aedbba821f3de10ca",
+  "baselineSourceTree": "679b9d0fb6a96757cbdb62408c2a0a7804c76355",
+  "baselineReportSha256": "14d2c318f74686f22ce66915c91517cf0c520fde227bc5e7a6554fa1edc2cb3a",
+  "baselineLane": "JDK 25 form export, compiler, report, disclosure and web action tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/OutsideFormExport.java": {
+      "executableLines": 126,
+      "lines": 95.23809523809524,
+      "instructions": 91.46496815286625,
+      "branches": 79.05405405405405,
+      "sourceBlob": "7c9535b0d5bac19f111c8eee57b3a9e3bc4103de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/ExportFormat.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f95c80050dd478992390c51762b290bf16c1d6e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/ExportForms2Action.java": {
+      "executableLines": 149,
+      "lines": 81.20805369127517,
+      "instructions": 76.27118644067797,
+      "branches": 64.70588235294117,
+      "sourceBlob": "ba26518ef7ba3a6d1d5dd6a55de0ea37a82f8dac"
+    }
+  }
+}

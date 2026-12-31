@@ -90,6 +90,21 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
     class UnauthenticatedRouteHandling {
 
         @Test
+        @DisplayName("An expired session on a protected page redirects to sign-in without a logout broadcast")
+        void shouldRedirectToSignIn_whenSessionAlreadyExpired() throws Exception {
+            MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/provider/ViewProviderControl");
+            request.setRequestedSessionId("expired");
+            request.setRequestedSessionIdValid(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/index");
+        }
+
+        @Test
         @DisplayName("should redirect protected browser route when unauthenticated")
         void shouldRedirectProtectedBrowserRoute_whenUnauthenticated()
                 throws ServletException, IOException {

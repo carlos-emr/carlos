@@ -131,7 +131,7 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
+       scripts/ci/fixtures/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExportPageJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java
@@ -150,9 +150,11 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplayControllerUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioTestContracts.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPersistenceUnitTest.java
+       src/test/resources/ebs/fixture/*
        src/test/resources/native-forms/*
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-or-later

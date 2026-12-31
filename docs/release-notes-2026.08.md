@@ -1892,8 +1892,13 @@ regressions from installed, vendor and client qualification still required.
 - The disease registry offers its Excel download only when the list fits
   `configured_report.max_csv_mb` (5 MB by default; narrow the criteria or raise the setting),
   and the download expires 30 minutes after the list was shown (HTTP 410).
-- Rourke 2009 exports made before the upgrade can no longer be downloaded (HTTP 409); make
-  them again.
+- The Rourke 2009 download route returns HTTP 409 for exports made before the upgrade.
+  An authorized operator can regenerate a file from the current chart using the legacy
+  route. Check the records and recipient again. A regenerated file can differ from the
+  original disclosure. The [package XML review](https://github.com/carlos-emr/carlos-forms-rourke/pull/3)
+  remains open. Keep the existing route and its access controls until the comparison
+  and clinic release requirements of [#7672](https://github.com/carlos-emr/carlos/issues/7672)
+  are met.
 - Stored HTML documents open in a sandboxed viewer that runs no script. SVG, XML, XSL, MHTML,
   email (`message/rfc822`) and JavaScript documents download as files instead of opening.
 - An ExcellerisON upload must be an `HL7Messages` file of one or more non-empty `Message`

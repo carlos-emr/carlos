@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D167.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D168.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -222,6 +222,10 @@ D165. The notes panel could show a server error when the demographic service ref
 ## Allergy search categories
 
 D166. In both the Rx and CarlosRx allergy choosers, ticking a category could send a search with no categories selected. Browsers submit `on` for these four checkboxes and the old search recognized only `true`. Both choosers now search the selected brand names, generic names, ingredients or drug classes. The change applies only to these four fields. JSON searches still supply their own criteria. `RxAllergySearchJsonUnitTest` checks the categories sent to DrugRef for each box, combinations, omitted and repeated fields, explicit booleans and JSON.
+
+## Saved form XML
+
+D167. The saved-form XML writer in the release stopped the Spring build at Checkstyle because its storage switch lacked a default. A future unsupported storage type now stops the export through the existing XML write error. SQL null, empty text and empty binary values keep distinct XML elements. `CdsExportSavedFormXmlUnitTest` exercises every storage type, including these three empty values.
 
 ## Test fixtures
 

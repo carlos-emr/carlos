@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  Synthetic Metro port discovery test. Only one sample operation is needed here.
+-->
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:xs="http://www.w3.org/2001/XMLSchema"
+             xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+             xmlns:tns="http://edt.health.ontario.ca/" targetNamespace="http://edt.health.ontario.ca/">
+  <types>
+    <xs:schema><xs:import namespace="http://edt.health.ontario.ca/" schemaLocation="edt.xsd"/></xs:schema>
+  </types>
+  <message name="Input"><part name="body" element="tns:info"/></message>
+  <message name="Output"><part name="body" element="tns:infoResponse"/></message>
+  <portType name="Probe">
+    <operation name="info">
+      <input message="tns:Input"/>
+      <output message="tns:Output"/>
+    </operation>
+  </portType>
+  <binding name="ProbeBinding" type="tns:Probe">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="info">
+      <soap:operation soapAction=""/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+  </binding>
+  <service name="EDTService">
+    <port name="EDTPort" binding="tns:ProbeBinding"><soap:address location="https://localhost/fixture/0"/></port>
+    <port name="EDTPort.2" binding="tns:ProbeBinding"><soap:address location="https://localhost/fixture/1"/></port>
+  </service>
+</definitions>

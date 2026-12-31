@@ -133,6 +133,7 @@ jobs:
 
       - name: Verify Spring MVC in the WAR, exclude Jersey and keep Metro test-only
         run: |
+          python3 -B scripts/ci/test_check_service_war.py
           python3 -B scripts/ci/wsdl/metro/test_compare.py
           docker exec carlos-tomcat-dev bash -euc '
             shopt -s nullglob
@@ -179,7 +180,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           # The first parent of the pull request merge commit is the base branch.
-          if git diff --quiet HEAD^1 HEAD -- pom.xml dependencies-lock.json scripts/ci/wsdl scripts/ci/check_service_war.py \
+          if git diff --quiet HEAD^1 HEAD -- pom.xml dependencies-lock.json scripts/ci/wsdl scripts/ci/{check_service_war,test_check_service_war}.py \
             .github/workflows/maven-project.yml archive/config/MCEDT-WSDL-SNAPSHOT \
             src/main/resources/{spring_ws.xml,applicationContext.xml,applicationContextREST.xml,applicationContextOlis.xml,wsdl} \
             src/test/resources/{wsdl,ebs} src/main/webapp/WEB-INF/web.xml src/main/java/ca/ontario/health \
@@ -194,7 +195,7 @@ jobs:
           docker exec carlos-tomcat-dev bash -ec '
             set -u
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
-            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -Dtest=OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,OlisSoapTransportIntegrationTest,WsdlModelContractUnitTest,PublishedWsdlContractUnitTest -Dtest.forkCount=1 -Dhapi.home="$PWD/target" surefire:test
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -Dtest=OntarioEbsContractUnitTest,EdtClientBuilderTransportUnitTest,EbsTransportPolicyUnitTest,OlisSoapTransportIntegrationTest,WsdlModelContractUnitTest,PublishedWsdlContractUnitTest -Dtest.forkCount=1 -Dhapi.home="$PWD/target" surefire:test
             bash scripts/ci/wsdl/metro/run.sh
           '
 

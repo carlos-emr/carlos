@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
-import java.lang.reflect.Field;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -15,12 +14,12 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -49,19 +48,18 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
 
     private static final int PATIENT = 123;
 
+    private MeasurementDao measurementDao;
     private FormGrowth0To36Dao growthDao;
     private Growth0To36FormService growthService;
     private DemographicManager demographicManager;
     private LoggedInInfo actor;
-    private Field demographicManagerField;
-    private Object originalDemographicManager;
 
     @BeforeEach
-    void setUp() throws ReflectiveOperationException {
+    void setUp() {
         growthDao = createAndRegisterMock(FormGrowth0To36Dao.class);
         growthService = createAndRegisterMock(Growth0To36FormService.class);
         demographicManager = createAndRegisterMock(DemographicManager.class);
-        MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
+        measurementDao = createAndRegisterMock(MeasurementDao.class);
         // The FrmRecord base constructor fetches it; the Growth 0-36 router never uses it.
         createAndRegisterMock(DemographicExtDao.class);
         when(measurementDao.findByType(eq(PATIENT), anyString())).thenReturn(List.of());
@@ -70,19 +68,6 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         Demographic patient = new Demographic();
         patient.setBirthDay(new GregorianCalendar(2026, Calendar.JANUARY, 1));
         when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
-
-        // The utility keeps the manager in a static field filled when the class first loads, so
-        // another test in the same JVM may have loaded it with a different bean. Swap it for this
-        // test's mock and put the original back afterwards.
-        demographicManagerField = EFormPrintPDFUtil.class.getDeclaredField("demographicManager");
-        demographicManagerField.setAccessible(true);
-        originalDemographicManager = demographicManagerField.get(null);
-        demographicManagerField.set(null, demographicManager);
-    }
-
-    @AfterEach
-    void restoreDemographicManager() throws IllegalAccessException {
-        demographicManagerField.set(null, originalDemographicManager);
     }
 
     @Test
@@ -248,6 +233,52 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
                     assertThat(refusal.getAdviceKey()).isEqualTo("eform.growthChart.nothingChanged");
                 });
         verifyNoInteractions(demographicManager, growthDao);
+    }
+
+    private static Measurement measurement(int year, String value) {
+        Measurement measurement = new Measurement();
+        measurement.setDateObserved(date(year, Calendar.JANUARY, 1));
+        measurement.setDataField(value);
+        return measurement;
+    }
+
+    @Test
+    @DisplayName("The one-page 2–19 chart includes both birthdays and omits measurements outside the axes")
+    void shouldPlotOlderMeasurementsOnFirstPage_whenPrintingOlderChart() {
+        Properties request = graphRequest();
+        request.setProperty("__template", "GrowthChartRourke2009Boys2_19");
+        request.setProperty("__numPages", "1");
+        when(measurementDao.findByType(PATIENT, "Ht")).thenReturn(List.of(
+                measurement(2027, "78"), measurement(2028, "86"), measurement(2029, "96"), measurement(2045, "175")));
+        when(measurementDao.findByType(PATIENT, "Wt")).thenReturn(List.of(
+                measurement(2027, "10"), measurement(2029, "14"), measurement(2046, "75")));
+
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request);
+
+        assertThat(graph).containsEntry("yVal_0_1_0", "86").containsEntry("yVal_1_1_0", "96")
+                .containsEntry("yVal_2_1_0", "175").containsEntry("yVal_3_0_0", "14")
+                .doesNotContainValue("78").doesNotContainValue("10").doesNotContainValue("75");
+    }
+
+    @Test
+    @DisplayName("The two-page chart keeps age two on page one and later measurements on page two")
+    void shouldKeepBothPages_whenPrintingTwoPageChart() {
+        Properties request = graphRequest();
+        request.setProperty("__numPages", "2");
+        Measurement weight = measurement(2029, "14");
+        weight.setCreateDate(weight.getDateObserved());
+        weight.setDateObserved(null);
+        when(measurementDao.findByType(PATIENT, "Ht")).thenReturn(List.of(
+                measurement(2028, "86"), measurement(2029, "96"), measurement(2046, "180")));
+        when(measurementDao.findByType(PATIENT, "Wt")).thenReturn(List.of(measurement(2027, "10"), weight));
+
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, request);
+
+        assertThat(graph).containsEntry("yVal_0_1_0", "86").containsEntry("yVal_1_1_1", "96")
+                .containsEntry("yVal_2_0_0", "10").containsEntry("yVal_3_0_1", "14").doesNotContainValue("180");
+        request.setProperty("__graphType", "HEAD_CIRC");
+        assertThat(EFormPrintPDFUtil.getFrmRourkeGraph(actor, request))
+                .containsEntry("xVal_1_1_1", "96").containsEntry("yVal_1_1_1", "14");
     }
 
     private static Properties graphRequest() {

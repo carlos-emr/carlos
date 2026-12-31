@@ -2430,6 +2430,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveToDx(LoggedInInfo loggedInInfo, String demographicNo, String code, String codingSystem,
                          boolean association) {
+        saveRegistryDiagnosis(loggedInInfo, demographicNo, code, codingSystem, association);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void saveToDx(LoggedInInfo loggedInInfo, String demographicNo, String code) {
+        saveRegistryDiagnosis(loggedInInfo, demographicNo, code, null, false);
+    }
+
+    // Both saveToDx overloads and the signed note save supply the READ_COMMITTED transaction.
+    // Keep the registry lock until that caller commits.
+    private void saveRegistryDiagnosis(LoggedInInfo loggedInInfo, String demographicNo, String code,
+                                       String codingSystem, boolean association) {
         if (codingSystem == null) {
             codingSystem = "icd10";
         }
@@ -2446,12 +2459,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (!dxresearchDAO.reuseEntry(dx)) {
             this.dxresearchDAO.save(dx);
         }
-    }
-
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void saveToDx(LoggedInInfo loggedInInfo, String demographicNo, String code) {
-        saveToDx(loggedInInfo, demographicNo, code, null, false);
     }
 
     @Override
@@ -2941,7 +2948,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             if (!issue.isCertain()) continue;
             DxAssociation association = dxDao.findAssociation(issue.getIssue().getType(), issue.getIssue().getCode());
             if (association != null) {
-                saveToDx(loggedInInfo, note.getDemographic_no(), association.getDxCode(),
+                saveRegistryDiagnosis(loggedInInfo, note.getDemographic_no(), association.getDxCode(),
                         association.getDxCodeType(), true);
             }
         }

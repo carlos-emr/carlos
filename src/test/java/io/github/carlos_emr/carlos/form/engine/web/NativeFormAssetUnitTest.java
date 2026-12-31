@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -33,8 +34,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
@@ -138,6 +142,55 @@ class NativeFormAssetUnitTest {
         assertThat(exchange.response.getStatus()).isEqualTo(500);
         assertThat(exchange.response.getContentAsString()).doesNotContain("<svg");
         assertThat(exchange.response.getHeader("ETag")).isNull();
+    }
+
+    @Test
+    void shouldRefuseReportArtwork_whenItsApprovedDigestIsMissingOrMalformed() {
+        for (String value : new String[] {null, "abc", "z".repeat(64)}) {
+            var asset = new FormPlan.Asset("assets/body.svg", value, "image/svg+xml", file);
+            assertThatThrownBy(asset::readVerified)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("A form asset has an invalid digest");
+        }
+    }
+
+    @Test
+    void shouldRefuseReportArtwork_whenTheApprovedFileDisappears() throws Exception {
+        var asset = new FormPlan.Asset("assets/body.svg", digest(PICTURE), "image/svg+xml", file);
+        assertThat(asset.readVerified()).containsExactly(PICTURE);
+        Files.delete(file);
+        assertThatThrownBy(asset::readVerified)
+                .isInstanceOf(java.io.UncheckedIOException.class)
+                .hasCauseInstanceOf(java.nio.file.NoSuchFileException.class);
+    }
+
+    @Test
+    void shouldRejectOversizedArtwork_whenTheFileGrowsAfterTheSizeCheck() throws Exception {
+        var asset = new FormPlan.Asset("assets/body.svg", digest(PICTURE), "image/svg+xml", file);
+        var original = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        try (var big = new RandomAccessFile(file.toFile(), "rw")) {
+            big.setLength(FormPlan.Asset.MAX_BYTES + 1L);
+        }
+        // Return the earlier metadata and let the bounded read see the actual, larger file.
+        try (var files = mockStatic(Files.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            files.when(() -> Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS))
+                    .thenReturn(original);
+            assertThatThrownBy(asset::readVerified)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("A form asset exceeds its allowed size");
+            files.verify(() -> Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS));
+        }
+    }
+
+    @Test
+    void shouldRefuseArtwork_whenTheDigestServiceIsUnavailable() throws Exception {
+        var asset = new FormPlan.Asset("assets/body.svg", digest(PICTURE), "image/svg+xml", file);
+        try (var digests = mockStatic(MessageDigest.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            digests.when(() -> MessageDigest.getInstance("SHA-256")).thenThrow(new NoSuchAlgorithmException());
+            assertThatThrownBy(asset::readVerified)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasCauseInstanceOf(NoSuchAlgorithmException.class);
+        }
     }
 
     @Test

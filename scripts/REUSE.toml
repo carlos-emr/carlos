@@ -23,6 +23,7 @@ path = [
   "ci/cleanroom/trust-roots/enrolled-keys/**",
   "coverage/**",
   "e2e/**",
+  "echart-response/README.md",
   "exploratory/**",
   "fixtures/**",
   "fonts/**",
@@ -144,3 +145,19 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The unchanged historical tests run against a separate pre-cutover build.
+[[annotations]]
+precedence = "override"
+path = "ci/fixtures/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionEpisodeCodeUnitTest.java"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+precedence = "aggregate"
+path = [
+  "ci/fixtures/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportActionUnitTestBase.java",
+  "ci/fixtures/legacy-export/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2ActionUnitTest.java",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -432,7 +432,7 @@ a redirect would break its caller.
 | Annotation | For |
 |---|---|
 | `@PostMapping` | Every write. Also a search that takes sensitive criteria only in the request body |
-| `@GetMapping` | A page, a file or data that only reads and is only opened by links and scripts. Also answers HEAD |
+| `@GetMapping` | A page, a file or data that only reads and is only opened by links and scripts. Normally also answers HEAD |
 | `@GetOrPostMapping` | A page that only reads and is reached by a POST as well: a form sends its search fields to it, or a handler that has saved something forwards to it |
 
 - Only a POST has to bring the CSRF token. A link on any other web site could start a change that also answers GET, so a
@@ -441,7 +441,9 @@ a redirect would break its caller.
 - Use `@GetOrPostMapping` only for the same read when callers need both methods. Trace and test a caller of each.
   A forward or include keeps the original method. A POST form can still expose a patient identifier in its action URL.
   Send sensitive search values in the body and check the request the browser actually sends.
-- The servlet answers any other method with 405 and the header `Allow`. The handler does not check the method itself.
+- The servlet answers `OPTIONS` with the allowed methods. It refuses unsupported methods with 405 and the header
+  `Allow`. Keep Spring's implicit HEAD support for GET. Only the export protocol for `/form/cdsExportSettings`
+  and `/form/exportForms` explicitly refuses HEAD. Those two methods use `@NoHead` alongside `@GetMapping`.
 - Every operation has its own address. No parameter such as `method`, `action` or `submit` chooses between a list and a
   delete: the right, the HTTP method and the firewall rule would then have to fit all of them.
 - An address is written as one text on the handler, so that a search finds it. It has no file extension. Upper and lower

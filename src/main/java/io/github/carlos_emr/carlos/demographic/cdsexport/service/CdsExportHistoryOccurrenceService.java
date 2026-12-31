@@ -392,6 +392,7 @@ public class CdsExportHistoryOccurrenceService {
         private final long[] taken = new long[4];
         private final CdsExportRetainedIndexDto index;
         private final CdsExportRetainedReceiptVerificationDto checked;
+        private final CdsExportHistoryExtensions extensions;
         private final List<CdsExportRetainedFieldDto> retained;
         private final CdsExportRetainedSectionWriter.Values streams;
         private final List<Occurrence> occurrences;
@@ -437,6 +438,7 @@ public class CdsExportHistoryOccurrenceService {
             this.chart = context;
             this.index = index;
             this.checked = checked;
+            this.extensions = new CdsExportHistoryExtensions(index, control::checkpoint);
             // The list is unmodifiable and decodes a field when it is read
             // (CdsExportRetainedFieldList): a copy would keep every field of the chart.
             this.retained = retained;
@@ -615,7 +617,8 @@ public class CdsExportHistoryOccurrenceService {
                                                     retained,
                                                     streams,
                                                     control,
-                                                    nativeHistory);
+                                                    nativeHistory,
+                                                    extensions);
                         } catch (CdsExportHistoryFieldReconciler.MappingReview expectedReview) {
                             if (!CdsExportHistoryFieldReconciler.UNPROVEN_BASELINE.contains(
                                     expectedReview.getMessage()))

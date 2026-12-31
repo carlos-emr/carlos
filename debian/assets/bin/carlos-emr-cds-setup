@@ -1,0 +1,340 @@
+#!/usr/bin/python3 -I
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# CARLOS EMR Project
+# https://github.com/carlos-emr/carlos
+"""Provision the installed CDS paths while the caller holds the package provisioning lock."""
+import io
+import os
+import pwd
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+CONFIG = Path("/etc/carlos-emr")
+STATE = Path("/var/lib/carlos-emr/cds-export")
+PREFIX = "cds.export."
+ISOLATED_ROOTS = ("/root", "/home", "/run/user", "/tmp", "/var/tmp")
+
+
+def property_value(text):
+    """Decode a Latin-1 Properties.load value once, after joining its physical lines."""
+    def decode(match):
+        escape = match[1]
+        if escape == "u":
+            raise ValueError("invalid Unicode escape")
+        if escape.startswith("u"):
+            return chr(int(escape[1:], 16))
+        return {"t": "\t", "r": "\r", "n": "\n", "f": "\f"}.get(escape, escape)
+
+    value = re.sub(r"\\(u[0-9a-fA-F]{4}|.)", decode, text)
+    # Java escapes represent UTF-16 code units. Join pairs and refuse lone surrogates.
+    return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+
+
+def settings(text):
+    """Never append an overriding definition when the existing syntax is ambiguous."""
+    values = {}
+    pending = None
+    # Properties.load uses only CR, LF and CRLF as physical line endings.
+    for line in io.StringIO(text, newline=None):
+        line = line.removesuffix("\n").lstrip(" \t\f")
+        if pending is not None:
+            line = pending + line
+        elif not line or line.startswith(("#", "!")):
+            continue
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            pending = line[:-1]
+            continue
+        pending = None
+        key, value = re.fullmatch(r"([^=: \t\f]*)[ \t\f]*[:=]?[ \t\f]*(.*)", line).groups()
+        if "\\" in key:
+            raise ValueError("escaped key")
+        if key.startswith((PREFIX, "cds.import.")):
+            values[key] = property_value(value)
+        elif key == "CARLOS_TZ":  # carlos-emr.env is a shell environment file.
+            values[key] = value.strip()
+    if pending is not None:
+        raise ValueError("unfinished property")
+    return values
+
+
+def configured_root(value):
+    """Apply CdsExportProtectedFiles.absolute before Path can discard a dot component."""
+    if (not value.startswith("/") or len(value.encode("utf-16-le")) > 2 * 8192
+            or re.search(r"[\x00-\x1f\x7f-\x9f]", value)
+            or any(part in (".", "..") for part in value.split("/"))):
+        raise ValueError("invalid root")
+    # Java's Unix paths collapse repeated slashes, including an initial pair.
+    return Path("/" + value.lstrip("/"))
+
+
+def safe_path(path, data_owner=0, *, managed_target=False):
+    if not path.is_absolute() or (".." in path.parts and not managed_target):
+        raise ValueError("invalid path")
+    for parent in reversed(path.parents):
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, data_owner) or info.st_mode & 0o022:
+            raise ValueError("untrusted parent")
+
+
+def service_access(path, uid, gid, mode):
+    """Ask the kernel to check traversal, ACLs and access with the service identity."""
+    if any(path.is_relative_to(root) for root in ISOLATED_ROOTS):
+        return False  # ProtectHome and PrivateTmp hide these host paths.
+    pid = os.fork()
+    if pid == 0:
+        result = 1
+        try:
+            os.initgroups("carlos", gid)
+            os.setgid(gid)
+            os.setuid(uid)
+            if os.access(path, mode):
+                result = 0
+        finally:
+            os._exit(result)
+    return os.waitpid(pid, 0)[1] == 0
+
+
+def service_writable(path):
+    """ProtectSystem=strict permits the packaged roots and explicit site grants."""
+    if any(path.is_relative_to(STATE / name) for name in ("store", "import", "settings")):
+        return True
+    try:
+        result = subprocess.run(
+            ["/usr/bin/systemctl", "show", "--property=ReadWritePaths", "--value", "carlos-emr.service"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=True, text=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    roots = [Path(value.removeprefix("-")) for value in result.stdout.split()]
+    return all(root.is_absolute() for root in roots) and any(path.is_relative_to(root) for root in roots)
+
+
+def properties_target():
+    """Accept a managed link only when both its location and its target are trusted."""
+    path = CONFIG / "carlos.properties"
+    safe_path(path)
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        if info.st_uid:
+            raise ValueError("untrusted properties link")
+        path = path.parent / path.readlink()
+        # Keep relative links such as ../managed/carlos.properties. Check every
+        # component, including directories before "..", before normalizing.
+        safe_path(path, managed_target=True)
+        path = Path(os.path.normpath(path))
+        info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_mode & 0o022:
+        raise ValueError("untrusted properties")
+    return path, info
+
+
+def read_properties(path, info):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        if not os.path.samestat(os.fstat(stream.fileno()), info):
+            raise ValueError("changed properties")
+        return stream.read()
+
+
+def append_defaults(info, content, suffix):
+    # Keep the managed inode and reject concurrent replacement or edits.
+    path, current = properties_target()
+    flags = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "r+b") as stream:
+        if (not os.path.samestat(info, current) or not os.path.samestat(info, os.fstat(stream.fileno()))
+                or stream.read() != content):
+            raise ValueError("changed properties")
+        stream.write(suffix.encode("ascii"))
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def directory(path, owner, group, mode, create):
+    # Only an existing data path may sit below a service-owned directory.
+    # Creating a default, or validating privileged files, requires root ancestry.
+    safe_path(path, owner if not create else 0)
+    if create and not path.is_symlink() and not path.exists():
+        path.mkdir(mode=0o700)
+        os.chown(path, owner, group)
+        path.chmod(mode)
+    info = path.lstat()
+    return (stat.S_ISDIR(info.st_mode) and info.st_uid == owner and info.st_gid == group
+            and stat.S_IMODE(info.st_mode) == mode)
+
+
+def secret(path, group, create):
+    safe_path(path)
+    if create and not path.exists() and not path.is_symlink():
+        # Link a complete key without ever replacing another installer or a restored key.
+        with tempfile.NamedTemporaryFile(dir=path.parent) as temporary:
+            temporary.write(os.urandom(32))
+            temporary.flush()
+            os.fchown(temporary.fileno(), 0, group)
+            os.fchmod(temporary.fileno(), 0o640)
+            os.fsync(temporary.fileno())
+            os.link(temporary.name, path)
+    info = path.lstat()
+    return (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == 32
+            and info.st_uid == 0 and info.st_gid == group and stat.S_IMODE(info.st_mode) in (0o640, 0o440))
+
+
+def configure(repair):
+    service = pwd.getpwnam("carlos")
+    uid, gid = service.pw_uid, service.pw_gid
+    try:
+        props, properties_info = properties_target()
+        if not all(service_access(path, uid, gid, os.R_OK) for path in {props, CONFIG / "carlos.properties"}):
+            print("CDS_SETUP_ACCESS carlos.properties")
+            return 2
+        content = read_properties(props, properties_info)
+        values = settings(content.decode("latin1"))
+    except (OSError, ValueError):
+        print("CDS_SETUP_PROPERTIES")
+        return 2
+    zone = values.get(PREFIX + "clinicalZone", values.get("cds.import.clinicalZone"))
+    if zone is None:
+        zone = settings((CONFIG / "carlos-emr.env").read_text(encoding="latin1")).get("CARLOS_TZ", "").strip("'\"")
+    try:
+        ZoneInfo(zone)
+    except (ValueError, ZoneInfoNotFoundError):
+        print("CDS_SETUP_ZONE_INVALID")
+        return 2
+    keys = CONFIG / "cds-export-keys"
+    policy = CONFIG / "cds-export-policy"
+    defaults = {PREFIX + "clinicalZone": zone, PREFIX + "store.active": "local",
+                PREFIX + "store.local.root": str(STATE / "store"),
+                PREFIX + "selectionRoot": str(STATE / "selection"),
+                PREFIX + "policyRoot": str(policy), PREFIX + "masterKeyRoot": str(keys),
+                PREFIX + "masterKey.active": "local", "cds.import.stagingRoot": str(STATE / "import"),
+                "cds.import.clinicalZone": zone}
+    if values.get(PREFIX + "store.active", "local") != "local":
+        del defaults[PREFIX + "store.local.root"]
+    # Never enable browser policy management on a site configured for file-based policy.
+    managed = PREFIX + "settingsRoot" in values or not any(k.startswith(PREFIX) for k in values)
+    if managed:
+        defaults[PREFIX + "settingsRoot"] = str(STATE / "settings")
+    missing = {key: value for key, value in defaults.items() if key not in values}
+    config = defaults | values
+    if config["cds.import.clinicalZone"] != config[PREFIX + "clinicalZone"]:
+        print("CDS_SETUP_ZONE_MISMATCH")
+        return 2
+    if not repair:
+        for key in missing:
+            print("CDS_SETUP_MISSING", key)
+    store = config[PREFIX + "store.active"]
+    if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", store):
+        print("CDS_SETUP_STORE_INVALID")
+        return 2
+    data = [(PREFIX + "store." + store + ".root", STATE / "store"),
+            (PREFIX + "selectionRoot", STATE / "selection"), ("cds.import.stagingRoot", STATE / "import")]
+    if managed:
+        data.append((PREFIX + "settingsRoot", STATE / "settings"))
+    protected = [(PREFIX + "policyRoot", policy), (PREFIX + "masterKeyRoot", keys)]
+    # Validate all configured roots before creating even the default directories.
+    roots = {}
+    for key, _ in data + protected:
+        try:
+            roots[key] = configured_root(config.get(key, ""))
+        except ValueError:
+            print("CDS_SETUP_DIRECTORY", key)
+            return 2
+    problems = []
+    try:
+        if not directory(STATE, 0, gid, 0o750, repair):
+            problems.append("CDS_SETUP_STATE")
+    except (OSError, ValueError):
+        problems.append("CDS_SETUP_STATE")
+    for key, default in data:
+        path = roots[key]
+        writable = key != PREFIX + "selectionRoot"
+        try:
+            if not directory(path, uid, gid, 0o700, repair and path == default):
+                problems.append("CDS_SETUP_DIRECTORY " + key)
+            elif not service_access(path, uid, gid, os.R_OK | os.X_OK | (os.W_OK if writable else 0)):
+                problems.append("CDS_SETUP_ACCESS " + key)
+            elif writable and not service_writable(path):
+                problems.append("CDS_SETUP_SANDBOX " + key)
+        except (OSError, ValueError):
+            problems.append("CDS_SETUP_DIRECTORY " + key)
+    for key, default in protected:
+        path = roots[key]
+        try:
+            if path == default:
+                valid = directory(path, 0, gid, 0o750, repair)
+            else:
+                safe_path(path)
+                info = path.lstat()
+                valid = stat.S_ISDIR(info.st_mode) and not info.st_uid and not info.st_mode & 0o022
+            if not valid:
+                problems.append("CDS_SETUP_DIRECTORY " + key)
+            elif not service_access(path, uid, gid, os.R_OK | os.X_OK):
+                problems.append("CDS_SETUP_ACCESS " + key)
+        except (OSError, ValueError):
+            problems.append("CDS_SETUP_DIRECTORY " + key)
+    active = config[PREFIX + "masterKey.active"]
+    if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", active):
+        raise ValueError("invalid key id")
+    root = roots[PREFIX + "masterKeyRoot"]
+    # Once a store or key is configured, a missing key always needs restoration.
+    fresh = (repair and not problems and root == keys
+             and PREFIX + "masterKey.active" in missing and PREFIX + "masterKeyRoot" in missing
+             and PREFIX + "store.active" in missing and PREFIX + "store.local.root" in missing
+             and not any((STATE / "store").iterdir()))
+    required = [(active + ".key", "CDS_SETUP_RESTORE_KEY")]
+    if managed:
+        required.append(("delivery.hmac", "CDS_SETUP_RESTORE_DELIVERY_KEY"))
+    for name, diagnostic in required:
+        try:
+            if not secret(root / name, gid, fresh and not problems):
+                problems.append(diagnostic)
+            elif not service_access(root / name, uid, gid, os.R_OK):
+                problems.append("CDS_SETUP_ACCESS cds.export.masterKeyRoot")
+        except (OSError, ValueError):
+            problems.append(diagnostic)
+    if problems:
+        for problem in problems:
+            print(problem)
+        return 2
+    if repair and missing:
+        # Preserve existing bytes and the file's inode, owner and mode.
+        suffix = "\n" + "".join(f"{key}={value}\n" for key, value in missing.items())
+        try:
+            append_defaults(properties_info, content, suffix)
+        except (OSError, ValueError):
+            print("CDS_SETUP_PROPERTIES")
+            return 2
+    if missing and not repair:
+        return 2
+    print("CDS_SETUP_READY")
+    return 0
+
+
+def main():
+    if os.geteuid() or sys.argv[1:] not in (["setup-status"], ["repair-setup"]):
+        return 1
+    try:
+        return configure(sys.argv[1] == "repair-setup")
+    except (OSError, ValueError, KeyError, ZoneInfoNotFoundError, AttributeError):
+        print("CDS_SETUP_CHECK_CONFIGURATION")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

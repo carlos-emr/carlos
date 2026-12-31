@@ -8,14 +8,12 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * The HTTP methods that a handler declares. The page servlet answers every other one with 405 and
@@ -52,7 +50,7 @@ public final class DeclaredMethods {
 
     /**
      * @param handler the name of the handler method
-     * @return the declared methods in the order of Spring's enumeration; HEAD comes with GET
+     * @return the declared methods in the order of Spring's enumeration, including any implicit HEAD
      */
     public static Set<String> of(Class<?> controller, String handler) {
         return of(DeclaredRights.handler(controller, handler));
@@ -61,13 +59,8 @@ public final class DeclaredMethods {
     /** What {@link #of(Class, String)} says for a handler method that the test has already. */
     public static Set<String> of(Method handler) {
         Set<String> methods = new LinkedHashSet<>();
-        Stream.of(AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class).method()).sorted()
-                .forEach(method -> {
-                    methods.add(method.name());
-                    if (method == RequestMethod.GET) {
-                        methods.add(RequestMethod.HEAD.name());
-                    }
-                });
+        RequestMapping declared = AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class);
+        PageHandlerMapping.methods(handler, declared).forEach(method -> methods.add(method.name()));
         return methods;
     }
 }

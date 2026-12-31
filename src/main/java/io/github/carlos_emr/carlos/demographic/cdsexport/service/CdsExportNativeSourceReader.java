@@ -85,6 +85,12 @@ public interface CdsExportNativeSourceReader {
         return forCapture(patient, control);
     }
 
+    /** Per-version provenance for captured answer attachments, in record order. */
+    default java.util.List<ReportRevision> formRevisions(int patient) {
+        var version = reportRevision(patient);
+        return version == null ? java.util.List.of() : java.util.List.of(version);
+    }
+
     /** Optional latest form revision for the protected print receipt, read in the source snapshot. */
     default ReportRevision reportRevision(int patient) {
         return null;

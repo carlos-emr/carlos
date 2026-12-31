@@ -84,7 +84,7 @@ function hideAdminPreviewSaveButton() {
 function getEForm() {
 	let ef = document.forms['saveEForm'];
 	if (!ef) {
-		ef = [...document.forms].find(f => f.action && f.action.includes('addEForm'));
+		ef = [...document.forms].find(f => f.action?.includes('addEForm'));
 	}
 	return ef;
 }
@@ -1594,8 +1594,16 @@ function installLetterAttachments() {
     const list = document.getElementById('attachDocumentList');
     // The floating picker stages a selection until the next letter save.
     // A paperclip refresh must never overwrite those unsaved choices.
-    const selection = () => JSON.stringify(Array.from(list.querySelectorAll('.delegateAttachment'),
-        input => [input.name, input.value]).sort());
+    // Compare each field exactly. Default array sorting joins pairs with commas.
+    function compareField(a, b) {
+        if (a === b) return 0;
+        return a < b ? -1 : 1;
+    }
+    function selection() {
+        const pairs = Array.from(list.querySelectorAll('.delegateAttachment'), input => [input.name, input.value]);
+        pairs.sort(([nameA, valueA], [nameB, valueB]) => compareField(nameA, nameB) || compareField(valueA, valueB));
+        return JSON.stringify(pairs);
+    }
     let persisted = selection();
     let picker;
     let refresh = 0;
@@ -1622,7 +1630,7 @@ function installLetterAttachments() {
         const current = ++refresh;
         try {
             const response = await fetch(base + 'displayAttachedFiles?requestId=' + fdid, {cache: 'no-store'});
-            if (!response.ok || response.redirected) throw new Error();
+            if (!response.ok || response.redirected) throw new Error('Could not load letter attachments');
             const html = await response.text();
             if (current === refresh) panel.innerHTML = DOMPurify.sanitize(html, {
                 ALLOWED_TAGS: ['span', 'br', 'em'], ALLOWED_ATTR: ['class']

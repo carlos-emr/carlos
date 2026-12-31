@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -64,6 +66,26 @@ class PageRoutesUnitTest {
         assertThat(show.takes("POST")).isFalse();
         assertThat(save.takes("GET") || save.takes("HEAD")).isFalse();
         assertThat(save.takes("POST")).isTrue();
+    }
+
+    @Test
+    void shouldRefuseImplicitHead_whenTheProtocolRequiresGet() {
+        PageRoutes.Route show = PageRoutes.route("/x\tGET\ta.X#show\tsign-in no-head\t-");
+
+        assertThat(show.takes("GET")).isTrue();
+        assertThat(show.takes("HEAD")).isFalse();
+    }
+
+    @Test
+    void shouldAgreeWithTheExportHandlers_aboutImplicitHead() {
+        for (String address : List.of("/form/cdsExport", "/form/cdsExportSettings", "/form/exportForms")) {
+            PageRoutes.Route route = PageRoutes.of(address, "GET");
+            boolean acceptsHead = address.equals("/form/cdsExport");
+
+            assertThat(route.takes("HEAD")).as(address).isEqualTo(acceptsHead);
+            assertThat(DeclaredMethods.of(route.controllerType(), route.handler()).contains("HEAD"))
+                    .as(address).isEqualTo(acceptsHead);
+        }
     }
 
     @Test

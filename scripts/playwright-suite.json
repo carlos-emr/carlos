@@ -2431,8 +2431,14 @@
       ],
       "timeoutSec": 300,
       "env": [
-        "CDS_EXPORT_GNUPGHOME"
-      ]
+        "CDS_EXPORT_ZIP4J",
+        "CDS_EXPORT_INITIALIZE_FIXTURE"
+      ],
+      "mutates": [
+        "appointment",
+        "file:cds-export-settings"
+      ],
+      "fixtures": "Owned synthetic patient with a mixed PATHL7 lab, appointment and clinical note. Enable managed CDS password delivery and the worker. The operator needs export, chart and _lab_sensitive read rights. The runner needs the JDK and installed zip4j. This workflow must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "rest-roster-enrolled-to",
@@ -10372,11 +10378,9 @@
         "ON"
       ],
       "timeoutSec": 300,
-      "env": [
-        "DOCUMENT_DIR"
-      ],
-      "fixtures": "The runWorkflow FAKE- patient, one marker formRourke2009 row (all checkbox columns set to 0), one marker-named patient set; the run's dataExport row and its zip in DOCUMENT_DIR are found by the marker contact name and deleted and checked gone.",
-      "notes": "Verifies encoded patient-set/contact labels, a persisted one-patient export, and a byte-for-byte matching ZIP download (issue #4176)."
+      "env": [],
+      "fixtures": "Approve the Rourke 2009 package with its XML format. The synthetic patient has one pre-tracking form and belongs to a single set named with quote and markup characters. Cleanup removes the form, set and downloads.",
+      "notes": "Checks encoded labels, missing and omitted field reports, withholding by default, and explicit downloads of incomplete XML and the matching FHIR R4 QuestionnaireResponse."
     },
     {
       "name": "gap-records-usage-report",
@@ -12622,7 +12626,7 @@
         "XSS_POISON_LEDGER_DIR"
       ],
       "fixtures": "Part 2 of the Administration walk (scripts/lib/xss-poison-admin-walk.js, payload numbers from 101): the same poisoned row set as part 1. Inserts GLOBALLY VISIBLE poisoned rows while it runs (all of them, including an active provider): other checks run in parallel would see them, and forms that echo them back are refused by the WAF, so run it alone (the suite runner is sequential). Waits five minutes for the active-provider cache. Seeded by SQL (bypassing the WAF, like imported data) and recorded by key in a per-run ledger (scripts/lib/xss-poison-helpers.js Seeder); cleanup deletes exactly those keys and asserts each gone, including after a failed run; a run killed outright is recovered by key from its ledger by the next xss-poison run, and when no other xss-poison run is alive a sweep removes any row carrying '<i data-xp=' and asserts none is left. ",
-      "notes": "Stored-markup walk of Administration reports, schedule, system and data pages. Finding 122 / #4185 is fixed (#3056 encoded the remaining provider/role outputs across Age-Sex Report, Disease Registry, Manage Faxes, Demographic Export, Fix notes with invalid role, and Report by Template; Access Control groupnoacl.jsp was already encoded by #6527), so the final no-output-encoding-defect assertion now enforces zero defects across all 56 opened surfaces. Manage Lookup Lists, Jobs Management and REST Clients must show their seeded rows; Appointment Type List (30-minute cache) and the panel's own Messages item must open. Every required surface must show its seeded fields (MISSING otherwise), and an unreachable link is NOT-OPENED. Jobs Management is separately tracked as finding 63."
+      "notes": "Stored-markup walk of Administration reports, schedule, system and data pages. Finding 122 / #4185 is fixed (#3056 encoded the remaining provider/role outputs across Age-Sex Report, Disease Registry, Manage Faxes, Fix notes with invalid role, and Report by Template; Access Control groupnoacl.jsp was already encoded by #6527), so the final no-output-encoding-defect assertion now enforces zero defects across the opened surfaces, including the CDS and form export pages. Manage Lookup Lists, Jobs Management and REST Clients must show their seeded rows; Appointment Type List (30-minute cache) and the panel's own Messages item must open. Every required surface must show its seeded fields (MISSING otherwise), and an unreachable link is NOT-OPENED. Jobs Management is separately tracked as finding 63."
     },
     {
       "name": "messenger-pdf-attachments-server-render",
@@ -14387,12 +14391,14 @@
       ],
       "timeoutSec": 300,
       "env": [
-        "CDS_EXPORT_GNUPGHOME"
+        "CDS_EXPORT_ZIP4J",
+        "CDS_EXPORT_INITIALIZE_FIXTURE"
       ],
       "mutates": [
-        "appointment"
+        "appointment",
+        "file:cds-export-settings"
       ],
-      "fixtures": "SQL-seeded on the check's own FAKE- patient: one allergy, drug, Td immunization (with its name), height and appointment, each found by the run marker or its own FAKE- text and deleted with the patient at the end. The appointment is today at 10:30 on the test login's provider, so it shows on that provider's day sheet while the check runs; it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+      "fixtures": "Requires managed CDS password delivery, the worker, chart export rights, a JDK and installed zip4j. The owned FAKE- patient has one allergy, drug, given and ineligible Td entries, height and appointment, each found by the run marker or its own FAKE- text and deleted with the patient at the end. The appointment is today at 10:30 on the test login's provider, so it shows on that provider's day sheet while the check runs; it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "patient-search-band-number",

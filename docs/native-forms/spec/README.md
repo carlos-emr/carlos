@@ -335,7 +335,24 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 
 `entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `provinces` decides what is offered where the clinic has no row of its own in its list of forms; with a row, the row decides in every province. `label` has one language: the lists of forms show it to every user, or the name that the site gives the form in Select Forms. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
 
-**The right of a form.** A form is opened with `_form` and `_demographic`: read to see, print and export a record, write to save one, both for the patient. `"right": "_billing"` in `registration.json` puts `_billing` in the place of `_form`, for a form that was always part of billing. It holds for everything of this form: opening, saving, drafts, paper, export, its pictures and its rows in every list and count. So a user who has only `_billing` sees the records of such forms and no others. There is no third value. An operation or a link that reaches into other forms or another part of the chart keeps its own right; one that only serves the open form, such as a code search, asks for the right of that form ([operations.md](operations.md) says which). `access` can add limits to either right. All presentations of a package have the same right, and a record whose package is no longer installed keeps the opening right and access restrictions recorded when that release saved it (failing closed if the stored policy cannot be read).
+**Printing a captured chart.** In `registration.json`, choose the saved report and optionally one of its named selections.
+
+```json
+{"chartExport": {"report": "visit", "selection": "summary"}}
+```
+
+The selection in `reports.json` lists the sheet IDs. Sheets print in report order with their conditions and continuation rules.
+Omit `selection` to use the report's `defaultSelection`, or all sheets if it has none. The packer and compiler check
+both names against this presentation. The chart uses only captured answers. A report that requires a live operation
+can refuse the print. This leaves the complete data summary and the reason in Reports.
+
+Without `chartExport`, one report supplies the default print. Several reports require an explicit choice for the chart.
+With no report the engine lists all questions in Questionnaire order, including unanswered questions and unticked boxes.
+Give each question meaningful text and supply display text for choices. A broken layout never triggers the answer list.
+The optional `attachable` setting still controls the separate, site-wide attachment feature. Any number of forms can declare
+`chartExport`. Install a reader supporting this key before installing packages that use it.
+
+**The right of a form.** A form is opened with `_form` and `_demographic`: read to see, print and export a record, write to save one, both for the patient. `"right": "_billing"` in `registration.json` puts `_billing` in the place of `_form`, for a form that was always part of billing. It holds for everything of this form: opening, saving, drafts, paper, export, its pictures and its rows in every list and count. So a user who has only `_billing` sees the records of such forms and no others. In a CDS chart export the printed copy also requires the chart form right `_form`, even if the package requires `_billing`. An operation or a link that reaches into other forms or another part of the chart keeps its own right; one that only serves the open form, such as a code search, asks for the right of that form ([operations.md](operations.md) says which). `access` can add limits to either right. All presentations of a package have the same right, and a record whose package is no longer installed keeps the opening right and access restrictions recorded when that release saved it (failing closed if the stored policy cannot be read).
 
 **Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
 
@@ -416,3 +433,158 @@ carlos-ctl forms install --dry-run "$OUT/my-form.zip"
 `node scripts/native-form-browser/server.js <authoring directory>` shows the form in a browser, with the scripts and styles of CARLOS and a FAKE patient. Nothing is kept, checks of the server are not made, operations give nothing, and a report is a stand-in: the paper and the scenarios of a form are tried in a test installation.
 
 There are no shared lists and no includes. A long table, or two sheets that repeat each other, is best written with a script that prints the JSON.
+
+### Outside formats
+
+An optional `exports.json` describes flat XML documents. Only install packages using this companion
+on a reader supporting it. The authoring directory, package checksums and verification include it as
+they do the other companions. The format name is local to a package.
+
+```json
+{"format":1,"exports":{"visit-summary":{
+  "title":"Visit summary","type":"xml","element":"visit","records":"latestOfEach",
+  "fields":[
+    {"name":"DOB","patient":"birthDate"},
+    {"name":"ONSET","answer":"onset","date":"iso"},
+    {"name":"DISTANCE","answer":"distance","number":"whole"},
+    {"name":"MODE","firstTicked":[{"answer":"walking","code":"W"},{"answer":"running","code":"R"}]},
+    {"name":"DETAILS","answer":"details"}
+  ]
+}}}
+```
+
+The writer emits UTF-8 XML in field order. Use `namespace` for a default XML namespace.
+`latestOfEach` includes the current record of each history and `all` includes earlier records too.
+When the recipient requires every element, put `"allFieldsRequired":true` beside `records`.
+The default is false. With this flag, an absent element, including an unused numbered
+slot, makes the XML incomplete. An emitted empty string counts as present.
+
+The approved reader for each saved record supplies its XML rules. The selected and saved
+formats must match in title, root element, namespace, record selection and ordered field
+rules. A difference in `allFieldsRequired` alone is compatible. If either release requires
+all elements, the stricter check applies. This flag never changes the XML values.
+
+An `answer` copies a scalar response. ISO dates require a date question and rounding to a whole
+number (nearest, ties away from zero) requires a decimal. For older measurements stored as
+a short string, declare `"number":"wholeText"`. The saved text must parse as a decimal.
+An outside format may also declare the following constrained rules at field level.
+
+- `"date":"isoUtc"` emits the saved calendar date with a `Z` suffix, independent of the
+  host time zone. It never shifts the day. Use `"date":"iso"` for dates without a zone.
+- `"scale":{"factor":1000,"below":100}` modifies a number conversion. Use only when the
+  input and destination units are known. The source must be a positive plain decimal strictly
+  below the limit, with up to twelve digits on each side of the point. Multiply before rounding.
+  Other inputs, including unit suffixes and ambiguous magnitudes, stay in reconciliation.
+- `"omitCode":"unset"` with a scalar choice answer leaves that declared option out of the
+  XML. The code must match a declared choice of 1 to 255 characters. The answer remains in reconciliation.
+- `"textLines":["note","previousNote"]` writes the recorded text in order, separated by LF.
+  Use this for a required string that may be empty. Without any recorded text this emits
+  an empty element, which counts as present even with `allFieldsRequired`. Use a single
+  `answer` instead when an unanswered question should leave the element absent.
+- `"answer":"stops","integerList":{"following":["second","third"],"minimum":1,"maximum":20}`
+  emits the first item under the field name, then fills the named slots in order. Supply
+  distinct, in-range unsigned integers without leading zeros, separated by whitespace,
+  commas or semicolons. Only supplied items are written. Reject the entire list to
+  reconciliation on malformed input, duplicates, extra items or over 1,024 trimmed characters.
+  At most 32 slots are allowed, including the field itself. Names must be unique in the document.
+- The first marked boolean wins in array order. Additional marks stay in reconciliation.
+  If a saved response contradicts a package’s exclusive choice or has an unrepresentable
+  tick, the group produces no element, even if it has a default. An unanswered group emits no element unless
+  it declares `ifUnticked`, the receiving format’s explicit default code. When no question
+  exists for a destination, `"unassessed":"U"` may supply only the receiving format’s
+  explicit unassessed code. It cannot be combined with an answer or other source.
+
+The receiving format may require elements for which the record has no value. Installation
+checks these rules and their sources. It cannot certify conformance to an external schema.
+Validate synthetic output against that schema before releasing a package for clinical use.
+
+The only patient facts are `name`, `birthDate`, `birthMonth` (YYYY-MM),
+`healthNumber`, `sex` and `postalPrefix` (first three characters). The standalone export reads
+these from the authorized chart at export time. An absent name or incomplete date supplies
+no value for that element. Years outside 1000–9999 count as missing, as on the chart.
+A known year and month can supply `birthMonth` without a day.
+An invalid calendar date refuses the record. A patient field may declare a `codes` object
+mapping exact source strings to output codes. Unrecognized values refuse the record. No scripting, templates or external references
+are supported. The compiler rejects unknown questions, repeating answers, duplicate destinations
+and incompatible conversions. The reconciliation list identifies recorded answers with no
+destination, including additional ticks, repeating answers and retained columns. Keep the complete
+record alongside lossy formats.
+
+#### Saved form XML
+
+The standalone `POST /form/exportForms` accepts `choice=<id>/fhir-xml` for
+all eligible saved revisions. Each `record-N.fhir.xml` is the XML serialization
+of the same R4 QuestionnaireResponse as `<id>/fhir`. It uses the same reader,
+release, patient checks, question identifiers and extensions. It requires no
+`exports.json` and does not apply options reserved for outside formats.
+Both serializations preserve historical text that XML 1.0 cannot represent
+in a `valueBase64Binary` extension. Decode its bytes as UTF-8. The same rule
+applies to whitespace-only text and retained values without a question.
+
+Chart exports also provide original storage fields when no question mapping
+exists. In the first summary PDF of an eligible revision, `saved-form.xml` is
+UTF-8 with root `savedForm` in namespace `urn:carlos-emr:saved-form:1`. The
+attributes `revision`, `revisions`, `part` and `parts` use summary numbering.
+The complete reassembled record has zero for both part attributes. The root
+`table` and `id` identify the stored record. Each `row` contains its `table`
+and ordered `field` children with a `name` and one of the following values.
+
+- `text` preserves the stored string, including an empty string.
+- `null` indicates a database null. `withheld` keeps protected values out of the file.
+- `binary` records `bytes` and `sha256`, plus `decodedText` when the registry
+  declares a text encoding. Consult the summary for separate images.
+
+For any text marked `encoding="base64-utf16be"`, decode Base64 and read the
+original UTF-16 code units in big-endian order without a byte order mark.
+This preserves carriage returns, forbidden XML characters and unpaired surrogates.
+The file makes no clinical interpretation. Use the package format for a receiver
+that requires a specific external schema.
+
+#### XML review reasons
+
+The standalone exporter uses the approved package for each eligible record.
+There is no form-specific XML action or built-in mapping to fall back to. Publish
+and approve the package, verify the receiving system and retain compatible releases
+for history. Chart printing and data summaries are independent of this XML choice.
+
+`POST /form/exportForms` withholds incomplete XML by default. The optional
+parameter `includeIncompleteXml=yes` (**Include incomplete XML for review**) includes
+those documents unchanged as `incomplete/record-N.xml`. Omit the parameter to withhold
+them. Repeated or unexpected values return HTTP 400. Documents with no missing required
+elements remain at `record-N.xml`. This option leaves PDF, FHIR, access checks and
+record refusals unchanged. The writer does not validate an external XSD.
+
+For XML, the independent option `includeSourceFhir=yes` (**Include saved form as FHIR R4**)
+adds `source/record-N.fhir.json` for each eligible revision, even when incomplete XML
+is withheld. It defaults to off. The R4 `QuestionnaireResponse` uses the same saved
+record without additional demographic lookups. It can disclose identifying references,
+the author and answers outside the XML mapping. Match question identifiers to `linkId`
+and inspect `stored-value` extensions for values without typed answers. The response
+uses `undisplayed-value` for retained data without a question. A refused record
+supplies no source file. A FHIR encoding failure leaves XML handling unchanged.
+
+The ZIP numbers eligible records in review order, including withheld records. For
+either choice, `record-N-missing.txt` lists missing required elements in declaration
+order and `record-N-omitted.txt` lists identifiers of saved answers the format could
+not carry. A rejected answer and its destination can appear in the respective lists.
+Each nonempty list goes in the ZIP root. See the [operator guide](../../cds-export-operator-guide.md#export-a-form-separately)
+for the counts in `result.txt`.
+
+When required elements are missing or the format supplies explicit `unassessed`
+defaults, `record-N-review.txt` in the ZIP root groups destinations by reason.
+It names source question or patient fact identifiers where applicable and includes
+no saved values. The check covers the authorized revision and declared patient
+facts only. It cannot establish whether information exists elsewhere in the system.
+
+| Reason | Meaning |
+|---|---|
+| `NOT_RECORDED` | The saved revision has no recorded answer for this source. |
+| `PATIENT_FACT_UNAVAILABLE` | The requested demographic fact was unavailable or incomplete at export time. |
+| `UNREADABLE` | The reader could not recover the stored answer. |
+| `UNSET_CODE` | The saved choice matches the format's explicit `omitCode`. |
+| `RECORDED_NOT_USABLE` | The format cannot safely represent the recorded value. |
+| `NO_SELECTION` | No selected option supplied a code for this element. |
+| `CONFLICTING_SELECTION` | Conflicting selections prevent a reliable code. |
+| `LIST_TOO_SHORT` | A valid list supplied fewer items than the required slots. |
+| `LIST_NOT_USABLE` | The recorded list failed the format's rules. The writer omits every slot. |
+| `NO_SOURCE_QUESTION` | The package supplies an explicit `unassessed` default for a destination without a question. The element counts as present. |

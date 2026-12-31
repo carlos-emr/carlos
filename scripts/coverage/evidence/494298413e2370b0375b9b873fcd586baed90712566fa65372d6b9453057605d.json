@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a00c2b56b8f63e78ae280390f0e53b50225678d0",
+  "comparisonSha256": "d73c94f78b255c0c5751f5b663a303ca95be5fce6add352f9d755bb6c9d7d04a",
+  "baselineCommit": "065eb43d561c68dd0ae538c575aafbfac168c8fb",
+  "baselineSourceTree": "a00c2b56b8f63e78ae280390f0e53b50225678d0",
+  "baselineReportSha256": "e65398a68721248a8eb379d04e7d107b1d61fb10f987ff3877137c100fcf9cbb",
+  "baselineLane": "JDK 25 ExportFormsUnitTest, XmlExportReviewUnitTest, CdsExportWebActionsUnitTest, NativeFormViewsUnitTest, NativeFormListsJspIntegrationTest, ReportCompilerUnitTest, LicensedFormContentPolicyUnitTest and MutatorActionGetRejectionContractUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/ExportForms2Action.java": {
+      "executableLines": 193,
+      "lines": 92.2279792746114,
+      "instructions": 90.32863849765258,
+      "branches": 80.50314465408805,
+      "sourceBlob": "6b0cd3dba3150e0e110f1e3f217f2a7c5ff2e836"
+    }
+  }
+}

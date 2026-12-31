@@ -44,6 +44,81 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# CDS export files with a full GPL grant or a short notice without an SPDX tag.
+# Record exactly those files so that new components keep their own licence.
+# CdsExportEncounterFormComposer continues the former chart composer.
+[[annotations]]
+path = [
+  "main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/assembler/CdsExportViewModelAssembler.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCli.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliArguments.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/command/CdsExportCommand.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportArtifactContextDto.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCapturedTableDto.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportJobDto.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportNativeCaptureDto.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAccessService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportArtifactService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartFingerprints.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartInputs.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportConfigurationService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryOccurrenceService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPdfService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlanner.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummarySourceReader.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryComposer.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDeliveryService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDisclosurePolicyService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposer.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconciler.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryOccurrenceService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImplementationIdentityService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportLedgerService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeCaptureService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeSourceReader.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPreparationReader.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSelectionService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportDownloadController.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebService.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/SubmitCdsExportController.java",
+  "main/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/ViewCdsExportController.java",
+  "main/webapp/WEB-INF/jsp/demographic/demographicCdsExport.jsp",
+  "main/webapp/js/demographic/cds-export.js",
+  "test/java/io/github/carlos_emr/carlos/commn/dao/DemographicSetsDaoIntegrationTest.java",
+  "test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportWebActionsUnitTest.java",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Modifications by CARLOS Contributors, 2026. The administrative menus and
+# patient chart gained links to the export screens. Keep McMaster's notices.
+[[annotations]]
+precedence = "aggregate"
+path = [
+  "main/webapp/WEB-INF/jsp/admin/admin.jsp",
+  "main/webapp/WEB-INF/jsp/administration/leftNav.jspf",
+  "main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp",
+]
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# CARLOS Contributors changed patient set name selection in 2026. Retain both
+# earlier authors' notices and the source hash used for coverage.
+[[annotations]]
+precedence = "aggregate"
+path = "main/java/io/github/carlos_emr/carlos/commn/dao/DemographicSetsDaoImpl.java"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2024 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # The native forms engine, translations and synthetic authoring fixtures.
 [[annotations]]
 path = [
@@ -309,6 +384,7 @@ path = [
   "main/webapp/images/notepad_blank.gif",
   "main/webapp/images/plus.png",
   "main/webapp/images/sel.gif",
+  "main/webapp/images/stop_sign.png",
   "main/webapp/images/transparent_icon.gif",
   "main/webapp/images/ulock.gif",
   "main/webapp/images/warning-icon.png",
@@ -1223,3 +1299,9 @@ SPDX-License-Identifier = "Apache-2.0 AND MIT AND BSD-3-Clause"
 path = "main/webapp/library/eforms/pdf/vendor/eng.traineddata.gz"
 SPDX-FileCopyrightText = "Tesseract OCR contributors"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+precedence = "aggregate"
+path = "main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Util.java"
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-3.0-or-later"

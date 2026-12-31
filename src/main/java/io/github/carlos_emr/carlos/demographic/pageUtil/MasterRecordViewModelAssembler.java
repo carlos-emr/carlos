@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
@@ -52,24 +54,27 @@ public class MasterRecordViewModelAssembler {
     private final AppointmentManager appointments;
     private final UserPropertyDAO preferences;
     private final ProgramManager2 programs;
+    private final CdsExportViewModelAssembler exports;
 
     /**
      * Creates a stateless reader for the Master Record.
      *
      * @param merges DemographicMergeResolver for active chart links
-     * @param access SecurityInfoManager for linked chart permission checks
+     * @param access SecurityInfoManager for linked chart and export permission checks
      * @param appointments AppointmentManager for the patient's next appointment
      * @param programs ProgramManager2 for the provider's current program
      * @param preferences UserPropertyDAO for the logged-in provider's browser preference
+     * @param exports CdsExportViewModelAssembler for clinic export availability
      */
     public MasterRecordViewModelAssembler(DemographicMergeResolver merges, SecurityInfoManager access,
                                           AppointmentManager appointments, ProgramManager2 programs,
-                                          UserPropertyDAO preferences) {
+                                          UserPropertyDAO preferences, CdsExportViewModelAssembler exports) {
         this.merges = merges;
         this.access = access;
         this.appointments = appointments;
         this.preferences = preferences;
         this.programs = programs;
+        this.exports = exports;
     }
 
     /** No canonical record can be identified in the active merge graph. */
@@ -123,7 +128,8 @@ public class MasterRecordViewModelAssembler {
                 DemographicEditHelper.getGenderDisplayText(locale, patient.getSex()),
                 patient.getAgeAsOf(new Date(), locale), birthDate, patient.getHin(), patient.getVer(),
                 appointment, unavailable, current == head, showDocumentBrowser(login),
-                consentEnabled && inConsentProgram(login, consentPrograms), charts);
+                consentEnabled && inConsentProgram(login, consentPrograms),
+                CdsExportWebService.maySubmitFromChart(login, access, exports::submissionEnabled), charts);
     }
 
     private boolean inConsentProgram(LoggedInInfo login, String configuredPrograms) {

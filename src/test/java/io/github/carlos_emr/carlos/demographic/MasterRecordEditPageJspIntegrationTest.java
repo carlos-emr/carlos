@@ -8,7 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -51,6 +54,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 import io.github.carlos_emr.carlos.commn.web.ContactController;
+import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
@@ -142,6 +146,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 class MasterRecordEditPageJspIntegrationTest {
     private static MasterRecordViewModelAssembler pages;
     private static final String PAGE = "/WEB-INF/jsp/demographic/edit.jsp";
+    private static final String PHONE_POSTBACK = "/WEB-INF/jsp/demographic/phonePostback.jsp";
     private static final String PATIENT = "1001";
     private static final String PROVIDER = "999998";
     private static final String NURSE = "999997";
@@ -222,13 +227,14 @@ class MasterRecordEditPageJspIntegrationTest {
         when(merged.findCurrentByMergedTo(1001)).thenReturn(List.of(readable, restricted));
         when(merged.findCurrentByMergedTo(1002)).thenReturn(List.of(nested));
         var access = mock(SecurityInfoManager.class);
+        when(access.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull(String.class))).thenReturn(true);
         when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), any(String.class)))
                 .thenAnswer(call -> !"1004".equals(call.getArgument(3)));
         when(access.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(any(Integer.class))).thenReturn("2026-12-01");
         pages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access, appointments,
-                mock(ProgramManager2.class), mock(UserPropertyDAO.class));
+                mock(ProgramManager2.class), mock(UserPropertyDAO.class), mock(CdsExportViewModelAssembler.class));
         ScheduleManager schedules = mock(ScheduleManager.class);
         when(schedules.getDayWorkSchedule(eq(PROVIDER), any(Calendar.class))).thenAnswer(call -> {
             Calendar start = (Calendar) call.getArgument(1, Calendar.class).clone();
@@ -242,7 +248,7 @@ class MasterRecordEditPageJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .isolateClass(Util.class)
-                .jsp(PAGE)
+                .jsp(PAGE, PHONE_POSTBACK)
                 .file("/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp", "<div id=\"stand-in-health-care-team\"></div>\n")
                 .file("/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp", "<div id=\"stand-in-manage-health-care-team\"></div>\n")
                 .servlet("/demographic/ViewZdemographicFullTitleSearch", new HttpServlet() {
@@ -288,6 +294,65 @@ class MasterRecordEditPageJspIntegrationTest {
                 }
             });
             propertiesBefore.clear();
+        }
+    }
+
+    @Test
+    void shouldOfferNoExport_whenTheOperatorCanReadChartsButCannotExport() throws Exception {
+        Document html = openMasterRecord();
+        assertThat(html.select("[data-url*=/form/cdsExport], [data-url*=/demographic/DemographicExport]")).isEmpty();
+    }
+
+    private enum ExportAvailability { ENABLED, REFUSED, DISABLED, UNAVAILABLE }
+
+    @ParameterizedTest
+    @CsvSource({"false,ENABLED", "false,REFUSED", "false,DISABLED", "false,UNAVAILABLE",
+            "true,ENABLED", "true,REFUSED", "true,DISABLED", "true,UNAVAILABLE"})
+    void shouldUseOneExportDecisionForBothButtons_onTheRecordAndPhonePostback(
+            boolean phonePostback, ExportAvailability availability) throws Exception {
+        var access = mock(SecurityInfoManager.class);
+        when(access.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull(String.class))).thenReturn(true);
+        when(access.hasPrivilege(any(LoggedInInfo.class), eq("_cds_export"), eq("w"), isNull(String.class)))
+                .thenReturn(availability != ExportAvailability.REFUSED);
+        var exports = mock(CdsExportViewModelAssembler.class);
+        if (availability == ExportAvailability.UNAVAILABLE) {
+            when(exports.submissionEnabled()).thenThrow(new IllegalStateException("FAKE unavailable"));
+        } else {
+            when(exports.submissionEnabled()).thenReturn(availability == ExportAvailability.ENABLED);
+        }
+        var assembler = new MasterRecordViewModelAssembler(new DemographicMergeResolver(mock(DemographicMergedDao.class)),
+                access, mock(AppointmentManager.class), mock(ProgramManager2.class), mock(UserPropertyDAO.class), exports);
+        var page = server.request(phonePostback ? PHONE_POSTBACK : PAGE).parameter("demographic_no", PATIENT);
+        if (phonePostback) {
+            page.post().parameter("phone", "FAKE-invalid");
+        }
+        Document html = page.render(request -> {
+            prepareMasterRecord(request, assembler);
+            if (phonePostback) {
+                request.setAttribute("patientPhoneEdit", true);
+                request.setAttribute("phoneMessagesByInput", Map.of("phone", "FAKE invalid phone"));
+            }
+        }).assertOk().document();
+
+        assertThat(html.getElementById("updatedelete")).isNotNull();
+        if (phonePostback) {
+            assertThat(html.expectFirst("#updatedelete input[name=phone]").val()).isEqualTo("FAKE-invalid");
+        }
+        assertThat(html.select("[data-url*=/demographic/DemographicExport], [data-url*=/demographic/eRourkeExport]")).isEmpty();
+        var buttons = html.select("[data-url*=/form/cdsExport]");
+        if (availability == ExportAvailability.ENABLED) {
+            String link = JspRenderServer.CONTEXT_PATH + "/form/cdsExport#patient=" + PATIENT;
+            assertThat(buttons.eachAttr("data-url")).containsExactly(link, link);
+            assertThat(buttons).allMatch(button -> button.is("input[type=button][data-record-click=open]"));
+            assertThat(buttons.first().closest(".record-actions")).isNotNull();
+            assertThat(buttons.last().hasClass("btn-toolbar-secondary")).isTrue();
+        } else {
+            assertThat(buttons).isEmpty();
+        }
+        if (availability == ExportAvailability.REFUSED) {
+            verifyNoInteractions(exports);
+        } else {
+            verify(exports).submissionEnabled();
         }
     }
 
@@ -685,7 +750,8 @@ class MasterRecordEditPageJspIntegrationTest {
         when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("1000"))).thenReturn(true);
         when(access.isAllowedAccessToPatientRecord(any(), eq(1000))).thenReturn(true);
         var sourcePages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access,
-                mock(AppointmentManager.class), mock(ProgramManager2.class), mock(UserPropertyDAO.class));
+                mock(AppointmentManager.class), mock(ProgramManager2.class), mock(UserPropertyDAO.class),
+                mock(CdsExportViewModelAssembler.class));
         Document html = server.request(PAGE)
                 .parameter("demographic_no", PATIENT)
                 .render(request -> prepareMasterRecord(request, sourcePages))
@@ -721,7 +787,8 @@ class MasterRecordEditPageJspIntegrationTest {
         current.setProgramId(42L);
         when(programs.getCurrentProgramInDomain(any(), eq(PROVIDER))).thenReturn(current);
         var eligible = new MasterRecordViewModelAssembler(new DemographicMergeResolver(mock(DemographicMergedDao.class)),
-                mock(SecurityInfoManager.class), mock(AppointmentManager.class), programs, mock(UserPropertyDAO.class));
+                mock(SecurityInfoManager.class), mock(AppointmentManager.class), programs, mock(UserPropertyDAO.class),
+                mock(CdsExportViewModelAssembler.class));
         Document included = server.request(PAGE).parameter("demographic_no", PATIENT)
                 .render(request -> prepareMasterRecord(request, eligible)).assertOk().document();
         assertThat(included.select("#consent li")).hasSize(excluded.select("#consent li").size() + 3);

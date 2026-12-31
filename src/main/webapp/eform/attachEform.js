@@ -13,7 +13,9 @@
         const data = new FormData(form);
         try {
             const response = await fetch(form.action, {method: 'POST', body: new URLSearchParams(data)});
-            if (!response.ok || response.redirected || (await response.text()).trim() !== 'ok') throw new Error();
+            if (!response.ok || response.redirected || (await response.text()).trim() !== 'ok') {
+                throw new Error('Attachment save was not confirmed');
+            }
         } catch {
             status.textContent = 'Could not confirm the attachments. Reopen the picker and check the selection.';
             submit.disabled = false;

@@ -83,7 +83,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -984,6 +983,10 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> CONDITIONAL_MUTATORS =
             Set.of(
+                    // Only a view is available on GET. Saving settings or disclosing records
+                    // requires POST. Covered by CdsExportWebActionsUnitTest.
+                    "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController",
+                    "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
                     "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
@@ -1882,12 +1885,11 @@ class MutatorActionGetRejectionContractUnitTest {
      * fails here (issue #3394).
      */
     static Stream<Arguments> filterListedWriteParameters() throws Exception {
-        Map<String, String> classByRoute = pageControllersByRoute();
         List<Arguments> out = new ArrayList<>();
         for (Map.Entry<String, Set<String>> route :
                 new java.util.TreeMap<>(HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE)
                         .entrySet()) {
-            String className = classByRoute.get(route.getKey());
+            String className = PageRoutes.of(route.getKey()).controller();
             assertThat(className)
                     .as(
                             "HttpMethodGuardFilter lists route %s, but no page is mapped"
@@ -1926,10 +1928,9 @@ class MutatorActionGetRejectionContractUnitTest {
     }
 
     static Stream<Arguments> filterListedWriteMethods() throws Exception {
-        Map<String, String> classByRoute = pageControllersByRoute();
         List<Arguments> out = new ArrayList<>();
         for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
-            String className = classByRoute.get(route.getKey());
+            String className = PageRoutes.of(route.getKey()).controller();
             assertThat(className).as("page for %s", route.getKey()).isNotNull();
             for (String method : new TreeSet<>(route.getValue())) {
                 out.add(Arguments.of(className, method));
@@ -1949,12 +1950,6 @@ class MutatorActionGetRejectionContractUnitTest {
         for (String httpMethod : List.of("GET", "HEAD")) {
             assertRejectsUnsafeMethod(className, privilege[0], privilege[1], httpMethod, Map.of("method", method));
         }
-    }
-
-    /** The class behind every address of a page. */
-    private static Map<String, String> pageControllersByRoute() {
-        return PageRoutes.all().stream()
-                .collect(Collectors.toMap(PageRoutes.Route::address, PageRoutes.Route::controller));
     }
 
     /**

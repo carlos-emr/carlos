@@ -12,6 +12,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -61,6 +62,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
     private final RequestMappingInfo.BuilderConfiguration options = new RequestMappingInfo.BuilderConfiguration();
     private final Map<Method, PageRoute> routes =
             new ConcurrentHashMap<>(Map.of(AddressAnswer.HANDLER, PageRoute.of(AddressAnswer.HANDLER)));
+    private final Map<RequestMappingInfo, Set<RequestMethod>> accepted = new ConcurrentHashMap<>();
     private final Map<RequestMappingInfo, Province> provinces = new ConcurrentHashMap<>();
     private Set<String> exactAddresses = Set.of();
 
@@ -96,7 +98,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         Set<RequestMethod> allowed = EnumSet.noneOf(RequestMethod.class);
         for (RequestMappingInfo info : candidates(getHandlerMethods().keySet(), path)) {
             if (info.getActivePatternsCondition().getMatchingCondition(request) != null) {
-                allowed.addAll(methods(info));
+                allowed.addAll(accepted.get(info));
             }
         }
         if (allowed.isEmpty()) {
@@ -123,11 +125,13 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         RequestMapping declared = annotation.synthesize();
         PageDeclaration.check(method, handlerType, declared);
         routes.put(method, PageRoute.of(method));
+        Set<RequestMethod> supported = methods(method, declared);
         // Without a method Spring's condition would let everything through, TRACE as well.
         RequestMethod[] methods = declared.method().length == 0
-                ? ANY_METHOD.toArray(RequestMethod[]::new) : declared.method();
+                ? supported.toArray(RequestMethod[]::new) : declared.method();
         RequestMappingInfo address = RequestMappingInfo.paths(declared.path()).methods(methods)
                 .params(declared.params()).options(options).build();
+        accepted.put(address, supported);
         OnlyInProvince only = handlerType.getAnnotation(OnlyInProvince.class);
         if (only != null) {
             provinces.put(address, only.value());
@@ -143,7 +147,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             exact.addAll(info.getDirectPaths());
             for (String address : info.getPatternValues()) {
                 Map<RequestMethod, HandlerMethod> owners = claimed.computeIfAbsent(address, unused -> new HashMap<>());
-                for (RequestMethod method : methods(info)) {
+                for (RequestMethod method : accepted.get(info)) {
                     HandlerMethod other = owners.put(method, handler);
                     if (other != null) {
                         throw new InvalidPageException(handler.getShortLogMessage(), "answers " + method + " "
@@ -174,7 +178,12 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
      */
     @Override
     protected RequestMappingInfo getMatchingMapping(RequestMappingInfo info, HttpServletRequest request) {
-        RequestMappingInfo match = isCandidate(info, PagePath.of(request)) ? super.getMatchingMapping(info, request) : null;
+        // Spring would otherwise match HEAD to every GET and run the handler's access and form checks.
+        if (!isCandidate(info, PagePath.of(request))
+                || HttpMethod.HEAD.matches(request.getMethod()) && !accepted.get(info).contains(RequestMethod.HEAD)) {
+            return null;
+        }
+        RequestMappingInfo match = super.getMatchingMapping(info, request);
         return match == null || hasRetiredValue(info, request) ? null : match;
     }
 
@@ -257,13 +266,15 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         return only == null || only.isHere();
     }
 
-    /** The methods a declaration covers; a declared GET also answers HEAD, as Spring does it. */
-    private static Set<RequestMethod> methods(RequestMappingInfo info) {
-        Set<RequestMethod> declared = info.getMethodsCondition().getMethods();
-        Set<RequestMethod> methods = EnumSet.copyOf(declared);
-        if (declared.contains(RequestMethod.GET)) {
+    /** The same HTTP methods govern dispatch, duplicate declarations and the Allow header. */
+    static Set<RequestMethod> methods(Method handler, RequestMapping declared) {
+        if (declared.method().length == 0) {
+            return ANY_METHOD;
+        }
+        Set<RequestMethod> methods = EnumSet.copyOf(List.of(declared.method()));
+        if (methods.contains(RequestMethod.GET) && !handler.isAnnotationPresent(NoHead.class)) {
             methods.add(RequestMethod.HEAD);
         }
-        return methods;
+        return Collections.unmodifiableSet(methods);
     }
 }

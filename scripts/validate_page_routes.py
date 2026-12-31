@@ -30,11 +30,22 @@ def problems(table, java_root, web_root, fewest=FEWEST_ROUTES):
             found.append(f"{table.name}:{number}: not a row of address, methods, handler, flags and outcomes")
             continue
         address, methods, target, flags, outcomes = fields
-        # Showing and saving may have a handler each, but no method may have two.
-        answered = {"GET" if method == "HEAD" else method for method in methods.split(",")}
-        if answered & seen.setdefault(address, set()):
-            found.append(f"{address}: listed twice for {', '.join(sorted(answered & seen[address]))}")
-        seen[address] |= answered
+        # Record the declaration that claims each HTTP method, including Spring's implicit HEAD.
+        answered = {method: method for method in methods.split(",")}
+        if "no-head" in flags.split():
+            if methods != "GET":
+                found.append(f"{address}: no-head belongs only on GET")
+        elif "GET" in answered:
+            answered.setdefault("HEAD", "GET")
+        previous = seen.setdefault(address, {})
+        duplicates = answered.keys() & previous.keys()
+        # Name the GET declaration when its implicit HEAD collides with another handler.
+        if "HEAD" in duplicates and "GET" in (previous["HEAD"], answered["HEAD"]):
+            duplicates.remove("HEAD")
+            duplicates.add("GET")
+        if duplicates:
+            found.append(f"{address}: listed twice for {', '.join(sorted(duplicates))}")
+        previous.update(answered)
         who = [flag for flag in flags.split(" ") if flag.startswith(("right:", "sign-in", "public"))]
         if len(who) > 1 or not all(map(ACCESS.fullmatch, who)):
             found.append(f"{address}: cannot read who may use it: {flags}")

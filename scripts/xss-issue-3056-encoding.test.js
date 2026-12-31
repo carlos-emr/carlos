@@ -114,10 +114,15 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*faxConfig\.getFaxUser\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*faxConfig\.getFaxUser\(\)\s*%>'\s+context="html"\s*\/>/);
   assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*status\.name\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*statusLabel\s*%>'\s+context="html"\s*\/>/);
 
-  const demoExport = read('src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp');
-  assert.match(demoExport, /<option\s+value="<carlos:encode\s+value='<%=\s*setName\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*setName\s*%>'\s+context="html"\s*\/>/);
-  assert.match(demoExport, /<option\s+value="<carlos:encode\s+value='<%=\s*p\.getProviderNo\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*p\.getFormattedName\(\)\s*%>'\s+context="html"\s*\/>/);
-  assert.match(demoExport, /id="pgpReady"\s+value="<carlos:encode\s+value='<%=\s*pgp_ready\s*%>'\s+context="htmlAttribute"\s*\/>"/);
+  const demoExport = read('src/main/webapp/WEB-INF/jsp/demographic/demographicCdsExport.jsp');
+  assert.match(demoExport, /<option value="\${carlos:forHtmlAttribute\(patientGroup\)}"><carlos:encode value="\${patientGroup}"\/>/);
+  assert.match(demoExport, /id="providerNo"[^>]*value="\${carlos:forHtmlAttribute\(model\.providerNo\)}"/);
+  assert.match(demoExport, /data-owner="\${carlos:forHtmlAttribute\(model\.operatorKey\)}" data-can-resume="\${carlos:forHtmlAttribute\(model\.enabled\)}"/);
+  assert.match(demoExport, /<carlos:encode value="\${recipientName}"\/>/);
+  const forms = read('src/main/webapp/WEB-INF/jsp/form/engine/export-forms.jsp');
+  assert.match(forms, /<option value="\${carlos:forHtmlAttribute\(group\)}"><carlos:encode value="\${group}"\/>/);
+  assert.match(forms, /<optgroup label="\${carlos:forHtmlAttribute\(plan\.title\)} \${carlos:forHtmlAttribute\(plan\.edition\)}"/);
+  assert.match(forms, /value="\${carlos:forHtmlAttribute\(plan\.id\)}\/xml-\${carlos:forHtmlAttribute\(format\.key\)}"><carlos:encode value="\${plan\.title}"\/> · <carlos:encode value="\${format\.title}"\/>/);
 
   const reportHome = read('src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp');
   assert.match(reportHome, /<option\s+value="<%=\s*SafeEncode\.forHtmlAttribute\(value\)\s*%>"><%=\s*SafeEncode\.forHtmlContent\(templateGroups\.get\(i\)\)\s*%>/);

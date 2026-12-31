@@ -24,7 +24,7 @@
   pack.py toolkit TOOLKIT_DIR_OR_ZIP
 
 An authoring directory holds readable JSON: form.json (identity and questions by page), layout.json, behaviour.json,
-registration.json, storage.json, reports.json, locale/<language>.json, media/ and LICENSE.md. Only form.json and
+registration.json, storage.json, reports.json, exports.json, locale/<language>.json, media/ and LICENSE.md. Only form.json and
 LICENSE.md are required. alternates/<name>/ holds another presentation of the same answers, with only the files that differ.
 A package is what CARLOS installs: the FHIR Questionnaire with its layout, companions, media and a manifest with every digest.
 The same input always gives the same bytes. CARLOS checks references, types and rules again when it installs a package.
@@ -51,8 +51,8 @@ CRITICAL = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-critica
 ALGORITHM = {'url': 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm',
              'valueCoding': {'system': 'http://hl7.org/fhir/version-algorithm', 'code': 'semver'}}
 MAX_OCCURS = 'http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs'
-COMPANIONS = ('registration', 'behaviour', 'storage', 'reports')
-AUTHORED = re.compile(r'(?:alternates/[^/]+/)?(?:(form|layout|registration|behaviour|storage|reports)[.]json|(locale)/[^/]+[.]json)')
+COMPANIONS = ('registration', 'behaviour', 'storage', 'reports', 'exports')
+AUTHORED = re.compile(r'(?:alternates/[^/]+/)?(?:(form|layout|registration|behaviour|storage|reports|exports)[.]json|(locale)/[^/]+[.]json)')
 STANDARD = {'type': 'carlos-modular', 'version': '1.0.0'}
 IDENTITY = ('id', 'edition', 'release', 'title', 'language', 'region', 'license')
 RIGHTS = ('LICENSE.md', 'NOTICE.md')
@@ -314,6 +314,7 @@ def parts(package):
         resource = read_json(package[path], path)
         attachment = decode(resource, path)
         SCHEMAS.require('attachment.schema.json', attachment, path + '!native-layout')
+        companions = {}
         use_media(attachment['layout'], package, used, path + '!native-layout')
         for role, link in companion_links(attachment):
             if listed.get(link['path']) != link['sha256']:
@@ -321,9 +322,20 @@ def parts(package):
             schema = 'locale.schema.json' if '/' in role else role + '.schema.json'
             content = read_json(package[link['path']], link['path'])
             SCHEMAS.require(schema, content, link['path'])
+            companions[role] = (link['path'], content)
             if role in ('reports', 'behaviour'):
                 use_media(content, package, used, link['path'])
             used.add(link['path'])
+        if 'exports' in companions:
+            check_exports(resource, *companions['exports'])
+        registration, settings = companions.get('registration', (None, {}))
+        if 'chartExport' in settings:
+            export = settings['chartExport']
+            reports = companions.get('reports', (None, {}))[1].get('reports', {})
+            if export['report'] not in reports:
+                raise Refused(registration, '/chartExport/report', 'unknown report')
+            if 'selection' in export and export['selection'] not in reports[export['report']].get('selections', {}):
+                raise Refused(registration, '/chartExport/selection', 'unknown selection of this report')
         used.add(path)
         presentations[name] = path, resource, attachment
     for path in sorted(listed.keys() - used):
@@ -347,6 +359,43 @@ def use_media(node, package, used, file, pointer=''):
     elif isinstance(node, list):
         for index, child in enumerate(node):
             use_media(child, package, used, file, f'{pointer}/{index}')
+
+
+def check_exports(resource, path, settings):
+    """Validate scalar references against this presentation's FHIR Questionnaire."""
+    questions = {item['linkId']: item['type'] for page in resource.get('item', [])
+                 for item in page.get('item', []) if item['type'] != 'group'}
+    for name, spec in settings['exports'].items():
+        seen = set()
+        for index, field in enumerate(spec['fields']):
+            pointer = f'/exports/{name}/fields/{index}'
+            if field['name'] in seen:
+                raise Refused(path, pointer, 'duplicate XML field')
+            seen.add(field['name'])
+            for line in field.get('textLines', []):
+                if questions.get(line) not in ('string', 'text'):
+                    raise Refused(path, pointer, 'expected a text question')
+            if 'integerList' in field:
+                slots = field['integerList']
+                if slots['minimum'] > slots['maximum'] or questions.get(field['answer']) not in ('string', 'text'):
+                    raise Refused(path, pointer, 'invalid integer list')
+                for slot in slots['following']:
+                    if slot in seen:
+                        raise Refused(path, pointer, 'duplicate XML field')
+                    seen.add(slot)
+            if 'omitCode' in field:
+                options = [option['valueCoding']['code'] for page in resource['item'] for item in page.get('item', [])
+                           if item['linkId'] == field['answer'] for option in item.get('answerOption', [])]
+                if field['omitCode'] not in options:
+                    raise Refused(path, pointer, 'unknown choice code')
+            if 'answer' in field:
+                kind = questions.get(field['answer'])
+                numeric = ('string',) if field.get('number') == 'wholeText' else ('decimal', 'integer')
+                if not kind or 'date' in field and kind != 'date' or 'number' in field and kind not in numeric:
+                    raise Refused(path, pointer, 'unknown or incompatible question')
+            for tick in field.get('firstTicked', []):
+                if questions.get(tick['answer']) != 'boolean':
+                    raise Refused(path, pointer, 'expected a boolean question')
 
 
 def companion_links(attachment):

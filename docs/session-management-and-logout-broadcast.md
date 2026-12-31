@@ -159,6 +159,13 @@ A session the container itself has ended answers `{"valid": false}`: that window
 2. After configured inactivity limit with no successful `{"valid": true}`, client-side safety net fires.
 3. `broadcastLogout()` -> all windows close/redirect. Patient data protected.
 
+### Session Already Expired When a Protected Page Is Requested
+
+When the browser sends an invalid session ID, the shared unauthenticated rejection handler
+redirects pages to `/index`. This avoids broadcasting a logout or ending a newer sign-in in
+another tab. Pages without a session ID and unauthenticated pages with a still-valid ID
+retain the `/logoutPage` redirect. Scripts and downloads still receive HTTP 401.
+
 ### Session Ended While a Page Was Rendering
 1. A logout in another tab (or a browser check's teardown logout) invalidates the session while a
    page of that session is still rendering, for example a slow schedule.

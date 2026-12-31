@@ -49,7 +49,8 @@ async function workflow(s) {
       sha256:crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex')});
     fs.writeFileSync(path.join(screenshots,'captures.json'),JSON.stringify(captured,null,2)+'\n');
   }
-  const controlName=marker.slice(0,-1)+(marker.endsWith('0')?'1':'0');let control,controlClaimed=false;
+  const sharedSurnamePrefix=marker.slice(0,-1);
+  const controlName=sharedSurnamePrefix+(marker.endsWith('0')?'1':'0');let control,controlClaimed=false;
   s.cleanup(()=>{
     if(!controlClaimed)return;
     const rows=sql.rows(`SELECT demographic_no FROM demographic WHERE last_name=${q(controlName)}`);
@@ -265,13 +266,32 @@ async function workflow(s) {
           sql.execute(`UPDATE hl7TextMessage SET message='' WHERE lab_id=${original} AND type='CML' AND message=${q(stored)}`);
           h.assert(sql.value(`SELECT LENGTH(message) FROM hl7TextMessage WHERE lab_id=${original}`)==='0','Missing-body probe was not established');
           probe=await inboxReport(corrected);await inspect(probe.report,corrected,'Incomplete history');
-          await probe.inbox.locator('input[name="checkA"]').first().check();
-          for(const id of known.keys()){
-            const inboxRow=probe.inbox.locator(`#labdoc_HL7_${id}`);
-            h.assert(await inboxRow.locator('[data-carlos-cml-count-warning="unavailable"]').isVisible(),'Incomplete acknowledgement history has no inbox warning for source '+id);
-            const selection=inboxRow.locator('input[name="flaggedLabs"]');
-            h.assert(await selection.isDisabled()&&!await selection.isChecked(),'Incomplete history remains selectable through bulk Select All for source '+id);
+          const selectAll=probe.inbox.locator('#inbox_table input[name="checkA"]');
+          h.assert(await selectAll.isVisible() && await selectAll.isDisabled() && !await selectAll.isChecked(),
+            'Select All must be disabled and clear when every report is read-only');
+          async function assertReadOnlyVersions(){
+            for(const id of known.keys()){
+              const inboxRow=probe.inbox.locator(`#labdoc_HL7_${id}`);
+              h.assert(await inboxRow.locator('[data-carlos-cml-count-warning="unavailable"]').isVisible(),'Incomplete acknowledgement history has no inbox warning for source '+id);
+              const selection=inboxRow.locator('input[name="flaggedLabs"]');
+              h.assert(await selection.isDisabled()&&!await selection.isChecked(),'Incomplete history remains selectable through bulk Select All for source '+id);
+            }
           }
+          await assertReadOnlyVersions();
+          // The two owned surnames differ only in their last character. Include
+          // the healthy control to exercise a real Select All click on a mixed list.
+          await openSidebar(probe.inbox);
+          await probe.inbox.locator('#inputLastName').fill(sharedSurnamePrefix);
+          await search(probe.inbox);
+          const controlId=sql.value(`SELECT lab_no FROM hl7TextInfo WHERE accessionNum=${q(controlSource.accession)}`);
+          const controlBox=probe.inbox.locator(`#labdoc_HL7_${controlId} input[name="flaggedLabs"]`);
+          h.assert(await probe.inbox.locator('#inbox_table input[name="flaggedLabs"]').count()===known.size+1,
+            'Mixed inbox must contain the known versions and one control report');
+          h.assert(await controlBox.isEnabled() && !await controlBox.isChecked() && await selectAll.isEnabled(),
+            'Mixed inbox did not enable bulk selection for the healthy control');
+          await selectAll.check();
+          h.assert(await controlBox.isChecked(),'Select All skipped the healthy control report');
+          await assertReadOnlyVersions();
           const warning=probe.report.locator('[data-carlos-hl7-chain-warning="unavailable"]');
           h.assert(await warning.isVisible()&&(await warning.innerText()).length>60,'Incomplete history has no visible explanation');
           h.assert(await probe.report.locator('.macro-dropdown').count()===0,'Incomplete history still exposes configured macro anchors');

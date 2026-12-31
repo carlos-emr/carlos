@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 (function (global) {
     'use strict';
+    // Remove selection data before any page initialization, including on a refused link.
+    const fragment = global.document && global.location?.hash;
+    if (fragment) global.history.replaceState(null, '', global.location.pathname + global.location.search);
+
     const API_VERSION = 1;
     const API_HEADER = 'X-CARLOS-CDS-Export-API-Version';
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -66,6 +70,8 @@
         confirmCancelKept: 'Cancel this export? The {0} finished chart(s) it keeps are erased now, so Resume export would build every chart again.',
         cancelErased: 'Cancellation recorded. The kept charts were erased.',
         resumeKept: 'Resume requested. Each of the {0} kept chart(s) is adopted only if its records are unchanged; the others are built again. Processing may still be waiting.',
+        chartSelectionInvalid: 'The patient or patient set could not be selected. Choose the intended charts before submitting.',
+        chartReports: 'Reports and required demographics are selected. Reports include saved form summaries and other documents for each chart. Review the selection before submitting.',
         legacyLabReports: '{0} older-format laboratory report(s) (MDS, CML or BC PathNet) were exported as Lab Report entries in Reports, because Laboratory Results was selected without Reports.'
     };
     /** Replaces known keys with page text; unknown keys and non-text values are ignored. */
@@ -87,6 +93,7 @@
                 || !(job.totalPatients === null || Number.isSafeInteger(job.totalPatients) && job.totalPatients >= 0)
                 || ![job.processedPatients, job.blockedPatients].every(n => Number.isSafeInteger(n) && n >= 0)
                 || ![job.cancelRequested, job.workerOwned, job.artifactAvailable, job.complete, job.heldBack, job.waiting].every(v => typeof v === 'boolean')
+                || !(job.passwordAvailable === undefined || typeof job.passwordAvailable === 'boolean')
                 || !(job.safeCode === null || /^CDS_EXPORT_[A-Z0-9_]{1,85}$/.test(job.safeCode))
                 // Resume evidence (counts and a time); absent from an older server's answer.
                 || ![job.keptCharts, job.adoptedCharts, job.builtCharts, job.legacyLabReports].every(n => n === undefined || Number.isSafeInteger(n) && n >= 0)
@@ -123,7 +130,10 @@
         const label = job.heldBack
             ? text('heldBack', job.blockedPatients)
             : job.state === 'READY' && !job.complete ? text('readyUnavailable') : stateLabel(job.state);
-        return {label, complete: job.complete, downloadable: job.complete || job.heldBack, terminal: FINAL.has(job.state),
+        const downloadable = job.complete || job.heldBack;
+        return {label, complete: job.complete, downloadable, terminal: FINAL.has(job.state),
+            // A status from an older server has no delivery evidence.
+            passwordAvailable: downloadable && job.passwordAvailable === true,
             // The ledger counts a patient as processed only when the package is published, so a job a
             // worker is running shows its selection, never a frozen "0 of N". A job no worker owns
             // (waiting, or stopped by a restart) is not shown as working.
@@ -303,6 +313,12 @@
             const shown = current ? presentation(current) : null;
             byId('reportExport').disabled = !fresh || busy || transferring || !current;
             byId('downloadExport').disabled = !fresh || busy || transferring || !shown?.downloadable;
+            if (root.dataset.managed === 'true') {
+                const showPassword = fresh && shown?.passwordAvailable;
+                byId('passwordForm').hidden = !showPassword;
+                byId('revealPassword').disabled = !showPassword || busy || transferring;
+                byId('passwordRunId').value = showPassword ? current.id : '';
+            }
             byId('cancelExport').disabled = !fresh || busy || !shown?.canCancel;
             byId('resumeExport').disabled = !fresh || busy || !shown?.canResume || root.dataset.canResume !== 'true';
         }
@@ -322,12 +338,15 @@
             else { progress.max = Math.max(1, current.totalPatients); progress.value = current.processedPatients; }
             controls();
         }
-        function artifactForm(id, csrfId, needsPackage) {
-            byId(id).addEventListener('submit', async function (event) {
+        function artifactForm(formId, csrfId, allowed) {
+            byId(formId).addEventListener('submit', async function (event) {
                 event.preventDefault();
-                if (!fresh || busy || !current || needsPackage && !(current.complete || current.heldBack)) { notice(text('refreshBeforeDownload'), true); return; }
                 try {
+                    const id = current?.id;
                     if (global.csrfTokenReady) await global.csrfTokenReady;
+                    if (!fresh || busy || transferring || !current || current.id !== id || !allowed(presentation(current))) {
+                        notice(text('refreshBeforeDownload'), true); return;
+                    }
                     const token = document.querySelector('input[name="CSRF-TOKEN"]')?.value;
                     if (!token) throw new Error('CDS_EXPORT_CSRF_UNAVAILABLE');
                     byId(csrfId).value = token;
@@ -336,7 +355,6 @@
                     this.target = this.dataset.window + '-' + (++transferWindows);
                     HTMLFormElement.prototype.submit.call(this);
                     transferring = true; controls(); notice(text('downloadStarted'));
-                    const id = current.id;
                     setTimeout(() => {
                         transferring = false; controls();
                         // The package may have expired or been withdrawn meanwhile.
@@ -345,8 +363,20 @@
                 } catch (_) { notice(text('downloadFailed'), true); }
             });
         }
-        artifactForm('exportDownloadForm', 'downloadCsrf', true);
-        artifactForm('exportReportForm', 'reportCsrf', false);
+        if (root.dataset.managed === 'true') {
+            artifactForm('passwordForm', 'passwordCsrf', shown => shown.passwordAvailable);
+            const delivery = () => {
+                const plain = byId('recipientId').value === 'clinic-unprotected-acknowledged';
+                byId('plainWarning').hidden = !plain;
+                byId('plainAck').checked = false;
+                byId('plainAck').required = plain;
+                byId('plainAck').disabled = !plain;
+            };
+            byId('recipientId').addEventListener('change', delivery);
+            delivery();
+        }
+        artifactForm('exportDownloadForm', 'downloadCsrf', shown => shown.downloadable);
+        artifactForm('exportReportForm', 'reportCsrf', () => true);
         function stale() {
             fresh = false; controls();
             byId('exportConnection').textContent = text('stale');
@@ -399,9 +429,14 @@
             } catch (_) { if (generation === historyGeneration) notice(text('historyFailed'), true); }
         }
         function selection() {
-            const roster = byId('selection').value === 'PHYSICIAN_ROSTER';
-            byId('physicianNos').disabled = !roster; byId('patientNos').disabled = roster;
-            byId('physicianNos').required = roster; byId('patientNos').required = !roster;
+            const roster = ['PHYSICIAN_ROSTER', 'ACTIVE_PHYSICIAN_ROSTER'].includes(byId('selection').value);
+            const group = byId('selection').value === 'PATIENT_SET';
+            byId('setOptions').hidden = !group;
+            byId('rosterOptions').hidden = !roster;
+            byId('patientOptions').hidden = roster || group;
+            byId('patientSet').disabled = !group; byId('patientSet').required = group;
+            byId('physicianNos').disabled = !roster; byId('patientNos').disabled = roster || group;
+            byId('physicianNos').required = roster; byId('patientNos').required = !roster && !group;
         }
         byId('selection').addEventListener('change', selection);
         byId('exportForm').addEventListener('submit', async event => {
@@ -467,6 +502,27 @@
         if (!generated) {
             byId('exportOptions').disabled = true; notice(text('noRandomUuid'), true);
         } else store(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(saved) ? saved : generated);
+        if (fragment) {
+            const raw = fragment.slice(1);
+            const params = new URLSearchParams(raw);
+            const [[key, value] = []] = params;
+            const single = params.size === 1 && params.toString() === raw;
+            const patient = single && (key === 'patient' || key === 'reportsForPatient')
+                && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 2147483647;
+            const group = single && key === 'reportsForSet' && value.trim() && !/[\u0000-\u001F\u007F]/.test(value)
+                && Array.from(byId('patientSet').options).some(option => option.value === value && !option.disabled);
+            // An invalid or stale group must never fall through to a roster or the first available set.
+            byId('selection').value = group ? 'PATIENT_SET' : 'SELECTED_PATIENTS';
+            byId('patientNos').value = patient ? value : '';
+            byId('patientSet').value = group ? value : '';
+            if (key !== 'patient') {
+                for (const box of root.querySelectorAll('.export-category')) {
+                    box.checked = box.value === 'Demographics' || box.value === 'Reports';
+                }
+            }
+            if (!group && !patient) notice(text('chartSelectionInvalid'), true);
+            else if (key !== 'patient') notice(text('chartReports'));
+        }
         selection(); history();
         const initial = new URLSearchParams(global.location.search).get('runId'); if (initial) open(initial);
         global.addEventListener('pagehide', () => { view++; historyGeneration++; clearTimeout(timer); });

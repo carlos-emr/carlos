@@ -151,7 +151,7 @@ class NativeFormViewsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp", "printed-end.jspf"})
+    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp", "printed-end.jspf", "export-forms.jsp"})
     void shouldHaveNoInlineScriptOrStyle_inAnyView(String name) throws Exception {
         String page = Files.readString(VIEWS.resolve(name));
 
@@ -177,7 +177,8 @@ class NativeFormViewsUnitTest {
             }
         }
 
-        assertThat(found).containsExactly("form/native NativeFormController", "form/nativeAsset NativeFormAssetController", "form/nativeDraft NativeFormDraftController",
+        assertThat(found).containsExactly("form/exportForms ExportFormsController",
+                "form/native NativeFormController", "form/nativeAsset NativeFormAssetController", "form/nativeDraft NativeFormDraftController",
                 "form/nativeExport NativeFormExportController", "form/nativeHandlers NativeHandlersController",
                 "form/nativeHistory NativeHistoryController", "form/nativeInvoke NativeFormInvokeController", "form/nativeReport NativeFormReportController",
                 "form/nativeSave NativeFormSaveController", "form/nativeWindow NativeFormWindowController");

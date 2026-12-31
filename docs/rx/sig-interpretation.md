@@ -141,7 +141,7 @@ and CDS output. A daily total must never appear as one administration. Retain th
 and original directions. Leave unsupported per-dose fields empty. For insulin, preserve the
 written units and condition even when `takeMin` and `takeMax` are unset. Check `Dosage`,
 `DosageUnitOfMeasure`, `Frequency`, recorded directions, pharmacy instructions and quantity independently in
-`Cds4MedicationExportSupport`. A zero, concentration or vial count cannot stand in for a dose.
+`CdsExportNativeMedicationMapper` and the resulting CDS 5.2 XML. A zero, concentration or vial count cannot stand in for a dose.
 
 **Constructed arithmetic checks.** Use `ExactAmount` throughout. For splittable tablets,
 `1/2 tablet each morning and 1 1/2 each evening x 3 days` gives a fixed 6 tablets (N).

@@ -21,27 +21,25 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportArtifactService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.Set;
-
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 /** POST-only, CSRF-protected retrieval of a fixed recipient-encrypted artifact. */
-@PageController
-public class CdsExportDownloadController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient CdsExportWebService web;
-    private final transient CdsExportService exports;
-    private final transient CdsExportArtifactService artifacts;
+@Controller
+public final class CdsExportDownloadController {
+    private final SecurityInfoManager securityInfoManager;
+    private final CdsExportWebService web;
+    private final CdsExportService exports;
+    private final CdsExportArtifactService artifacts;
 
     public CdsExportDownloadController(
             CdsExportWebService web,
@@ -56,21 +54,27 @@ public class CdsExportDownloadController extends PageSupport {
 
     @PostMapping("/form/cdsExportDownload")
     @RequiresSignIn("answers a missing _demographic or _cds_export right with JSON")
-    public String execute(HttpServletRequest request, HttpServletResponse response,
+    public void execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String runId,
             @RequestParam(required = false) String artifact) throws Exception {
         try {
             var viewer = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId", "artifact"), false);
             var actor = exports.downloadActor(viewer, runId);
-            try (var download = artifacts.open(actor, runId, artifact)) {
+            boolean password = "password".equals(artifact);
+            try (var download = artifacts.open(actor, runId, password ? "package" : artifact)) {
+                if (password) {
+                    char[] secret = download.password();
+                    writePassword(response, secret);
+                    return;
+                }
                 response.setStatus(200);
                 // A package larger than one AES-GCM message is a tar archive of CMS parts.
                 response.setContentType(
-                        download.parts() ? "application/x-tar" : "application/pkcs7-mime");
+                        download.zip() ? "application/zip" : download.parts() ? "application/x-tar" : "application/pkcs7-mime");
                 response.setHeader(
                         "Content-Disposition",
-                        download.parts()
+                        download.zip() ? "attachment; filename=\"cds-export.zip\"" : download.parts()
                                 ? "attachment; filename=\"cds-export-parts.tar\""
                                 : "attachment; filename=\"cds-export.p7m\"");
                 response.setHeader("Cache-Control", "no-store");
@@ -84,6 +88,27 @@ public class CdsExportDownloadController extends PageSupport {
         } catch (Exception failed) {
             web.navigationFailure(request, response, failed);
         }
-        return NONE;
+    }
+
+    /** The issued password is 16 bytes displayed as 32 lower-case hexadecimal characters. */
+    private static void writePassword(HttpServletResponse response, char[] secret) throws IOException {
+        byte[] ascii = new byte[32];
+        try {
+            if (secret.length != ascii.length) throw new IOException("CDS_EXPORT_PASSWORD_UNAVAILABLE");
+            for (int i = 0; i < ascii.length; i++) {
+                char digit = secret[i];
+                if (!(digit >= '0' && digit <= '9' || digit >= 'a' && digit <= 'f'))
+                    throw new IOException("CDS_EXPORT_PASSWORD_UNAVAILABLE");
+                ascii[i] = (byte) digit;
+            }
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setContentType("text/plain;charset=UTF-8");
+            response.setContentLength(ascii.length);
+            response.getOutputStream().write(ascii);
+        } finally {
+            java.util.Arrays.fill(ascii, (byte) 0);
+            java.util.Arrays.fill(secret, (char) 0);
+        }
     }
 }

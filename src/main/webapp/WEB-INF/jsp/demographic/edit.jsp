@@ -631,13 +631,13 @@
                                                        value="Update Record">
                                                 <input type="hidden" name="dboperation"
                                                        value="update_record">
-                                                <security:oscarSec roleName="<%=roleName$%>"
-                                                                   objectName="_demographicExport"
-                                                                   rights="r" reverse="<%=false%>">
+                                                <c:if test="${requestScope.masterRecord.cdsExportVisible}">
+                                                    <c:set var="cdsExportUrl"
+                                                           value="${pageContext.request.contextPath}/form/cdsExport#patient=${carlos:forUriComponent(requestScope.demographic.demographicNo)}"/>
                                                     <input type="button"
                                                            value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
-                                                           data-record-click="open" data-url="<%= request.getContextPath() %>/demographic/DemographicExport?demographicNo=<%=demographic.getDemographicNo()%>">
-                                                </security:oscarSec>
+                                                           data-record-click="open" data-url="${carlos:forHtmlAttribute(cdsExportUrl)}">
+                                                </c:if>
                                                 <c:if test="${requestScope.masterRecordEditable}">
                                                     <span id="swipeButton" style="display: inline;">
                                                         <input type="button" name="Button"

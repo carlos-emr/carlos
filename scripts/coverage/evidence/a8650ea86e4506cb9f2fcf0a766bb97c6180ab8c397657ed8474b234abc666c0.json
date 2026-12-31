@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "98d4b94f03f5b99923761b736fb1ae7de9422d41",
+  "comparisonSha256": "92369dde287b1eba96bee7279f519b8c94d52b94507b8f3accece4430c3c0939",
+  "baselineCommit": "f471e90bb8bb5b5855157871f9ed9c3da48bce91",
+  "baselineSourceTree": "98d4b94f03f5b99923761b736fb1ae7de9422d41",
+  "baselineReportSha256": "247deaa3eba8601c9619e1348c8ba6ae9d60da61bbe17ae6cfd22672cc928618",
+  "baselineLane": "Focused SIG follow-up #7873 on JDK 25, Surefire 3.5.6, JaCoCo 0.8.16. 6052 passing tests, zero failures, errors or skips. All prescript.sig units, RxWriteScript, StagedSig, RxUtil, CDS interpretation and legacy preview. XML scoped to prescript.sig production classes. No full release union claimed.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Course.java": {
+      "executableLines": 34,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a1739734f1a448f36723c71b1ed1d883a5e8d33c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseRules.java": {
+      "executableLines": 541,
+      "lines": 98.52125693160814,
+      "instructions": 97.62830482115085,
+      "branches": 89.72972972972973,
+      "sourceBlob": "59cd322d34c3b456d7a6cf9e604c909a59f0c0eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductCatalogue.java": {
+      "executableLines": 68,
+      "lines": 89.70588235294117,
+      "instructions": 92.08144796380091,
+      "branches": 82.3529411764706,
+      "sourceBlob": "0f2b0490e128ac7f3104e659ba83df722e8209c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductNames.java": {
+      "executableLines": 136,
+      "lines": 100.0,
+      "instructions": 98.09782608695652,
+      "branches": 90.9090909090909,
+      "sourceBlob": "f63576cd2697bcbffbb1178cf50c8098a90ed703"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigAnswerComposer.java": {
+      "executableLines": 306,
+      "lines": 99.34640522875817,
+      "instructions": 99.31389365351629,
+      "branches": 94.20062695924764,
+      "sourceBlob": "51bf196e05b9bb4959f57671b96dbb3050fce2dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java": {
+      "executableLines": 334,
+      "lines": 99.7005988023952,
+      "instructions": 99.47728186570164,
+      "branches": 93.88888888888889,
+      "sourceBlob": "9c38760b030d02f44d1e62ef0aea412d7e5a61c7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigStepComposer.java": {
+      "executableLines": 89,
+      "lines": 100.0,
+      "instructions": 99.55156950672645,
+      "branches": 98.61111111111111,
+      "sourceBlob": "3f46f2d51b3d596dcb61bbefbdbeaca34ede7e4c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigTokens.java": {
+      "executableLines": 59,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fd7aab97a03975e4ee5c41c5b2db6389b6bf948b"
+    }
+  }
+}

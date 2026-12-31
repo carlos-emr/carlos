@@ -393,6 +393,9 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             // and an explicit historical revision with no digest are distinct cases.
             var revision = rows == 0 ? null : reader.reportRevision(chart);
             if (revision != null) revisions.put(reader.table(), revision);
+            if (rows > 0) {
+                for (var saved : reader.formRevisions(chart)) revisions.put(reader.table() + "#" + saved.record(), saved);
+            }
             plan.put(reader.table(), new CdsExportNativeCaptureReader.Table(reader.columns(), rows));
         }
         var values = new ByteArrayOutputStream();
@@ -617,6 +620,37 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         });
     }
 
+    @Test
+    void shouldPinEveryEngineRevision_forTheCapturedPatientAndSavingRelease() throws Exception {
+        String form = "fake-" + patient;
+        try {
+            engineRelease();
+            engineRevision(patient, form, null, 1, null, "2026-12-01 09:00:00", "first");
+            engineRevision(patient, form, null, 2, null, "2026-12-01 10:00:00", "second");
+            engineRevision(patient + 1, form, null, 1, null, "2026-12-01 11:00:00", "other");
+            var captured = capture();
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).hasSize(2);
+            var latest = groups.getLast();
+            String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(form);
+            assertThat(captured.revisions()).containsOnlyKeys(latest.table() + "#" + latest.id(),
+                            groups.getFirst().table() + "#" + groups.getFirst().id())
+                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(groups.getFirst().id()), form, "1", digest,
+                            null, null, "2026-12-01 09:00:00.000000"))
+                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(latest.id()), form, "1", digest,
+                            null, null, "2026-12-01 09:00:00.000000"));
+            var plan = new CdsExportDataSummaryOccurrenceService.Plan(groups, null, List.of(), Map.of(), Map.of());
+            assertThat(plan.previousCompletion(latest.id())).containsEntry("revision_id", groups.getFirst().id());
+            assertThat(plan.previousCompletion(groups.getFirst().id())).isEmpty();
+            sql.update("update native_form_revision set is_complete=0 where demographic_no=? and revision_no=1", patient);
+            var afterDraft = CdsExportDataSummaryPlanner.plan(capture().rows(), ZoneId.of("America/Toronto"));
+            assertThat(new CdsExportDataSummaryOccurrenceService.Plan(afterDraft, null, List.of(), Map.of(), Map.of())
+                    .previousCompletion(latest.id())).isEmpty();
+        } finally {
+            cleanupEngine(patient, patient + 1);
+        }
+    }
+
     private void engineRelease() {
         sql.update("insert into native_form_release(form_key,edition,form_release,specification,language_tag,label,access_policy,manifest_sha256,lastUpdateUser)"
                 + " values(?,'1','1.0.0','1','en','Synthetic','{}',unhex(sha2(?,256)),'synthetic')", "fake-" + patient, "fake-" + patient);
@@ -805,7 +839,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         CdsExportDataSummaryPdfService.requirePdf(letter.pdf());
         assertThat(letter.event().lexical()).isEqualTo("2024-07-08");
         // Only an installed package prints the Rourke guides. Without one the visit is refused by name.
-        var unprintable = new CdsExportRourkeChartComposer(references, CdsExportEngineFormComposerUnitTest.engine());
+        var unprintable = new CdsExportEncounterFormComposer(references, CdsExportEngineFormComposerUnitTest.engine());
         assertThat(unprintable.prints(rourke)).isTrue();
         assertThatThrownBy(() -> unprintable.print(rourke, plan))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
@@ -814,9 +848,9 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             // A later change to the chart must not replace the identity saved with the visit.
             CapturedRecord rows = call.getArgument(2);
             assertThat(rows.record()).containsEntry("c_pName", "SAVED, BABY");
-            return letter.pdf();
+            return new CdsExportEngineFormComposer.Paper(letter.pdf(), "Rourke Baby Record 2020");
         });
-        var chart = new CdsExportRourkeChartComposer(references, engine).print(rourke, plan);
+        var chart = new CdsExportEncounterFormComposer(references, engine).print(rourke, plan);
         assertThat(chart.pdf()).isEqualTo(letter.pdf());
         assertThat(chart.event().lexical()).isEqualTo("2024-01-01");
         assertThat(chart.subClass()).isEqualTo("Rourke Baby Record 2020");

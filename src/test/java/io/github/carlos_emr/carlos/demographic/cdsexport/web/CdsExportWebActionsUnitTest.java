@@ -31,16 +31,29 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
 import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportState;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAccessService;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.web.ExportFormsController;
+import io.github.carlos_emr.carlos.form.engine.web.FormExportService;
+import io.github.carlos_emr.carlos.form.engine.web.FormAudit;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
@@ -51,12 +64,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 class CdsExportWebActionsUnitTest {
+    private final ExportPatientSets sets = mock(ExportPatientSets.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CdsExportService exports;
@@ -101,7 +116,7 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        for (PageSupport action :
+        for (Object action :
                 java.util.List.of(
                         submission(),
                         new CdsExportControlController(web, exports, security),
@@ -110,13 +125,15 @@ class CdsExportWebActionsUnitTest {
                         new CdsExportReportController(web, exports, security))) {
             request.setMethod(action instanceof CdsExportStatusController ? "GET" : "POST");
             response = new MockHttpServletResponse();
-            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.call(action, "execute", request, response))
+                    .isEqualTo(action instanceof PageSupport ? PageSupport.NONE : null);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsString()).doesNotContain("private identity context");
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute(request, response))
+        var view = new ViewCdsExportController(web, assembler, security, sets);
+        assertThatThrownBy(() -> PageRequests.call(view, "execute", request, response))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(exports, artifacts, assembler);
         if (state.equals("absent")) verifyNoInteractions(access, security);
@@ -128,8 +145,20 @@ class CdsExportWebActionsUnitTest {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_demographic", "r", (String) null)).thenReturn(true);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
+        when(security.hasPrivilege(actor, "_admin.backup", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_demographicExport", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_demographicExport", "w", (String) null)).thenReturn(true);
+        assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
+        assertThat(CdsExportWebService.maySubmitFromChart(actor, security, () -> true)).isFalse();
+        assertThat(CdsExportWebService.maySubmitFromChart(actor, security, () -> {
+            throw new AssertionError("Only an authorized viewer may check export availability");
+        })).isFalse();
         when(security.hasPrivilege(actor, "_cds_export", "w", (String) null)).thenReturn(true);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isTrue();
+        assertThat(CdsExportWebService.maySubmitFromChart(actor, security, () -> true)).isTrue();
+        assertThat(CdsExportWebService.maySubmitFromChart(actor, security, () -> false)).isFalse();
+        assertThat(CdsExportWebService.maySubmitFromChart(actor, security, () -> { throw new IllegalStateException(); })).isFalse();
+        assertThat(CdsExportWebService.maySubmitFromChart(null, security, () -> true)).isFalse();
         when(security.hasPrivilege(actor, "_demographic", "r", (String) null)).thenReturn(false);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
         var administrator = mock(LoggedInInfo.class);
@@ -190,18 +219,16 @@ class CdsExportWebActionsUnitTest {
 
     @Test
     void shouldExposeOnlyQualifiedProfilesAndCurrentDispatcherState_usingTheRealAssembler() {
-        var configuration =
-                mock(
-                        io.github.carlos_emr.carlos.demographic.cdsexport.service
-                                .CdsExportConfigurationService.class);
+        var configuration = mock(CdsExportConfigurationService.class);
         var assembler = new CdsExportViewModelAssembler(configuration, exports);
+        var settings = mock(CdsExportClinicSettings.class);
+        when(configuration.clinic()).thenReturn(settings);
+        assertThat(assembler.clinic()).isSameAs(settings);
+        assertThat(CdsExportWebService.maySubmitFromChart(viewer, security, assembler::submissionEnabled)).isFalse();
+        verifyNoInteractions(exports);
         when(configuration.enabled()).thenReturn(true);
         when(exports.dispatcherRunning()).thenReturn(true);
-        when(exports.qualifiedProfiles())
-                .thenReturn(
-                        java.util.Set.of(
-                                io.github.carlos_emr.carlos.demographic.cds.contract
-                                        .CdsLogicalProfile.ONTARIO_MD_5_2));
+        when(exports.qualifiedProfiles()).thenReturn(Set.of(CdsLogicalProfile.ONTARIO_MD_5_2));
         var model = assembler.assemble(viewer);
         assertThat(model.enabled()).isTrue();
         assertThat(model.dispatcherRunning()).isTrue();
@@ -215,10 +242,31 @@ class CdsExportWebActionsUnitTest {
                                 ::value)
                 .containsExactly("omd-5.2");
         assertThat(model.categories()).hasSize(16);
-        when(exports.qualifiedProfiles()).thenReturn(java.util.Set.of());
+        when(exports.dispatcherRunning()).thenReturn(false);
+        assertThat(CdsExportWebService.maySubmitFromChart(viewer, security, assembler::submissionEnabled)).isTrue();
+        assertThat(assembler.assemble(viewer).enabled()).isTrue();
+        when(exports.qualifiedProfiles()).thenReturn(Set.of(CdsLogicalProfile.PCON_2024_02));
+        assertThat(CdsExportWebService.maySubmitFromChart(viewer, security, assembler::submissionEnabled)).isTrue();
+        assertThat(assembler.assemble(viewer).profiles()).singleElement().satisfies(option -> {
+            assertThat(option.value()).isEqualTo("pcon-2024-02");
+            assertThat(option.label()).isEqualTo("PCON 2024-02");
+        });
+        when(exports.qualifiedProfiles()).thenReturn(Set.of());
         assertThat(assembler.assemble(viewer).enabled()).isFalse();
+        assertThat(CdsExportWebService.mayOpen(viewer, security)).isTrue();
+        assertThat(CdsExportWebService.maySubmitFromChart(viewer, security, assembler::submissionEnabled)).isFalse();
         when(configuration.enabled()).thenReturn(false);
         assertThat(assembler.assemble(viewer).enabled()).isFalse();
+        when(exports.qualifiedProfiles()).thenReturn(Set.of(CdsLogicalProfile.ONTARIO_MD_5_2));
+        assertThat(CdsExportWebService.maySubmitFromChart(viewer, security, assembler::submissionEnabled)).isFalse();
+        when(configuration.enabled()).thenReturn(true);
+        when(exports.qualifiedProfiles())
+                .thenThrow(new IllegalStateException())
+                .thenThrow(new java.io.UncheckedIOException(new java.io.IOException()));
+        assertThat(CdsExportWebService.maySubmitFromChart(viewer, security, assembler::submissionEnabled))
+                .as("configuration unavailable").isFalse();
+        assertThat(CdsExportWebService.maySubmitFromChart(viewer, security, assembler::submissionEnabled))
+                .as("engine compatibility information unreadable").isFalse();
     }
 
     @ParameterizedTest
@@ -226,7 +274,7 @@ class CdsExportWebActionsUnitTest {
     void shouldRejectNonPostSubmissionAndControl_beforeAnyService(String method) throws Exception {
         request.setMethod(method);
         var parser = mock(CdsExportWebCommandParser.class);
-        DeclaredMethods.refuse(new SubmitCdsExportController(web, parser, exports, security), "execute", request, response);
+        DeclaredMethods.refuse(new SubmitCdsExportController(web, parser, exports, security, sets), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
         DeclaredMethods.refuse(new CdsExportControlController(web, exports, security), "execute", request, response);
@@ -251,7 +299,7 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        for (PageSupport action :
+        for (Object action :
                 java.util.List.of(
                         submission(),
                         new CdsExportControlController(web, exports, security),
@@ -260,12 +308,14 @@ class CdsExportWebActionsUnitTest {
                         new CdsExportReportController(web, exports, security))) {
             request.setMethod(action instanceof CdsExportStatusController ? "GET" : "POST");
             response = new MockHttpServletResponse();
-            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.call(action, "execute", request, response))
+                    .isEqualTo(action instanceof PageSupport ? PageSupport.NONE : null);
             assertThat(response.getStatus()).isEqualTo(403);
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute(request, response))
+        var view = new ViewCdsExportController(web, assembler, security, sets);
+        assertThatThrownBy(() -> PageRequests.call(view, "execute", request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (" + denied + ")");
         verifyNoInteractions(exports, access, artifacts, assembler);
@@ -343,7 +393,9 @@ class CdsExportWebActionsUnitTest {
                     .close();
         var action = new CdsExportDownloadController(web, exports, artifacts, security);
         String runId = job().id();
-        assertThat(action.execute(request, response, runId, "package")).isEqualTo(PageSupport.NONE);
+        request.addParameter("runId", runId);
+        request.addParameter("artifact", "package");
+        assertThat(PageRequests.call(action, "execute", request, response)).isNull();
         assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3);
         verify(download).close();
         if (phase.equals("write"))
@@ -356,7 +408,8 @@ class CdsExportWebActionsUnitTest {
         var job = job();
         var action = submission();
         when(exports.submit(any(), any())).thenReturn(job);
-        assertThat(action.execute(request, response, Forms.of(SubmitCdsExportForm.class, form))).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.call(action, "execute", request, response,
+                Forms.of(SubmitCdsExportForm.class, form))).isNull();
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getHeader(CdsExportWebService.API_HEADER)).isEqualTo("1");
         assertThat(response.getContentAsString())
@@ -391,16 +444,32 @@ class CdsExportWebActionsUnitTest {
                         1,
                         3);
         assertThat(web.job(stopped))
+                .containsEntry("passwordAvailable", false)
                 .containsEntry("keptCharts", 4L)
                 .containsEntry("keptUntil", "2026-11-21T15:00:00Z")
                 .containsEntry("adoptedCharts", 1L)
                 .containsEntry("builtCharts", 3L);
         assertThat(web.job(job()))
+                .containsEntry("passwordAvailable", false)
                 .containsEntry("keptCharts", 0L)
                 .containsEntry("keptUntil", null)
                 .containsEntry("adoptedCharts", 0L)
                 .containsEntry("builtCharts", 0L)
                 .containsEntry("legacyLabReports", 0L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "-1,false,0,0,0", "0,false,-1,0,0", "0,false,0,-1,0", "0,false,0,0,-1",
+        "1,false,0,0,0", "0,true,0,0,0"
+    })
+    void shouldRejectInvalidResumeEvidence_evenForAPublishedPasswordZip(
+            long kept, boolean hasDeadline, long adopted, long built, long reports) {
+        assertThatThrownBy(() -> new CdsExportJobDto(UUID.randomUUID().toString(), CdsExportState.READY,
+                5, 1L, 1, 0, false, false, 1, null, Instant.EPOCH, Instant.EPOCH,
+                true, kept, hasDeadline ? Instant.EPOCH : null, adopted, built, reports, true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_STATUS_INVALID");
     }
 
     @Test
@@ -440,6 +509,263 @@ class CdsExportWebActionsUnitTest {
         verifyNoInteractions(exports);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "GET,enabled", "GET,namespace", "GET,clinic", "GET,contact", "GET,audit",
+        "GET,recipient", "GET,certificate", "GET,allowUnprotected", "HEAD,", "PUT,", "DELETE,"
+    })
+    void shouldRejectSettingsChangesWithoutPost_beforeLoadingSettings(String method, String field)
+            throws Exception {
+        request.setMethod(method);
+        if (field != null) request.addParameter(field, "");
+        var config = mock(CdsExportConfigurationService.class);
+        var action = new CdsExportSettingsController(web, config, access, exports, security);
+
+        assertThat(PageRequests.call(action, "show", request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
+        verifyNoInteractions(config, exports, access, security);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,choice", "GET,patient", "GET,patientSet", "GET,acknowledged", "GET,includeIncompleteXml",
+            "GET,includeSourceFhir", "HEAD,", "PUT,", "DELETE,"})
+    void shouldRejectFormExportsWithoutPost_beforeResolvingPatients(String method, String field)
+            throws Exception {
+        request.setMethod(method);
+        if (field != null) request.addParameter(field, "");
+        var catalog = mock(FormCatalog.class);
+        var history = mock(FormHistory.class);
+        var forms = mock(FormLifecycle.class);
+        var reports = mock(CapturedReportService.class);
+        var patients = mock(DemographicDao.class);
+        var audit = mock(FormAudit.class);
+        var action = new ExportFormsController(web, security, sets,
+                new FormExportService(catalog, history, forms, reports, patients, audit));
+
+        assertThat(PageRequests.call(action, "selection", request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
+        verifyNoInteractions(sets, catalog, history, forms, reports, patients, audit, access, security);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"includeIncompleteXml,''", "includeIncompleteXml,no", "includeIncompleteXml,true",
+            "includeIncompleteXml,yes+yes", "includeSourceFhir,''", "includeSourceFhir,no",
+            "includeSourceFhir,true", "includeSourceFhir,yes+yes"})
+    void shouldRejectMalformedOrRepeatedXmlOptions_beforeReadingPatients(String key, String option) throws Exception {
+        request.setMethod("POST");
+        request.addParameter("acknowledged", "yes");
+        request.addParameter("choice", "example/xml-trip");
+        request.addParameter(key, option.split("[+]", -1));
+        var catalog = mock(FormCatalog.class);
+        var history = mock(FormHistory.class);
+        var forms = mock(FormLifecycle.class);
+        var reports = mock(CapturedReportService.class);
+        var patients = mock(DemographicDao.class);
+        var audit = mock(FormAudit.class);
+        var action = new ExportFormsController(web, security, sets,
+                new FormExportService(catalog, history, forms, reports, patients, audit));
+
+        assertThat(PageRequests.call(action, "download", request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(sets, catalog, history, forms, reports, patients, audit);
+    }
+
+    @Test
+    void shouldOfferFormSelectionWithoutReadingRecords_onBareGet() throws Exception {
+        request.removeParameter("apiVersion");
+        var history = mock(FormHistory.class);
+        var forms = mock(FormLifecycle.class);
+        var reports = mock(CapturedReportService.class);
+        var patients = mock(DemographicDao.class);
+        var audit = mock(FormAudit.class);
+        var action = new ExportFormsController(web, security, sets,
+                new FormExportService(mock(FormCatalog.class), history, forms, reports, patients, audit));
+
+        assertThat(PageRequests.call(action, "selection", request, response)).isEqualTo("form/engine/export-forms");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verify(sets).names();
+        verifyNoInteractions(history, forms, reports, patients, audit);
+    }
+
+    @Test
+    void shouldRequireCurrentAdminRightsAndInstallerOptIn_forSettings() throws Exception {
+        var config = mock(CdsExportConfigurationService.class);
+        var settings = mock(CdsExportClinicSettings.class);
+        when(config.clinic()).thenReturn(settings);
+        var action = new CdsExportSettingsController(web, config, access, exports, security);
+        assertThat(PageRequests.call(action, "show", request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(403);
+        response = new MockHttpServletResponse();
+        when(settings.managed()).thenReturn(true);
+        org.mockito.Mockito.doThrow(new SecurityException()).when(access).requireSettingsAdministrator(viewer);
+        assertThat(PageRequests.call(action, "show", request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(403);
+        org.mockito.Mockito.verify(settings, org.mockito.Mockito.never()).current();
+    }
+
+    @Test
+    void shouldShowAndSaveSettings_withoutPassingPathsOrSecrets() throws Exception {
+        var config = mock(CdsExportConfigurationService.class);
+        var settings = mock(CdsExportClinicSettings.class);
+        when(config.clinic()).thenReturn(settings);
+        when(settings.managed()).thenReturn(true);
+        var policy = new CdsExportClinicSettings.Policy(true, "test", "Example", "office@example.test",
+                "Contact office", "Recipient", "", false);
+        when(settings.current()).thenReturn(policy);
+        var action = new CdsExportSettingsController(web, config, access, exports, security);
+        assertThat(PageRequests.call(action, "show", request, response)).isEqualTo("demographic/cdsExportSettings");
+        assertThat(request.getAttribute("clinic")).isEqualTo("Example");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        request.setMethod("POST");
+        request.addParameter("enabled", "yes");
+        request.addParameter("namespace", policy.namespace());
+        request.addParameter("clinic", policy.clinic());
+        request.addParameter("contact", policy.contact());
+        request.addParameter("recipient", policy.recipient());
+        request.addParameter("audit", policy.audit());
+        request.addParameter("certificate", "");
+        try (var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            assertThat(PageRequests.call(action, "save", request, response)).isNull();
+            org.mockito.Mockito.verify(settings).save(policy);
+            org.mockito.Mockito.verify(config).refresh();
+            org.mockito.Mockito.verify(exports).start();
+            assertThat(response.getRedirectedUrl()).isEqualTo("/form/cdsExport");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"HEAD,405", "PUT,405", "DELETE,405", "OPTIONS,200"})
+    void shouldReportOnlyTheSupportedSettingsMethods_beforeCheckingAdministratorRights(String method, int status)
+            throws Exception {
+        var config = mock(CdsExportConfigurationService.class);
+        try (var pages = PageServletFixture.with(security, CdsExportSettingsController.class,
+                () -> new CdsExportSettingsController(web, config, access, exports, security))) {
+            var reply = pages.send(pages.signedIn(method, "/form/cdsExportSettings"));
+
+            assertThat(reply.getStatus()).isEqualTo(status);
+            assertThat(reply.getHeader("Allow")).isEqualTo(method.equals("OPTIONS") ? "GET, POST, OPTIONS" : "GET, POST");
+            assertThat(reply.getForwardedUrl()).isNull();
+            verifyNoInteractions(config, access, exports, security);
+        }
+    }
+
+    @Test
+    void shouldContinueToDispatchHead_forTheExportOverview() throws Exception {
+        var assembler = mock(CdsExportViewModelAssembler.class);
+        try (var pages = PageServletFixture.with(security, ViewCdsExportController.class,
+                () -> new ViewCdsExportController(web, assembler, security, sets))) {
+            var head = pages.signedIn("HEAD", "/form/cdsExport");
+            var actor = LoggedInInfo.getLoggedInInfoFromSession(head);
+            actor.setLoggedInSecurity(viewer.getLoggedInSecurity());
+
+            var reply = pages.send(head);
+
+            assertThat(reply.getStatus()).isEqualTo(200);
+            assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/demographicCdsExport.jsp");
+            verify(access).operatorSession(actor);
+            verify(assembler).assemble(actor);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldCheckTheAdministratorRightBeforeHandlingEitherSettingsRequest(String method) throws Exception {
+        var config = mock(CdsExportConfigurationService.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(false);
+        try (var pages = PageServletFixture.with(security, CdsExportSettingsController.class,
+                () -> new CdsExportSettingsController(web, config, access, exports, security))) {
+            var denied = pages.signedIn(method, "/form/cdsExportSettings");
+            var actor = LoggedInInfo.getLoggedInInfoFromSession(denied);
+            actor.setLoggedInSecurity(viewer.getLoggedInSecurity());
+
+            assertThat(pages.send(denied).getStatus()).isEqualTo(403);
+            verify(security).hasPrivilege(actor, "_admin", "w", (String) null);
+            verifyNoInteractions(config, access, exports);
+        }
+    }
+
+    @Test
+    void shouldBindSettingsOnceAndReturnToTheDeployedContext_afterARepeatedFieldIsCorrected() throws Exception {
+        var config = mock(CdsExportConfigurationService.class);
+        var settings = mock(CdsExportClinicSettings.class);
+        when(config.clinic()).thenReturn(settings);
+        when(settings.managed()).thenReturn(true);
+        try (var pages = PageServletFixture.with(security, CdsExportSettingsController.class,
+                () -> new CdsExportSettingsController(web, config, access, exports, security));
+             var log = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            for (boolean duplicate : new boolean[] {true, false}) {
+                var change = pages.signedIn("POST", "/form/cdsExportSettings");
+                var actor = LoggedInInfo.getLoggedInInfoFromSession(change);
+                actor.setLoggedInSecurity(viewer.getLoggedInSecurity());
+                change.addParameter("apiVersion", "1");
+                change.addParameter("namespace", "FAKE");
+                change.addParameter("clinic", "FAKE, Clinic");
+                change.addParameter("contact", "office@example.test");
+                change.addParameter("audit", "FAKE audit");
+                change.addParameter("recipient", "FAKE recipient");
+                change.addParameter("certificate", "");
+                if (duplicate) change.addParameter("clinic", "FAKE second");
+
+                var reply = pages.send(change);
+
+                verify(access).requireSettingsAdministrator(actor);
+                assertThat(reply.getHeader("Cache-Control")).isEqualTo("no-store");
+                if (duplicate) {
+                    assertThat(reply.getStatus()).isEqualTo(400);
+                    org.mockito.Mockito.verify(settings, org.mockito.Mockito.never()).save(any());
+                    log.verifyNoInteractions();
+                } else {
+                    assertThat(reply.getStatus()).isEqualTo(302);
+                    assertThat(reply.getRedirectedUrl()).isEqualTo(PageServletFixture.CONTEXT_PATH + "/form/cdsExport");
+                    verify(settings).save(new CdsExportClinicSettings.Policy(false, "FAKE", "FAKE, Clinic",
+                            "office@example.test", "FAKE audit", "FAKE recipient", "", false));
+                    verify(config).refresh();
+                }
+                verifyNoInteractions(exports);
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseUnprotectedDelivery_withoutAcknowledgement() throws Exception {
+        request.setMethod("POST");
+        var action = submission();
+        form.put("recipientId", "clinic-unprotected-acknowledged");
+        action.execute(request, response, Forms.of(SubmitCdsExportForm.class, form));
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(exports);
+    }
+
+    @Test
+    void shouldFreezeTheExactSetMembers_whenTheOperatorSubmits() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("patientSet", "Morning");
+        var action = submission();
+        form.put("selection", "PATIENT_SET");
+        form.remove("patientNos");
+        when(sets.members("Morning")).thenReturn(java.util.List.of(2, 7));
+        var submitted = org.mockito.ArgumentCaptor.forClass(
+                io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand.class);
+        when(exports.submit(any(), submitted.capture())).thenReturn(job());
+        form.forEach((key, value) -> request.addParameter(key, (String) value));
+        assertThat(PageRequests.call(action, "execute", request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(submitted.getValue().patientNos()).containsExactly(2, 7);
+    }
+
+    @Test
+    void shouldRefuseAPatientSet_withAnIndividualPatient() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("patientSet", "Morning");
+        var action = submission();
+        form.forEach((key, value) -> request.addParameter(key, (String) value));
+        assertThat(PageRequests.call(action, "execute", request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(exports);
+    }
+
     @Test
     void shouldSubmitEveryListedPatient_whenTheFormFieldIsLongerThan120000Characters()
             throws Exception {
@@ -461,7 +787,8 @@ class CdsExportWebActionsUnitTest {
                         io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand
                                 .class);
         when(exports.submit(any(), submitted.capture())).thenReturn(job());
-        assertThat(action.execute(request, response, Forms.of(SubmitCdsExportForm.class, form))).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.call(action, "execute", request, response,
+                Forms.of(SubmitCdsExportForm.class, form))).isNull();
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(submitted.getValue().patientNos()).containsExactlyElementsOf(listed);
     }
@@ -541,6 +868,22 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
+    void shouldExposeOnlyPasswordAvailability_forAnAuthorizedDownloadableJob() throws Exception {
+        var ready = new CdsExportJobDto(UUID.randomUUID().toString(), CdsExportState.READY,
+                5, 2L, 2, 1, false, false, 1, null, Instant.EPOCH, Instant.EPOCH,
+                true, 0, null, 0, 2, 0, true);
+        var action = new CdsExportStatusController(web, exports, security);
+        request.addParameter("runId", ready.id());
+        when(exports.observe(viewer, ready.id())).thenReturn(ready);
+        assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
+        verify(exports).observe(viewer, ready.id());
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString())
+                .contains("\"passwordAvailable\":true", "\"heldBack\":true")
+                .doesNotContain("\"password\"", "recipientId", "encryptionProfile", "recipientFingerprint");
+    }
+
+    @Test
     void shouldKeepObservationParametersUnambiguous_forWebActionsContract() throws Exception {
         var action = new CdsExportStatusController(web, exports, security);
         CdsExportStatusForm actionForm = new CdsExportStatusForm();
@@ -566,7 +909,7 @@ class CdsExportWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(200);
         verify(exports).observe(viewer, job.id());
         assertThat(response.getContentAsString())
-                .contains(job.id(), "\"waiting\":true", "\"complete\":false");
+                .contains(job.id(), "\"waiting\":true", "\"complete\":false", "\"passwordAvailable\":false");
     }
 
     @ParameterizedTest
@@ -605,8 +948,9 @@ class CdsExportWebActionsUnitTest {
                         java.util.List.of(),
                         java.util.List.of());
         when(assembler.assemble(viewer)).thenReturn(model);
-        assertThat(new ViewCdsExportController(web, assembler, security).execute(request, response))
-                .isEqualTo(PageSupport.SUCCESS);
+        var view = new ViewCdsExportController(web, assembler, security, sets);
+        assertThat(PageRequests.call(view, "execute", request, response))
+                .isEqualTo("demographic/demographicCdsExport");
         assertThat(request.getAttribute("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verifyNoInteractions(exports);
@@ -680,6 +1024,36 @@ class CdsExportWebActionsUnitTest {
         DeclaredMethods.refuse(new CdsExportReportController(web, exports, security), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, artifacts);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0123456789abcdef0123456789abcdef", "too-short",
+            "0123456789abcdef0123456789abcde<"})
+    void shouldReturnOnlyIssuedHexPasswords_andEraseTheBuffer(String value) throws Exception {
+        request.setMethod("POST");
+        var artifacts = mock(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportArtifactService.class);
+        var download = mock(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportArtifactService.Download.class);
+        var id = job().id();
+        var actor = new io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportActorDto("web-7", "999998", 7, null);
+        when(exports.downloadActor(viewer, id)).thenReturn(actor);
+        when(artifacts.open(actor, id, "package")).thenReturn(download);
+        char[] buffer = value.toCharArray();
+        when(download.password()).thenReturn(buffer);
+        var action = new CdsExportDownloadController(web, exports, artifacts, security);
+        request.addParameter("runId", id);
+        request.addParameter("artifact", "password");
+        assertThat(PageRequests.call(action, "execute", request, response)).isNull();
+        assertThat(buffer).containsOnly((char) 0);
+        verify(download).close();
+        if (value.matches("[0-9a-f]{32}")) {
+            assertThat(response.getContentAsString()).isEqualTo(value);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(response.getContentType()).startsWith("text/plain");
+        } else {
+            assertThat(response.getStatus()).isGreaterThanOrEqualTo(400);
+            assertThat(response.getContentAsString()).doesNotContain(value);
+        }
     }
 
     @Test
@@ -805,7 +1179,7 @@ class CdsExportWebActionsUnitTest {
 
     private SubmitCdsExportController submission() {
         var action =
-                new SubmitCdsExportController(web, new CdsExportWebCommandParser(), exports, security);
+                new SubmitCdsExportController(web, new CdsExportWebCommandParser(), exports, security, sets);
         form = new HashMap<>();
         form.put("submissionKey", "submission");
         form.put("providerNo", "999998");

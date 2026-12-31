@@ -27,6 +27,6 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
  * @since 2026-12-29
  */
 public record SubmitCdsExportForm(String submissionKey, String providerNo, String facilityId, String profile,
-        String selection, String physicianNos, String patientNos, String categories, String recipientId,
-        String auditPlanId) {
+        String selection, String physicianNos, String patientNos, String patientSet, String categories,
+        String recipientId, String acknowledged, String auditPlanId) {
 }

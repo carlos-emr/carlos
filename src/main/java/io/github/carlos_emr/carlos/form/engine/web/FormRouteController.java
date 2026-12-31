@@ -22,14 +22,11 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import org.apache.logging.log4j.Logger;
 
 /**
  * What the routes for the script of a form page have in common. A request with another method is refused before anything
@@ -37,8 +34,6 @@ import org.apache.logging.log4j.Logger;
  * mistaken for a finished one.
  */
 public abstract class FormRouteController extends PageSupport {
-    private static final Logger LOGGER = MiscUtils.getLogger();
-
     final transient FormAudit audit;
 
     FormRouteController(FormAudit audit) {
@@ -52,27 +47,8 @@ public abstract class FormRouteController extends PageSupport {
     abstract void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException;
 
     public final String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        HttpSession session = request.getSession(false);
-        FormAddress address = FormAddress.NONE;
-        try {
-            address = FormAddress.of(request);
-            answer(new Call(request, user, session, address), response);
-        } catch (RequestRefused refusal) {
-            audit.write(user, FormAudit.Event.REFUSED, address, "invalid");
-            JsonReply.refuse(response, refusal);
-        } catch (FormRefusal refusal) {
-            audit.write(user, FormAudit.Event.of(refusal), address, FormAudit.detail(refusal));
-            JsonReply.refuse(response, refusal);
-        } catch (SecurityException denied) {
-            audit.write(user, FormAudit.Event.REFUSED, address, "denied");
-            JsonReply.deny(response);
-        } catch (RuntimeException failure) {
-            LOGGER.error("Form request failed ({})", LogSafe.exceptionTrace(failure));
-            if (response.isCommitted()) throw failure;
-            response.resetBuffer();
-            JsonReply.fail(response);
-        }
+        NativeFormResponse.send(request, response, audit,
+                (user, session, address) -> answer(new Call(request, user, session, address), response));
         return NONE;
     }
 

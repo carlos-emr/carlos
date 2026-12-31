@@ -32,6 +32,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -54,7 +55,17 @@ public record FormPlan(String id, String edition, String release, String specifi
                        String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
                        Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
                        Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
-                       Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate) {
+                       Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate,
+                       Map<String, ExportFormat> exports) {
+
+    public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
+                    String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
+                    Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
+                    Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
+                    Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate) {
+        this(id, edition, release, specification, title, language, region, manifest, questions, groups, pages, layout, layoutExpressions,
+                registration, behaviour, storage, reports, locales, alternates, operations, settings, assets, alternate, Map.of());
+    }
 
     /** Primary presentation plan (with {@code alternate == null}). */
     public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
@@ -84,6 +95,35 @@ public record FormPlan(String id, String edition, String release, String specifi
     /** Security object that opens this form. The page, the save, the paper, the export and the lists of its records ask for this one. */
     public String right() {
         return registration == null ? Registration.FORM : registration.right();
+    }
+
+    /**
+     * The paper an authenticated chart capture may request. An absent report means an ordered
+     * answer list. Multiple layouts need an explicit choice, never map iteration order.
+     *
+     * @return Optional&lt;Registration.ChartExport&gt; empty for ambiguity, present with a null report for ordered answers
+     */
+    public Optional<Registration.ChartExport> chartExport() {
+        return chartExport(null);
+    }
+
+    /** Old captures pinned a named selection before registration could do so. Honor it only
+     * on the same single report of a package without an explicit chart declaration.
+     * The exporter separately verifies the pinned package digest and report name.
+     *
+     * @param pinnedSelection String saved selection name, null to use the package default
+     * @return Optional&lt;Registration.ChartExport&gt; empty for ambiguity or an unknown legacy selection,
+     *         present with a null report for ordered answers
+     */
+    public Optional<Registration.ChartExport> chartExport(String pinnedSelection) {
+        if (registration != null && registration.chartExport() != null)
+            return Optional.of(registration.chartExport());
+        if (reports == null || reports.reports().isEmpty())
+            return Optional.of(new Registration.ChartExport(null, null));
+        if (reports.reports().size() != 1) return Optional.empty();
+        var report = reports.reports().values().iterator().next();
+        if (pinnedSelection != null && !report.selections().containsKey(pinnedSelection)) return Optional.empty();
+        return Optional.of(new Registration.ChartExport(report.id(), pinnedSelection));
     }
 
     /** Whether the line with the patient's name also stands above the printed pages. Otherwise the page names the patient itself. */
