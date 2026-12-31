@@ -59,8 +59,7 @@ public class ScheduleHolidaySettingController {
     public String show(@RequestParam(name = "year", required = false) Integer year,
                        @RequestParam(name = "month", required = false) Integer month,
                        @RequestParam(name = "delta", defaultValue = "0") int delta, HttpServletRequest request, Model model) {
-        YearMonth start = year == null || month == null ? YearMonth.now() : month(year, month);
-        return page(start.plusMonths(delta), request, model);
+        return page(MonthCalendar.monthOf(year, month, delta), request, model);
     }
 
     /** Gives the ticked days this name. */
@@ -76,7 +75,7 @@ public class ScheduleHolidaySettingController {
             return null;
         }
         holidays.save(dates, name);
-        return page(month(year, month), request, model);
+        return page(MonthCalendar.monthOf(year, month, 0), request, model);
     }
 
     @PostMapping("/schedule/HolidaySettingDelete")
@@ -90,11 +89,7 @@ public class ScheduleHolidaySettingController {
             return null;
         }
         holidays.delete(dates);
-        return page(month(year, month), request, model);
-    }
-
-    private static YearMonth month(int year, int month) {
-        return YearMonth.of(year, 1).plusMonths(month - 1L);
+        return page(MonthCalendar.monthOf(year, month, 0), request, model);
     }
 
     /** @return null if one of them is no date */

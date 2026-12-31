@@ -28,220 +28,36 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%!
-    //multisite starts =====================
-    private String getSiteHTML(String reason, List<Site> sites) {
-        if (reason == null || reason.trim().length() == 0)
-            return "";
-        else
-            return "<span style='background-color:" + ApptUtil.getColorFromLocation(sites, reason) + "'>" + ApptUtil.getShortNameFromLocation(sites, reason) + "</span>";
-    }
-%>
-<%
-
-    List<Site> sites = java.util.Collections.emptyList();
-    boolean bMultisites = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable();
-
-    if (bMultisites) {
-        SiteDao siteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);
-        sites = siteDao.getAllSites();
-    }
-//multisite ends =====================
-%>
-<%
-
-    String user_no = (String) session.getAttribute("user");
-    String user_name = (String) session.getAttribute("userlastname") + "," + (String) session.getAttribute("userfirstname");
-    boolean bAlternate = (request.getParameter("alternate") != null && request.getParameter("alternate").equals("checked")) ? true : false;
-    int yearLimit = Integer.parseInt(session.getAttribute("schedule_yearlimit") != null ? ((String) session.getAttribute("schedule_yearlimit")) : "10");
-    boolean scheduleOverlaps = false;
-%>
-<%@ page import="java.nio.charset.StandardCharsets" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page
-        import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.lang.*,java.net.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%-- A month of a provider's schedule. A click on a day opens the window in which that date is set by hand. --%>
+<%@ page contentType="text/html; charset=UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<jsp:useBean id="scheduleHolidayBean" class="java.util.Hashtable" scope="session"/>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleDate" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.RSchedule" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleHoliday" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleHolidayDao" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@page import="io.github.carlos_emr.carlos.schedule.web.ScheduleCalendarCache" %>
-<%@page import="io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateService" %>
-<%@page import="io.github.carlos_emr.carlos.utility.RefusalNotice" %>
-<%
-    ScheduleDateDao scheduleDateDao = SpringUtils.getBean(ScheduleDateDao.class);
-    ScheduleHolidayDao scheduleHolidayDao = SpringUtils.getBean(ScheduleHolidayDao.class);
-%>
-<%
-    String provider_name = StringUtils.noNull(request.getParameter("provider_name"));
-    String provider_no = request.getParameter("provider_no");
-    if (provider_no == null || provider_no.isEmpty()) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-
-    //to prepare calendar display
-    GregorianCalendar now = new GregorianCalendar();
-    int year = now.get(Calendar.YEAR);
-    int month = now.get(Calendar.MONTH) + 1;
-    int day = now.get(Calendar.DATE);
-    int delta = 0; //add or minus month
-    now = new GregorianCalendar(year, month - 1, 1);
-    String weekdaytag[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
-    String reasontag[] = {"A7", "A1", "A2", "A3", "A4", "A5", "A6"};
-
-    if (request.getParameter("bFirstDisp") != null && request.getParameter("bFirstDisp").compareTo("0") == 0) {
-        year = Integer.parseInt(request.getParameter("year"));
-        month = Integer.parseInt(request.getParameter("month"));
-        day = Integer.parseInt(request.getParameter("day"));
-        delta = Integer.parseInt(request.getParameter("delta"));
-        now = new GregorianCalendar(year, month - 1, 1);
-        now.add(Calendar.MONTH, delta);
-        year = now.get(Calendar.YEAR);
-        month = now.get(Calendar.MONTH) + 1;
-    }
-
-    // The holiday window takes this copy out of the session when it has changed something.
-    if (scheduleHolidayBean.isEmpty()) {
-        for (ScheduleHoliday sh : scheduleHolidayDao.findAll()) {
-            scheduleHolidayBean.put(ConversionUtils.toDateString(sh.getId()), new HScheduleHoliday(sh.getHolidayName()));
-        }
-    }
-
-    boolean applyTemplate = request.getParameter("bFirstDisp") == null || "1".equals(request.getParameter("bFirstDisp"));
-    RscheduleBean scheduleRscheduleBean;
-    Map<String, Object> scheduleDateBean;
-    if (applyTemplate) {
-        ScheduleCalendarCache.TemplatePeriod original = ScheduleCalendarCache.templateForApply(request, provider_no);
-        if (original == null) {
-            RefusalNotice.send(request, response, jakarta.servlet.http.HttpServletResponse.SC_CONFLICT,
-                    "error.refusal.scheduleTemplateChanged", "Reopen the schedule template for this provider and period, then try again.");
-            return;
-        }
-        scheduleRscheduleBean = new RscheduleBean();
-        int y = Integer.parseInt(request.getParameter("syear")); //cal.get(Calendar.YEAR);
-        int m = Integer.parseInt(request.getParameter("smonth")); //cal.get(Calendar.MONTH)+1;
-        int d = Integer.parseInt(request.getParameter("sday")); //cal.get(Calendar.DATE);
-
-        String sdate = MyDateFormat.getMysqlStandardDate(y, m, d);
-        String edate = MyDateFormat.getMysqlStandardDate(Integer.parseInt(request.getParameter("eyear")), Integer.parseInt(request.getParameter("emonth")), Integer.parseInt(request.getParameter("eday")));
-        java.util.Date originalEnd = original.end().isEmpty() ? null : MyDateFormat.getSysDate(original.end());
-        boolean replaceSameStart = sdate.equals(original.start());
-
-        //save rschedule data
-        if (bAlternate)
-            scheduleRscheduleBean.setRscheduleBean(provider_no, sdate, edate, request.getParameter("available"), request.getParameter("day_of_week"), request.getParameter("day_of_weekB"), request.getParameter("avail_hourB"), request.getParameter("avail_hour"), user_name);
-        else
-            scheduleRscheduleBean.setRscheduleBean(provider_no, sdate, edate, request.getParameter("available"), request.getParameter("day_of_week"), request.getParameter("avail_hourB"), request.getParameter("avail_hour"), user_name);
-
-        RSchedule submittedRule = new RSchedule();
-        submittedRule.setProviderNo(provider_no);
-        submittedRule.setsDate(MyDateFormat.getSysDate(sdate));
-        submittedRule.seteDate(MyDateFormat.getSysDate(edate));
-        submittedRule.setAvailable(scheduleRscheduleBean.available);
-        submittedRule.setDayOfWeek(scheduleRscheduleBean.day_of_week);
-        submittedRule.setAvailHourB(scheduleRscheduleBean.avail_hourB);
-        submittedRule.setAvailHour(scheduleRscheduleBean.avail_hour);
-        submittedRule.setCreator(user_name);
-        submittedRule.setStatus(scheduleRscheduleBean.active);
-
-        //create scheduledate record by 'b' rate
-        List<ScheduleDate> ruleDays = new ArrayList<>();
-        GregorianCalendar cal = new GregorianCalendar(y, m - 1, d);
-//  GregorianCalendar cal = new GregorianCalendar(year,month-1,1);
-        for (int i = 0; i < 365 * yearLimit; i++) {
-            y = cal.get(Calendar.YEAR);
-            m = cal.get(Calendar.MONTH) + 1;
-            d = cal.get(Calendar.DATE);
-            if (scheduleRscheduleBean.getDateAvail(cal)) {
-                ScheduleDate sd = new ScheduleDate();
-                sd.setDate(MyDateFormat.getSysDate(y + "-" + m + "-" + d));
-                sd.setProviderNo(provider_no);
-                sd.setAvailable('1');
-                sd.setPriority('b');
-                sd.setReason(scheduleRscheduleBean.getSiteAvail(cal));
-                sd.setHour(scheduleRscheduleBean.getDateAvailHour(cal));
-                sd.setCreator(user_name);
-                sd.setStatus(scheduleRscheduleBean.active.toCharArray()[0]);
-                ruleDays.add(sd);
-            }
-            if ((y + "-" + MyDateFormat.getDigitalXX(m) + "-" + MyDateFormat.getDigitalXX(d)).equals(edate)) break;
-            cal.add(Calendar.DATE, 1);
-        }
-        // Apply the header and its days together, checking custom overrides under the provider lock.
-        ScheduleTemplateService templates = SpringUtils.getBean(ScheduleTemplateService.class);
-        ScheduleTemplateService.Result result = templates.apply(submittedRule, replaceSameStart, originalEnd, ruleDays);
-        if (!result.providerFound()) {
-            RefusalNotice.send(request, response, jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
-                    "error.refusal.scheduleDateIncomplete", "The schedule's provider does not exist.");
-            return;
-        }
-        if (result.stalePeriod()) {
-            RefusalNotice.send(request, response, jakarta.servlet.http.HttpServletResponse.SC_CONFLICT,
-                    "error.refusal.scheduleTemplateChanged", "Reopen the schedule template for this provider and period, then try again.");
-            return;
-        }
-        scheduleOverlaps = result.overlaps();
-        scheduleDateBean = ScheduleCalendarCache.openMonth(session, scheduleRscheduleBean, scheduleDateDao);
-    } else {
-        ScheduleCalendarCache.Month monthView = ScheduleCalendarCache.readMonth(session, provider_no, scheduleDateDao);
-        if (monthView == null) {
-            RefusalNotice.send(request, response, jakarta.servlet.http.HttpServletResponse.SC_CONFLICT,
-                    "error.refusal.scheduleCalendarChanged", "The calendar open in this session is for another provider.");
-            return;
-        }
-        scheduleRscheduleBean = monthView.rule();
-        scheduleDateBean = monthView.days();
-    }
-%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
-<%@page import="io.github.carlos_emr.carlos.appt.ApptUtil" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
+<c:set var="shownMonth" value="${pageContext.request.contextPath}/schedule/CreateDate?provider_no=${carlos:forUriComponent(providerNo)}&provider_name=${carlos:forUriComponent(providerName)}&year=${month.year}&month=${month.monthValue}"/>
+<c:set var="datePopup" value="${pageContext.request.contextPath}/schedule/DatePopup?provider_no=${carlos:forUriComponent(providerNo)}"/>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
         <title><fmt:message key="schedule.schedulecreatedate.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css"/>
 
         <script language="JavaScript">
-            <!--
             function setfocus() {
                 this.focus();
-                //document.schedule.keyword.focus();
-                //document.schedule.keyword.select();
             }
 
             /*
              * Shows this calendar month again without posting. After Next this page is the POST
              * result of schedule/CreateDate, so reloading it would submit the week setting again and
-             * regenerate every rule-made day in the range (issue #4880). The month links use the
-             * same display-only request (bFirstDisp=0). The date popup calls this after a save; the
-             * save has already updated the calendar's session data, so the saved day shows.
+             * regenerate every rule-made day in the range (issue #4880). The month links send the
+             * same GET. The date popup calls this after a save; the save has already updated the
+             * calendar's session data, so the saved day shows.
              */
             function showCalendarMonth() {
-                location.href = '${pageContext.request.contextPath}/schedule/CreateDate?provider_no='
-                    + encodeURIComponent('<carlos:encode value='<%= provider_no %>' context="javaScript"/>')
-                    + '&provider_name=' + encodeURIComponent('<carlos:encode value='<%= provider_name %>' context="javaScript"/>')
-                    + '&year=<%=year%>&month=<%=month%>&day=<%=day%>&delta=0&bFirstDisp=0';
+                location.href = '${carlos:forJavaScript(shownMonth)}&delta=0';
             }
-
-            function refresh() {
-                history.go(0);//
-                //window.location.reload(); //
-            }
-
-            //-->
         </script>
     </head>
     <body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
@@ -276,37 +92,27 @@
 
                 </td>
                 <td><br>
-                    <b><carlos:encode value='<%= provider_name %>' context="html"/>
-                    </b> &nbsp; &nbsp; <font size="-1"><fmt:message key="schedule.schedulecreatedate.msgEffective"/>&nbsp;<b>(<%=scheduleRscheduleBean.sdate + " - " + scheduleRscheduleBean.edate%>
+                    <b><carlos:encode value="${providerName}"/>
+                    </b> &nbsp; &nbsp; <font size="-1"><fmt:message key="schedule.schedulecreatedate.msgEffective"/>&nbsp;<b>(<carlos:encode value="${firstDate}"/> - <carlos:encode value="${lastDate}"/>
                         )</b></font>
                     <center>
-                        <%
-                            //now = new GregorianCalendar(year, month+1, 1);
-                            now.add(Calendar.DATE, -1);
-                            DateInMonthTable aDate = new DateInMonthTable(year, month - 1, 1);
-                            int[][] dateGrid = aDate.getMonthDateGrid();
-                        %>
                         <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
-                            <%
-                                if (scheduleOverlaps) {
-                            %>
+                            <c:if test="${overlaps}">
                             <tr>
                                 <td style="color: red"><fmt:message key="schedule.schedulecreatedate.msgConflict"/></td>
                             </tr>
-                            <%
-                                }
-                            %>
+                            </c:if>
                             <tr>
                                 <td BGCOLOR="#CCFFCC" width="50%" align="center"><a
-                                        href="${pageContext.request.contextPath}/schedule/CreateDate?provider_no=<carlos:encode value='<%= provider_no %>' context="uriComponent"/>&provider_name=<%=URLEncoder.encode(provider_name, StandardCharsets.UTF_8)%>&year=<%=year%>&month=<%=month%>&day=<%=day%>&delta=-1&bFirstDisp=0">
-                                    &nbsp;&nbsp;<img src="<%= request.getContextPath() %>/images/previous.gif" WIDTH="10" HEIGHT="9"
+                                        href="<carlos:encode value='${shownMonth}' context="htmlAttribute"/>&delta=-1">
+                                    &nbsp;&nbsp;<img src="${pageContext.request.contextPath}/images/previous.gif" WIDTH="10" HEIGHT="9"
                                                      BORDER="0"
                                                      ALT='<fmt:message key="schedule.schedulecreatedate.btnLastMonthTip"/>'
                                                      vspace="2"> <fmt:message key="schedule.schedulecreatedate.btnLastMonth"/>&nbsp;&nbsp; </a> <b><span
-                                        CLASS=title><%=year%>-<%=month%></span></b> <a
-                                        href="${pageContext.request.contextPath}/schedule/CreateDate?provider_no=<carlos:encode value='<%= provider_no %>' context="uriComponent"/>&provider_name=<%=URLEncoder.encode(provider_name, StandardCharsets.UTF_8)%>&year=<%=year%>&month=<%=month%>&day=<%=day%>&delta=1&bFirstDisp=0">
+                                        CLASS=title>${month.year}-${month.monthValue}</span></b> <a
+                                        href="<carlos:encode value='${shownMonth}' context="htmlAttribute"/>&delta=1">
                                     &nbsp;&nbsp;<fmt:message key="schedule.schedulecreatedate.btnNextMonth"/><img
-                                        src="<%= request.getContextPath() %>/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
+                                        src="${pageContext.request.contextPath}/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                                         ALT='<fmt:message key="schedule.schedulecreatedate.btnNextMonthTip"/>'
                                         vspace="2">&nbsp;&nbsp;</a></td>
                             </TR>
@@ -326,61 +132,24 @@
                                                         color="green"><fmt:message key="schedule.schedulecreatedate.msgSaturday"/></font></td>
                             </tr>
 
-                            <%
-                                HScheduleHoliday aHScheduleHoliday = null;
-                                HScheduleDate aHScheduleDate = null;
-                                StringBuffer bgcolor = new StringBuffer();
-                                StringBuffer strHolidayName = new StringBuffer();
-                                StringBuffer strHour = new StringBuffer();
-                                StringBuffer strReason = new StringBuffer();
-                                for (int i = 0; i < dateGrid.length; i++) {
-                                    out.println("<tr>");
-                                    for (int j = 0; j < 7; j++) {
-                                        if (dateGrid[i][j] == 0) out.println("<td></td>");
-                                        else {
-                                            now.add(Calendar.DATE, 1);
-                                            bgcolor = new StringBuffer("navy"); //default color for absence
-                                            strHour = new StringBuffer();
-                                            strReason = new StringBuffer();
-                                            strHolidayName = new StringBuffer();
-                                            if (scheduleRscheduleBean.getDateAvail(now)) {
-                                                bgcolor = new StringBuffer("white"); //color for attendance
-                                                strHour = new StringBuffer(SxmlMisc.getXmlContent(scheduleRscheduleBean.getAvailHour(now), weekdaytag[now.get(Calendar.DAY_OF_WEEK) - 1]));
-                                                if (bMultisites)
-                                                    strReason.append(SxmlMisc.getXmlContent(scheduleRscheduleBean.getAvailHour(now), reasontag[now.get(Calendar.DAY_OF_WEEK) - 1]));
-                                            }
-                                            aHScheduleHoliday = (HScheduleHoliday) scheduleHolidayBean.get(year + "-" + MyDateFormat.getDigitalXX(month) + "-" + MyDateFormat.getDigitalXX(dateGrid[i][j]));
-                                            if (aHScheduleHoliday != null) {
-                                                bgcolor = new StringBuffer("pink");
-                                                strHolidayName = new StringBuffer(aHScheduleHoliday.holiday_name);
-                                            }
-                                            aHScheduleDate = (HScheduleDate) scheduleDateBean.get(year + "-" + MyDateFormat.getDigitalXX(month) + "-" + MyDateFormat.getDigitalXX(dateGrid[i][j]));
-                                            if (aHScheduleDate != null) {
-                                                bgcolor = new StringBuffer("gold");
-                                                if (aHScheduleDate.available.equals("0"))
-                                                    bgcolor = new StringBuffer("navy");
-                                                strHour = new StringBuffer(aHScheduleDate.hour != null ? aHScheduleDate.hour : "");
-                                                strReason = new StringBuffer(aHScheduleDate.reason != null ? aHScheduleDate.reason : "");
-                                            }
-
-                            %>
-                            <c:set var="__enc_1"><carlos:encode value='<%= provider_no %>' context="uriComponent"/></c:set>
-                            <td bgcolor='<%=bgcolor
-.toString()%>'><a href="#"
-                                                                     onclick="popupPage(260,720,'${pageContext.request.contextPath}/schedule/DatePopup?provider_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&year=<%=year%>&month=<%=month%>&day=<%=dateGrid[i][j]%>&bFirstDisp=1')">
-                                <font color="red"><%= dateGrid[i][j] %>
-                                </font> <font size="-3"
-                                              color="blue"><%=strHolidayName.toString()%>
-                            </font> <br>
-                                <font size="-2">&nbsp;<%=strHour.toString()%> <br>
-                                    &nbsp;<%=bMultisites ? getSiteHTML(strReason.toString(), sites) : strReason.toString()%>
-                                </font></a></td>
-                            <%
-                                        }
-                                    }
-                                    out.println("</tr>");
-                                }
-                            %>
+                            <c:forEach var="week" items="${weeks}">
+                            <tr>
+                                <c:forEach var="day" items="${week}">
+                                <c:choose>
+                                <c:when test="${empty day}"><td></td></c:when>
+                                <c:otherwise>
+                                <td bgcolor="${day.colour}"><a href="#"
+                                        onclick="popupPage(260,720,'${carlos:forJavaScriptAttribute(datePopup)}&day=${day.number}&year=${month.year}&month=${month.monthValue}')">
+                                    <font color="red">${day.number}</font>
+                                    <font size="-3" color="blue"><carlos:encode value="${day.holiday}"/></font> <br>
+                                    <font size="-2">&nbsp;<carlos:encode value="${day.template}"/> <br>
+                                        &nbsp;<c:choose><c:when test="${empty day.siteColour}"><carlos:encode value="${day.site}"/></c:when><c:otherwise><span style="background-color:${carlos:forHtmlAttribute(carlos:forCssString(day.siteColour))}"><carlos:encode value="${day.site}"/></span></c:otherwise></c:choose>
+                                    </font></a></td>
+                                </c:otherwise>
+                                </c:choose>
+                                </c:forEach>
+                            </tr>
+                            </c:forEach>
 
                         </table>
                         <table width="100%" border="0" cellspacing="0" cellpadding="0">
@@ -389,10 +158,9 @@
                             </tr>
                             <tr>
                                 <td bgcolor="#CCFFCC">
-                                    <div align="right"><!--input type="hidden" name="available" value="0"-->
-                                        <input type="hidden" name="provider_no" value="<carlos:encode value='<%= provider_no %>' context="htmlAttribute"/>">
-                                        <input type="hidden" name="Submit" value=" Next "> <input
-                                                type="submit"
+                                    <div align="right">
+                                        <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(providerNo)}">
+                                        <input type="submit"
                                                 value='<fmt:message key="schedule.schedulecreatedate.btnNext"/>'>
                                     </div>
                                 </td>

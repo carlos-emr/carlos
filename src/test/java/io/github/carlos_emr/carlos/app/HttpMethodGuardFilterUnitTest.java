@@ -327,9 +327,8 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass through GET to CreateDate (dual-purpose schedule action)")
         void shouldPassThrough_forGetToCreateDateAction() throws Exception {
-            // CreateDate starts with "create" (a mutator prefix) but serves month-
-            // navigation reloads on GET (bFirstDisp=0). ScheduleCreateDateController
-            // enforces POST internally for real mutations (bFirstDisp=null|"1").
+            // CreateDate starts with "create" (a mutator prefix), but GET shows a month of
+            // the calendar. ScheduleCreateDateController makes scheduled dates only on POST.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/schedule/CreateDate");
             when(request.getParameter("method")).thenReturn(null);

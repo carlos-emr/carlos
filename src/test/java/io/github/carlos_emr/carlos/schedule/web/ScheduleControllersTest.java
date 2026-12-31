@@ -17,7 +17,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,58 +84,6 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldReturnSuccess_whenAllowed() throws Exception {
             allowPrivilege("_admin.schedule", "r");
             assertThat(executeAction(newController(ScheduleTemplateSettingController.class)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-    }
-
-    @Nested
-    @DisplayName("ScheduleCreateDateController (_admin.schedule w, POST for bulk generation)")
-    class CreateDate {
-        @Test
-        void shouldThrow_whenNoPrivilege() throws Exception {
-            denyAll();
-            assertThatThrownBy(() -> executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager)))
-                    .isInstanceOf(SecurityException.class);
-        }
-
-        @Test
-        @DisplayName("should 405 when bFirstDisp=1 and method=GET (bulk write)")
-        void shouldReturn405_onBulkWriteViaGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            addRequestParameter("bFirstDisp", "1");
-            String result = executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager));
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
-
-        @Test
-        @DisplayName("should succeed when bFirstDisp=0 (month navigation)")
-        void shouldAllowMonthNavigationOnGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            addRequestParameter("bFirstDisp", "0");
-            assertThat(executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        @DisplayName("should 405 when bFirstDisp is absent on GET (absent treated as mutation)")
-        void shouldReturn405_whenBFirstDispAbsentOnGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            String result = executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager));
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
-
-        @Test
-        @DisplayName("should succeed when bFirstDisp=1 on POST (bulk generation happy path)")
-        void shouldSucceed_whenBulkWriteOnPost() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("POST");
-            addRequestParameter("bFirstDisp", "1");
-            assertThat(executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }

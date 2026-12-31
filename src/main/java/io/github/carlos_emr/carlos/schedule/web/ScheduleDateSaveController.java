@@ -32,12 +32,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.time.DateTimeException;
-import java.time.LocalDate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -63,9 +58,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
 public class ScheduleDateSaveController {
 
-    /** The popup's hidden {@code date} field: {@code year-month-day}, month and day unpadded. */
-    private static final Pattern CALENDAR_DATE = Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})");
-
     private final SecurityInfoManager rights;
     private final SiteDao sites;
     private final ScheduleDateOverrideService overrides;
@@ -89,8 +81,9 @@ public class ScheduleDateSaveController {
                     "Choose whether the provider is available on this date.");
         }
         ScheduleSiteAccessValidator.requireSiteNameAccess(rights, sites, user, form.provider_no(), form.reason());
-        return replace(form, override(calendarDate(form.date()), form.provider_no(), form.available().charAt(0), 'c',
-                form.reason(), form.hour(), creator(request), rule.active.charAt(0)), request, response);
+        return replace(form, override(ScheduleRequest.calendarDate(form.date()), form.provider_no(),
+                form.available().charAt(0), 'c',
+                form.reason(), form.hour(), ScheduleRequest.creator(request), rule.active.charAt(0)), request, response);
     }
 
     /** Falls back to the provider's rule schedule for the date, when it has one. */
@@ -101,10 +94,10 @@ public class ScheduleDateSaveController {
         if (rule == null) {
             return null;
         }
-        java.sql.Date date = calendarDate(form.date());
+        java.sql.Date date = ScheduleRequest.calendarDate(form.date());
         // The date as the month view keys it (year-MM-dd), not the popup's unpadded year-month-day.
         String day = ConversionUtils.toDateString(date);
-        String creator = creator(request);
+        String creator = ScheduleRequest.creator(request);
         ScheduleDate replacement = rule.getDateAvail(day)
                 ? override(date, form.provider_no(), '1', 'b', "", rule.getDateAvailHour(day), creator, rule.active.charAt(0))
                 : null;
@@ -124,7 +117,7 @@ public class ScheduleDateSaveController {
             return null;
         }
         ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, form.provider_no(), false);
-        if (calendarDate(form.date()) == null) {
+        if (ScheduleRequest.calendarDate(form.date()) == null) {
             badRequest(request, response,
                     "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
             return null;
@@ -139,7 +132,7 @@ public class ScheduleDateSaveController {
 
     private String replace(ScheduleDateForm form, ScheduleDate replacement, HttpServletRequest request,
                            HttpServletResponse response) throws IOException {
-        java.sql.Date date = calendarDate(form.date());
+        java.sql.Date date = ScheduleRequest.calendarDate(form.date());
         if (!overrides.replaceOverride(form.provider_no(), date, replacement)) {
             return badRequest(request, response,
                     "error.refusal.scheduleDateIncomplete", "The schedule's provider does not exist.");
@@ -149,28 +142,6 @@ public class ScheduleDateSaveController {
         ScheduleCalendarCache.refreshDay(request.getSession(), form.provider_no(), date,
                 () -> overrides.currentOverride(form.provider_no(), date));
         return "schedule/scheduledatesave";
-    }
-
-    private static String creator(HttpServletRequest request) {
-        HttpSession session = request.getSession();
-        return session.getAttribute("userlastname") + "," + session.getAttribute("userfirstname");
-    }
-
-    /**
-     * The popup's {@code year-month-day} as a date, or {@code null} unless it names a real calendar
-     * day. February 30 is refused and not taken as March 2.
-     */
-    static java.sql.Date calendarDate(String value) {
-        Matcher parts = CALENDAR_DATE.matcher(value.trim());
-        if (!parts.matches()) {
-            return null;
-        }
-        try {
-            return java.sql.Date.valueOf(LocalDate.of(Integer.parseInt(parts.group(1)),
-                    Integer.parseInt(parts.group(2)), Integer.parseInt(parts.group(3))));
-        } catch (DateTimeException impossible) {
-            return null;
-        }
     }
 
     private static ScheduleDate override(java.sql.Date date, String providerNo, char available, char priority,

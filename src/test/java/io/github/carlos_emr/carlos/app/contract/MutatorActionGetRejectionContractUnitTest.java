@@ -1088,8 +1088,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
                     // Admin API clients: list methods permit GET; add/delete are POST-only.
                     "io.github.carlos_emr.carlos.admin.web.ClientManageController",
-                    // Schedule: all below reject GET on Save/Delete/mutation-intent params.
-                    "io.github.carlos_emr.carlos.schedule.web.ScheduleCreateDateController",
                     // Waitinglist: reject GET on Save/Delete submit values.
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",

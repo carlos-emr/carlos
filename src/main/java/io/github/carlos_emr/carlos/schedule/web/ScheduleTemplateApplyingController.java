@@ -73,7 +73,7 @@ public class ScheduleTemplateApplyingController {
                                @RequestParam("sdate") String start, LoggedInInfo user,
                                HttpServletRequest request, HttpServletResponse response) throws IOException {
         ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
-        Date date = ScheduleDateSaveController.calendarDate(start);
+        Date date = ScheduleRequest.calendarDate(start);
         if (date == null) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
                     "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");

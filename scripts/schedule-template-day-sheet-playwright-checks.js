@@ -232,7 +232,7 @@ async function workflow(s) {
     for (const [date] of days) {
       h.assert(JSON.stringify(dateRows(date)) === JSON.stringify([['1', A.name, 'A']]), `The week setting did not schedule template A on ${date}`);
     }
-    const month = new URL(await f.locator('a[href*="bFirstDisp=0"]').first().getAttribute('href'), f.url());
+    const month = new URL(await f.locator('a[href*="/schedule/CreateDate"][href*="delta="]').first().getAttribute('href'), f.url());
     month.searchParams.set('delta', '0');
     h.assert(month.searchParams.get('provider_no') === owner && provider !== owner, 'Expected two distinct schedule providers');
     const otherMonth = new URL(month);

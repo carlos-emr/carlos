@@ -279,17 +279,8 @@ public class HttpMethodGuardFilter implements Filter {
      */
     private static final Set<String> READ_ONLY_ACTION_NAMES = Set.of(
             "createbillingreportaction",  // PDF/CSV download — GET is correct for file downloads
-            "createdate",                 // ScheduleCreateDateController (schedule bulk-date editor):
-                                          // GET serves month-navigation reloads (bFirstDisp=0);
-                                          // ScheduleCreateDateController.execute() enforces POST for
-                                          // real mutations (bFirstDisp null or "1") internally.
-                                          // Pre-migration, the JSP form (schedulecreatedate.jsp)
-                                          // was handled under DUAL_PURPOSE_JSP_NAMES where GET was
-                                          // permitted because nav links omit the mutator parameters
-                                          // (dboperation/submit/submitFrm/formAction). The
-                                          // action name 'createdate' matches the unconditional
-                                          // "create" mutator prefix, so we exempt it here and rely
-                                          // on the action's own POST check for mutations.
+            "createdate",                 // ScheduleCreateDateController: GET shows a month of the calendar,
+                                          // only POST makes scheduled dates.
             "addappointment",            // ViewAppointmentWriteController — view gate that loads the
                                           // add-appointment form. The name starts with "add" so it
                                           // matches MUTATOR_ACTION_PREFIXES, but the action itself

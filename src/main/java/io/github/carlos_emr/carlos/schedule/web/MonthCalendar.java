@@ -62,6 +62,12 @@ final class MonthCalendar {
     private MonthCalendar() {
     }
 
+    /** The month so many months after this one; without a year or a month, after the current one. */
+    static YearMonth monthOf(Integer year, Integer month, int delta) {
+        YearMonth start = year == null || month == null ? YearMonth.now() : YearMonth.of(year, 1).plusMonths(month - 1L);
+        return start.plusMonths(delta);
+    }
+
     /** @return the weeks from Sunday to Saturday; null stands for a day of another month */
     static List<List<LocalDate>> weeksOf(YearMonth month) {
         int blanks = month.atDay(1).getDayOfWeek().getValue() % DAYS_OF_A_WEEK;

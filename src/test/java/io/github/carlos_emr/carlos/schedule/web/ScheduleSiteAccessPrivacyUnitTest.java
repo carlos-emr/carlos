@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -40,17 +41,21 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.RscheduleBean;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleHolidayService;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateService;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
  * Verifies {@code _site_access_privacy} enforcement on {@link ScheduleSiteAccessValidator} and
@@ -110,6 +115,15 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
         return new ScheduleTemplateApplyingController(mockSecurityInfoManager, mockSiteDao, mockTemplateService);
     }
 
+    private ScheduleCreateDateController calendar() {
+        return new ScheduleCreateDateController(mockSecurityInfoManager, mockSiteDao, mockTemplateService,
+                mock(ScheduleDateDao.class), mock(ScheduleHolidayService.class));
+    }
+
+    private static WeekSettingForm weekSettingOf(String provider) {
+        return new WeekSettingForm(provider, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
     private String saveDate(String provider, String site) throws Exception {
         return new ScheduleDateSaveController(mockSecurityInfoManager, mockSiteDao, mockOverrideService).save(
                 new ScheduleDateForm(provider, "2031-05-14", "1", site, null), mockLoggedInInfo, mockRequest, mockResponse);
@@ -134,8 +148,12 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             verifyNoInteractions(mockTemplateService);
 
             // CreateDate
-            addRequestParameter("bFirstDisp", "1");
-            assertThatThrownBy(() -> executeAction(new ScheduleCreateDateController(mockSecurityInfoManager)))
+            assertThatThrownBy(() -> calendar().show(OTHER_SITE_PROVIDER, "", null, null, 0, mockLoggedInInfo, mockRequest,
+                    mockResponse, new ExtendedModelMap()))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_site_access_privacy)");
+            assertThatThrownBy(() -> calendar().apply(weekSettingOf(OTHER_SITE_PROVIDER), mockLoggedInInfo, mockRequest,
+                    mockResponse, new ExtendedModelMap()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
@@ -177,10 +195,10 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
 
             mockRequest.setMethod("POST");
             addRequestParameter("provider_no", SAME_SITE_PROVIDER);
-            addRequestParameter("bFirstDisp", "1");
             assertThat(weekSetting().show(SAME_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
-            assertThat(executeAction(new ScheduleCreateDateController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
+            calendar().apply(weekSettingOf(SAME_SITE_PROVIDER), mockLoggedInInfo, mockRequest, mockResponse, new ExtendedModelMap());
+            assertThat(mockRequest.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).as("past the check of the site")
+                    .isEqualTo("error.refusal.scheduleTemplateChanged");
             assertThat(new ScheduleDatePopupController(mockSecurityInfoManager, mockSiteDao)
                     .show(SAME_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduledatepopup");
             assertThat(executeAction(new ScheduleFlipViewController(mockSecurityInfoManager)))
@@ -251,11 +269,8 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
             // Blank provider_no on CreateDate
-            mockRequest.setMethod("POST");
-            addRequestParameter("bFirstDisp", "1");
-            addRequestParameter("provider_no", "   ");
-            ScheduleCreateDateController createDate = new ScheduleCreateDateController(mockSecurityInfoManager);
-            assertThatThrownBy(() -> executeAction(createDate))
+            assertThatThrownBy(() -> calendar().show("   ", "", null, null, 0, mockLoggedInInfo, mockRequest, mockResponse,
+                    new ExtendedModelMap()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
