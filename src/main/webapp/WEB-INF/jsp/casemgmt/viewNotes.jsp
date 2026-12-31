@@ -30,7 +30,7 @@
 --%>
 <%--
     Renders the notes for a case-management issue in both the encounter sidebar
-    and the full CPP panel grid. CaseManagementViewController primarily supplies Notes,
+    and the full CPP panel grid. CppBoxController primarily supplies Notes,
     NoteExts, issueIds, addUrl, identUrl, and cppIssue; request parameters supply
     the issue code, title, command, demographic, appointment, and panel colour.
 

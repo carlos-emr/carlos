@@ -358,7 +358,7 @@ Every server-side reader of this header in CARLOS goes through `RequestNegotiati
 | `CsrfGuardScriptInjectionFilter` | injected the CSRFGuard `<script>` tag into AJAX replies |
 | `PrivacyStatementAppendingFilter` | appended the confidentiality statement into AJAX reply bodies |
 | `EctDisplayController.finalizeForward` | took `forward()` instead of `include()`, so Tomcat 11 truncated the encounter panel at the 8KB buffer boundary |
-| `CaseManagementViewController.listNotes` | same truncation, for the notes list |
+| `CppBoxController.list` | same truncation, for one CPP box of the chart |
 | `providercontrol.jsp` / `provideraddstatus.jsp` | left the appointment-status reply as `text/html` instead of `text/plain`, so the decorating filters appended their script blocks to it |
 | `efmformmanager.jsp` / `efmimagemanager.jsp` | would have re-emitted the jQuery `<script>` tags into an AJAX fragment (these two already split the header; they now share the one implementation) |
 

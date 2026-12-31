@@ -125,8 +125,8 @@ public class ChartSpaceRequestValidator {
 
     /**
      * The program-domain check the legacy readers of encounter-note text make whatever
-     * {@code program_domain.show_echart} says ({@code CaseManagementViewController.viewNotesOpt},
-     * {@code view} and {@code viewNote}): that property lets the chart open, never the notes. A
+     * {@code program_domain.show_echart} says ({@code CaseManagementViewController} and
+     * {@code ChartNotesPageController}): that property lets the chart open, never the notes. A
      * ChartSpace read that returns note text calls this after {@link #validate}.
      *
      * @param validated a request that passed the other checks

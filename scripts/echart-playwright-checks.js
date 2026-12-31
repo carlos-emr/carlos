@@ -254,7 +254,7 @@ async function assertNotesPaginationSettles(page) {
     }
 
     throw new Error(`notes pagination never stopped while parked at the top of the chart; `
-      + `${notesLoadRequests.length} viewNotesOpt requests: ${JSON.stringify(notesLoadRequests)}`);
+      + `${notesLoadRequests.length} CaseManagementViewNotesPage requests: ${JSON.stringify(notesLoadRequests)}`);
   } finally {
     // Hand the chart back at its real size -- the Social History steps and their
     // screenshots come next, and an 80px notes pane is not the layout they mean to test.
@@ -424,10 +424,10 @@ async function workflow(s) {
   s.context.on('response', (response) => {
     if (/nginx/i.test(response.headers()['server'] || '')) frontDoorObserved = true;
   });
-  // The pagination poll posts method=viewNotesOpt; counted from here so the first render's batch is too.
+  // The pagination poll posts to CaseManagementViewNotesPage; counted from here so the first render's batch is too.
   s.context.on('request', (request) => {
     const postData = request.postData() || '';
-    if (/(?:^|&)method=viewNotesOpt(?:&|$)/.test(postData)) {
+    if (new URL(request.url()).pathname.endsWith('/CaseManagementViewNotesPage')) {
       const offsetMatch = /(?:^|&)offset=(\d+)/.exec(postData);
       notesLoadRequests.push({ offset: offsetMatch ? Number(offsetMatch[1]) : null });
     }
@@ -453,7 +453,7 @@ async function workflow(s) {
     restoredBatches = await assertNotesPaginationSettles(echart);
     assert(restoredBatches >= OLDER_BATCHES,
       `the ${TOTAL_NOTES} seeded notes should page in ${OLDER_BATCHES} older batches above the reader's note, `
-      + `${restoredBatches} were checked for the scroll restore (${notesLoadRequests.length} viewNotesOpt requests: `
+      + `${restoredBatches} were checked for the scroll restore (${notesLoadRequests.length} CaseManagementViewNotesPage requests: `
       + `${JSON.stringify(notesLoadRequests)})`);
   });
 

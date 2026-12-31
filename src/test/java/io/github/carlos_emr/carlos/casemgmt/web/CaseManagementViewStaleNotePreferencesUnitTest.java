@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -24,7 +25,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
- * The eChart loads its notes through {@code viewNotesOpt}, and ChartNotesAjax.jsp reads the logged-in
+ * The eChart loads its notes page by page, and ChartNotesAjax.jsp reads the logged-in
  * provider's stale date ({@code cme_note_date}) and single-line format ({@code cme_note_format}) from the
  * request. Without them, it applied a one-year stale date to everyone and never folded stale notes onto
  * one line.
@@ -34,7 +35,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @DisplayName("eChart note list passes the stale-note preferences")
 class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase {
-    private CaseManagementViewController action;
+    private ChartNotesPageController action;
     private MockHttpServletRequest request;
     private CaseManagementManager manager;
 
@@ -53,7 +54,12 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         NoteService noteService = mock(NoteService.class);
         when(noteService.findNotes(eq(user), any(NoteSelectionCriteria.class))).thenReturn(new NoteSelectionResult());
-        action = newController(CaseManagementViewController.class, manager, security, noteService);
+        action = newController(ChartNotesPageController.class, manager, security, noteService);
+    }
+
+    private void loadNotes() throws Exception {
+        assertThat(PageRequests.call(action, "notesPage", request, new MockHttpServletResponse()))
+                .isEqualTo("casemgmt/ChartNotesAjax");
     }
 
     private static UserProperty property(String name, String value) {
@@ -66,11 +72,11 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
 
     @Test
     @DisplayName("should pass the logged-in provider's stale date to the note list")
-    void shouldPassStaleDate_whenProviderHasOne() {
+    void shouldPassStaleDate_whenProviderHasOne() throws Exception {
         UserProperty staleDate = property(UserProperty.STALE_NOTEDATE, "-1");
         when(manager.getUserProperty("4249", UserProperty.STALE_NOTEDATE)).thenReturn(staleDate);
 
-        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
+        loadNotes();
 
         assertThat(request.getAttribute(UserProperty.STALE_NOTEDATE)).isSameAs(staleDate);
         verify(manager).getUserProperty("4249", UserProperty.STALE_NOTEDATE);
@@ -78,19 +84,19 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
 
     @Test
     @DisplayName("should leave the note list's one-year default when the provider has no stale date")
-    void shouldLeaveDefault_whenProviderHasNoStaleDate() {
-        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
+    void shouldLeaveDefault_whenProviderHasNoStaleDate() throws Exception {
+        loadNotes();
 
         assertThat(request.getAttribute(UserProperty.STALE_NOTEDATE)).isNull();
     }
 
     @Test
     @DisplayName("should pass the logged-in provider's single-line format to the note list")
-    void shouldPassSingleLineFormat_whenProviderHasOne() {
+    void shouldPassSingleLineFormat_whenProviderHasOne() throws Exception {
         UserProperty format = property(UserProperty.STALE_FORMAT, "yes");
         when(manager.getUserProperty("4249", UserProperty.STALE_FORMAT)).thenReturn(format);
 
-        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
+        loadNotes();
 
         assertThat(request.getAttribute(UserProperty.STALE_FORMAT)).isSameAs(format);
         verify(manager).getUserProperty("4249", UserProperty.STALE_FORMAT);
@@ -98,8 +104,8 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
 
     @Test
     @DisplayName("should leave stale notes unfolded when the provider has no single-line format")
-    void shouldLeaveNotesUnfolded_whenProviderHasNoFormat() {
-        assertThat(action.viewNotesOpt(request, new MockHttpServletResponse())).isEqualTo("ajaxDisplayNotes");
+    void shouldLeaveNotesUnfolded_whenProviderHasNoFormat() throws Exception {
+        loadNotes();
 
         assertThat(request.getAttribute(UserProperty.STALE_FORMAT)).isNull();
     }

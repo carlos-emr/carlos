@@ -183,7 +183,7 @@ test('a CPP save refused with 401 reopens the editor and says to sign in again',
 
 for (const [name, landing] of [
   // issueNoteSave answers a saved item with listCPPNotes, a 302 to the refreshed listing.
-  ['the redirect to its refreshed CPP listing', '/carlos/CaseManagementView?method=listNotes&providerNo=1&demographicNo=123&issue_code=SocHistory'],
+  ['the redirect to its refreshed CPP listing', '/carlos/CaseManagementViewListNotes?providerNo=1&demographicNo=123&issue_code=SocHistory'],
   ['the address of the save itself', '/carlos/CaseManagementEntry?method=issueNoteSave'],
 ]) {
   test(`a CPP save answered by ${name} is saved and refreshed`, () => {

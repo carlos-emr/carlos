@@ -87,7 +87,7 @@ public class EctDisplayResolvedIssuesController extends EctDisplayController {
         List<CaseManagementIssue> issues_unr = new ArrayList<CaseManagementIssue>();
         //only list resolved issues
         for (CaseManagementIssue issue : issues) {
-            if (containsIssue(CppUtils.cppCodes, issue.getIssue().getCode())) {
+            if (CppUtils.isCppCode(issue.getIssue().getCode())) {
                 continue;
             }
 
@@ -119,15 +119,6 @@ public class EctDisplayResolvedIssuesController extends EctDisplayController {
 
     public String getCmd() {
         return CMD;
-    }
-
-    public boolean containsIssue(String[] issues, String issueCode) {
-        for (String caseManagementIssue : issues) {
-            if (caseManagementIssue.equals(issueCode)) {
-                return (true);
-            }
-        }
-        return false;
     }
 
     @GetOrPostMapping("/encounter/displayResolvedIssues")

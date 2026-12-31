@@ -169,7 +169,7 @@ public class CustomInterfaceTag extends TagSupport {
         String jsPosition = SafeEncode.forJavaScript(rawPosition);
         String jsCommand = SafeEncode.forJavaScript(SafeEncode.forUriComponent("div" + rawPosition));
         sb.append("\"div").append(jsPosition)
-                .append("\":    ctx + \"/CaseManagementView?hc=996633&method=listNotes&providerNo=\" + providerNo + \"&demographicNo=\" + demographicNo + \"&issue_code=")
+                .append("\":    ctx + \"/CaseManagementViewListNotes?hc=996633&providerNo=\" + providerNo + \"&demographicNo=\" + demographicNo + \"&issue_code=")
                 .append(issueCode)
                 .append("&title=\" + ").append(titleVariable)
                 .append(" + \"&cmd=").append(jsCommand).append("\"");

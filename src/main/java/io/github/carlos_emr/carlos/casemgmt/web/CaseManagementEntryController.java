@@ -213,7 +213,7 @@ public class CaseManagementEntryController extends PageSupport {
     private static final String NOTE_INPUT_REJECTED = "noteInputRejected";
     private static final String CASE_MANAGEMENT_LIST_CHAIN = "list";
     @SuppressWarnings("java:S1075") // fixed allowlist target; making this configurable would weaken redirect hardening
-    private static final String CASE_MANAGEMENT_LIST_REDIRECT_PATH = "/CaseManagementView?method=view";
+    private static final String CASE_MANAGEMENT_LIST_REDIRECT_PATH = "/CaseManagementView";
     private static final int REMOVED_ISSUE_MESSAGE_OVERHEAD = 64;
 
     private static String appendRemovedIssueMessage(String noteText, Locale locale, ResourceBundle props, CharSequence issueNames) {
@@ -255,7 +255,7 @@ public class CaseManagementEntryController extends PageSupport {
     @RequiresSignIn("checks _eChart, _casemgmt.notes, _demographic, _casemgmt.issues and _tickler, for the patient when the request names one")
     @Outcome(name = "setUpMainEncounterPage", view = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")
     @Outcome(name = "view", view = "/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp")
-    @Outcome(name = "list", forward = "/CaseManagementView?method=view")
+    @Outcome(name = "list", forward = "/CaseManagementView")
     @Outcome(name = "IssueSearch", view = "/WEB-INF/jsp/casemgmt/IssueSearch.jsp")
     @Outcome(name = "NoDemoERR", view = "/WEB-INF/jsp/casemgmt/noDemo.jsp")
     @Outcome(name = "windowClose", view = "/WEB-INF/jsp/casemgmt/close.jsp")
@@ -2049,7 +2049,7 @@ public class CaseManagementEntryController extends PageSupport {
             return null;
         }
 
-        return REDIRECT + "/CaseManagementView?" + reloadUrl;
+        return REDIRECT + "/CaseManagementViewListNotes?" + reloadUrl;
     }
 
     /** Publish persisted issue identities only after the CPP transaction has committed. */

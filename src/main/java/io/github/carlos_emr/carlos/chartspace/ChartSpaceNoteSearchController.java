@@ -23,7 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
+import io.github.carlos_emr.carlos.casemgmt.web.ActiveRoleNames;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,7 +48,7 @@ import java.io.IOException;
  * access logs; CSRFGuard checks its token. It makes the legacy note list's checks: ChartSpace's
  * patient checks ({@link ChartSpaceRequestValidator}: {@code _eChart}, {@code _demographic}, record
  * access, and the program domain whatever {@code program_domain.show_echart} says) and
- * {@code _casemgmt.notes r}, as {@code CaseManagementViewController.viewNotesOpt} does, and filters the notes by the same live active roles and provider number. The
+ * {@code _casemgmt.notes r}, as {@code ChartNotesPageController} does, and filters the notes by the same live active roles and provider number. The
  * words are never logged or echoed. {@code fresh=1} (sent by the page when a
  * new search starts) reloads the notes rather than using the ones kept from the last search.</p>
  *
@@ -93,7 +93,7 @@ public class ChartSpaceNoteSearchController {
         if (session == null || session.getAttribute("userrole") == null || StringUtils.isBlank(provider)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        String role = CaseManagementViewController.resolveLiveRoleCsv(securityInfoManager, user);
+        String role = ActiveRoleNames.of(securityInfoManager, user);
         String words = ChartSpaceNoteSearchLoader.normalize(q)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
 

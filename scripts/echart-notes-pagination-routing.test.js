@@ -13,7 +13,7 @@ test('pagination fault injection and save waits match real chart action URLs', (
   for (const chartContext of ['', 'chart context/5356']) {
     const context = vm.createContext({ctx: '/carlos', chartContext});
     vm.runInContext(chartActionUrlSource(source), context);
-    for (const [action, matcher] of [['CaseManagementView', NOTES_ROUTE], ['CaseManagementEntry', NOTE_SAVE_ROUTE]]) {
+    for (const [action, matcher] of [['CaseManagementViewNotesPage', NOTES_ROUTE], ['CaseManagementEntry', NOTE_SAVE_ROUTE]]) {
       const url = `https://127.0.0.1${context.chartActionUrl(`/${action}`)}`;
       assert.ok(matcher(new URL(url)), `${action} must match with chartContext=${chartContext}`);
       assert.ok(matcher(new URL(`${url}${chartContext ? '&' : '?'}method=save`)));
@@ -28,10 +28,12 @@ test('pagination fault injection and save waits match real chart action URLs', (
 });
 
 test('fault injection selects only notes pagination POSTs', () => {
-  const request = (method, body) => ({method: () => method, postData: () => body});
-  assert.deepEqual(paginationParams(request('POST', 'method=viewNotesOpt&offset=20&numToReturn=20&demographicNo=1')),
+  const request = (method, body, action = 'CaseManagementViewNotesPage') => ({
+    method: () => method, postData: () => body, url: () => `https://127.0.0.1/carlos/${action}?chartContext=one`,
+  });
+  assert.deepEqual(paginationParams(request('POST', 'offset=20&numToReturn=20&demographicNo=1')),
     {offset: 20, numToReturn: 20});
-  assert.equal(paginationParams(request('GET', 'method=viewNotesOpt&offset=20')), null);
-  assert.equal(paginationParams(request('POST', 'method=listNotes&offset=20')), null);
+  assert.equal(paginationParams(request('GET', 'offset=20')), null);
+  assert.equal(paginationParams(request('POST', 'offset=20', 'CaseManagementViewListNotes')), null);
   assert.equal(paginationParams(request('POST', null)), null);
 });

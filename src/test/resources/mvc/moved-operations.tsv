@@ -1,4 +1,12 @@
 old address	parameter=value	new address	old address	firewall
+/CaseManagementView	method=addToDx	/CaseManagementViewAddToDiseaseRegistry	-	-
+/CaseManagementView	method=listNotes	/CaseManagementViewListNotes	-	-
+/CaseManagementView	method=listNotesBatch	/CaseManagementViewListNotesBatch	-	-
+/CaseManagementView	method=patientCPPSave	/CaseManagementViewClientHistorySave	-	-
+/CaseManagementView	method=patientCppPrintPreview	/CaseManagementViewClientHistoryPrintPreview	-	-
+/CaseManagementView	method=search	/CaseManagementViewSearch	-	-
+/CaseManagementView	method=viewNote	/CaseManagementViewNote	-	-
+/CaseManagementView	method=viewNotesOpt	/CaseManagementViewNotesPage	-	-
 /ClientImage	method=deleteImage	/ClientImageDelete	-	-
 /ClientImage	method=saveImage	/ClientImageSave	-	-
 /PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-

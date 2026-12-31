@@ -364,8 +364,9 @@ async function checkPrintProgramVisibility(s, { fixture }) {
       ['other-role note under origin', hidden, token, 200, 'HIDDEN'],
       ['other-role note under the second window', hidden, otherToken, 200, 'HIDDEN'],
     ]) {
-      const response = await reader.context.request.get(address({ method: 'viewNote', noteId: selected,
-        raw: 'true', chartContext: context, 'CSRF-TOKEN': csrf }, '/CaseManagementView'), { maxRedirects: 0 });
+      const response = await reader.context.request.post(address({ noteId: selected, raw: 'true',
+        chartContext: context }, '/CaseManagementViewNote'), { maxRedirects: 0,
+        headers: { 'CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' } });
       try {
         const bytes = await response.body();
         const body = bytes.toString('utf8');

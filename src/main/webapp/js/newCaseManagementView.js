@@ -310,13 +310,6 @@
     var requireObsDate = true;
     var needToReleaseLock = true;
 
-    var X = 10;
-    var small = 60;
-    var normal = 166;
-    var medium = 272;
-    var large = 378;
-    var full = 649;
-
     var itemColours = new Object();
     var autoCompleted = Object.create(null);
     var autoCompList = new Array();
@@ -797,7 +790,7 @@
         }
         var apptParam = typeof appointmentNo === "undefined" || appointmentNo == null ? "0" : appointmentNo;
         if (panels.length === 1) {
-            // listNotes reads appointment_no from the URL and retains it for single-panel reloads.
+            // The server reads appointment_no from the URL and retains it for single-panel reloads.
             loadDiv(panels[0].id, panels[0].url + "&appointment_no=" + encodeURIComponent(apptParam), limit);
             return;
         }
@@ -816,7 +809,7 @@
             parts.push("panelTitle=" + encodeURIComponent(panels[i].title || ""));
             parts.push("panelHc=" + encodeURIComponent(panels[i].hc || "996633"));
         }
-        var batchUrl = chartActionUrl("/CaseManagementView?method=listNotesBatch");
+        var batchUrl = chartActionUrl("/CaseManagementViewListNotesBatch");
         function failAll(status) {
             for (var idx = 0; idx < panels.length; idx++) {
                 showChartLoadError(panels[idx].id, status);
@@ -876,10 +869,10 @@
 
     function showIssueNotes() {
         issueNoteUrls = {
-            divR1I1: chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=SocHistory&title=" + socHistoryLabel + "&cmd=divR1I1",
-            divR1I2: chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=MedHistory&title=" + medHistoryLabel + "&cmd=divR1I2",
-            divR2I1: chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Concerns&title=" + onGoingLabel + "&cmd=divR2I1",
-            divR2I2: chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Reminders&title=" + remindersLabel + "&cmd=divR2I2"
+            divR1I1: chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=SocHistory&title=" + socHistoryLabel + "&cmd=divR1I1",
+            divR1I2: chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=MedHistory&title=" + medHistoryLabel + "&cmd=divR1I2",
+            divR2I1: chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Concerns&title=" + onGoingLabel + "&cmd=divR2I1",
+            divR2I2: chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Reminders&title=" + remindersLabel + "&cmd=divR2I2"
         };
         var limit = 5;
         loadCppPanelsBatch([
@@ -899,19 +892,19 @@
 
         // If any position variable is empty, it means that the corresponding issue is hidden
         if (socialHistoryPositon) {
-            issueNoteUrls[socialHistoryPositon] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=SocHistory&title=" + socHistoryLabel + "&cmd=div" + socialHistoryPositon;
+            issueNoteUrls[socialHistoryPositon] = chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=SocHistory&title=" + socHistoryLabel + "&cmd=div" + socialHistoryPositon;
             panels.push({id: "div" + socialHistoryPositon, issueCode: "SocHistory", title: socHistoryLabel, hc: "996633", url: issueNoteUrls[socialHistoryPositon]});
         }
         if (medicalHistoryPosition) {
-            issueNoteUrls[medicalHistoryPosition] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=MedHistory&title=" + medHistoryLabel + "&cmd=div" + medicalHistoryPosition;
+            issueNoteUrls[medicalHistoryPosition] = chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=MedHistory&title=" + medHistoryLabel + "&cmd=div" + medicalHistoryPosition;
             panels.push({id: "div" + medicalHistoryPosition, issueCode: "MedHistory", title: medHistoryLabel, hc: "996633", url: issueNoteUrls[medicalHistoryPosition]});
         }
         if (ongoingConcernsPosition) {
-            issueNoteUrls[ongoingConcernsPosition] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Concerns&title=" + onGoingLabel + "&cmd=div" + ongoingConcernsPosition;
+            issueNoteUrls[ongoingConcernsPosition] = chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Concerns&title=" + onGoingLabel + "&cmd=div" + ongoingConcernsPosition;
             panels.push({id: "div" + ongoingConcernsPosition, issueCode: "Concerns", title: onGoingLabel, hc: "996633", url: issueNoteUrls[ongoingConcernsPosition]});
         }
         if (remindersPosition) {
-            issueNoteUrls[remindersPosition] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Reminders&title=" + remindersLabel + "&cmd=div" + remindersPosition;
+            issueNoteUrls[remindersPosition] = chartActionUrl("/CaseManagementViewListNotes?hc=996633&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Reminders&title=" + remindersLabel + "&cmd=div" + remindersPosition;
             panels.push({id: "div" + remindersPosition, issueCode: "Reminders", title: remindersLabel, hc: "996633", url: issueNoteUrls[remindersPosition]});
         }
 
@@ -1231,7 +1224,7 @@
         notesFirstPageLoading = offset === 0;
         notesLastBatchSize = -1;
         $("notesLoading").show();
-        var params = "method=viewNotesOpt&offset=" + offset + "&numToReturn=" + numToReturn + "&demographicNo=" + demoNo;
+        var params = "offset=" + offset + "&numToReturn=" + numToReturn + "&demographicNo=" + demoNo;
         var opening = globalThis.document?.body?.dataset;
         if (offset === 0 && opening?.timelineOpening) {
             params += "&formOpening=" + encodeURIComponent(opening.timelineOpening);
@@ -1246,7 +1239,7 @@
         // live chart or borrow a previous batch's marker.
         var response = document.createElement("template");
         CarlosAjax.updater({success: response},
-            chartActionUrl("/CaseManagementView"),
+            chartActionUrl("/CaseManagementViewNotesPage"),
             {
                 method: 'post',
                 postBody: params,
@@ -1472,11 +1465,11 @@
             }
             var rightNavBar = [
                 ctx + "/encounter/displayDisease?hC=" + Colour.disease,
-                chartActionUrl("/CaseManagementView?hc=") + Colour.familyHistory + "&method=listNotes&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&issue_code=FamHistory&title=" + famHistoryLabel + "&cmd=FamHistory" + "&appointment_no=" + appointmentNo,
+                chartActionUrl("/CaseManagementViewListNotes?hc=") + Colour.familyHistory + "&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&issue_code=FamHistory&title=" + famHistoryLabel + "&cmd=FamHistory" + "&appointment_no=" + appointmentNo,
                 ctx + "/encounter/displayAllergy?hC=" + Colour.allergy,
                 ctx + "/encounter/displayRx?hC=" + Colour.rx + "&numToDisplay=12",
-                chartActionUrl("/CaseManagementView?hc=") + Colour.omed + "&method=listNotes&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&issue_code=OMeds&title=" + oMedsLabel + "&cmd=OMeds" + "&appointment_no=" + appointmentNo,
-                chartActionUrl("/CaseManagementView?hc=") + Colour.riskFactors + "&method=listNotes&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&issue_code=RiskFactors&title=" + riskFactorsLabel + "&cmd=RiskFactors" + "&appointment_no=" + appointmentNo,
+                chartActionUrl("/CaseManagementViewListNotes?hc=") + Colour.omed + "&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&issue_code=OMeds&title=" + oMedsLabel + "&cmd=OMeds" + "&appointment_no=" + appointmentNo,
+                chartActionUrl("/CaseManagementViewListNotes?hc=") + Colour.riskFactors + "&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&issue_code=RiskFactors&title=" + riskFactorsLabel + "&cmd=RiskFactors" + "&appointment_no=" + appointmentNo,
                 ctx + "/encounter/displayIssues?hC=" + Colour.unresolvedIssues,
                 ctx + "/encounter/displayResolvedIssues?hC=" + Colour.resolvedIssues,
                 ctx + "/encounter/displayDecisionSupportAlerts?hC=" + Colour.contacts + "&providerNo=" + providerNo + "&demographicNo=" + demographicNo,
@@ -1892,9 +1885,9 @@ function updateCPPNote() {
                 postBody: params,
                 onSuccess: function (request) {
                     // A saved item is answered by the redirect to its refreshed CPP listing
-                    // (issueNoteSave's listCPPNotes result), so that landing counts as saved too.
+                    // (/CaseManagementViewListNotes), so that landing counts as saved too.
                     if (!saveAnsweredByAction(request, url)
-                            && !saveAnsweredByAction(request, ctx + "/CaseManagementView")) {
+                            && !saveAnsweredByAction(request, ctx + "/CaseManagementViewListNotes")) {
                         // Not saved: reopen the editor with the typed text.
                         complete(false);
                         $('showEditNote').style.display = 'block';
@@ -2085,95 +2078,6 @@ function updateCPPNote() {
 
         if ((idx = expandedIssues.indexOf(id)) > -1)
             expandedIssues.splice(idx, 1);
-    }
-
-    function reset() {
-        rowOneSmall();
-        rowTwoSmall();
-    }
-
-    function rowOneX() {
-        $("cpp.socialHistory").style.overflow = "auto";
-        $("cpp.familyHistory").style.overflow = "auto";
-        $("cpp.medicalHistory").style.overflow = "auto";
-        $("cpp.socialHistory").style.height = X;
-        $("cpp.familyHistory").style.height = X;
-        $("cpp.medicalHistory").style.height = X;
-        $("rowOneSize").value = X;
-    }
-
-    function rowOneSmall() {
-        $("cpp.socialHistory").style.overflow = "auto";
-        $("cpp.familyHistory").style.overflow = "auto";
-        $("cpp.medicalHistory").style.overflow = "auto";
-        $("cpp.socialHistory").style.height = small;
-        $("cpp.familyHistory").style.height = small;
-        $("cpp.medicalHistory").style.height = small;
-        $("rowOneSize").value = small;
-    }
-
-    function rowOneNormal() {
-        $("cpp.socialHistory").style.overflow = "auto";
-        $("cpp.familyHistory").style.overflow = "auto";
-        $("cpp.medicalHistory").style.overflow = "auto";
-        $("cpp.socialHistory").style.height = normal;
-        $("cpp.familyHistory").style.height = normal;
-        $("cpp.medicalHistory").style.height = normal;
-        $("rowOneSize").value = normal;
-    }
-
-    function rowOneLarge() {
-        $("cpp.socialHistory").style.overflow = "auto";
-        $("cpp.familyHistory").style.overflow = "auto";
-        $("cpp.medicalHistory").style.overflow = "auto";
-        $("cpp.socialHistory").style.height = large;
-        $("cpp.familyHistory").style.height = large;
-        $("cpp.medicalHistory").style.height = large;
-        $("rowOneSize").value = large;
-    }
-    function rowOneFull() {
-        $("cpp.socialHistory").style.overflow = "auto";
-        $("cpp.familyHistory").style.overflow = "auto";
-        $("cpp.medicalHistory").style.overflow = "auto";
-        $("cpp.socialHistory").style.height = full;
-        $("cpp.familyHistory").style.height = full;
-        $("cpp.medicalHistory").style.height = full;
-        $("rowOneSize").value = full;
-    }
-    function rowTwoX() {
-        $("cpp.ongoingConcerns").style.overflow = "auto";
-        $("cpp.reminders").style.overflow = "auto";
-        $("cpp.ongoingConcerns").style.height = X;
-        $("cpp.reminders").style.height = X;
-        $("rowTwoSize").value = X;
-    }
-    function rowTwoSmall() {
-        $("cpp.ongoingConcerns").style.overflow = "auto";
-        $("cpp.reminders").style.overflow = "auto";
-        $("cpp.ongoingConcerns").style.height = small;
-        $("cpp.reminders").style.height = small;
-        $("rowTwoSize").value = small;
-    }
-    function rowTwoNormal() {
-        $("cpp.ongoingConcerns").style.overflow = "auto";
-        $("cpp.reminders").style.overflow = "auto";
-        $("cpp.ongoingConcerns").style.height = normal;
-        $("cpp.reminders").style.height = normal;
-        $("rowTwoSize").value = normal;
-    }
-    function rowTwoLarge() {
-        $("cpp.ongoingConcerns").style.overflow = "auto";
-        $("cpp.reminders").style.overflow = "auto";
-        $("cpp.ongoingConcerns").style.height = large;
-        $("cpp.reminders").style.height = large;
-        $("rowTwoSize").value = large;
-    }
-    function rowTwoFull() {
-        $("cpp.ongoingConcerns").style.overflow = "auto";
-        $("cpp.reminders").style.overflow = "auto";
-        $("cpp.ongoingConcerns").style.height = full;
-        $("cpp.reminders").style.height = full;
-        $("rowTwoSize").value = full;
     }
 
     function getActiveText(e) {
@@ -2936,9 +2840,9 @@ function updateCPPNote() {
         var trigger = $("quitImg" + nId);
         if (trigger != null) Element.remove(trigger);
 
-        CarlosAjax.request(chartActionUrl("/CaseManagementView"), {
+        CarlosAjax.request(chartActionUrl("/CaseManagementViewNote"), {
             method: 'post',
-            postBody: "method=viewNote&raw=false&noteId=" + nId + "&demographicNo=" + encodeURIComponent(demographicNo),
+            postBody: "raw=false&noteId=" + nId + "&demographicNo=" + encodeURIComponent(demographicNo),
             evalScripts: true,
             onSuccess: function (response) {
                 $("txt" + nId).update(response.responseText.trim());
@@ -3015,9 +2919,9 @@ function updateCPPNote() {
             if (current()) alert(noteLoadError);
         };
 
-        CarlosAjax.request(chartActionUrl("/CaseManagementView"), {
+        CarlosAjax.request(chartActionUrl("/CaseManagementViewNote"), {
             method: 'post',
-            postBody: "method=viewNote&raw=true&format=json&noteId=" + encodeURIComponent(nId)
+            postBody: "raw=true&format=json&noteId=" + encodeURIComponent(nId)
                 + "&demographicNo=" + encodeURIComponent(patient),
             onFailure: failed,
             onSuccess: function (response) {
@@ -3067,7 +2971,7 @@ function updateCPPNote() {
     }
 
     function fullViewById(id) {
-        var url = chartActionUrl("/CaseManagementView");
+        var url = chartActionUrl("/CaseManagementViewNote");
 
         var regEx = /\d+/;
         var nId = regEx.exec(id);
@@ -3076,7 +2980,7 @@ function updateCPPNote() {
         var txt = "n" + nId;
         var img = "fullImg" + nId;
         var fullId = "full" + nId;
-        var params = "method=viewNote&raw=false&noteId=" + nId + "&demographicNo=" + encodeURIComponent(demographicNo);
+        var params = "raw=false&noteId=" + nId + "&demographicNo=" + encodeURIComponent(demographicNo);
         var noteTxtId = "txt" + nId;
         Element.stopObserving(txt, 'click', fullView);
 
@@ -3682,7 +3586,6 @@ function updateCPPNote() {
         document.forms["caseManagementEntryForm"].ajax.value = false;
         document.forms["caseManagementEntryForm"].chain.value = "list";
 
-        document.forms["caseManagementViewForm"].method.value = "view";
         document.forms["caseManagementViewForm"].resetFilter.value = reset;
 
         // Heading clicks clear only issue constraints, after navigation can proceed.
@@ -4208,8 +4111,6 @@ function updateCPPNote() {
         document.forms["caseManagementEntryForm"].ajax.value = false;
         document.forms["caseManagementEntryForm"].chain.value = chain;
         document.forms["caseManagementEntryForm"].includeIssue.value = "off";
-
-        document.forms["caseManagementViewForm"].method.value = method;
 
         var caseMgtEntryfrm = document.forms["caseManagementEntryForm"];
 

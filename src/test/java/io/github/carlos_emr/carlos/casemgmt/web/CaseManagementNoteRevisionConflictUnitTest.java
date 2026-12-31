@@ -1257,12 +1257,12 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReopenTheList_afterACppSaveWithoutForwardNone() throws Exception {
         prepareCppSave();
-        String list = "method=listNotes&demographicNo=101&issue_code=SocHistory&title=Social+History%2C+FAKE";
+        String list = "demographicNo=101&issue_code=SocHistory&title=Social+History%2C+FAKE";
         request.setParameter("reloadUrl", list);
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call ->
                 new CaseManagementNoteSaveResult(call.getArgument(0), "Committed chart text"));
 
-        assertThat(action.issueNoteSave(request, response)).isEqualTo("redirect:/CaseManagementView?" + list);
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("redirect:/CaseManagementViewListNotes?" + list);
 
         verify(manager).saveCppNoteRevision(any(), any(), any(), any(), any());
         assertThat(response.getContentAsString()).isEmpty();

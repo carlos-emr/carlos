@@ -104,7 +104,7 @@
     </c:if>
 
     <tr>
-        <td bgcolor="#EEEEFF" colspan="2"><input type="submit" name="submit" value="Submit" onclick="this.form.method.value='search'"/></td>
+        <td bgcolor="#EEEEFF" colspan="2"><input type="submit" name="submit" value="Submit" formaction="${pageContext.request.contextPath}/CaseManagementViewSearch"/></td>
     </tr>
 </table>
 
@@ -115,13 +115,13 @@
         <tr>
             <td align="left"><span
                     style="text-decoration: underline; cursor: pointer; color: blue"
-                    onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.method.value='search';document.caseManagementViewForm.submit(); return false;">Summary</span>
+                    onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit(); return false;">Summary</span>
                 &nbsp;|&nbsp; <span
                         style="text-decoration: underline; cursor: pointer; color: blue"
-                        onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.method.value='search';document.caseManagementViewForm.submit();return false;">Detailed</span>
+                        onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit();return false;">Detailed</span>
             </td>
             <td align="right">Sort: <select name="note_sort"
-                                                    onchange="document.caseManagementViewForm.method.value='search';document.caseManagementViewForm.note_view.value='${carlos:forJavaScriptAttribute(param.note_view)}';document.caseManagementViewForm.submit()">
+                                                    onchange="document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.note_view.value='${carlos:forJavaScriptAttribute(param.note_view)}';document.caseManagementViewForm.submit()">
                 <option value="update_date">Date</option>
                 <option value="providerName">Provider</option>
                 <option value="programName">Program</option>
@@ -187,19 +187,6 @@
                                 <img src="${carlos:forHtmlAttribute(ctx)}/images/history.gif"
                                      title="Note History" style="cursor: pointer"
                                      onclick="popupHistoryPage('${carlos:forJavaScript(historyURL)}')">
-                            </c:when>
-                            <c:otherwise>
-                                <img src="${carlos:forHtmlAttribute(ctx)}/images/transparent_icon.gif"
-                                     title=""/>
-                            </c:otherwise>
-                        </c:choose> <c:choose>
-                            <c:when test="${note.locked}">
-                                <c:url
-                                        value="/CaseManagementView?method=unlock&noteId=${note.id}"
-                                        var="lockedURL"/>
-                                <img src="${carlos:forHtmlAttribute(ctx)}/images/ulock.gif"
-                                     title="Unlock" style="cursor: pointer"
-                                     onclick="popupPage('${carlos:forJavaScript(lockedURL)}')"/>
                             </c:when>
                             <c:otherwise>
                                 <img src="${carlos:forHtmlAttribute(ctx)}/images/transparent_icon.gif"
@@ -273,12 +260,6 @@
                                                 var="historyURL"/>
                                         <input type="button" value="Note History"
                                                onclick="popupHistoryPage('${carlos:forJavaScript(historyURL)}')">
-                                    </c:if> <c:if test="${note.locked}">
-                                        <c:url
-                                                value="/CaseManagementView?method=unlock&noteId=${note.id}"
-                                                var="lockedURL"/>
-                                        <input type="button" value="Unlock"
-                                               onclick="popupPage('${carlos:forJavaScript(lockedURL)}')">
                                     </c:if></td>
                                 </tr>
                                 <tr bgcolor="<%=bgcolor1 %>">
@@ -303,9 +284,9 @@
     </c:choose>
 
     <span style="text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.method.value='search';document.caseManagementViewForm.submit(); return false;">Summary</span>
+          onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit(); return false;">Summary</span>
     &nbsp;|&nbsp;
     <span style="text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.method.value='search';document.caseManagementViewForm.submit();return false;">Detailed</span>
+          onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit();return false;">Detailed</span>
 
 </c:if>

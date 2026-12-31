@@ -144,8 +144,8 @@ function chartPage(draftId) {
 }
 
 /**
- * Opens the page. `answers.notes(params)` answers a request for a page of notes and `answers.entry(params, query)`
- * every request to the note editor; both return a response for Playwright's route.fulfill, or null to drop the
+ * Opens the page. `answers.notes(params, query, path)` answers a request for a page of notes or for one note, and
+ * `answers.entry(params, query)` every request to the note editor; both return a response for Playwright's route.fulfill, or null to drop the
  * connection. Questions are answered with OK unless `answers.confirm` is false. The chart opens on the draft
  * `answers.draftId` when there is one. `requests` records what the page sent.
  */
@@ -193,7 +193,8 @@ async function openChart(browser, answers) {
     if (route.request().method() !== 'POST') return route.fulfill({status: 204});
     const params = new URLSearchParams(route.request().postData() || '');
     requests.push({path: url.pathname, query: url.searchParams, params});
-    const answer = await (url.pathname === '/CaseManagementView' ? answers.notes : answers.entry)(params, url.searchParams);
+    const notes = url.pathname === '/CaseManagementViewNotesPage' || url.pathname === '/CaseManagementViewNote';
+    const answer = await (notes ? answers.notes : answers.entry)(params, url.searchParams, url.pathname);
     if (!answer) return route.abort('connectionreset');
     return route.fulfill({contentType: 'text/html; charset=utf-8', ...answer});
   });

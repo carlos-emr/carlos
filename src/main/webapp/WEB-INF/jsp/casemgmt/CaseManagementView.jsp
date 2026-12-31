@@ -44,7 +44,7 @@
 <%@ page import="org.apache.logging.log4j.Logger" %>
 
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean" %>
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.ChartViewForm" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementCPP" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -77,7 +77,6 @@
         <input type="hidden" name="id" id="id"/>
         <input type="hidden" name="hideActiveIssue" id="hideActiveIssue"/>
         <input type="hidden" name="issue_code" value=""/>
-        <input type="hidden" name="method" value="view"/>
 
         <script>
             function trimAll(sString) {
@@ -180,12 +179,12 @@
                 // caller passes an unknown tab value.
                 boolean validTab = false;
                 if (selectedTab != null && !selectedTab.trim().isEmpty()) {
-                    for (String t : CaseManagementViewFormBean.tabs) {
+                    for (String t : ChartViewForm.TABS) {
                         if (t.equals(selectedTab)) { validTab = true; break; }
                     }
                 }
                 if (!validTab) {
-                    selectedTab = CaseManagementViewFormBean.tabs[0];
+                    selectedTab = ChartViewForm.TABS.getFirst();
                 }
                 pageContext.setAttribute("selectedTab", selectedTab);
 
@@ -220,17 +219,17 @@
 
                 <tr>
                     <%
-                        for (int x = 0; x < CaseManagementViewFormBean.tabs.length; x++) {
+                        for (int x = 0; x < ChartViewForm.TABS.size(); x++) {
                     %>
                     <%
                         String extra = "";
-                        if ((allergies && CaseManagementViewFormBean.tabs[x].equals("Allergies"))
-                                || (reminders && CaseManagementViewFormBean.tabs[x].equals("Reminders"))) {
+                        if ((allergies && ChartViewForm.TABS.get(x).equals("Allergies"))
+                                || (reminders && ChartViewForm.TABS.get(x).equals("Reminders"))) {
                             extra = "color:red;";
                         }
                     %>
                     <%
-                        if (CaseManagementViewFormBean.tabs[x].equals("Allergies") || CaseManagementViewFormBean.tabs[x].equals("Prescriptions")) {
+                        if (ChartViewForm.TABS.get(x).equals("Allergies") || ChartViewForm.TABS.get(x).equals("Prescriptions")) {
                     %>
                     <caisirole:SecurityAccess accessName="prescription Read"
                                             accessType="access"
@@ -238,17 +237,17 @@
                                             demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
                                             programId="<%=pId%>">
                         <%
-                            if (CaseManagementViewFormBean.tabs[x].equals(selectedTab)) {
+                            if (ChartViewForm.TABS.get(x).equals(selectedTab)) {
                         %>
                         <td style="background-color: #555;<%=extra%>"><a
                                 href="javascript:void(0)"
-                                onclick="javascript:clickTab('<carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="javaScriptAttribute"/>'); return false;"><carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="html"/>
+                                onclick="javascript:clickTab('<carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="javaScriptAttribute"/>'); return false;"><carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="html"/>
                         </a></td>
                         <%
                         } else {
                         %>
                         <td><a style="<%=extra%>" href="javascript:void(0)"
-                            onclick="javascript:clickTab('<carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="javaScriptAttribute"/>');return false;"><carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="html"/>
+                            onclick="javascript:clickTab('<carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="javaScriptAttribute"/>');return false;"><carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="html"/>
                         </a></td>
                         <%
                             }
@@ -258,17 +257,17 @@
                     } else {
                     %>
                     <%
-                        if (CaseManagementViewFormBean.tabs[x].equals(selectedTab)) {
+                        if (ChartViewForm.TABS.get(x).equals(selectedTab)) {
                     %>
                     <td style="background-color: #555;<%=extra%>"><a
                             href="javascript:void(0)"
-                            onclick="javascript:clickTab('<carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="javaScriptAttribute"/>'); return false;"><carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="html"/>
+                            onclick="javascript:clickTab('<carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="javaScriptAttribute"/>'); return false;"><carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="html"/>
                     </a></td>
                     <%
                     } else {
                     %>
                     <td><a style="<%=extra%>" href="javascript:void(0)"
-                        onclick="javascript:clickTab('<carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="javaScriptAttribute"/>');return false;"><carlos:encode value='<%= CaseManagementViewFormBean.tabs[x] %>' context="html"/>
+                        onclick="javascript:clickTab('<carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="javaScriptAttribute"/>');return false;"><carlos:encode value='<%= ChartViewForm.TABS.get(x) %>' context="html"/>
                     </a></td>
                     <%
                         }
@@ -373,10 +372,10 @@
                     <tr>
                         <td align="left"><span
                                 style="text-decoration: underline; cursor: pointer; color: blue"
-                                onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.method.value='setViewType';document.caseManagementViewForm.submit(); return false;">Summary</span>
+                                onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.submit(); return false;">Summary</span>
                             &nbsp;|&nbsp; <span
                                     style="text-decoration: underline; cursor: pointer; color: blue"
-                                    onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.method.value='setViewType';document.caseManagementViewForm.submit();return false;">Detailed</span>
+                                    onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.submit();return false;">Detailed</span>
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="w">
                                 <c:if test="${requestScope.readonly=='false'}">
                                     <c:url
@@ -409,7 +408,7 @@
                                 </option>
                             </c:forEach>
                         </select> &nbsp; &nbsp; &nbsp; Sort: <select name="note_sort"
-                                                                    onchange="document.caseManagementViewForm.method.value='view';document.caseManagementViewForm.note_view.value='<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("note_view")) %>' context="javaScriptAttribute"/>';document.caseManagementViewForm.submit()">
+                                                                    onchange="document.caseManagementViewForm.note_view.value='<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("note_view")) %>' context="javaScriptAttribute"/>';document.caseManagementViewForm.submit()">
                             <option value="observation_date_desc">Observation Date - Desc</option>
                             <option value="observation_date_asc">Observation Date - Asc</option>
                             <option value="providerName">Provider</option>
@@ -471,22 +470,6 @@
                                             <img src="${carlos:forHtmlAttribute(ctx)}/images/transparent_icon.gif" title=""/>
                                         </c:otherwise>
                                     </c:choose>
-                                    <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="u">
-                                        <c:choose>
-                                            <c:when test="${note.locked}">
-                                                <c:url
-                                                        value="/CaseManagementView?method=unlock&noteId=${note.noteId}"
-                                                        var="lockedURL"/>
-                                                <img src="${carlos:forHtmlAttribute(ctx)}/images/ulock.gif"
-                                                    title="Unlock" style="cursor: pointer"
-                                                    onclick="popupPage('${carlos:forJavaScript(lockedURL)}')"/>
-                                            </c:when>
-                                            <c:otherwise>
-                                                <img src="${carlos:forHtmlAttribute(ctx)}/images/transparent_icon.gif"
-                                                    title=""/>
-                                            </c:otherwise>
-                                        </c:choose>
-                                    </security:oscarSec>
                                 </td>
                                 <td><fmt:formatDate pattern="yyyy-MM-dd hh:mm a" value="${note.observationDate}"/></td>
                                 <td>${carlos:forHtml(note.providerName)}</td>
@@ -563,15 +546,6 @@
                                                     <input type="button" value="Note History"
                                                         onclick="popupHistoryPage('${carlos:forJavaScript(historyURL)}')">
                                                 </c:if>
-                                                <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes"
-                                                                rights="u">
-                                                    <c:if test="${note.locked}">
-                                                        <c:url value="/CaseManagementView?method=unlock&noteId=${requestScope.noteId}"
-                                                            var="lockedURL"/>
-                                                        <input type="button" value="Unlock"
-                                                            onclick="popupPage('${carlos:forJavaScript(lockedURL)}')">
-                                                    </c:if>
-                                                </security:oscarSec>
                                             </td>
                                         </tr>
                                         <tr bgcolor="<%=bgcolor1%>">
@@ -608,10 +582,10 @@
                     }
                 %>
                 <span style="text-decoration: underline; cursor: pointer; color: blue"
-                    onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.method.value='setViewType';document.caseManagementViewForm.submit(); return false;">Summary</span>
+                    onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.submit(); return false;">Summary</span>
                 &nbsp;|&nbsp;
                 <span style="text-decoration: underline; cursor: pointer; color: blue"
-                    onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.method.value='setViewType';document.caseManagementViewForm.submit();return false;">Detailed</span>
+                    onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.submit();return false;">Detailed</span>
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="w">
                     <c:if test="${requestScope.readonly=='false'}">
                         <c:url

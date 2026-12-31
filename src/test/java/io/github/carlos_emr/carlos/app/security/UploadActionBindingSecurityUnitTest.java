@@ -173,8 +173,7 @@ class UploadActionBindingSecurityUnitTest {
                 // File fields no request ever fills (#2212).
                 binding("io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "setUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setDocFile", File.class),
-                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setFiledata", File.class),
-                binding("io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController", "setImageFile", File.class)
+                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setFiledata", File.class)
         );
     }
 

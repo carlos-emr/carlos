@@ -51,26 +51,26 @@
 
 
 
-<input type="hidden" name="cpp.primaryPhysician" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryPhysician)}"/>
-<input type="hidden" name="cpp.primaryCounsellor" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryCounsellor)}"/>
-<input type="hidden" name="cpp.otherFileNumber" value="${carlos:forHtmlAttribute(requestScope.cpp.otherFileNumber)}"/>
-<input type="hidden" name="cpp.familyHistory" value="${carlos:forHtmlAttribute(requestScope.cpp.familyHistory)}"/>
-<input type="hidden" name="cpp.medicalHistory" value="${carlos:forHtmlAttribute(requestScope.cpp.medicalHistory)}"/>
-<input type="hidden" name="cpp.socialHistory" value="${carlos:forHtmlAttribute(requestScope.cpp.socialHistory)}"/>
-<input type="hidden" name="cpp.pastMedications" value="${carlos:forHtmlAttribute(requestScope.cpp.pastMedications)}"/>
-<input type="hidden" name="cpp.otherSupportSystems" value="${carlos:forHtmlAttribute(requestScope.cpp.otherSupportSystems)}"/>
-<input type="hidden" name="cpp.ongoingConcerns" value="${carlos:forHtmlAttribute(requestScope.cpp.ongoingConcerns)}"/>
+<input type="hidden" name="primaryPhysician" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryPhysician)}"/>
+<input type="hidden" name="primaryCounsellor" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryCounsellor)}"/>
+<input type="hidden" name="otherFileNumber" value="${carlos:forHtmlAttribute(requestScope.cpp.otherFileNumber)}"/>
+<input type="hidden" name="familyHistory" value="${carlos:forHtmlAttribute(requestScope.cpp.familyHistory)}"/>
+<input type="hidden" name="medicalHistory" value="${carlos:forHtmlAttribute(requestScope.cpp.medicalHistory)}"/>
+<input type="hidden" name="socialHistory" value="${carlos:forHtmlAttribute(requestScope.cpp.socialHistory)}"/>
+<input type="hidden" name="pastMedications" value="${carlos:forHtmlAttribute(requestScope.cpp.pastMedications)}"/>
+<input type="hidden" name="otherSupportSystems" value="${carlos:forHtmlAttribute(requestScope.cpp.otherSupportSystems)}"/>
+<input type="hidden" name="ongoingConcerns" value="${carlos:forHtmlAttribute(requestScope.cpp.ongoingConcerns)}"/>
 
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="1"
        bgcolor="#C0C0C0">
     <tr class="title">
-        <td><label for="cpp.reminders">Reminders</label> <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="AlertsAndSpecialNeeds"/></td>
+        <td><label for="reminders">Reminders</label> <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="AlertsAndSpecialNeeds"/></td>
     </tr>
     <tr>
-        <td bgcolor="white"><textarea id="cpp.reminders" name="cpp.reminders" rows="4" cols="85"><carlos:encode value="${requestScope.cpp.reminders}"/></textarea></td>
+        <td bgcolor="white"><textarea id="reminders" name="reminders" rows="4" cols="85"><carlos:encode value="${requestScope.cpp.reminders}"/></textarea></td>
     </tr>
 </table>
-<input type="submit" value="Save" onclick="this.form.elements.namedItem('method').value='patientCPPSave'"/>
+<input type="submit" value="Save" formaction="${pageContext.request.contextPath}/CaseManagementViewClientHistorySave"/>
 <c:if test="${not empty messages}">
     <c:forEach var="message" items="${messages}">
         <div style="color: blue"><I>${carlos:forHtml(message)}</I></div>

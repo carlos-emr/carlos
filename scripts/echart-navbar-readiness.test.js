@@ -280,7 +280,7 @@ test('HTTP errors, aborts, timeouts and non-display POSTs do not schedule a retr
   h.complete(0, {status: 403});
   h.requests[1].listeners.abort();
   h.requests[2].listeners.timeout();
-  h.complete(12, {status: 0, networkError: true}); // CPP list uses CaseManagementView.
+  h.complete(12, {status: 0, networkError: true}); // CPP list uses CaseManagementViewListNotes.
   assert.deepEqual(Array.from(h.state().failed), ['preventions', 'tickler', 'msgs', 'FamHistory']);
   assert.equal(h.timers.length, 0);
 });
@@ -436,7 +436,7 @@ test('non-display, mutating, cross-origin, and suffixed URLs never schedule a re
     '/carlos/encounter/SaveEncounter2',
     'https://evil.example/carlos/encounter/displayPrevention?hC=fff',
     '/carlos/encounter/displayPrevention/extra',
-    '/carlos/CaseManagementView?method=save',
+    '/carlos/CaseManagementViewClientHistorySave',
   ];
   for (const url of blocked) {
     h.context.requestNavbarColumn(url, 'preventions', 'cmd=preventions', 'leftNavBar');
@@ -646,8 +646,8 @@ test('watchNavbarRecovery reconciles only confirmed recovered display failures a
 });
 
 test('consumeInjectedFault removes only recorded injected request failures and unambiguous console errors', () => {
-  const urlFam = 'https://127.0.0.1/carlos/CaseManagementView?method=listNotes&issue_code=FamHistory';
-  const urlNotes = 'https://127.0.0.1/carlos/CaseManagementView?method=viewNotes';
+  const urlFam = 'https://127.0.0.1/carlos/CaseManagementViewListNotes?issue_code=FamHistory';
+  const urlNotes = 'https://127.0.0.1/carlos/CaseManagementViewNotesPage';
   const urlMsgs = 'https://127.0.0.1/carlos/encounter/displayMessages?hC=009999';
   const reqInjectedFam = { id: 'injected-fam' };
   const reqUnrelatedNotes = { id: 'unrelated-notes' };
@@ -919,8 +919,7 @@ test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isola
 
   assert.equal(requests.length, 1);
   const batchUrl = new URL(requests[0].url, 'https://example.invalid');
-  assert.equal(batchUrl.pathname, '/carlos/CaseManagementView');
-  assert.equal(batchUrl.searchParams.get('method'), 'listNotesBatch');
+  assert.equal(batchUrl.pathname, '/carlos/CaseManagementViewListNotesBatch');
   assert.equal(batchUrl.searchParams.get('chartContext'), 'tok1');
   const params = new URLSearchParams(requests[0].options.postBody);
   assert.equal(params.get('appointment_no'), '42');
@@ -959,7 +958,7 @@ test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isola
   assert.equal(elements.divR2I2.html, '<p>Updated</p>');
 });
 
-test('a single visible CPP panel keeps the visit on its listNotes reload URL', () => {
+test('a single visible CPP panel keeps the visit on its reload URL', () => {
   const start = source.indexOf('    function loadCppPanelsBatch(');
   const end = source.indexOf('    // --- Notes pagination state ---', start);
   const loads = [];
@@ -972,7 +971,7 @@ test('a single visible CPP panel keeps the visit on its listNotes reload URL', (
   ctx.showCustomIssueNotes('', 'R1I2', '', '');
   assert.equal(loads.length, 1);
   assert.equal(loads[0].id, 'divR1I2');
-  assert.equal(loads[0].url.searchParams.get('method'), 'listNotes');
+  assert.equal(loads[0].url.pathname, '/carlos/CaseManagementViewListNotes');
   assert.equal(loads[0].url.searchParams.get('appointment_no'), '42');
   assert.equal(loads[0].url.searchParams.get('chartContext'), 'tok1');
 });

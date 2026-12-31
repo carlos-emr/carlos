@@ -1,3 +1,6 @@
+CaseManagementView	*	method	. && ^new 400 	Dnew-chart-23	each operation of the chart has an address of its own
+CaseManagementView	*	method	. && ^status (?:403|405)->400$	Dnew-chart-23	each operation of the chart has an address of its own
+CaseManagementView	*	providerNo	. && ^status 500->400$	Dnew-chart-23	a provider number that is none
 encounter/chartspace	*	headerItems	. && ^new 400 	Dnew-chart-21	the header fields have an address of their own
 encounter/chartspace/block	*	ids	. && ^new 400 	Dnew-chart-21	several boxes have an address of their own
 encounter/chartspace/widgetOptions	*	*	. && ^new 404 	Dnew-chart-21	each list has an address of its own

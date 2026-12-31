@@ -27,14 +27,18 @@
 
 package io.github.carlos_emr.carlos.utility;
 
-import java.util.Arrays;
+import java.util.Set;
 
-public class CppUtils {
-    public static String cppCodes[] = {"OMeds", "SocHistory", "MedHistory", "Concerns", "FamHistory", "Reminders", "RiskFactors", "OcularMedication", "TicklerNote", "ExternalNote"};
+public final class CppUtils {
+    private static final Set<String> CPP_CODES = Set.of("OMeds", "SocHistory", "MedHistory", "Concerns", "FamHistory",
+            "Reminders", "RiskFactors", "OcularMedication", "TicklerNote", "ExternalNote", "CurrentHistory", "DiagnosticNotes",
+            "PastOcularHistory");
 
-    public static void addCppCode(String code) {
-        String[] result = Arrays.copyOf(cppCodes, cppCodes.length + 1);
-        result[result.length - 1] = code;
-        cppCodes = result;
+    private CppUtils() {
+    }
+
+    /** Whether an issue with this code files notes under a section of the chart and is no problem of the patient. */
+    public static boolean isCppCode(String issueCode) {
+        return issueCode != null && CPP_CODES.contains(issueCode);
     }
 }

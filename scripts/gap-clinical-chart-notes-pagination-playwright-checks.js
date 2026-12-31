@@ -6,7 +6,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart (first page of notes) ▸ scroll the note pane
  * to the top (older notes load) ▸ "Load All Notes" ▸ "Collapse loaded notes" ▸ "Expand loaded notes"
- * (the note-control-panel under the editor; CaseManagementView?method=view paging via
+ * (the note-control-panel under the editor; CaseManagementViewNotesPage, rendered by
  * ChartNotesAjax.jsp, 20 notes a page).
  * No check opens a chart with more than one page of notes, so the paging path (the scroll poll, the
  * offset arithmetic, the zero-note final batch, Load All) is unexercised, and a missing or doubled note

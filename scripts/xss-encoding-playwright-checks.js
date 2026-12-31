@@ -114,8 +114,8 @@ async function workflow(session) {
     });
 
     await session.step('the notes view renders a missing translation as literal text', async () => {
-        const markup = await fetchFragment(session, '/CaseManagementView', {
-            method: 'listNotes', demographicNo: patient, providerNo: provider,
+        const markup = await fetchFragment(session, '/CaseManagementViewListNotes', {
+            demographicNo: patient, providerNo: provider,
             issue_code: 'SocHistory', title: punctuation, cmd: 'divR1I1', hc: '996633',
         });
         const labels = await readFragment(schedule, markup, { selector: 'a', property: 'textContent' });

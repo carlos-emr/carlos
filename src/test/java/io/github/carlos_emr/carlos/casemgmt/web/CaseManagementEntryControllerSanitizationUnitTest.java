@@ -422,14 +422,14 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @DisplayName("should include servlet context path")
         void shouldBuildRedirect_whenContextPathProvided() {
             assertThat(CaseManagementEntryController.caseManagementListRedirectUrl("/carlos"))
-                    .isEqualTo("/carlos/CaseManagementView?method=view");
+                    .isEqualTo("/carlos/CaseManagementView");
         }
 
         @Test
         @DisplayName("should use root path when context path is empty")
         void shouldBuildRedirect_whenContextPathEmpty() {
             assertThat(CaseManagementEntryController.caseManagementListRedirectUrl(""))
-                    .isEqualTo("/CaseManagementView?method=view");
+                    .isEqualTo("/CaseManagementView");
         }
 
         @Test

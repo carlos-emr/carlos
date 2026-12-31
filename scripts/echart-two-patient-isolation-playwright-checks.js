@@ -1546,8 +1546,8 @@ async function run(s) {
       const before = snapshot(d.other);
       const token = await csrfTokenPresent(d.chart);
       // The chart's own notes loader (newCaseManagementView.js.jsp notesLoader) sends this request.
-      const response = await context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementView'), {
-        form: {method: 'viewNotesOpt', offset: '0', numToReturn: '50', demographicNo: d.patient, 'CSRF-TOKEN': token},
+      const response = await context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementViewNotesPage'), {
+        form: {offset: '0', numToReturn: '50', demographicNo: d.patient, 'CSRF-TOKEN': token},
         headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'},
         maxRedirects: 0, failOnStatusCode: false,
       });
