@@ -259,18 +259,17 @@ async function workflow(s) {
     return {name: file.suggestedFilename(), bytes: fs.readFileSync(await file.path())};
   }
 
-  // A browser download hides its response headers, so the same export is fetched once more as the route
-  // allows it, by GET in this session, to see that no browser or proxy may keep a copy of the report.
+  // A browser download hides its response headers, so the same export is fetched once more in this session, with
+  // what the button on the page sends, to see that no browser or proxy may keep a copy of the report.
   async function assertNotCacheable(format) {
-    const form = frame.locator('form', {has: frame.locator('input[name="resultToken"]')}).first();
-    const action = new URL(await form.evaluate(element => element.action));
-    action.search = new URLSearchParams({
-      [format]: 'Export',
-      resultToken: await form.locator('input[name="resultToken"]').inputValue(),
-      resultIndex: await form.locator('input[name="resultIndex"]').inputValue(),
-    }).toString();
-    const response = await admin.context().request.get(action.toString(), {
-      maxRedirects: 0, headers: {'Accept-Encoding': 'identity'},
+    const sent = await frame.locator(`input[name="${format}"]`).evaluate(button => ({
+      url: button.hasAttribute('formaction') ? button.formAction : button.form.action,
+      method: button.form.method,
+      fields: Object.fromEntries(new FormData(button.form, button)),
+    }));
+    const fields = sent.method === 'post' ? {form: sent.fields} : {params: sent.fields};
+    const response = await admin.context().request.fetch(sent.url, {
+      method: sent.method, ...fields, maxRedirects: 0, headers: {'Accept-Encoding': 'identity'},
     });
     try {
       h.assert(response.status() === 200, `${format} export fetched again answered HTTP ${response.status()}`);
