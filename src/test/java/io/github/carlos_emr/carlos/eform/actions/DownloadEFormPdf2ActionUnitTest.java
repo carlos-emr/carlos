@@ -23,6 +23,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -280,5 +282,26 @@ class DownloadEFormPdf2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform.mentalhealth", "r", null)).thenReturn(false);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verifyNoInteractions(renderApprovalService, documentAttachmentManager);
+    }
+
+    /** Filling in a form does not ask for its role, and this page follows the save. */
+    @ParameterizedTest
+    @CsvSource({"doctor,true,111", "doctor,false,222", "null,false,111", "' ',false,111"})
+    void shouldDownload_forTheRoleOrTheProviderWhoSavedTheCopy(String role, boolean mayReadRole, String savedBy)
+            throws Exception {
+        EFormData saved = eFormDataDao.find(42);
+        saved.setRoleType(role);
+        saved.setProviderNo(savedBy);
+        lenient().when(loggedInInfo.getLoggedInProviderNo()).thenReturn("222");
+        request.setParameter("fdid", "42");
+        request.setParameter("demographicNo", "123");
+        lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform.doctor", SecurityInfoManager.READ, null))
+                .thenReturn(mayReadRole);
+        when(documentAttachmentManager.renderEFormPacketWithCompleteness(eq(request), any(), any()))
+                .thenReturn(new EformDataManager.EformPdfRender(
+                        Path.of("eform-browser-render-1.pdf"),
+                        io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport.complete()));
+
+        assertThat(action.execute()).isEqualTo("download");
     }
 }
