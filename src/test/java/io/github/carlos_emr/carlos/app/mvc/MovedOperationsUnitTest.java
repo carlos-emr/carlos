@@ -10,8 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,7 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The columns of the table: the old address, the parameter with the value that chose the operation, the address of
  * the operation, {@code kept} when the old form still answers (an installed eForm, another system or a stored address
  * uses it) or {@code -}, and what the firewall needs: {@code -} when no rule names the old address, {@code same} when its
- * rules name the new address as well, otherwise the reason why this operation needs none of them.</p>
+ * rules name the new address as well, {@code rules 1099 and 1115} when these have to name it, otherwise the reason why this
+ * operation needs none of them. An address that nobody answers any more has no rules to compare with: its rows give the
+ * numbers.</p>
  *
  * @since 2026-12-29
  */
@@ -54,6 +59,7 @@ class MovedOperationsUnitTest {
             + "|release-notes-|ui-tests/(?:deb-install-validation|app-findings-log|issue-|playwright-coverage-plan|release-)"
             + "|testing/release-).*|scripts/(?:coverage|ci/cleanroom)/.*");
 
+    /** An address and its parameters. links() looks for the "?" itself and isRun() knows the characters before it: change them together. */
     private static final Pattern LINK = Pattern.compile("([\\w./-]*+(?<=\\w))\\?((?:<%=.*?%>|\\$\\{[^}]*+}|[^\\s\"'`<>\\\\)$]++|\\$)*+)");
     private static final Pattern LEFT_OUT = Pattern.compile("<%--.*?--%>|<!--.*?-->|<%=.*?%>|\\$\\{[^}]*}|<c:url[^>]*/>|<carlos:encode[^>]*/>", Pattern.DOTALL);
     private static final Pattern FORM = Pattern.compile("<form\\b[^>]*?\\baction\\s*=\\s*([\"'])(.*?)\\1[^>]*>(.*?)</form>",
@@ -63,6 +69,7 @@ class MovedOperationsUnitTest {
 
     private static final Path FIREWALL = Path.of("debian/assets/modsecurity");
     private static final Pattern RULE = Pattern.compile("REQUEST_(?:URI|FILENAME) \"@(rx|streq|beginsWith) ");
+    private static final Pattern RULE_NUMBER = Pattern.compile("\\b\\d{4,5}\\b");
 
     private record Moved(String old, String parameter, String value, String address, boolean kept, String firewall) {
 
@@ -78,12 +85,12 @@ class MovedOperationsUnitTest {
 
         /** Whether a written address can mean the old one; relative links leave out its beginning. */
         boolean isMeantBy(String written) {
-            String path = written.replaceFirst("^(?:\\.{0,2}/)*(?:carlos/)?", "");
+            String path = compiled("^(?:\\.{0,2}/)*(?:carlos/)?").matcher(written).replaceFirst("");
             return !path.isEmpty() && ("/" + old.substring(1)).endsWith("/" + path);
         }
 
         boolean isChosenIn(String query) {
-            return Pattern.compile("(?:^|[&;?])" + Pattern.quote(parameter + "=" + value) + "(?![\\w-])").matcher(query).find();
+            return compiled("(?:^|[&;?])" + Pattern.quote(parameter + "=" + value) + "(?![\\w-])").matcher(query).find();
         }
 
         @Override
@@ -186,13 +193,14 @@ class MovedOperationsUnitTest {
 
     @Test
     void shouldNameTheOperation_inTheRulesOfTheFirewall() throws IOException {
-        List<Pattern> rules = new ArrayList<>();
+        Map<String, Pattern> rules = new TreeMap<>();
         try (Stream<Path> files = Files.list(FIREWALL)) {
             for (Path file : files.filter(file -> file.toString().endsWith(".conf")).toList()) {
                 String text = Files.readString(file);
                 RULE.matcher(text).results().forEach(rule -> {
                     String value = quoted(text, rule.end());
-                    rules.add(switch (rule.group(1)) {
+                    int number = text.indexOf("id:", rule.end()) + 3;
+                    rules.put(text.substring(number, text.indexOf(',', number)), switch (rule.group(1)) {
                         case "streq" -> Pattern.compile("^" + Pattern.quote(value) + "$");
                         case "beginsWith" -> Pattern.compile("^" + Pattern.quote(value));
                         default -> Pattern.compile(value);
@@ -201,18 +209,21 @@ class MovedOperationsUnitTest {
             }
         }
 
-        rules.removeIf(rule -> rule.matcher("/carlos/any/address").find());
+        rules.values().removeIf(rule -> rule.matcher("/carlos/any/address").find());
 
         assertThat(rules).hasSizeGreaterThan(200);
         assertThat(table()).allSatisfy(row -> {
-            // A rule does not name an address that nobody answers any more: there the new one is all that can be asked for.
-            String named = PageRoutes.has(row.old()) ? row.old() : row.address();
-            List<Pattern> own = rules.stream().filter(rule -> rule.matcher("/carlos" + named).find()).toList();
+            Set<String> now = naming(rules, row.address());
+            boolean answered = PageRoutes.has(row.old());
             if (row.firewall().equals("-")) {
-                assertThat(own).as("rules that name %s", named).isEmpty();
+                assertThat(answered ? naming(rules, row.old()) : now).as("rules for %s", row).isEmpty();
             } else if (row.firewall().equals("same")) {
-                assertThat(own).as("rules for %s", row.address()).isNotEmpty()
-                        .allSatisfy(rule -> assertThat(rule.matcher("/carlos" + row.address()).find()).isTrue());
+                Set<String> before = answered ? naming(rules, row.old()) : Set.of();
+                assertThat(before).as("rules for %s to compare with", row.old()).isNotEmpty();
+                assertThat(now).as("rules for %s", row.address()).containsAll(before);
+            } else {
+                assertThat(now).as("rules for %s", row.address())
+                        .containsAll(RULE_NUMBER.matcher(row.firewall()).results().map(MatchResult::group).toList());
             }
         });
     }
@@ -241,13 +252,14 @@ class MovedOperationsUnitTest {
 
     /** What still means an old form in a text. A kept one is for others: the pages of CARLOS use the new address. */
     private static List<String> uses(List<Moved> rows, String name, String text) {
+        java.util.Map<String, Boolean> present = new java.util.HashMap<>(); // many rows share the last part of their address
         List<Moved> wanted = rows.stream().filter(row -> !row.kept() || name.contains("/webapp/"))
-                .filter(row -> text.contains(row.old().substring(row.old().lastIndexOf('/') + 1))).toList();
+                .filter(row -> present.computeIfAbsent(row.old().substring(row.old().lastIndexOf('/') + 1), text::contains)).toList();
         List<String> found = new ArrayList<>();
         if (wanted.isEmpty()) {
             return found;
         }
-        LINK.matcher(text).results().forEach(link -> wanted.stream()
+        links(text).forEach(link -> wanted.stream()
                 .filter(row -> row.isMeantBy(link.group(1)) && row.isChosenIn(link.group(2)))
                 .forEach(_ -> found.add("link " + link.group())));
         if (name.matches(".*\\.(?:jsp|jspf|js|html)")) {
@@ -264,13 +276,77 @@ class MovedOperationsUnitTest {
         return found;
     }
 
+    /*
+     * A link and the address of a call both begin with a run of address characters. A search with find() tries such a run
+     * from each of its places, which costs the square of its length in minified scripts and embedded data. These two
+     * searches look for the character or the name that must be there, walk back to the start of the run and match there.
+     */
+
+    /** The matches of LINK, in the order of the text. */
+    private static List<java.util.regex.MatchResult> links(String text) {
+        List<java.util.regex.MatchResult> links = new ArrayList<>();
+        java.util.regex.Matcher link = LINK.matcher(text);
+        for (int mark = text.indexOf('?'), end = 0; mark >= 0; mark = text.indexOf('?', mark + 1)) {
+            // group 1 is not empty
+            if (mark > end && isRun(text.charAt(mark - 1)) && link.region(runStart(text, mark, end), text.length()).lookingAt()) {
+                links.add(link.toMatchResult());
+                end = link.end();
+            }
+        }
+        return links;
+    }
+
+    /** The matches of {@code ([\w./-]*\bNAME)["'`]}, in the order of the text. */
+    private static List<java.util.regex.MatchResult> addresses(String name, String text) {
+        assertThat(name).as("the walk back needs a name of address characters only").matches("[\\w./-]+");
+        List<java.util.regex.MatchResult> addresses = new ArrayList<>();
+        java.util.regex.Matcher address = compiled("([\\w./-]*\\b" + Pattern.quote(name) + ")[\"'`]").matcher(text);
+        for (int at = text.indexOf(name), end = 0; at >= 0; at = text.indexOf(name, at + 1)) {
+            int quote = at + name.length();
+            // The quote ends the run, so no other place in this run can hold the match.
+            if (at >= end && quote < text.length() && "\"'`".indexOf(text.charAt(quote)) >= 0
+                    && address.region(runStart(text, at, end), text.length()).lookingAt()) {
+                addresses.add(address.toMatchResult());
+                end = address.end();
+            }
+        }
+        return addresses;
+    }
+
+    /** Where the run of {@code [\w./-]} that reaches {@code at} starts, not before {@code from}. */
+    private static int runStart(String text, int at, int from) {
+        int start = at;
+        while (start > from && isRun(text.charAt(start - 1))) {
+            start--;
+        }
+        return start;
+    }
+
+    /** {@code [\w./-]} */
+    private static boolean isRun(char c) {
+        return c == '_' || c == '.' || c == '/' || c == '-' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    private static final java.util.Map<String, Pattern> COMPILED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** What depends on a row of the table alone is compiled once. */
+    private static Pattern compiled(String expression) {
+        return COMPILED.computeIfAbsent(expression, Pattern::compile);
+    }
+
     /** An address without a query, and near it the parameter with its value. */
     private static List<String> scriptCalls(Moved row, String text) {
-        Pattern address = Pattern.compile("([\\w./-]*\\b" + Pattern.quote(row.old().substring(row.old().lastIndexOf('/') + 1)) + ")[\"'`]");
-        Pattern chosen = Pattern.compile("(?:\\b" + Pattern.quote(row.parameter()) + "[\"']?\\s*[:,=]\\s*[\"']?)" + Pattern.quote(row.value()) + "(?![\\w-])");
-        return address.matcher(text).results().filter(call -> row.isMeantBy(call.group(1)))
+        String name = row.old().substring(row.old().lastIndexOf('/') + 1);
+        Pattern chosen = compiled("(?:\\b" + Pattern.quote(row.parameter()) + "[\"']?\\s*[:,=]\\s*[\"']?)" + Pattern.quote(row.value()) + "(?![\\w-])");
+        return addresses(name, text).stream().filter(call -> row.isMeantBy(call.group(1)))
                 .filter(call -> chosen.matcher(text.substring(Math.max(0, call.start() - CALL), Math.min(text.length(), call.end() + CALL))).find())
                 .map(call -> "call of " + call.group(1) + " with " + row.parameter() + "=" + row.value()).toList();
+    }
+
+    /** The numbers of the rules that name an address. */
+    private static Set<String> naming(Map<String, Pattern> rules, String address) {
+        return rules.entrySet().stream().filter(rule -> rule.getValue().matcher("/carlos" + address).find())
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
     }
 
     /** The text up to the closing quote; a backslash belongs to the character after it. */

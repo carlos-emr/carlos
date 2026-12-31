@@ -50,10 +50,8 @@ function newWindow(url) {
 }
 
 function getDrugRefStatus() {
-    // Verification is read-only. Profiles without prescribing rights have no POST form.
-    return fetch("${carlos:forJavaScript(ctx)}/carlosrx/updateDrugrefDB?method=verify", {
+    return fetch("${carlos:forJavaScript(ctx)}/carlosrx/drugrefVersion", {
         cache: 'no-store',
-        credentials: 'same-origin',
         headers: {'X-Requested-With': 'XMLHttpRequest'}
     })
         .then(response => {
@@ -61,13 +59,7 @@ function getDrugRefStatus() {
             return response.json();
         })
         .then(json => {
-            // !json.lastUpdate, not === 'updating'. RxUpdateDrugrefController.verify()
-            // answers HTTP 200 with lastUpdate null when the DrugRef lookup itself
-            // failed, so the old test never matched a real outage: it fell through
-            // to the else branch and rendered new Date(null), i.e. a 1969 date,
-            // while the "unavailable" banner stayed unreachable except via the
-            // .catch below. 'updating' is still covered -- it is truthy and is
-            // handled by the same banner.
+            // When DrugRef does not answer, the status is 200 and lastUpdate is null.
             if (!json || !json.lastUpdate || json.lastUpdate === 'updating' ) {
                 // 'updating' is a rebuild in progress (Administration > Update Drugref), not an
                 // outage: say so, because the two call for different reactions from the desk.

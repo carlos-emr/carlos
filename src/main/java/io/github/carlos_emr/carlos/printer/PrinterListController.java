@@ -27,7 +27,6 @@
  */
 package io.github.carlos_emr.carlos.printer;
 
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -61,17 +60,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
  */
 @PageController
 public class PrinterListController extends PageSupport {
-    /**
-     * Delegates to {@link #generatePrinterListInPDF}.
-     *
-     * @return String {@code null} (response is written directly)
-     * @throws IOException if PDF generation or response writing fails
-     */
-    @GetOrPostMapping("/PrinterList")
-    @RequiresPrivilege("_admin")
-    public String execute(HttpServletResponse response) throws IOException {
-        return generatePrinterListInPDF(response);
-    }
 
     /**
      * Generates a PDF with embedded JavaScript to query available printers and streams it
@@ -84,7 +72,9 @@ public class PrinterListController extends PageSupport {
      * @return String {@code null} (response is written directly as PDF)
      * @throws IOException if response output stream writing fails
      */
-    public String generatePrinterListInPDF(HttpServletResponse response) throws IOException {
+    @GetOrPostMapping("/PrinterList")
+    @RequiresPrivilege("_admin")
+    public String show(HttpServletResponse response) throws IOException {
         ByteArrayOutputStream baos = null;
         Document document = null;
         PdfWriter writer = null;

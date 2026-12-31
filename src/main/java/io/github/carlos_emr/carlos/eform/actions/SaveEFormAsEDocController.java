@@ -155,16 +155,18 @@ public class SaveEFormAsEDocController extends PageSupport {
             request.setAttribute("isSuccess_Autoclose", "true");
             return "close";
         } catch (EformContentUnavailableException e) {
-            return EFormSavedRenderResponse.missing(request, renderApprovalService, loggedInInfo,
+            EFormSavedRenderResponse.missing(request, renderApprovalService, loggedInInfo,
                     e, fdidValue, storedDemographicNo,
                     eformData.getFormId() == null ? null : String.valueOf(eformData.getFormId()),
                     EFormRenderApprovalService.Operation.EDOC,
                     approval, true);
+            return "missingContent";
         } catch (PDFGenerationException e) {
             if (e.isRetryable()) {
-                return EFormSavedRenderResponse.busy(request, response, renderApprovalService, loggedInInfo,
+                EFormSavedRenderResponse.busy(request, response, renderApprovalService, loggedInInfo,
                         fdidValue, storedDemographicNo, EFormRenderApprovalService.Operation.EDOC,
                         approval, true);
+                return "renderBusy";
             }
             logger.error("eForm eDoc archive failed: fdid={} type={}", LogSafe.sanitizeObject(fdidValue), e.getClass().getName());
             request.setAttribute("error", "true");

@@ -74,7 +74,7 @@ import java.util.Vector;
 public class EctDisplayMeasurementsController extends EctDisplayController {
     private static final String cmd = "measurements";
     private final transient FlowsheetDao flowsheetDao;
-    Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
     private final AdmissionDao admissionDao;
     private final MeasurementGroupStyleDao measurementGroupStyleDao;
     private final MeasurementDao measurementDao;

@@ -51,6 +51,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @jakarta.persistence.Entity
 @jakarta.persistence.Table(name = "casemgmt_issue")
 @jakarta.persistence.Access(jakarta.persistence.AccessType.PROPERTY)
+// An update names only the changed columns: a new status must not write back a diagnosis that another transaction has just replaced.
+@org.hibernate.annotations.DynamicUpdate
 public class CaseManagementIssue extends BaseObject {
 
     private transient ProgramProviderDAO programProviderDao;
@@ -74,6 +76,11 @@ public class CaseManagementIssue extends BaseObject {
     protected Integer program_id = null;
 
     protected int hashCode = Integer.MIN_VALUE;
+
+    private Status knownStatus;
+
+    /** What a clinician can say about an issue besides its diagnosis. */
+    protected record Status(boolean acute, boolean certain, boolean major, boolean resolved) implements java.io.Serializable { }
 
     public String toString() {
         return "CaseManagementIssue: id=" + id;
@@ -145,6 +152,43 @@ public class CaseManagementIssue extends BaseObject {
         this.setUpdate_date(cMgmtIssue.getUpdate_date());
         this.setNotes(cMgmtIssue.getNotes());
         this.setIssue(cMgmtIssue.getIssue());
+        this.knownStatus = cMgmtIssue.knownStatus();
+    }
+
+    /** Takes the present status as the stored one. What is set after this is a change of whoever holds this object. */
+    @jakarta.persistence.PostLoad
+    @jakarta.persistence.PostPersist
+    @jakarta.persistence.PostUpdate
+    public void statusIsStored() {
+        knownStatus = new Status(acute, certain, major, resolved);
+    }
+
+    // A method, so that a copy of a lazy proxy gets it too.
+    protected Status knownStatus() {
+        return knownStatus;
+    }
+
+    /**
+     * Brings an editor's copy of an issue up to date with its row. The diagnosis and the type are always those of the row. Of
+     * the status, what the editor has changed stays, unless the row stands for another diagnosis by now: the change was not
+     * meant for that one.
+     *
+     * @param stored the row, with its diagnosis loaded
+     */
+    public void takeOver(CaseManagementIssue stored) {
+        Status before = issue_id == stored.getIssue_id() ? knownStatus : new Status(acute, certain, major, resolved);
+        if (issue_id != stored.getIssue_id()) {
+            issue_id = stored.getIssue_id();
+            issue = stored.getIssue();
+        }
+        type = stored.getType();
+        if (before != null) {
+            if (acute == before.acute()) acute = stored.isAcute();
+            if (certain == before.certain()) certain = stored.isCertain();
+            if (major == before.major()) major = stored.isMajor();
+            if (resolved == before.resolved()) resolved = stored.isResolved();
+        }
+        knownStatus = new Status(stored.isAcute(), stored.isCertain(), stored.isMajor(), stored.isResolved());
     }
     @jakarta.persistence.Column(name = "acute")
 

@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
@@ -318,11 +317,9 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         else assertThat(form.getCaseNote()).isNull();
     }
 
-    /** Ticks a result of the issue search that the patient has already, and adds it. */
+    /** Ticks a result of the issue search, and adds it. */
     private String addIssue() throws Exception {
         stubPatientDisplay();
-        when(createAndRegisterMock(CaseManagementIssueDAO.class).getIssuebyId("101", "52"))
-                .thenReturn(new CaseManagementIssue());
         var found = new CheckIssueBoxBean();
         found.getIssue().setId(52L);
         action.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
@@ -404,7 +401,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         if ("issueDelete".equals(operation)) note.setId(null);
         postDurationMode(mode);
         action.setObservation_date("15-Oct-2026 19:14");
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
         request.setParameter("ajax", "true");
         request.setParameter("issueCertain", "true");
         stubPatientDisplay();
@@ -424,13 +421,12 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
                 assertThat(form.getIssueCheckList()).containsExactly(entry);
                 assertThat(entry.getIssue().isCertain()).isTrue();
                 assertThat(entry.getIssueDisplay().getCertain()).isEqualTo("certain");
-                verify(manager).saveAndUpdateCaseIssues(argThat(issues -> issues.size() == 1
-                        && issues.get(0) == entry.getIssue()));
-                verify(manager, never()).deleteIssueById(any());
+                verify(manager).saveIssueStatus(same(entry.getIssue()));
+                verify(manager, never()).deleteUnusedIssue(any());
             } else {
-                verify(manager).deleteIssueById(entry.getIssue());
+                verify(manager).deleteUnusedIssue(entry.getIssue());
                 assertThat(form.getIssueCheckList()).isEmpty();
-                verify(manager, never()).saveAndUpdateCaseIssues(any());
+                verify(manager, never()).saveIssueStatus(any());
             }
             verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                     any(), any(), any(), any(), any(), any(), any());
@@ -458,7 +454,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.setParameter("issueMajor", "true");
         request.setParameter("issueResolved", "true");
         action.setObservation_date("15-Oct-2026 19:14");
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
 
         assertThat("issueChange".equals(operation) ? action.issueChange(request, response) : action.issueDelete(request, response))
                 .isEqualTo("issueChange".equals(operation) ? "none" : "windowCloseError");
@@ -633,7 +629,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         action.setObservation_date("01-Jan-2099 10:00");
         assertThat(addIssue()).isEqualTo("windowCloseError");assertThat(response.getStatus()).isEqualTo(400);
         assertThat(note.getObservation_date()).isEqualTo(STORED_DATE);
-        verify(manager,never()).saveAndUpdateCaseIssues(any());
+        verify(manager,never()).addCaseIssues(any(), any());
     }
 
     @ParameterizedTest
@@ -645,13 +641,14 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         var entry = new CheckBoxBean();
         entry.setIssue(issue);
         form.getIssueCheckList().add(entry);
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
         action.setObservation_date(posted);
 
         assertThat(action.issueDelete(request, response)).isEqualTo("windowCloseError");
 
         assertRefusedWithoutChange("Edited FAKE note");
         assertThat(form.getIssueCheckList()).containsExactly(entry);
+        verify(manager, never()).deleteUnusedIssue(any());
         verify(manager, never()).deleteIssueById(any());
         verify(manager, never()).removeIssueFromCPP(any(), any());
         verify(manager, never()).saveAndUpdateCaseIssues(any());
@@ -666,7 +663,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         form.getIssueCheckList().add(entry);
         // Issues can be removed while the editor holds a new, as-yet-unsaved note.
         note.setId(null);
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
         action.setObservation_date(posted);
         doReturn("").when(action).getDemoName(anyString());
         doReturn("").when(action).getDemoAge(anyString());
@@ -678,7 +675,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
             assertThat(action.issueDelete(request, response)).isEqualTo("view");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(manager).deleteIssueById(issue);
+            verify(manager).deleteUnusedIssue(issue);
             assertThat(form.getIssueCheckList()).isEmpty();
         }
     }

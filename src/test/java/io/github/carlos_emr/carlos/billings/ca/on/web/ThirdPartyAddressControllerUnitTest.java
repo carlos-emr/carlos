@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnThirdPartyAddressEditViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnThirdPartyBillingAddressSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyAddressEditViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,7 +55,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The bill-to address editor of Ontario: opening, searching, changing and adding have an address each.
+ * The bill-to address book of Ontario: opening the editor, searching, changing and adding have an address each.
  *
  * @since 2026-04-29
  */
@@ -69,7 +70,8 @@ class ThirdPartyAddressControllerUnitTest {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final BillingThirdPartyService addresses = mock(BillingThirdPartyService.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, ThirdPartyAddressController.class,
-            () -> new ThirdPartyAddressController(addresses, new OnThirdPartyAddressEditViewModelAssembler(addresses)));
+            () -> new ThirdPartyAddressController(addresses, new OnThirdPartyAddressEditViewModelAssembler(addresses),
+                    mock(OnThirdPartyBillingAddressSearchViewModelAssembler.class)));
 
     @BeforeEach
     void setUp() {
@@ -218,6 +220,15 @@ class ThirdPartyAddressControllerUnitTest {
         assertThat(pages.send(form(operation, "id", "37", "searchedName", COMPANY, "company_name", COMPANY)).getStatus())
                 .isEqualTo(403);
         verifyNothingSaved();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,200", "false,403"})
+    void shouldShowTheAddresses_toWhoMayReadBills(boolean right, int status) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_billing"), eq("r"), isNull())).thenReturn(right);
+
+        assertThat(pages.send(pages.signedIn("GET", "/billing/CA/ON/ViewOnSearch3rdBillAddr")).getStatus()).isEqualTo(status);
     }
 
     private MockHttpServletRequest form(String operation, String... fields) {

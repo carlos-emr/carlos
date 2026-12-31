@@ -525,7 +525,7 @@ test('a delayed CPP refresh preserves queued status choices and deletion across 
     clearAutoSaveTimer: () => {}, $F: () => 'FAKE open note'});
   function control(issueId, index, flag, value) {
     const row = {querySelector: selector => selector.includes('checkbox')
-      ? {getAttribute: () => issueId} : {id: `noteIssueDetails${issueId}`}};
+      ? {getAttribute: name => name === 'data-issue-id' ? issueId : `7${issueId}`} : {id: `noteIssueDetails${issueId}`}};
     return {name: `issueCheckList[${index}].issue.${flag}`, value,
       closest: selector => selector === 'td' ? row : {id: 'sig01'}};
   }
@@ -560,10 +560,10 @@ test('a delayed CPP refresh preserves queued status choices and deletion across 
   }
   complete(4);
   assert.deepEqual(posted, [
-    ['issueChange', '41', 'true', null],
-    ['issueChange', '42', null, 'true'],
-    ['issueChange', '41', 'false', null],
-    ['issueDelete', '43', null, null],
+    ['issueChange', '41:741', 'true', null],
+    ['issueChange', '42:742', null, 'true'],
+    ['issueChange', '41:741', 'false', null],
+    ['issueDelete', '43:743', null, null],
   ]);
   assert.equal(h.updates.length, 5, 'the pending delete supersedes later clicks on the same issue');
   assert.equal(h.context.issueUpdatesPending, 0);

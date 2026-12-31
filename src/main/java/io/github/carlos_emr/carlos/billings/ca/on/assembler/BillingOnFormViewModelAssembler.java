@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +33,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingAdmissionDateLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFavouriteService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingSiteIdService;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -87,6 +87,7 @@ public class BillingOnFormViewModelAssembler {
     private final UserPropertyDAO userPropertyDao;
     private final ProviderDao providerDao;
     private final BillingOnLookupService lookupService;
+    private final BillingFavouriteService favourites;
     private final BillingOnClaimLoader claimLoader;
 
     // Inner steps — built once per assembler instance.
@@ -101,6 +102,7 @@ public class BillingOnFormViewModelAssembler {
                                UserPropertyDAO userPropertyDao,
                                ProviderDao providerDao,
                                BillingOnLookupService lookupService,
+                               BillingFavouriteService favourites,
                                BillingOnClaimLoader claimLoader,
                                BillingOnFormDemographicLoader demographicLoader,
                                BillingOnFormBillFormResolver billFormResolver,
@@ -112,6 +114,7 @@ public class BillingOnFormViewModelAssembler {
         this.userPropertyDao = userPropertyDao;
         this.providerDao = providerDao;
         this.lookupService = lookupService;
+        this.favourites = favourites;
         this.claimLoader = claimLoader;
         this.demographicLoader = demographicLoader;
         this.billFormResolver = billFormResolver;
@@ -354,20 +357,11 @@ public class BillingOnFormViewModelAssembler {
         // dedicated composer instead of inline in the JSP.
         siteContextComposer.populate(b, request, userNo, apptProviderNo, apptNo);
 
-        // ---- billing favourites (flat name/code list for the cutlist dropdown) ----
-        List<String> favList = lookupService.getBillingFavouriteList();
-        b.billingFavourites(favList == null ? Collections.emptyList() : favList);
-        // Pair the alternating [text, value, text, value, ...] entries into a
-        // structured list so the JSP can iterate via JSTL instead of stepping
-        // by 2 in a scriptlet.
-        List<BillingOnFormViewModel.BillingFavouriteOption> favOptions = new ArrayList<>();
-        if (favList != null) {
-            for (int i = 0; i + 1 < favList.size(); i += 2) {
-                favOptions.add(new BillingOnFormViewModel.BillingFavouriteOption(
-                        nullToEmpty(favList.get(i)), nullToEmpty(favList.get(i + 1))));
-            }
-        }
-        b.billingFavouriteOptions(favOptions);
+        // ---- billing favourites (the cutlist dropdown) ----
+        b.billingFavouriteOptions(favourites.findCurrent().stream()
+                .map(favourite -> new BillingOnFormViewModel.BillingFavouriteOption(
+                        nullToEmpty(favourite.getName()), nullToEmpty(favourite.getServiceDx())))
+                .toList());
 
         // ---- recent-billing history rows (the bottom table renders aL/iAL pairs) ----
         LoadedBillingHistoryRows historyRows = loadHistoryRows(demoNo);

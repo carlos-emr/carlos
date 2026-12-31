@@ -270,7 +270,7 @@ async function issueChange(s, { restricted, restrictedToken, fullToken, name, ca
     h.assert(captured.status === 200, `Choosing Resolved in the full login's chart answered HTTP ${captured.status}`);
     await R.expectCount(sql, 'casemgmt_issue', `id=${issueRow} AND resolved=1`, 1, 'The full login\'s own issueChange did not resolve the issue');
 
-    h.assert(captured.body.get('caseIssueId') === issueRow && captured.body.get('issueResolved') === 'true',
+    h.assert(captured.body.get('caseIssueId')?.split(':')[0] === issueRow && captured.body.get('issueResolved') === 'true',
       'The captured issue change does not target the owned issue and resolved flag');
     overrides = { issueMajor: 'true' };
 

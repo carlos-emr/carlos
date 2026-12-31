@@ -4,10 +4,9 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
-import java.util.Set;
+import java.util.regex.Pattern;
 
-import org.apache.commons.lang3.CharUtils;
-import org.apache.commons.lang3.Strings;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Which pages and addresses of this application an answer can lead to.
@@ -18,61 +17,42 @@ import org.apache.commons.lang3.Strings;
  *
  * @since 2026-12-29
  */
+// FindSecBugs REDOS: linear by construction. Every repetition is possessive, so none gives anything back to try again.
+@SuppressFBWarnings(value = "REDOS", justification = "linear by construction: every repetition is possessive")
 final class PageTarget {
 
-    private static final String PAGES = "/WEB-INF/jsp/";
-    private static final Set<String> PAGE_ENDINGS = Set.of("jsp", "jspf", "html", "htm");
+    /**
+     * Names, each after one slash. Ours need no other characters than these. The container would give some of the
+     * others a meaning: it decodes escapes, leaves out what follows a semicolon, and follows dots to the directory above.
+     */
+    private static final String NAMES = "(?:/[\\w-][\\w.-]*+)++";
+
+    /** Not in one of the two directories at the top that the container opens to nobody outside, in whatever case. */
+    private static final String OPEN = "(?!(?i:/(?:WEB|META)-INF)(?![\\w.-]))";
+
+    /** Without the characters that belong in no address. */
+    private static final String QUERY = "(?:\\?[!-~&&[^#]]*+)?";
+
+    private static final Pattern PAGE_NAME = Pattern.compile(NAMES);
+    private static final Pattern PAGE_FILE = Pattern.compile(
+            "(?:(?=/WEB-INF/jsp/)|" + OPEN + ")" + NAMES + "(?<=\\.(?:jspf?|html?))" + QUERY);
+    private static final Pattern ADDRESS = Pattern.compile(OPEN + NAMES + "/?" + QUERY);
 
     private PageTarget() {
     }
 
     /** Whether this names a page below {@code /WEB-INF/jsp/}, for example {@code admin/clinicAdmin}. */
     static boolean isPageName(String name) {
-        return isPath("/" + name) && !name.endsWith("/");
+        return PAGE_NAME.matcher("/" + name).matches();
     }
 
     /** Whether this is a page file, with or without a query: a JSP, or one of the few plain HTML files. */
     static boolean isPageFile(String location) {
-        String path = path(location);
-        return isPath(path) && PAGE_ENDINGS.contains(path.substring(path.lastIndexOf('.') + 1))
-                && (path.startsWith(PAGES) || !isClosed(path));
+        return PAGE_FILE.matcher(location).matches();
     }
 
     /** Whether this is an address, with or without a query. */
     static boolean isAddress(String location) {
-        String path = path(location);
-        return isPath(path) && !isClosed(path);
-    }
-
-    /** What stands before the query; nothing if the query has characters that belong in no address. */
-    private static String path(String location) {
-        int query = location.indexOf('?');
-        boolean plain = query < 0 || location.chars().skip(query).allMatch(c -> c > ' ' && c < 0x7F && c != '#');
-        return plain ? location.substring(0, query < 0 ? location.length() : query) : "";
-    }
-
-    /**
-     * Names, each after one slash; after the last one there can be another slash. Our names need no other
-     * characters than these. The container would give some of them a meaning: it decodes escapes, leaves
-     * out what follows a semicolon, and follows dots to the directory above.
-     */
-    private static boolean isPath(String text) {
-        if (text.length() < 2 || text.charAt(0) != '/') {
-            return false;
-        }
-        for (int i = 1; i < text.length(); i++) {
-            char c = text.charAt(i);
-            boolean inName = CharUtils.isAsciiAlphanumeric(c) || c == '_' || c == '-';
-            if (!inName && (text.charAt(i - 1) == '/' || c != '/' && c != '.')) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** The two directories at the top that the container opens to nobody outside, in whatever case. */
-    private static boolean isClosed(String path) {
-        int end = path.indexOf('/', 1);
-        return Strings.CI.equalsAny(path.substring(1, end < 0 ? path.length() : end), "WEB-INF", "META-INF");
+        return ADDRESS.matcher(location).matches();
     }
 }

@@ -38,16 +38,25 @@ import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 
 public interface DemographicPharmacyDao extends AbstractDao<DemographicPharmacy>, CdsExportPatientTableReadDao {
 
+    /**
+     * Adds the pharmacy to those of the patient, or moves it to that place. The caller holds the lock of the patient
+     * ({@link DemographicDao#lockForMerge}).
+     */
     public DemographicPharmacy addPharmacyToDemographic(Integer pharmacyId, Integer demographicNo,
                                                         Integer preferredOrder);
 
+    /**
+     * Takes the pharmacy off the list of the patient, also when it is there more than once, and numbers the others from
+     * 1. The caller holds the lock of the patient ({@link DemographicDao#lockForMerge}).
+     */
     public void unlinkPharmacy(Integer pharmacyId, Integer demographicNo);
 
     public List<DemographicPharmacy> findByDemographicId(Integer demographicNo);
 
     public List<DemographicPharmacy> findAllByDemographicId(Integer demographicNo);
 
-    public List<DemographicPharmacy> findAllByPharmacyId(Integer pharmacyId);
+    /** @return the numbers of the patients who use the pharmacy now, each once and in ascending order */
+    public List<Integer> findDemographicNosByPharmacyId(Integer pharmacyId);
 
     public Long getTotalDemographicsPreferedToPharmacyByPharmacyId(Integer pharmacyId);
 }

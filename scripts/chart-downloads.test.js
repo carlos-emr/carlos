@@ -32,6 +32,7 @@ test('one static chart script uses the current document’s messages and doctor 
     sessionEndedNotSavedError: 'sessionEndedNotSavedText',
     cppDateError: 'cppDateErrorText',
     noteFieldsLoadError: 'noteFieldsLoadErrorText',
+    issuesChangedError: 'issuesChangedErrorText',
     groupNoteReplaceMsg: 'groupNoteReplaceText',
     facilitySelectionPendingNotSavedError: 'facilitySelectionPendingNotSavedText',
     noteSavingMessage: 'noteSavingLabel',

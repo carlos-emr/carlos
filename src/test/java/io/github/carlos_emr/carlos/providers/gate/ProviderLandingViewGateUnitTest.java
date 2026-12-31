@@ -109,19 +109,6 @@ class ProviderLandingViewGateUnitTest {
     }
 
     @Test
-    @DisplayName("should return 405 when POST-only provider gate receives GET")
-    void shouldReturn405_whenRequirePostSubclassReceivesGet() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null))
-                .thenReturn(true);
-
-        String result = PageRequests.answer(new ViewProviderUpdatePasswordController(securityInfoManager), securityInfoManager, request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getForwardedUrl()).isNull();
-    }
-
-    @Test
     @DisplayName("should not render when appointment privilege is missing")
     void shouldNotRender_whenAppointmentPrivilegeIsMissing() {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("r"), isNull()))

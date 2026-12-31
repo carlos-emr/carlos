@@ -55,7 +55,7 @@ test('#2778 ProviderViewController isolates request state, declares its right an
   const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderViewController.java');
   assert.doesNotMatch(controller, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
   assert.deepEqual(controller.match(/@\w*Mapping\([^)]*\)/g), ['@PostMapping("/saveWorkView")']);
-  assert.match(controller, /@PostMapping\("\/saveWorkView"\)\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public String execute\(/);
+  assert.match(controller, /@PostMapping\("\/saveWorkView"\)\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public String save\(/);
   assert.match(controller, /View\.TICKLER_VIEW,\s*Set\.of\("ticklerview",\s*"providerview",\s*"assignedTo",\s*"mrpview"\)/);
   assert.match(controller, /return NONE;/);
   assert.doesNotMatch(controller, /return null;/);

@@ -236,7 +236,7 @@ public final class BillingOnFormViewModel {
         this.lookupData = (b.lookupData != null)
                 ? b.lookupData
                 : new BillingOnLookupPresentation(
-                        b.billingFavourites, b.billingFavouriteOptions,
+                        b.billingFavouriteOptions,
                         b.facilityNumOptions, b.legacySiteContextEnabled,
                         b.legacySiteOptions);
         this.display = (b.display != null)
@@ -405,7 +405,6 @@ public final class BillingOnFormViewModel {
     public Set<String> getPremiumCodes() { return serviceGrid.premiumCodes(); }
     public Map<String, List<DxCodeEntry>> getDxCodesByServiceType() { return serviceGrid.dxCodesByServiceType(); }
 
-    public List<String> getBillingFavourites() { return lookupData.billingFavourites(); }
     public List<BillingHistoryRow> getBillingHistoryRows() { return patient.billingHistoryRows(); }
     public List<FacilityNumOption> getFacilityNumOptions() { return lookupData.facilityNumOptions(); }
     public String getDefaultLocation() { return visit.defaultLocation(); }
@@ -517,7 +516,6 @@ public final class BillingOnFormViewModel {
         private String defaultBillType;
         private List<BillingFormMenuEntry> billingForms;
         private Map<String, List<DxCodeEntry>> dxCodesByServiceType;
-        private List<String> billingFavourites;
         private List<BillingHistoryRow> billingHistoryRows;
         private List<FacilityNumOption> facilityNumOptions;
         private String defaultLocation;
@@ -676,7 +674,6 @@ public final class BillingOnFormViewModel {
         public Builder defaultBillType(String v) { this.defaultBillType = v; return this; }
         public Builder billingForms(List<BillingFormMenuEntry> v) { this.billingForms = v == null ? null : List.copyOf(v); return this; }
         public Builder dxCodesByServiceType(Map<String, List<DxCodeEntry>> v) { this.dxCodesByServiceType = v == null ? null : copyOfNestedListMap(v); return this; }
-        public Builder billingFavourites(List<String> v) { this.billingFavourites = v == null ? null : List.copyOf(v); return this; }
         public Builder billingHistoryRows(List<BillingHistoryRow> v) { this.billingHistoryRows = v == null ? null : List.copyOf(v); return this; }
         public Builder facilityNumOptions(List<FacilityNumOption> v) { this.facilityNumOptions = v == null ? null : List.copyOf(v); return this; }
         public Builder defaultLocation(String v) { this.defaultLocation = v; return this; }

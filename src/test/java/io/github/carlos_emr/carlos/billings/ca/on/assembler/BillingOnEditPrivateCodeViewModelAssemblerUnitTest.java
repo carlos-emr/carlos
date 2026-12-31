@@ -22,28 +22,27 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingCodeAttribute;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodeLoader;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister.PrivateCodeResult;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel.PrivateCodeOption;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
- * The private code edit page shows a searched code's stored GST flag as "1" or "0" and its stored service date (D1).
+ * What the page of the private codes shows before a search, after it, and after a change.
  *
  * @since 2026-12-10
  */
@@ -51,33 +50,58 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivate
 @Tag("billing")
 class BillingOnEditPrivateCodeViewModelAssemblerUnitTest {
 
-    private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONEditPrivateCode.jsp");
+    private final ServiceCodeLoader loader = mock(ServiceCodeLoader.class);
+    private final BillingOnEditPrivateCodeViewModelAssembler editor = new BillingOnEditPrivateCodeViewModelAssembler(loader);
 
-    @ParameterizedTest
-    @CsvSource({"true,1", "false,0", "null,0"})
-    void shouldRenderGstFlagAsOneOrZero_whenStoredFlagLoaded(String storedText, String expected) {
-        String stored = "null".equals(storedText) ? null : storedText;
-        ServiceCodeLoader loader = mock(ServiceCodeLoader.class);
-        when(loader.getPrivateBillingCodeDesc()).thenReturn(List.of());
-        when(loader.getBillingCodeAttr("_X1")).thenReturn(List.of(
-                new BillingCodeAttribute("_X1", "Desc", "10.00", "0.00", "2026-01-15", stored)));
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("submit", "Search");
-        request.setParameter("service_code", "X1");
-
-        BillingOnEditPrivateCodeViewModel model =
-                new BillingOnEditPrivateCodeViewModelAssembler(loader).assemble(request, null);
-
-        assertThat(model.getFormFields()).containsEntry("gstFlag", expected)
-                .containsEntry("billingservice_date", "2026-01-15");
+    @BeforeEach
+    void onePrivateCode() {
+        when(loader.getPrivateBillingCodeDesc()).thenReturn(List.of(
+                new PrivateBillingCode("_X1", "FAKE note with a description of forty letters")));
     }
 
     @Test
-    void shouldRenderStoredGstFlagAndDate_forPageContract() throws IOException {
-        String jsp = Files.readString(JSP, StandardCharsets.UTF_8);
+    void shouldAskForASearch_whenThePageIsOpened() {
+        BillingOnEditPrivateCodeViewModel page = editor.beforeSearch();
 
-        assertThat(jsp).contains("value=\"<carlos:encode value='${privateCodeModel.formFields[\\\"billingservice_date\\\"]}'")
-                .contains("<c:if test=\"${gstChecked}\">checked</c:if>")
-                .doesNotContain("value=\"\" id=\"gstFlag\"");
+        assertThat(page.message()).contains("search first");
+        assertThat(page.searchedCode()).isNull();
+        assertThat(page.options()).containsExactly(new PrivateCodeOption("X1", "X1| FAKE note with a description o"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"true,1", "false,0", "NULL,0"}, nullValues = "NULL")
+    void shouldShowTheStoredValues_whenTheSearchFindsTheCode(String storedGst, String shownGst) {
+        when(loader.getBillingCodeAttr("_X1")).thenReturn(List.of(
+                new BillingCodeAttribute("_X1", "Desc", "10.00", "0.00", "2026-01-15", storedGst)));
+
+        BillingOnEditPrivateCodeViewModel page = editor.search("X1");
+
+        assertThat(page.newCode()).isFalse();
+        assertThat(page.searchedCode()).isEqualTo("X1");
+        assertThat(page.formFields()).containsEntry("service_code", "X1").containsEntry("description", "Desc")
+                .containsEntry("value", "10.00").containsEntry("billingservice_date", "2026-01-15")
+                .containsEntry("gstFlag", shownGst);
+    }
+
+    @Test
+    void shouldOfferANewCode_whenTheSearchFindsNone() {
+        when(loader.getBillingCodeAttr("_X2")).thenReturn(List.of());
+
+        BillingOnEditPrivateCodeViewModel page = editor.search("X2");
+
+        assertThat(page.newCode()).isTrue();
+        assertThat(page.searchedCode()).isEqualTo("X2");
+        assertThat(page.message()).isEqualTo("It is a NEW service code. You can add it.");
+        assertThat(page.formFields()).containsOnlyKeys("service_code");
+    }
+
+    @Test
+    void shouldAskForASearch_afterAChange() {
+        BillingOnEditPrivateCodeViewModel page = editor.afterChange(new PrivateCodeResult("danger", "FAKE result", "X1"));
+
+        assertThat(page.alertLevel()).isEqualTo("danger");
+        assertThat(page.message()).isEqualTo("FAKE result");
+        assertThat(page.searchedCode()).isNull();
+        assertThat(page.formFields()).containsEntry("service_code", "X1");
     }
 }

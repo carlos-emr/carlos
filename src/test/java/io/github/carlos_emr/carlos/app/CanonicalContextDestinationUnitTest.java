@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.login.LoginMessages;
 import io.github.carlos_emr.carlos.login.LogoutController;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
-import io.github.carlos_emr.carlos.login.gate.BaseLoginPageViewController;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -66,10 +65,9 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 
 /**
  * Verifies canonical context-path handling and safe local destination resolution across
- * {@link ContainerRequestPath} and the 9 context-derived destination components:
+ * {@link ContainerRequestPath} and the context-derived destination components:
  * {@link UnauthenticatedRejectionResolver}, {@link LoginFilter}, {@link UserActivityFilter},
- * {@link LoginMessages}, {@link BaseLoginPageViewController},
- * {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link LogoutController}.
+ * {@link LoginMessages}, {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link LogoutController}.
  *
  * @since 2026-12-06
  */
@@ -222,29 +220,6 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorAccountLocked");
         assertThat(LoginMessages.loginFailedRedirectUrl(request, "Invalid"))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
-    }
-
-    @Test
-    @DisplayName("should use canonical context path in BaseLoginPageViewController")
-    void shouldUseConfiguredContext_inLoginGateControllers() throws Exception {
-        MockServletContext sc = new MockServletContext();
-        sc.setContextPath("/carlos");
-        MockHttpServletRequest request = new MockHttpServletRequest(sc, "GET", "/carlos/select_facility");
-        request.setContextPath("//evil.example");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        BaseLoginPageViewController gate = new BaseLoginPageViewController() {
-            @Override
-            protected String requiredSessionAttribute() {
-                return "user";
-            }
-        };
-
-        assertThat(gate.execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
-
-        MockHttpServletRequest postReq = new MockHttpServletRequest(sc, "POST", "/carlos/select_facility");
-        postReq.setContextPath("//evil.example");
     }
 
     @Test

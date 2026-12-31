@@ -68,8 +68,7 @@
             </tr>
         </table>
         <%
-            // All business logic (duplicate check, insert/restore) is handled by LotNrAddRecordController.
-            // This JSP only displays the outcome and navigation links.
+            // VaccineLotController has stored the lot; this page says what became of it.
             String resultMsg = (String) request.getAttribute("resultMsg");
             String prevention = (String) request.getAttribute("prevention");
             if (prevention == null) prevention = "";

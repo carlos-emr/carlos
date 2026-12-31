@@ -111,8 +111,8 @@ document.addEventListener('click', function (event) {
         case 'toggleIssueChecklist': return toggleIssueChecklist(control);
         case 'displayIssue': return displayIssue(data.issueWindow);
         case 'issueDelete': return queueIssueMutation('issueDelete', control);
-        case 'changeDiagnosisResolved': return changeDiagnosisResolved(data.issueId);
-        case 'changeDiagnosisUnresolved': return changeDiagnosisUnresolved(data.issueId);
+        case 'changeDiagnosisResolved': return changeDiagnosisResolved(data.issueId + ':' + data.catalogIssueId);
+        case 'changeDiagnosisUnresolved': return changeDiagnosisUnresolved(data.issueId + ':' + data.catalogIssueId);
         case 'history': return showHistory(data.noteId, event);
         case 'noPrivs': return noPrivs(event);
         case 'edit': return editNote(event);

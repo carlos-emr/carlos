@@ -7,9 +7,20 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `pharmacyDetails` for a pharmacy that does not exist: before an empty 200, now 404. Missing or unreadable number: before an empty 200, a 0 as the number of patients, or 500, now 400.
   - `addPharmacy` answers the stored pharmacy, as `savePharmacy` does; before `{"success":true}`. `unlinkPharmacy` answers the number of the link as a number, not as a text. The pages read neither.
   - A change that fails: the 500 page with an incident number; before 500 with the JSON `INCOMPLETE_PHARMACY_UPDATE`. The user reads the same message, because the page shows its own text for any failure.
-  - Deleting a pharmacy and taking it off the lists of the patients happens together or not at all; before, a failure in between left links to a deleted pharmacy.
+  - Deleting a pharmacy takes it off the lists of its patients one by one, as before, and then deletes it together with the links of those who have chosen it meanwhile.
+    After a failure the pharmacy is still active and in the list, for fewer patients, and the same button goes on. This deletion leaves no link to the pharmacy; before, one that was added meanwhile stayed.
+    No patient keeps the pharmacy, also not one who had it twice in the list, and the places of the others have no gap; before, a gap could stay if a list already had one.
+    A patient who had taken the pharmacy off earlier is left out, and taking off a pharmacy that is not in the list takes nothing off (the places of the others are counted anew); before, both wrote the error "UNKNOWN PHARMACY TO UNLINK" to the log (finding 139, issue 4542).
+  - Every change of the pharmacies of a patient (add, move, take off, delete for all, and the two writes of `PharmacyManager`) locks the row of the patient first and reads the list only then (READ COMMITTED).
+    Two users no longer undo each other's change, and a pharmacy that two add at the same moment is stored once; before, whole rows from before the other change were written back, or one of the two got an error.
+    Whoever changes something of a patient while a pharmacy is deleted waits for that one patient at most, not for the end of the deletion.
+    Measured on MariaDB 11.8.8 with 1,000 patients, on a machine under eight times its load: the longest wait of another user was 0.2 to 0.5 seconds, with the steps of before 0.2. The deletion took 38 to 154 seconds, with the steps of before 45 to 75.
+  - `setPreferredPharmacy` for a pharmacy that does not exist: before 500, and the patient had a link to nothing; now 404, and nothing is stored. The page shows "request refused" instead of "incomplete".
+  - `setPreferredPharmacy` for a pharmacy that another user has deleted since the page was opened: before 200, and the patient had the deleted pharmacy; now the same 404.
+    A patient who uses such a pharmacy already can still move it and take it off.
+  - `setPreferredPharmacy` for a patient who does not exist: before 200, and a link of nobody; now 404, and nothing is stored.
   - The firewall lets the notes of a pharmacy through in both directories (rule 1115); before only below `/rx/`.
-  Tests: `RxPharmacyControllerUnitTest`, `RxPharmacyServiceUnitTest`, `PharmacyInfoDaoIntegrationTest`. Recordings: the stories `rx`, `carlosrx` and `more` send the old forms, which are refused.
+  Tests: `RxPharmacyControllerUnitTest`, `RxPharmacyServiceUnitTest`, `RxPharmacyDaoTransactionIntegrationTest` (H2, and MariaDB in the job "mariadb-dao-tests"), `RxPharmacyListJspIntegrationTest`, `PharmacyInfoDaoIntegrationTest`. Recordings: the stories `rx`, `carlosrx` and `more` send the old forms, which are refused.
 - rx-2 Drug database (`DrugRefUpdate`): `/rx/startDrugrefUpdate`, `/rx/drugrefUpdateStatus`, `drugrefVersion` in both directories. State and version are asked with GET, the start takes POST only.
   Without the right: the 403 page, before the 500 page. The question for the last update alone (no `method`) is gone, no page asked it.
   Tests: `DrugRefUpdateControllerUnitTest`, `DrugRefUpdateServiceUnitTest`, `scripts/drugref-ui-state.test.js`. Recordings: none, the stories leave DrugRef out.

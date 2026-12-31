@@ -207,6 +207,44 @@ public interface CaseManagementManager {
 
     public void saveCaseIssue(CaseManagementIssue issue);
 
+    /**
+     * Adds issues of the catalogue to those of a patient, all or none. An issue that the patient has already, because another
+     * clinician has just added it, is not stored a second time.
+     *
+     * @param added new issues of the patient, not stored yet
+     * @return the stored issues, in the same order
+     * @throws PatientIssuesChangedException if the catalogue has lost one of them. Nothing is stored then.
+     */
+    List<CaseManagementIssue> addCaseIssues(Integer demographicNo, List<CaseManagementIssue> added);
+
+    /**
+     * Puts another diagnosis of the catalogue in the place of the one that an issue of a patient stands for.
+     *
+     * @param shown       the issue with the diagnosis that the user has seen and wants to replace
+     * @param renameInCpp also write the type of the new diagnosis, and its name in the ongoing concerns of the patient
+     * @return the issue as it is stored now
+     * @throws PatientIssuesChangedException if the issue is gone or stands for another diagnosis by now, or if the patient has
+     *                                       the new diagnosis already. Nothing is changed then.
+     */
+    CaseManagementIssue changeDiagnosis(CaseManagementIssue shown, Long newIssueId, boolean renameInCpp);
+
+    /**
+     * Stores what a user has changed of the status of an issue: acute, certain, major, resolved.
+     *
+     * @param issue the issue with the diagnosis that the user has seen, and the new status. It has the stored status afterwards.
+     * @throws PatientIssuesChangedException if the issue is gone or stands for another diagnosis by now. Nothing is changed then.
+     */
+    void saveIssueStatus(CaseManagementIssue issue);
+
+    /**
+     * Deletes an issue of a patient that no note is linked to.
+     *
+     * @param shown the issue with the diagnosis that the user has seen
+     * @throws PatientIssuesChangedException if the issue is gone, stands for another diagnosis or belongs to a note by now.
+     *                                       Nothing is changed then.
+     */
+    void deleteUnusedIssue(CaseManagementIssue shown);
+
     public Issue getIssueInfo(Long l);
 
     public List getAllIssueInfo();
@@ -415,7 +453,9 @@ public interface CaseManagementManager {
      * @param note submitted note with its selected issue instances
      * @param issues ordered form issues, including the selected instances from {@code note}
      * @param originatingProgram chart program owning the draft; null leaves drafts unchanged
-     * @return persisted revision and issues in their submitted order, published after commit
+     * @return persisted revision and issues in their submitted order, published after commit. An issue stands for the diagnosis
+     *         of its row, also if another clinician has replaced that meanwhile; null for one that is not selected and has been
+     *         deleted meanwhile. A selected one that has been deleted is a conflict, and nothing is saved
      * @throws StaleNoteRevisionException when the selected source is no longer current
      * @throws SecurityException when the writer, issue patient or chart role is invalid
      * @since 2026-10-24

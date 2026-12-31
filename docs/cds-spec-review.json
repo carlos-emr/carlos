@@ -4427,11 +4427,13 @@
     "Reviewed RxUtil for #7773 against Cds4SigInterpretationUnitTest. The CDS 4 writer retains the written directions and omits a dose per administration when a daily total is divided or the scope is unresolved. It keeps an explicit frequency such as TID without inferring one from the portion count. The supply and duration mappings are unchanged.",
     "Reviewed CaseManagementNoteDAOImpl for #7825. The issue-filtered chart print query orders the latest revisions by saved position, observation date and revision ID. Patient and issue selection, CDS clinical note and history observation dates and CPP extension values are unchanged.",
     "#7672 retired the CDS 4 chart writer. Its archive descriptions above document earlier records that remain readable. The current CDS 5.2 medication mapper and restoration tests cover status, original directions, dispensing units and strength. DoseText tests cover decimal formatting. The schema pins, path dispositions, choice arms and synthetic fixtures are unchanged.",
-    "Reviewed BpmhForm2Handler for #7912. The change is confined to setFormBeanFamilyDoctor, which fills the family doctor heading of the form by the type of the contact. The medication rows, their archived import evidence, the decoded calendar values and the CDS projections are unchanged."
+    "Reviewed BpmhForm2Handler for #7912. The change is confined to setFormBeanFamilyDoctor, which fills the family doctor heading of the form by the type of the contact. The medication rows, their archived import evidence, the decoded calendar values and the CDS projections are unchanged.",
+    "Reviewed EctDisplayRxController. The name of its box is now a constant of the class. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged.",
+    "Reviewed CaseManagementIssueDAO and its implementation for the issue list of the note editor. Of an issue that is stored already, the editor's save writes only the status that it changed; the new findForUpdate reads one row under a lock. The methods that the CDS import and export call, and the columns they read and write, are unchanged."
   ],
   "reviewedImplementationSha256": {
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "de112aa42f82a670c46eaf78f336f2557d5824e243c07da8433a4c83f17811bd",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "6003a95a621894b03c3d221dcca5f15b406751924355cde3ed9a82f870f569d7",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "5a3bf7b44aa1b0d45d61f4941ed7c0bbec4696b15615bfa596e3d48e90c94420",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "ba309e94cfcca1859ac9fbea539f91b4b0517ce67fd5de87427e5cfb4ec5cc18",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",
@@ -4558,7 +4560,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java": "2d99b1bef9dee5fbd090c0140fa320687941f57ef34d72ff082852864d80c369",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "6bc2800d7e373f64ffd02e34052adb1ae3b0618f4afc5cfa03605d12193896b2",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java": "ea25e896fd2543196e4a9d375c09691a100fdc3ab0f20e671646a449b71fdcc1",
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "38e932fb312252929f5de4cca612e148ec6bef773ce30813774a7f0df0b2b3ea",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "0ab9854e6159b835827bfac35c6f5e4f37debe4d28ae52df04b7c43157056e21",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java": "a9f5965ea02b1ec567d8506a4e2314dada3e6391bcd2ca42b42cd779ca024a7f",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "d0d176075c044b9cca6f0c12d099d3f07acce1d33749fb1d7858bf9344eabd9e",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",

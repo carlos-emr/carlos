@@ -447,7 +447,7 @@
             var fields = dropdown.form.elements;
             var tokens = dropdown.value.split('|');
             var next = 0;
-            // BillingOnLookupService stores code/unit/percentage triples, then up to three diagnoses.
+            // BillingFavourite.toStoredText() writes code/unit/percentage triples, then up to three diagnoses.
             for (var i = 0; i < 12; ++i) {
                 var hasService = next + 2 < tokens.length && tokens[next].length === 5;
                 fields["serviceCode" + i].value = hasService ? tokens[next] : "";

@@ -43,13 +43,10 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
 
 <%
     RxSessionBean bean = null;
@@ -503,9 +500,6 @@
                                 </td>
                                 <td id="pharmacyListWindow">
 
-                                    <% RxPharmacyData pharmacy = new RxPharmacyData();
-                                        List<PharmacyInfo> pharList = pharmacy.getAllPharmacies();
-                                    %>
                                     <table id="pharmacyList" class="table table-sm table-striped"
                                            style="margin-top:5px;width:100%">
                                         <tr class="sticky-heading">
@@ -518,38 +512,36 @@
                                             <th></th>
                                             <th></th>
                                         </tr>
-                                        <% for (int i = 0; i < pharList.size(); i++) {
-                                            PharmacyInfo ph = pharList.get(i);
-                                            if (ph.getName() != null && !ph.getName().isEmpty()) {
-                                        %>
-                                        <tr class="pharmacyItem" pharmId="<%=ph.getId()%>">
+                                        <c:forEach items="${pharmacies}" var="pharmacy">
+                                        <c:if test="${not empty pharmacy.name}">
+                                        <tr class="pharmacyItem" pharmId="${pharmacy.id}">
                                             <td class="pharmacyName">
-                                                <button type="button" class="btn btn-link p-0"><carlos:encode value='<%= ph.getName() %>' context="html"/></button>
+                                                <button type="button" class="btn btn-link p-0"><carlos:encode value="${pharmacy.name}"/></button>
                                             </td>
-                                            <td class="address"><carlos:encode value='<%= ph.getAddress() %>' context="html"/>
-                                            </td>
-                                            <td style="white-space: nowrap;"
-                                                class="city"><carlos:encode value='<%= ph.getCity() %>' context="html"/>
+                                            <td class="address"><carlos:encode value="${pharmacy.address}"/>
                                             </td>
                                             <td style="white-space: nowrap;"
-                                                class="postalCode"><carlos:encode value='<%= ph.getPostalCode() %>' context="html"/>
+                                                class="city"><carlos:encode value="${pharmacy.city}"/>
                                             </td>
                                             <td style="white-space: nowrap;"
-                                                class="phone"><carlos:encode value='<%= ph.getPhone1() %>' context="html"/>
+                                                class="postalCode"><carlos:encode value="${pharmacy.postalCode}"/>
                                             </td>
                                             <td style="white-space: nowrap;"
-                                                class="fax"><carlos:encode value='<%= ph.getFax() %>' context="html"/>
+                                                class="phone"><carlos:encode value="${pharmacy.phone1}"/>
+                                            </td>
+                                            <td style="white-space: nowrap;"
+                                                class="fax"><carlos:encode value="${pharmacy.fax}"/>
                                             </td>
                                             <security:oscarSec roleName="<%=roleName$%>" objectName="_rx.editPharmacy"
                                                                rights="w" reverse="false">
 
-                                                <td class="pharmacy-action"><button type="button" onclick="editPharmacy(<%=ph.getId()%>);"><fmt:message key="SelectPharmacy.editLink"/></button></td>
+                                                <td class="pharmacy-action"><button type="button" onclick="editPharmacy(${pharmacy.id});"><fmt:message key="SelectPharmacy.editLink"/></button></td>
                                                 <td class="pharmacy-action"><button type="button" class="deletePharm"><fmt:message key="SelectPharmacy.deleteLink"/></button></td>
 
                                             </security:oscarSec>
                                         </tr>
-                                        <% }
-                                        } %>
+                                        </c:if>
+                                        </c:forEach>
                                     </table>
                                 </td>
                             </tr>

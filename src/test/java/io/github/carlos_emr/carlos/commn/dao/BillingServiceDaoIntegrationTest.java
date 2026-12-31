@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeForm;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.SecObjectName;
@@ -143,9 +144,9 @@ public class BillingServiceDaoIntegrationTest extends CarlosTestBase {
                         var limits = new BillingPercLimitDao();
                         ReflectionTestUtils.setField(limits, "entityManager", entityManager);
                         var manual = transactionalProxy(new ServiceCodePersister(dao, limits), ServiceCodePersister.class);
-                        assertThat(manual.saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
-                                "Add Service Code", "add" + code, code, null, firstDescription, firstPrice.toPlainString(),
-                                "", date, "9999-12-31", false, "-1", null, null)).alert()).isEqualTo("success");
+                        assertThat(manual.addEntry(new ServiceCodeForm(code, code, null, firstDescription,
+                                firstPrice.toPlainString(), "", date, "9999-12-31", false, "-1", null, null)).alert())
+                                .isEqualTo("success");
                     }
                     case FORCE_IMPORT -> assertThat(importer.applyAll(List.of(new FeeScheduleChange(
                             code, null, firstPrice, null, "", scheduleDate, scheduleEnd, firstDescription, 1, true)))

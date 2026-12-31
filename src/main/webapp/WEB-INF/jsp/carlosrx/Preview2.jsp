@@ -95,7 +95,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.service.RxPharmacyService" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExt" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -431,7 +431,6 @@
         String pharmaFax = "";
         String pharmaFax2 = "";
         String pharmaName = "";
-        RxPharmacyData pharmacyData = new RxPharmacyData();
         PharmacyInfo pharmacy;
         String pharmacyId = request.getParameter("pharmacyId");
 
@@ -439,7 +438,7 @@
         // has no preferred pharmacy, so a blank value must mean "no pharmacy" here -
         // it used to fall through to Integer.parseInt("") and 500 the whole preview.
         if (pharmacyId != null && !pharmacyId.isBlank() && !"null".equalsIgnoreCase(pharmacyId)) {
-            pharmacy = pharmacyData.getPharmacy(pharmacyId);
+            pharmacy = SpringUtils.getBean(RxPharmacyService.class).getPharmacy(pharmacyId);
             if (pharmacy != null) {
                 pharmaFax = pharmacy.getFax();
                 pharmaFax2 = "<fmt:message key='RxPreview.msgFax'/>" + ": " + pharmacy.getFax();

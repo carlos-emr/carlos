@@ -6,7 +6,7 @@
  * Rx "Fax & Paste": the encounter note names the pharmacy's phone number (issue #3974).
  *
  * The feature is a port of Open-O PR #2494 (openo-beta/Open-O, Liam Stanziani):
- * RxPharmacyData.composePharmacyPhone joins a pharmacy's phone1/phone2 and
+ * RxPharmacyService.composePharmacyPhone joins a pharmacy's phone1/phone2 and
  * rx/ViewScript2.jsp appends " Tel: <phones>" straight after the "Fax#:" part of
  * the "[Rx faxed to ...]" line it writes into the chart. This check drives the
  * real journey -- the patient's Rx module, a custom drug, "Save And Print", then

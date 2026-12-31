@@ -81,7 +81,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.service.RxPharmacyService" %>
 <%
 String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
 
@@ -192,8 +192,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 longterm_acute_inactive_external=false;
             }
 
-            RxPharmacyData pharmacyData = new RxPharmacyData();
-            List<PharmacyInfo> pharmacyList = pharmacyData.getPharmacyFromDemographic(Integer.toString(demoNo));
+            List<PharmacyInfo> pharmacyList = SpringUtils.getBean(RxPharmacyService.class).getPatientPharmacies(demoNo);
 
             String drugref_route = CarlosProperties.getInstance().getProperty("drugref_route");
             if (drugref_route == null) {

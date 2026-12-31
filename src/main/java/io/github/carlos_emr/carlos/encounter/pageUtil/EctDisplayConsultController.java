@@ -64,7 +64,7 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 
 @PageController
 public class EctDisplayConsultController extends EctDisplayController {
-    private String cmd = "consultation";
+    private static final String CMD = "consultation";
     private final UserPropertyDAO userPropertyDAO;
 
     public EctDisplayConsultController(SecurityInfoManager securityInfoManager,
@@ -92,7 +92,7 @@ public class EctDisplayConsultController extends EctDisplayController {
             //set the right hand heading link\
             winName = "newConsult" + bean.demographicNo;
             Dao.setRightPopup(700, 960, winName, request.getContextPath() + "/encounter/oscarConsultationRequest/ViewConsultationFormRequest?de=" + bean.demographicNo + "&teamVar=&appNo=" + appointmentNo);
-            Dao.setRightHeadingID(cmd);  //no menu so set div id to unique id for this action 
+            Dao.setRightHeadingID(CMD);  //no menu so set div id to unique id for this action 
 
             //grab all consultations for patient and add list item for each
             EctViewConsultationRequestsUtil theRequests;
@@ -191,7 +191,7 @@ public class EctDisplayConsultController extends EctDisplayController {
     }
 
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayConsultation")

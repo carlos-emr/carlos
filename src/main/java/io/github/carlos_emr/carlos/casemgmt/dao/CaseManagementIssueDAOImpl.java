@@ -171,6 +171,17 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     }
 
     @Override
+    public CaseManagementIssue findForUpdate(Long id) {
+        // A locking query can otherwise return an older instance that this transaction has read before.
+        CaseManagementIssue known = entityManager().find(CaseManagementIssue.class, id);
+        if (known != null) entityManager().detach(known);
+        return entityManager().createQuery("select i from CaseManagementIssue i where i.id = :id", CaseManagementIssue.class)
+                .setParameter("id", id)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultStream().findFirst().orElse(null);
+    }
+
+    @Override
     public CaseManagementIssue getIssuebyIssueCode(String demo, String issueCode) {
         @SuppressWarnings("unchecked")
         List<CaseManagementIssue> list = (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),
@@ -201,6 +212,12 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     @Override
     public void saveAndUpdateCaseIssues(List<CaseManagementIssue> issuelist) {
         for (CaseManagementIssue cmi : issuelist) {
+            CaseManagementIssue stored = cmi.getId() == null || cmi.getId() <= 0 || entityManager().contains(cmi)
+                    ? null : entityManager().find(CaseManagementIssue.class, cmi.getId());
+            if (stored != null) {
+                if (stored.getIssue_id() != cmi.getIssue_id()) org.hibernate.Hibernate.initialize(stored.getIssue());
+                cmi.takeOver(stored);
+            }
             write(cmi);
         }
     }
@@ -243,6 +260,7 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
             if (stored != null) issue.setUpdate_date(stored.getUpdate_date());
         }
         entityManager().merge(issue);
+        issue.statusIsStored();
     }
 
     @SuppressWarnings("unchecked")

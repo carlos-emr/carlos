@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageFault;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
@@ -57,6 +58,7 @@ import java.util.StringJoiner;
 import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 
 
 /**
@@ -65,7 +67,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @author rjonasz
  */
 public class EctDisplayController extends PageSupport {
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
 
     private static final String PANEL_PAGE = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp";
     protected static final String ELLIPSES = "...";
@@ -94,9 +96,9 @@ public class EctDisplayController extends PageSupport {
                     // Posted in the body by every refresh as well as carried in the URL (#5250).
                     "chartContext");
 
-    private boolean enabled;
-    private LoggedInInfo moduleLogin;
-    private String moduleRoleNames;
+    /** Request attributes with the login that passed the checks and its roles, while its module is being loaded. */
+    private static final String MODULE_LOGIN = EctDisplayController.class.getName() + ".login";
+    private static final String MODULE_ROLE_NAMES = EctDisplayController.class.getName() + ".roleNames";
 
     protected final SecurityInfoManager securityInfoManager;
     private final OscarAppointmentDao oscarAppointmentDao;
@@ -382,15 +384,15 @@ public class EctDisplayController extends PageSupport {
         }
         // Module loaders must use the same identity even if logout invalidates the session
         // while the appointment or module data is being read. Never put it back in the session.
-        moduleLogin = login;
-        moduleRoleNames = roleNames;
+        request.setAttribute(MODULE_LOGIN, login);
+        request.setAttribute(MODULE_ROLE_NAMES, roleNames);
         try {
             if (!getInfo(bean, request, messages, dao)) {
                 return isLeftOutWhenUnused() ? NONE : ERROR;
             }
         } finally {
-            moduleLogin = null;
-            moduleRoleNames = null;
+            request.removeAttribute(MODULE_LOGIN);
+            request.removeAttribute(MODULE_ROLE_NAMES);
         }
 
         request.setAttribute("DAO", dao);
@@ -425,13 +427,14 @@ public class EctDisplayController extends PageSupport {
      * {@link #getInfo} retain the normal session lookup; no identity survives the module call.
      */
     protected LoggedInInfo getLoggedInInfo(HttpServletRequest moduleRequest) {
-        return moduleLogin != null ? moduleLogin : LoggedInInfo.getLoggedInInfoFromSession(moduleRequest);
+        return moduleRequest.getAttribute(MODULE_LOGIN) instanceof LoggedInInfo login ? login
+                : LoggedInInfo.getLoggedInInfoFromSession(moduleRequest);
     }
 
     /** Returns the authorized module's active roles and provider, resolving live active DB roles when called directly. */
     protected String getRoleNames(HttpServletRequest moduleRequest) {
-        if (moduleRoleNames != null) {
-            return moduleRoleNames;
+        if (moduleRequest.getAttribute(MODULE_ROLE_NAMES) instanceof String roleNames) {
+            return roleNames;
         }
         LoggedInInfo directLogin = getLoggedInInfo(moduleRequest);
         if (directLogin != null && securityInfoManager != null && directLogin.getLoggedInProvider() != null) {
@@ -442,7 +445,7 @@ public class EctDisplayController extends PageSupport {
 
     /** Returns the authorized module provider, preserving session lookup for direct module callers. */
     protected String getProviderNo(HttpServletRequest moduleRequest) {
-        return moduleLogin != null ? moduleLogin.getLoggedInProvider().getProviderNo()
+        return moduleRequest.getAttribute(MODULE_LOGIN) instanceof LoggedInInfo login ? login.getLoggedInProvider().getProviderNo()
                 : (String) moduleRequest.getSession().getAttribute("user");
     }
 
@@ -577,6 +580,12 @@ public class EctDisplayController extends PageSupport {
         return "";
     }
 
+    /** A box that fails says so in its own place in the chart; the general error page would fill the column. */
+    @ExceptionHandler(PageFault.class)
+    public String failed() {
+        return "encounter/LeftNavBarError";
+    }
+
     /**
      * Creates a new display item with the specified title and
      * a link that cannot be clicked at.
@@ -626,27 +635,4 @@ public class EctDisplayController extends PageSupport {
 
         return item;
     }
-
-    /**
-     * Checks if the action is enabled. Non-enabled actions should not render the encounter
-     * screen widget (i.e. return true in {@link #getInfo(EctSessionBean, HttpServletRequest, PageMessages, NavBarDisplayDAO)}
-     * and must not modify the nav bar daos).
-     *
-     * @return Returns true of the actions is enabled and false otherwise.
-     */
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    /**
-     * Sets if the action is enabled. Non-enabled actions should not render the encounter
-     * screen widget (i.e. return true in {@link #getInfo(EctSessionBean, HttpServletRequest, PageMessages, NavBarDisplayDAO)}
-     * and must not modify the nav bar daos).
-     *
-     * @param enabled Boolean flag that indicates if the actions is enabled.
-     */
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
 }

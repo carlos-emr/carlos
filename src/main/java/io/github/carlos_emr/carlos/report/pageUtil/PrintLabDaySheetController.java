@@ -54,7 +54,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class PrintLabDaySheetController extends PageSupport {
     private final FixedDaySheetReportService reportService;
 
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
 
     public PrintLabDaySheetController(FixedDaySheetReportService reportService) {
         this.reportService = reportService;

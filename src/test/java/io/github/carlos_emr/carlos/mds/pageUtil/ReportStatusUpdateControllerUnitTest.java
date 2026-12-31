@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -45,8 +44,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @DisplayName("The review of a report")
@@ -55,14 +52,13 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
     private static final String REVIEW = "/oscarMDS/UpdateStatus";
     private static final String COMMENT = "/oscarMDS/AddReportComment";
 
-    private PatientLabRoutingDao patientRoutings;
     private MockedStatic<CommonLabResultData> reports;
     private PageServletFixture pages;
 
     @BeforeEach
     void open() {
         authorizeEndpoint("w", "_lab");
-        patientRoutings = createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         reports = mockStatic(CommonLabResultData.class);
@@ -109,19 +105,11 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         return new ObjectMapper().readTree(answer.getContentAsString());
     }
 
-    /** A report may have no routing row or one belonging to the unmatched inbox (patient zero). */
-    private void unmatchedReport(boolean hasRouting) {
-        List<PatientLabRouting> rows = hasRouting ? List.of(new PatientLabRouting(169, "HL7", 0)) : List.of();
-        when(patientRoutings.findByLabNoAndLabType(169, "HL7")).thenReturn(rows);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldTellAScriptWhatLeftTheInbox_afterAReview(boolean hasRouting) throws Exception {
-        unmatchedReport(hasRouting);
+    @Test
+    void shouldTellAScriptWhatLeftTheInbox_afterAReview() throws Exception {
         reports.when(storedReview('A')).thenAnswer(call -> {
             logActionMock.verifyNoInteractions();
-            return new ReportChainUpdate(2, List.of(168, 169));
+            return new ReportChainUpdate(2, List.of(168, 169), null);
         });
         MockHttpServletRequest request = acknowledgement(REVIEW);
         request.setParameter("ajaxcall", "yes");
@@ -143,7 +131,6 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         }
         reports.verify(store);
         logActionMock.verifyNoInteractions();
-        verifyNoInteractions(patientRoutings);
     }
 
     @ParameterizedTest
@@ -152,7 +139,7 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = acknowledgement(address);
         request.setParameter("ajaxcall", "yes");
         if (address.equals(REVIEW)) {
-            reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169)));
+            reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
         } else {
             reports.when(storedComment()).thenReturn(true);
         }
@@ -175,20 +162,16 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldCloseTheWindow_afterAReviewFromAForm() throws Exception {
-        reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169)));
+        reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
 
         assertThat(pages.send(acknowledgement(REVIEW)).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/oscarMDS/Close.jsp");
     }
 
     @Test
     void shouldLogAnAcknowledgement_underThePatientTheStoredReportBelongsTo() throws Exception {
-        PatientLabRouting before = new PatientLabRouting(169, "HL7", 76);
-        PatientLabRouting stored = new PatientLabRouting(169, "HL7", 77);
-        when(patientRoutings.findByLabNoAndLabType(169, "HL7")).thenReturn(List.of(before));
         reports.when(storedReview('A')).thenAnswer(call -> {
             logActionMock.verifyNoInteractions();
-            when(patientRoutings.findByLabNoAndLabType(169, "HL7")).thenReturn(List.of(stored));
-            return new ReportChainUpdate(1, List.of(169));
+            return new ReportChainUpdate(1, List.of(169), "77");
         });
 
         pages.send(acknowledgement(REVIEW));
@@ -198,7 +181,7 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNotLogAnAcknowledgement_forAnotherStatus() throws Exception {
-        reports.when(storedReview('F')).thenReturn(new ReportChainUpdate(1, List.of(169)));
+        reports.when(storedReview('F')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
         MockHttpServletRequest request = acknowledgement(REVIEW);
         request.setParameter("status", "F");
 
@@ -208,11 +191,9 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldConfirmTheReview_whenOnlyItsAuditEntryFails(boolean hasRouting) throws Exception {
-        unmatchedReport(hasRouting);
-        reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169)));
+    @Test
+    void shouldConfirmTheReview_whenOnlyItsAuditEntryFails() throws Exception {
+        reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
         logActionMock.when(auditEntry(null)).thenThrow(new IllegalStateException("FAKE text of the failure"));
 
         try (LogCapture log = LogCapture.forLogger(ReportStatusUpdateController.class)) {

@@ -50,18 +50,21 @@ function adminState() {
   return { context, nodes, timers };
 }
 
+function drugRefAnswers(context, state, lastUpdate) {
+  context.getStatus = async () => ({ state });
+  context.getVersion = async () => ({ lastUpdate, version: 'fixture', drugDatabase: 'DPD' });
+}
+
 for (const outcome of ['transport', 'null-result']) {
   test(`DrugRef ${outcome} outcome locks retries and does not trust a stale success`, async () => {
     const { context, nodes, timers } = adminState();
     let posts = 0;
-    context.callDrugref = async (method) => {
-      if (method === 'updateDB') {
-        posts++;
-        if (outcome === 'transport') throw new Error('response lost');
-        return { result: null };
-      }
-      return method === 'status' ? { state: 'SUCCEEDED' } : { lastUpdate: '2026-09-10', version: 'fixture', drugDatabase: 'DPD' };
+    context.requestUpdate = async () => {
+      posts++;
+      if (outcome === 'transport') throw new Error('response lost');
+      return { result: null };
     };
+    drugRefAnswers(context, 'SUCCEEDED', '2026-09-10');
     context.startUpdate();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(context.updateRequestUncertain, true);
@@ -82,11 +85,11 @@ for (const finalState of ['SUCCEEDED', 'FAILED']) {
     context.baselineKnownBeforeRun = true;
     context.lastUpdateBeforeRun = '2026-09-10';
     context.markUpdateUncertain();
-    context.callDrugref = async method => method === 'status' ? { state: 'RUNNING' } : { lastUpdate: 'updating' };
+    drugRefAnswers(context, 'RUNNING', 'updating');
     await context.pollStatus();
     assert.equal(context.observedUncertainRun, true);
     assert.equal(nodes.get('updateButton').style.display, 'none');
-    context.callDrugref = async method => method === 'status' ? { state: finalState } : { lastUpdate: '2026-09-10', version: 'fixture', drugDatabase: 'DPD' };
+    drugRefAnswers(context, finalState, '2026-09-10');
     await context.pollStatus();
     assert.equal(context.updateRequestUncertain, false);
     assert.equal(nodes.get('updateButton').style.display, 'block');
@@ -98,7 +101,7 @@ test('DrugRef can confirm a completed missed run from a changed known timestamp'
   context.baselineKnownBeforeRun = true;
   context.lastUpdateBeforeRun = '2026-09-10';
   context.markUpdateUncertain();
-  context.callDrugref = async method => method === 'status' ? { state: 'UNAVAILABLE' } : { lastUpdate: '2026-09-12', version: 'fixture', drugDatabase: 'DPD' };
+  drugRefAnswers(context, 'UNAVAILABLE', '2026-09-12');
   await context.pollStatus();
   assert.equal(context.updateRequestUncertain, false);
 });
@@ -109,7 +112,7 @@ for (const timestamp of ['2026-09-09', 'not-a-timestamp']) {
     context.baselineKnownBeforeRun = true;
     context.lastUpdateBeforeRun = '2026-09-10';
     context.markUpdateUncertain();
-    context.callDrugref = async method => method === 'status' ? { state: 'SUCCEEDED' } : { lastUpdate: timestamp, version: 'fixture', drugDatabase: 'DPD' };
+    drugRefAnswers(context, 'SUCCEEDED', timestamp);
     await context.pollStatus();
     assert.equal(context.updateRequestUncertain, true);
   });
@@ -124,7 +127,6 @@ function prescriptionHeader() {
     Intl, Date, msgDrugrefUpdating: 'updating', msgDrugrefUnavailable: 'unavailable', msgDrugrefUnavailableContact: 'contact',
     document: Object.assign(new EventTarget(), {
       hidden: false,
-      querySelector() { return null; },
       getElementById(id) {
         assert.ok(nodes[id], `must not replace metadata parent ${id}`);
         return nodes[id];
@@ -144,15 +146,15 @@ function verifyResponse(lastUpdate, cached = false) {
 test('a cached prescription header rechecks once without extending the idle session', async () => {
   const { context, nodes, timers } = prescriptionHeader();
   const requests = [];
-  context.fetch = async (url, options) => {
-    requests.push(options.body);
+  context.fetch = async (url) => {
+    requests.push(url.slice(url.indexOf('/rx/')));
     return requests.length === 1 ? verifyResponse('2026-09-12', true) : verifyResponse(null);
   };
   await context.getDrugRefStatus();
   assert.equal(nodes.drugrefHeaderAlert.hidden, true);
   assert.deepEqual(timers.map(timer => timer.delay), [60000]);
   await timers.shift().fn();
-  assert.deepEqual(requests, ['method=verify', 'method=verify&autoRefresh=true']);
+  assert.deepEqual(requests, ['/rx/drugrefVersion', '/rx/drugrefVersion?autoRefresh=true']);
   assert.equal(nodes.drugrefHeaderAlert.hidden, false);
   assert.equal(nodes.drugrefHeaderAlert.textContent, 'unavailable');
   assert.equal(nodes.drugrefHeaderMetadata.hidden, true);

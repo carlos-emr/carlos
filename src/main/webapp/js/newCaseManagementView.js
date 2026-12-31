@@ -4470,6 +4470,7 @@ function updateCPPNote() {
     var issueSaveError;
     var cppSaveError;
     var cppDateError = chartSettings.cppDateErrorText;
+    var issuesChangedError = chartSettings.issuesChangedErrorText;
     var noteFieldsLoadError = chartSettings.noteFieldsLoadErrorText;
     var groupNoteReplaceMsg = chartSettings.groupNoteReplaceText;
     var chartLoadError;
@@ -4682,7 +4683,8 @@ function updateCPPNote() {
     function queueIssueMutation(method, control) {
         var row = control.closest('td');
         var checkbox = row.querySelector('input[type="checkbox"][data-issue-id]');
-        var id = checkbox.getAttribute('data-issue-id');
+        // With the diagnosis on the page: another clinician can have replaced it by now.
+        var id = checkbox.getAttribute('data-issue-id') + ':' + checkbox.getAttribute('data-catalog-issue-id');
         if (pendingIssueDeletes.has(id)) return false;
 
         var mutation = new URLSearchParams({caseIssueId: id});
@@ -4733,6 +4735,7 @@ function updateCPPNote() {
             while (renamedNoteSignatures.has(div)) div = renamedNoteSignatures.get(div);
             var finished = false;
             var autosavePaused = false;
+            var listOutdated = false;
             function resumeAutosave() {
                 if (!autosavePaused) return;
                 autosavePaused = false;
@@ -4867,6 +4870,8 @@ function updateCPPNote() {
                             } else {
                                 if (captured && response.status >= 200 && response.status < 300) reportFailure(failureMessage);
                                 refreshed(false);
+                                // Every further try from the outdated list would be refused as well.
+                                if (listOutdated) ajaxUpdateIssues('edit', div, true, null, issueSaveError);
                             }
                         } catch (e) {
                             reportFailure(failureMessage);
@@ -4874,7 +4879,8 @@ function updateCPPNote() {
                         }
                     },
                     onFailure: function (response) {
-                        reportFailure(response.status + " " + failureMessage);
+                        listOutdated = method !== 'edit' && response.getResponseHeader?.('X-Carlos-Issues-Changed') === 'true';
+                        reportFailure(listOutdated ? issuesChangedError : response.status + " " + failureMessage);
                     }
                 });
             } catch (e) {

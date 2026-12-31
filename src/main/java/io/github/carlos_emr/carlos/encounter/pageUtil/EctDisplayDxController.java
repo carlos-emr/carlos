@@ -59,7 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class EctDisplayDxController extends EctDisplayController {
-    private String cmd = "Dx";
+    private static final String CMD = "Dx";
 
     private final transient PartialDateDao partialDateDao;
 
@@ -87,7 +87,7 @@ public class EctDisplayDxController extends EctDisplayController {
 
             //set righthand link to same as left so we have visual consistency with other modules
             Dao.setRightPopup(580, 900, winName, dxPath);
-            Dao.setRightHeadingID(cmd);  //no menu so set div id to unique id for this action
+            Dao.setRightHeadingID(CMD);  //no menu so set div id to unique id for this action
 
             //grab all of the diseases associated with patient and add a list item for each
             String dbFormat = "yyyy-MM-dd";
@@ -144,7 +144,7 @@ public class EctDisplayDxController extends EctDisplayController {
     }
 
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayDisease")

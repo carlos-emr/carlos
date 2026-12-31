@@ -21,16 +21,13 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports billingONEditPrivateCode in the Ontario billing workflow.
-  Expected request model data includes: privateCodeModel.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  The private service codes of the clinic and their fees: a code is searched, then it is added, changed or deleted.
+  Model: privateCodeModel (BillingOnEditPrivateCodeViewModel).
 --%>
 <!DOCTYPE html>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -54,13 +51,11 @@
             }
 
             function onSearch() {
-                //document.forms[1].submit.value="Search";
                 var ret = checkServiceCode();
                 return ret;
             }
 
             function onSave() {
-                //document.forms[1].submit.value="Save";
                 var ret = checkServiceCode();
                 if (ret == true) {
                     ret = checkAllFields();
@@ -143,7 +138,7 @@
     <div class="container-fluid">
 
         <div class="card card-body bg-body-tertiary">
-            <form method="post" name="baseur0" action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONEditPrivateCode" class="d-flex flex-wrap align-items-center gap-2">
+            <form method="post" name="baseur0" action="${pageContext.request.contextPath}/billing/CA/ON/BillingONPrivateCodeSearch" class="d-flex flex-wrap align-items-center gap-2">
 
                 Select Code to edit:<br>
                 <select name="service_code" id="service_code" required>
@@ -153,36 +148,26 @@
                         </option>
                     </c:forEach>
                 </select>
-                <input type="hidden" name="submit" value="Search">
-                <input class="btn btn-secondary" type="submit" name="action" value="Edit">
+                <input class="btn btn-secondary" type="submit" value="Edit">
             </form>
         </div><!--select code to edit well-->
 
         <div class="card card-body bg-body-tertiary">
-            <form method="post" name="baseurl" action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONEditPrivateCode">
+            <%-- Search stays the first button of the form, because the Enter key presses it. --%>
+            <form method="post" name="baseurl" action="${pageContext.request.contextPath}/billing/CA/ON/BillingONPrivateCodeSearch">
+                <input type="hidden" name="searchedCode" value="<carlos:encode value="${privateCodeModel.searchedCode}" context="htmlAttribute"/>">
 
                 <div class="alert alert-<carlos:encode value='${privateCodeModel.alertLevel}' context='htmlAttribute'/>">
-                    <%--
-                      ${privateCodeModel.message} contains assembler-built trusted HTML.
-                      The producer (BillingOnEditPrivateCodeViewModelAssembler) builds
-                      the message from constants only — every user value is wrapped in
-                      SafeEncode.forHtml() before concatenation. No untrusted data
-                      reaches this rendering point. Do not change this contract
-                      without updating the assembler's safety invariant comment.
-                    --%>
+                    <%-- The message holds a <br>. ServiceCodePersister encodes the code in it. --%>
                     ${privateCodeModel.message}
                 </div>
-
-                <c:set var="storedCode" value="${privateCodeModel.formFields['service_code']}"/>
-                <c:set var="displayCode" value="${empty storedCode ? '' : (fn:length(storedCode) > 0 ? fn:substring(storedCode, 1, fn:length(storedCode)) : '')}"/>
 
                 Private Code_ <small>(e.g. O001A)</small><br>
                 <div class="input-group">
                     <input type="text" name="service_code"
-                           value="<carlos:encode value='${displayCode}' context='htmlAttribute'/>" class="col-md-2" maxlength='10'
+                           value="<carlos:encode value="${privateCodeModel.formFields['service_code']}" context="htmlAttribute"/>" class="col-md-2" maxlength='10'
                            onblur="upCaseCtrl(this)" required/>
-                    <button type="submit" name="submit" class="btn btn-primary" onclick="javascript:return onSearch();"
-                            value="Search">Search
+                    <button type="submit" class="btn btn-primary" onclick="javascript:return onSearch();">Search
                     </button>
                 </div>
 
@@ -211,12 +196,11 @@
                 </div>
 
                 <br>
-                <input class="btn btn-secondary" type="submit" name="submit" value="Delete" onclick="javascript:return onDelete();">
-                <input type="hidden" name="action" value='<carlos:encode value="${privateCodeModel.action}" context="htmlAttribute"/>'>
-                <%-- The posted value stays "Save" in every language: ViewBillingOnEditPrivateCodeController
-                     compares it. Only the label is translated (issue #5140). --%>
-                <button class="btn btn-secondary" type="submit" name="submit" value="Save"
-                        onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
+                <input class="btn btn-secondary" type="submit" value="Delete" onclick="javascript:return onDelete();"
+                       formaction="${pageContext.request.contextPath}/billing/CA/ON/BillingONPrivateCodeDelete">
+                <c:set var="saveAddress" value="${privateCodeModel.newCode ? '/billing/CA/ON/BillingONPrivateCodeAdd' : '/billing/CA/ON/BillingONPrivateCodeSave'}"/>
+                <button class="btn btn-secondary" type="submit" onclick="javascript:return onSave();"
+                        formaction="${pageContext.request.contextPath}${saveAddress}"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
             </form>
         </div><!--edit/add well-->
 

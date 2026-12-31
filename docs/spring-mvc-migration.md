@@ -144,6 +144,11 @@ refer to the 1,284 of the old version.
 | 80 | When a site of the clinic was changed, a new address or city was not saved | It is saved |
 | 81 | Saving an episode of a patient erased its notes. A pregnancy is such an episode, and only its own page shows the notes | The notes stay |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
+| Dnew-td-1 | When a report was moved to another chart just after somebody had acknowledged it, the audit log named the patient of that chart | It names the patient whose report was reviewed |
+| Dnew-td-2 | On the page of a document with several pages, Acknowledge did not work after a comment had been refused: it sent a comment, and the document stayed in the inbox | It acknowledges the document |
+| Dnew-td-3 | When two users, or two windows, replaced the diagnosis of the same issue in a chart, the later one won without a word. Saving a note that was open meanwhile brought the old diagnosis and the old status back. Two issues of a patient could also get the same diagnosis | The later change is refused, nothing is saved, and the page says so. The modern chart also loads the list of issues again. The same holds for deleting an issue and changing its status if its diagnosis has been replaced since. A saved note leaves the diagnosis as it is and writes only the status that its own user has changed. If another user has deleted a ticked issue meanwhile, the note keeps it, and the chart has it again |
+| Dnew-td-4 | When one of several ticked issues could not be added to a chart, the others were added, but the open note did not list them. An issue that another user had just added was not ticked, and the note was saved without it | All are added or none. The issue of the other user is listed and ticked, and open again if it was resolved |
+| Dnew-td-5 | When a user assigned an issue that the open note listed already, the next save of the note set it to chronic, uncertain and not major | Acute, certain and major stay as they were. A resolved issue is open again after the save, as before |
 
 ### Administrators and packagers
 
@@ -165,7 +170,7 @@ refer to the 1,284 of the old version.
 | 43 | A form with files of more than 50 MB that did not announce its length was handled as if it had no values | The answer is 413, as for one that announces its length |
 | 51 | In a form with files, a text field could have 4,096 characters | All text fields together can have 16 MiB |
 | 52 | The files of a form were stored, and the form of some upload pages came back with the reason of a refusal, before the right of the user was checked | The right comes first |
-| 57 | The `Content-Type` of a form with files could be written loosely | It must follow the rules to the letter, as browsers and the usual programs write it. Otherwise the answer is 400, as for any request with two headers `Content-Type`. The same holds for a file name with a NUL character or with a code that cannot be read, for a field name in code or with a control character, and for a part that gives two names for its field or file. A blank at the edge of a field name is kept, as in a form without files |
+| 57 | The `Content-Type` of a form with files could be written loosely | It must follow the rules to the letter, as browsers and the usual programs write it. Otherwise the answer is 400. The same holds for a field or file name with a NUL character or with a code that cannot be read |
 | 44 | When another web site sent a request to one of eight prescription addresses, the log had a line about missing instructions before the refusal | The request is refused before its values are looked at |
 | 46 | When one page passed a request on to another, the lines of the second one named the address that was asked for | They name the address that answered |
 | 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |
@@ -248,6 +253,7 @@ renamed with their class. These classes have a name that the rule does not give:
 
 | Before | Now |
 |---|---|
+| `DemographicExportAction42Action` | `DemographicExportController` |
 | `dxCodeSearchJSON2Action` | `DxCodeSearchJsonController` |
 | `EctDisplayLabAction22Action` | `EctDisplayLabController` |
 | `JSONAction` | `JsonController` |

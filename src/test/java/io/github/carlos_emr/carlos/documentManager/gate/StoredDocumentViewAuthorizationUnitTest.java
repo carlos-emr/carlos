@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.gate.ViewSplitController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.assertj.core.api.AbstractThrowableAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,13 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
     }
     String open(String view) throws Exception {
-        return "split".equals(view) ? newController(ViewSplitController.class).execute(request, response) : newController(ViewStoredDocumentReadController.class).execute(request, response);
+        return "split".equals(view) ? newController(ViewSplitController.class).execute(request, response) : newController(ViewStoredDocumentReadController.class).viewShowDocument(request, response);
+    }
+    /** The page for one document sets the status itself as well. */
+    AbstractThrowableAssert<?, ?> assertRefused(String view) {
+        var refusal = assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
+        if ("split".equals(view)) assertThat(response.getStatus()).isEqualTo(403);
+        return refusal;
     }
     QueueDocumentLink queue(int number, String status) {
         QueueDocumentLink link = new QueueDocumentLink(); link.setQueueId(number); link.setStatus(status); return link;
@@ -67,8 +74,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     void deniedNamedQueuePreventsJspMetadataAndHashReads(String view) {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(8, "A")));
         request.setParameter("queueID", "1"); // Caller cannot substitute a shared source queue.
-        assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertRefused(view);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verify(documents).find(42); verifyNoMoreInteractions(documents);
     }
@@ -78,8 +84,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         CtlDocument link = new CtlDocument(); link.setId(new CtlDocumentPK("demographic", 7, 42));
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
         when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("7"))).thenReturn(false);
-        assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertRefused(view);
         verify(documents).find(42); verifyNoMoreInteractions(documents);
     }
 
@@ -88,8 +93,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         PatientLabRouting route = new PatientLabRouting(); route.setDemographicNo(9);
         when(patients.findDocByDemographic(42)).thenReturn(List.of(route));
         when(security.isAllowedAccessToPatientRecord(any(), eq(9))).thenReturn(false);
-        assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertRefused(view);
         verify(documents).find(42); verifyNoMoreInteractions(documents);
     }
 
@@ -125,8 +129,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         CtlDocument link = new CtlDocument(); link.setId(new CtlDocumentPK("demographic", 7, 42));
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
         request.setParameter("programId", "18");
-        assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class).hasMessageContaining("program");
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertRefused(view).hasMessageContaining("program");
         verify(documents).find(42); verifyNoMoreInteractions(documents);
     }
 }

@@ -21,10 +21,8 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports addEditServiceCode in the Ontario billing workflow.
-  Expected request model data includes: addEditModel.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  The OHIP service codes and their fees: a code is searched, then one of its entries is changed or another one is added.
+  Model: addEditModel (AddEditServiceCodeViewModel).
 --%>
 <!DOCTYPE html>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
@@ -151,12 +149,6 @@
                 ctrl.value = ctrl.value.toUpperCase();
             }
 
-            function fetchBillService(billno) {
-                document.getElementById('action').value = "single" + billno;
-                var frm = document.getElementById("baseurl");
-                frm.submit();
-            }
-
             //-->
 
         </script>
@@ -173,10 +165,6 @@
             input[name=description] {
                 width: 350px;
             }
-
-            input[name=submitFrm] {
-                margin-bottom: 10px;
-            }
         </style>
 
     </head>
@@ -186,32 +174,33 @@
     <div class="container-fluid card card-body bg-body-tertiary">
 
         <div class="alert alert-<carlos:encode value="${addEditModel.alert}" context="htmlAttribute"/>">
-            <%-- The assembler builds the message with HTML escape on the user-controlled
-                 service-code value (via SafeEncode.forHtml) — render raw so the trailing
-                 "<br>" + prompt text remains visible. Same as the legacy JSP. --%>
+            <%-- The message holds a <br>. The assembler and ServiceCodePersister encode the code in it. --%>
             ${addEditModel.message}
         </div>
 
-        <form method="post" id="baseurl" name="baseurl" action="${pageContext.request.contextPath}/billing/CA/ON/AddEditServiceCode">
+        <%-- Search stays the first button of the form, because the Enter key presses it. --%>
+        <form method="post" id="baseurl" name="baseurl" action="${pageContext.request.contextPath}/billing/CA/ON/AddEditServiceCodeSearch">
+            <input type="hidden" name="searchedCode" value="<carlos:encode value="${addEditModel.searchedCode}" context="htmlAttribute"/>">
 
             <div class="col-md-10">
                 Service Code <small>5 Characters, e.g. A001A</small><br>
                 <div class="input-group">
                     <input type="text" name="service_code" value="<carlos:encode value="${addEditModel.prop['service_code']}" context="htmlAttribute"/>"
                            class="col-md-2" maxlength='5' onblur="upCaseCtrl(this)"/>
-                    <button class="btn btn-primary" type="submit" name="submitFrm" value="Search"
-                            onclick="javascript:return onSearch();">Search
+                    <button class="btn btn-primary" type="submit" onclick="javascript:return onSearch();">Search
                     </button>
                 </div>
                 <br/>
                 <%-- Shown for a single row too, so the edit always posts the chosen row's id. --%>
                 <c:if test="${fn:length(addEditModel.codes) > 0}">
                 Edit Entry<br>
-                <select name="billingservice_no" onchange="fetchBillService(this.options[this.selectedIndex].value);">
+                <select name="billingservice_no" onchange="document.getElementById('showEntry').click();">
                     <c:forEach var="__c" items="${addEditModel.codes}">
                     <option value="<carlos:encode value='${__c.key}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['billingservice_no'] == __c.key}">selected</c:if>><carlos:encode value="${__c.value}" context="html"/> (#<carlos:encode value="${__c.key}" context="html"/>)</option>
                     </c:forEach>
                 </select>
+                <button type="submit" id="showEntry" hidden formnovalidate
+                        formaction="${pageContext.request.contextPath}/billing/CA/ON/AddEditServiceCodeEntry"></button>
                 </c:if>
             </div>
 
@@ -263,7 +252,7 @@
                 <label for="termination_date">Termination Date</label>
                 <div class="input-group">
                     <input type="text" name="termination_date" id="termination_date"
-                           class="form-control" value="<carlos:encode value="${addEditModel.terminationDateOrDefault}" context="htmlAttribute"/>"
+                           class="form-control" value="<carlos:encode value="${addEditModel.prop['termination_date']}" context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
                     <input type="hidden" hidden id="termination-date-picker"/>
                     <button type="button" id="open-termination-date-picker" class="input-group-text"
@@ -272,21 +261,18 @@
             </div>
 
             <div class="col-md-10">
-                <input type="checkbox" name="sliFlag" id="sliFlag" value="true" <c:if test="${addEditModel.sliFlagChecked}">checked</c:if>> Requires SLI Code
+                <input type="checkbox" name="sliFlag" id="sliFlag" value="true" <c:if test="${addEditModel.prop['sliFlag'] == 'true'}">checked</c:if>> Requires SLI Code
             </div>
 
             <div class="col-md-10">
                 <br>
-                <input type="hidden" id="action" name="action" value=''>
-                <input class="btn btn-secondary" type="submit"
-                       name="submitFrm"
-                       value="<fmt:message key="admin.resourcebaseurl.btnSave"/>"
-                       onclick="document.getElementById('action').value='<carlos:encode value="${addEditModel.action}" context="javaScriptAttribute"/>';return onSave();">
-
-                <c:if test="${not empty addEditModel.action2}">
-                <input class="btn btn-secondary" type="submit" name="submitFrm"
-                       value="<fmt:message key="admin.resourcebaseurl.btnAdd"/>"
-                       onclick="document.getElementById('action').value='<carlos:encode value="${addEditModel.action2}" context="javaScriptAttribute"/>';return onSave();">
+                <%-- Save adds the first entry of a code that has none. --%>
+                <c:set var="saveAddress" value="${empty addEditModel.codes ? '/billing/CA/ON/AddEditServiceCodeAdd' : '/billing/CA/ON/AddEditServiceCodeSave'}"/>
+                <button class="btn btn-secondary mb-2" type="submit" onclick="return onSave();"
+                        formaction="${pageContext.request.contextPath}${saveAddress}"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
+                <c:if test="${not empty addEditModel.codes}">
+                <button class="btn btn-secondary mb-2" type="submit" onclick="return onSave();"
+                        formaction="${pageContext.request.contextPath}/billing/CA/ON/AddEditServiceCodeAdd"><fmt:message key="admin.resourcebaseurl.btnAdd"/></button>
                 </c:if>
             </div>
 

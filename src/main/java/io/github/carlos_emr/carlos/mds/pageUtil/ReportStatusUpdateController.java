@@ -42,10 +42,8 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
-import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -64,12 +62,6 @@ public class ReportStatusUpdateController {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final PatientLabRoutingDao patientRoutings;
-
-    public ReportStatusUpdateController(PatientLabRoutingDao patientRoutings) {
-        this.patientRoutings = patientRoutings;
-    }
-
     /**
      * Stores the status and files the older versions of the report with it. A script, which sends {@code ajaxcall=yes}, is told what has
      * left the inbox; a form gets the page that closes its window.
@@ -84,7 +76,7 @@ public class ReportStatusUpdateController {
         ReportChainUpdate stored = CommonLabResultData.updateReviewedReportStatus(review.segmentID(), user, review.statusCode(),
                 review.comment(), review.labType(), false, review.multiID());
         if (review.statusCode() == 'A') {
-            logAcknowledgement(review, user, request.getRemoteAddr());
+            logAcknowledgement(review, user, request.getRemoteAddr(), stored.patient());
         }
         if (!"yes".equals(review.ajaxcall())) {
             return "oscarMDS/Close";
@@ -110,10 +102,10 @@ public class ReportStatusUpdateController {
     }
 
     /** The report is reviewed already. A failure here must not make the provider do it again. */
-    private void logAcknowledgement(ReportReviewForm review, LoggedInInfo user, String clientAddress) {
+    private static void logAcknowledgement(ReportReviewForm review, LoggedInInfo user, String clientAddress, String patient) {
         try {
             LogAction.addLog(user.getLoggedInProviderNo(), LogConst.ACK, LogConst.CON_HL7_LAB, review.segmentID().toString(),
-                    clientAddress, LabPatientAccess.auditPatient(patientRoutings, review.segmentID(), review.labType()));
+                    clientAddress, patient);
         } catch (RuntimeException failure) {
             logger.error("A report was acknowledged without an audit entry ({})", failure.getClass().getSimpleName());
         }

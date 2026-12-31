@@ -8,11 +8,12 @@ Three patches, one on top of the other, on the final base:
 
 | Patch | What it does | State |
 |---|---|---|
-| `on-billing-1-codes-favourites-addresses.patch` | Service codes (`ServiceCodeController`), private codes (`PrivateServiceCodeController`), favourites (`BillingFavouriteController`, `BillingFavouriteService`): one address for each operation. The search window of the third-party addresses joins `ThirdPartyAddressController`. The invoice list has the headers of every other page. Firewall rules 1099 and 1181 | finished |
+| `on-billing-1-codes-favourites-addresses.patch` | Service codes (`ServiceCodeController`), private codes (`PrivateServiceCodeController`), favourites (`BillingFavouriteController`, `BillingFavouriteService`): one address for each operation. The search window of the third-party addresses joins `ThirdPartyAddressController`. The invoice list has the headers of every other page. Firewall rules 1099 and 1181 | in the branch |
 | `on-billing-2-payments-window.patch` | Payments window of third-party invoices (`BillingOnPaymentsController`): list, view, save, delete. The alias `ViewBillingON3rdPayments` is gone | code finished, two generated tables missing |
 | `on-billing-3-batch-billing-draft.patch` | Batch billing (`BatchBillingController`): list, generate, remove, add | draft: main code compiles, **tests do not** |
 
-With patches 1 and 2 main code and tests compile (0 errors). **No test has run on the final base, for any of the three.** What ran before the merge, on an older base:
+Patch 1 is applied. Its own tests and the list tests of `app/mvc` pass (46 classes, 1292 tests; the 8 of `BillingOnSiteVisibilityIntegrationTest` need MariaDB and were skipped).
+Patch 2 compiles on the final base (main code and tests). **No test of patches 2 and 3 has run there.** What ran before the merge, on an older base:
 - Patch 1: 35 classes, then the three that had failed once more after a repair: all own tests of the service codes, private codes, favourites and the address search passed.
   Failed then: 2 tests of the right in `ViewBillingOnStatusControllerUnitTest` and 2 in `MissingBillingActionPrivilegeUnitTest` (`ViewBenefitScheduleUploadController`). The final base has both classes in a new form that asks
   the declared right, so they should pass; not verified. `MovedOperationsUnitTest` failed with 3 tests in the same process that was just writing the route table; it has not run again.
@@ -51,8 +52,9 @@ Then write the generated tables again. The other order gives the same three, wit
    - browser checks: the two buttons are `input[type="submit"]` now: `billing-on-batch-clipboard` (:198-199 as well), `billing-on-batch-percentage-limit` (:179, 203, 303), `billing-on-issue-7141` (:524, 555, 562),
      `billing-on-7154-claims` (:479, 498, 499, and `BatchBill?method=add` at :1333 becomes `BatchBillAdd`). `scripts/billing-on-batch-select-all.test.js` cuts the script of the page between
      `        var selected = false;` and `        function jumpMenu(`: that function is called `showProvider` in the draft.
-3. **Comparison rules** for the recorded answers: the five pages of patch 1 have a rule "anything in the body may differ". Such a rule hides mistakes. Replace each by one that names the changed fields and texts
-   (take them from the diff of the page), and add rules for the payments window: field names, `$` in the amounts, 405 for a POST of the list, 404 for the alias.
+3. **Comparison rules** for the recorded answers: the rules for the service codes, the private codes, the favourites and the search of the bill-to addresses name the changed lines. They are taken from the diff of the pages and have not
+   met a recording yet: what they leave unexplained is either a line to add or a mistake. `OnAddEdit3rdAddr` still has the rule "anything in the body may differ". Missing: rules for the payments window (field names, `$` in the
+   amounts, 405 for a POST of the list, 404 for the alias).
 
 ## Next steps
 
@@ -72,7 +74,6 @@ Traps that cost time:
 
 ## Found, not changed
 
-- `/billing/CA/ON/AddEditServiceCode`: a percentage fee is stored with the amount `.00`, and the page refuses Save until the user clears it (#7168).
 - `/billing/CA/ON/billingON3rdPaymentsDelete` and `BatchBill?method=add`: no page offers them.
 - `BatchBillController.add`: looks whether the entry exists and then writes, without a lock: two requests at once make two entries.
 - `batchBilling.jsp`: texts fixed in English (`Print`, `Nothing to report`, `N/A`).

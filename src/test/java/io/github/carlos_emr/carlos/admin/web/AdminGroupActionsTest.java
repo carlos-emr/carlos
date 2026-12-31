@@ -50,8 +50,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
  * Regression coverage for schedule provider-group creation gates, and for the Delete of
  * Search/Edit/Delete Groups, which {@link AdminNewGroupController} performs (issue #4515).
@@ -77,13 +75,10 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
             Path.of("src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp");
 
     private MyGroupMembershipService membershipService;
-    private io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator targetValidator;
 
     @BeforeEach
     void setUpMembershipService() {
         membershipService = mock(MyGroupMembershipService.class);
-        targetValidator = mock(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.class);
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.class, targetValidator);
     }
 
     private AdminNewGroupController newGroupAction() {
@@ -203,39 +198,5 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         assertThat(groupList)
                 .contains("ACTION=\"${pageContext.request.contextPath}/admin/AdminNewGroup\"")
                 .contains("name=\"submit\"");
-    }
-
-    @Test
-    @DisplayName("should reject save when group create privilege is missing")
-    void shouldRejectSave_whenGroupCreatePrivilegeMissing() {
-        denyPrivilege(SCHEDULE_GROUP_CREATE_OBJECT, "w");
-        mockRequest.setMethod("POST");
-
-        AdminSaveMyGroupController action = newController(AdminSaveMyGroupController.class);
-        assertThatThrownBy(() -> executeAction(action))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining(SCHEDULE_GROUP_CREATE_OBJECT);
-    }
-
-    @Test
-    @DisplayName("should return success when saving with POST and group create privilege")
-    void shouldReturnSuccess_whenSavingWithPost() throws Exception {
-        mockRequest.setMethod("POST");
-
-        assertThat(executeAction(newController(AdminSaveMyGroupController.class))).isEqualTo(PageSupport.SUCCESS);
-
-        verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
-    }
-
-    @Test
-    @DisplayName("should return 405 when saving with GET")
-    void shouldReturn405_whenSavingWithGet() throws Exception {
-        mockRequest.setMethod("GET");
-
-        assertThat(executeAction(newController(AdminSaveMyGroupController.class))).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-
-        // The method is refused before the right is asked: the answer is the same for everyone.
-        verifyNoInteractions(mockSecurityInfoManager);
     }
 }

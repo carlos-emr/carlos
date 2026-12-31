@@ -12,7 +12,7 @@
  * NPA-555 number, which the NANP never assigns. A pharmacy that already has a fax is rewritten
  * too -- leaving it in place is the case issue #3607 exists to close.
  *
- * WHICH PHARMACIES. Exactly the set the Rx page lists: RxPharmacyData.getPharmacyFromDemographic
+ * WHICH PHARMACIES. Exactly the set the Rx page lists: RxPharmacyService.getPatientPharmacies
  * reads every pharmacy behind an ACTIVE demographicPharmacy link and does not filter on the
  * pharmacy's own status, so a pharmacy marked deleted but still linked is offered with its fax
  * and is covered here too. An inactive link is not listed and is left alone.

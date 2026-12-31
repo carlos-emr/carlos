@@ -30,7 +30,6 @@ const UNMODELLED = new Set([
   'WEB-INF/jsp/billing/CA/ON/billingON.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp',
-  'WEB-INF/jsp/billing/CA/ON/billingONfavourite.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp',
   'WEB-INF/jsp/documentManager/addedithtmldocument.jsp',
   'WEB-INF/jsp/documentManager/annotateDocument.jsp',

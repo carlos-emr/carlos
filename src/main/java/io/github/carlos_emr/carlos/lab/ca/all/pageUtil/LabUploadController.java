@@ -91,7 +91,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String REQUEST_ATTRIBUTE_OUTCOME = "outcome";
     private static final String OUTCOME_EXCEPTION = "exception";
 
-    protected static Logger logger = MiscUtils.getLogger();
+    protected static final Logger logger = MiscUtils.getLogger();
     private final PublicKeyDao publicKeyDao;
     private final OscarKeyDao oscarKeyDao;
 

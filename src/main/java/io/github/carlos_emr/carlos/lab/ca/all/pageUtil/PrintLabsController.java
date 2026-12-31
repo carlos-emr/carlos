@@ -68,7 +68,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 @PageController
 public class PrintLabsController extends PageSupport {
-    Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PatientLabRoutingDao patientLabRoutingDao;
 

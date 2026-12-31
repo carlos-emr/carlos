@@ -173,15 +173,9 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
                 comp.deliverPostCommitRedirect(resp, facUrl, null);
                 return NONE;
             case COMPLETED:
-                PrimarySessionCompletionOutcome done = outcome.sessionOutcome();
-                String where = done != null && done.getLandingTarget() != null ? done.getLandingTarget() : "provider";
-                if ("provider".equals(where)) {
-                    PrimarySessionCompletionService compSvc = completionService.getObject();
-                    compSvc.deliverPostCommitRedirect(
-                            resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
-                    return NONE;
-                }
-                return where;
+                completionService.getObject().deliverPostCommitRedirect(
+                        resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
+                return NONE;
             default:
                 return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
         }

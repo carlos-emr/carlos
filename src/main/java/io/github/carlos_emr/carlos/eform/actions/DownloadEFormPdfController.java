@@ -181,16 +181,18 @@ public class DownloadEFormPdfController extends PageSupport {
             request.setAttribute("fdid", fdid);
             return "download";
         } catch (EformContentUnavailableException e) {
-            return EFormSavedRenderResponse.missing(request, renderApprovalService, loggedInInfo,
+            EFormSavedRenderResponse.missing(request, renderApprovalService, loggedInInfo,
                     e, fdidValue, storedDemographicNo,
                     eformData.getFormId() == null ? null : String.valueOf(eformData.getFormId()),
                     EFormRenderApprovalService.Operation.DOWNLOAD,
                     approval, "true".equals(request.getParameter("autoClose")));
+            return "missingContent";
         } catch (PDFGenerationException e) {
             if (e.isRetryable()) {
-                return EFormSavedRenderResponse.busy(request, response, renderApprovalService, loggedInInfo,
+                EFormSavedRenderResponse.busy(request, response, renderApprovalService, loggedInInfo,
                         fdidValue, storedDemographicNo, EFormRenderApprovalService.Operation.DOWNLOAD,
                         approval, "true".equals(request.getParameter("autoClose")));
+                return "renderBusy";
             }
             logger.error("eForm download render failed: fdid={} type={}", LogSafe.sanitizeObject(fdidValue), e.getClass().getName());
             request.setAttribute("error", "true");

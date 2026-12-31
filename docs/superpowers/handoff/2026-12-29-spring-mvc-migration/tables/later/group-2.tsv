@@ -1,0 +1,4 @@
+# Lots of vaccines, groups of the schedule, change of the own password. Entries GR2-n and Dnew-group-2-n: differences/group-2.md.
+provider/ViewProviderUpdatePassword	*	header	s~%20~+~	GR2-1	a space in errormsg is written as +; the form shows the same text
+admin/ViewLotNrSearchRecordsHtm|admin/ViewLotNrAddRecordHtm|admin/ViewLotNrDeleteRecordHtm|admin/ViewAdminDisplayMyGroup|provider/ViewProviderChangePassword|provider/ViewChangePassword	*	*	. && ^new 405 POST$	Dnew-group-2-1	links and redirects open these pages, nothing posts to them
+oscarMDS/FileLabs|oscarMDS/FileReport	*	log	^[-+](?:WARN|ERROR) \S+ (?:Inbox filing was not confirmed|Could not report inbox filing outcome)	Dnew-group-2-2	the trace has the types and the places in the code, not the texts of the exceptions

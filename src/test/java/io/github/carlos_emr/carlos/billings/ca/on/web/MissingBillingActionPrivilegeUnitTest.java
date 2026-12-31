@@ -13,7 +13,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportView
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipBillingHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnDisplayViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnEditPrivateCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
@@ -36,8 +35,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSummaryTotalsService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.RaHeaderTotalsPersister;
-import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
-import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -166,13 +163,6 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                             BillingOnDisplayViewModelAssembler assembler = mock(BillingOnDisplayViewModelAssembler.class);
                             return harness(() -> PageRequests.answer(new ViewBillingOnDisplayController(assembler), "execute", security, mockRequest, mockResponse), assembler);
                         }),
-                Arguments.of("ViewBillingOnEditPrivateCodeController", "_admin.billing",
-                        (ActionHarnessFactory) security -> {
-                            BillingOnEditPrivateCodeViewModelAssembler assembler =
-                                    mock(BillingOnEditPrivateCodeViewModelAssembler.class);
-                            ServiceCodePersister persister = mock(ServiceCodePersister.class);
-                            return harness(() -> PageRequests.answer(new ViewBillingOnEditPrivateCodeController(assembler, persister), "execute", security, mockRequest, mockResponse), assembler, persister);
-                        }),
                 Arguments.of("ViewBillingOnHistoryController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnHistoryViewModelAssembler assembler = mock(BillingOnHistoryViewModelAssembler.class);
@@ -300,11 +290,6 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                         (ActionHarnessFactory) security -> {
                             BillingOnDiskService service = mock(BillingOnDiskService.class);
                             return harness(() -> PageRequests.answer(new ViewOnReportRegenerationController(service), "execute", security, mockRequest, mockResponse), service);
-                        }),
-                Arguments.of("ViewOnThirdPartyBillingAddressSearchController", "_billing",
-                        (ActionHarnessFactory) security -> {
-                            Billing3rdPartyAddressDao dao = mock(Billing3rdPartyAddressDao.class);
-                            return harness(() -> PageRequests.answer(new ViewOnThirdPartyBillingAddressSearchController(dao), "execute", security, mockRequest, mockResponse), dao);
                         }),
                 Arguments.of("ViewSearchRefDocController", "_billing",
                         (ActionHarnessFactory) security -> {

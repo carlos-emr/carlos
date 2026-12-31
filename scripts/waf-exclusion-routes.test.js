@@ -158,7 +158,7 @@ test('shouldThrow_whenXmlCommentIsUnterminated', () => {
  * wildcardMatches().
  */
 function pageAddresses() {
-  return pageRoutes().map((route) => ({ path: route.address, controller: route.controller }));
+  return pageRoutes().map((route) => ({ path: route.address, methods: route.methods, controller: route.controller }));
 }
 
 /** Spring matches `*` against anything but a slash and `**` against anything, inside an address. */
@@ -824,7 +824,9 @@ function resolveRoute(candidate, { pages = [], servlets = [], jaxrs = [], jaxws 
     if (!method && jaxws.has(candidate)) return { kind: 'jax-ws endpoint', via: `${candidate} (web.xml)` };
     return null;
   }
-  const page = pages.find((entry) => wildcardMatches(entry.path, candidate));
+  // A page that is still shown at an address whose saving has moved away does not count: a rule for POST needs
+  // a handler for POST, or the text that people type meets the full CRS rule set at its new address.
+  const page = pages.find((entry) => wildcardMatches(entry.path, candidate) && (!method || !entry.methods || entry.methods.includes(method)));
   if (page) return { kind: 'page', via: `${page.path} (${page.controller})` };
   const servlet = servlets.find((pattern) => servletMatches(pattern, candidate));
   if (servlet) return { kind: 'servlet mapping', via: `${servlet} (web.xml)` };
@@ -904,8 +906,12 @@ function unresolvedRoutes(rules, routes) {
     }
     for (const candidate of expandRoutePattern(rule.route).filter((route) => !route.optional)) {
       if (!resolvesRuleRoute(rule, candidate.text, routes)) {
-        problems.push(`${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a page, `
-          + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
+        const page = resolveRoute(`/${candidate.text}`, routes);
+        problems.push(page?.kind === 'page'
+          ? `${where}: /carlos/${candidate.text} does not answer ${rule.methods.join(' or ')} any more; name the address `
+            + 'that the operation has now, and leave this one only if it still takes the text'
+          : `${where}: route /carlos/${candidate.text} (from "${rule.route}") is neither a page, `
+            + 'a JAX-RS/JAX-WS endpoint, nor a servlet mapping; the exclusion no longer protects anything');
       }
     }
   }
@@ -917,9 +923,10 @@ function allRules() {
     .flatMap((name) => {
       const file = path.join(WAF_DIR, name);
       const rules = wafRouteRules(file);
-      if (!rules.some((rule) => rule.route.startsWith('ws/'))) return rules;
+      // Only the two files of exclusions ask for a method; the others keep records or answers apart.
+      if (!/^REQUEST-90\d-/.test(name)) return rules;
       const policy = exemptArguments(file);
-      for (const rule of rules.filter((entry) => entry.route.startsWith('ws/'))) {
+      for (const rule of rules) {
         const chain = policy.get(rule.id);
         if (chain?.hasMethodLink) rule.methods = [...chain.methods];
       }
@@ -940,6 +947,77 @@ function loadedRoutes() {
     jaxrs: jaxrsRoutes(topology.busesByFqcn),
     jaxws: topology.jaxwsPaths,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Forms with several buttons
+// ---------------------------------------------------------------------------------------------
+
+const PAGES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp');
+
+/**
+ * The forms of a page that are sent by POST to more than one address: { fields, targets: Map(address -> line) }.
+ *
+ * An address counts if the page writes it out: in `action`, in the `formaction` of a button, or in a script of the page as
+ * `….action = '…'`, there for the form that the script names by number or name, or for the only form of the page. Not seen
+ * are an address that an expression chooses, one that a script gets from a variable, and scripts in files of their own.
+ */
+function formsWithSeveralAddresses(source) {
+  // Comments and expressions become blanks: an address then begins with its slash, and no quote or ">" in them misleads.
+  const text = source.replace(/<%--[\s\S]*?--%>|<%[\s\S]*?%>|\$\{[^}]*\}/g, (part) => part.replace(/[^\n]/g, ' '));
+  const attributes = (from, to) => [...text.slice(from, to).matchAll(/\s(action|formaction|method|name|id)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)]
+    .map((found) => ({ name: found[1].toLowerCase(), value: (found[2] ?? found[3]).trim(), index: from + found.index }));
+  const tags = [...text.matchAll(/<form\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi)];
+  const scripted = [...text.matchAll(/(?:[[(]\s*['"]?(\w+)['"]?\s*[\])]|\b(\w+))\.action\s*=\s*(["'])([^"']*)\3/g)]
+    .map((found) => ({ form: found[1] ?? found[2], value: found[4].trim(), index: found.index }));
+  return tags.flatMap((tag, number) => {
+    const inside = tag.index + tag[0].length;
+    const end = text.toLowerCase().indexOf('</form', inside);
+    const own = attributes(tag.index, inside);
+    const rest = attributes(inside, end < 0 ? text.length : end);
+    if (own.find(({ name }) => name === 'method')?.value.toLowerCase() !== 'post') return [];
+    const names = [String(number), ...own.filter(({ name }) => name === 'name' || name === 'id').map(({ value }) => value)];
+    const targets = new Map();
+    for (const { value, index } of [...own.filter(({ name }) => name === 'action'), ...rest.filter(({ name }) => name === 'formaction'),
+      ...scripted.filter(({ form }) => tags.length === 1 || names.includes(form))]) {
+      const address = /^\/[A-Za-z][\w./]*/.exec(value)?.[0];
+      if (address && !targets.has(address)) targets.set(address, text.slice(0, index).split('\n').length);
+    }
+    return targets.size > 1 ? [{ targets, fields: new Set(rest.filter(({ name }) => name === 'name').map(({ value }) => value)) }] : [];
+  });
+}
+
+/**
+ * "Print" of these clinical forms sends all their texts here, but the generated exclusions for such texts cover the
+ * addresses that save a form (REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf). So the firewall can refuse to print a
+ * form that it lets a user save. An address leaves this list together with that gap.
+ */
+const PRINTS_WITHOUT_EXCLUSIONS = ['/form/createpdf', '/form/formmhassessmentprint', '/form/formmhoutcomeprint', '/form/formmhreferralprint'];
+
+/** Address -> field -> the groups of rules that do not read the field there when it is sent by POST. */
+function exemptFieldsByAddress(policies) {
+  const fields = new Map();
+  for (const rule of policies.flatMap((policy) => [...policy.values()])) {
+    if (rule.shape !== 'exact' || !rule.args.size || (rule.hasMethodLink && !rule.methods.has('POST'))) continue;
+    for (const { text } of expandRoutePattern(rule.route)) {
+      if (!fields.has(`/${text}`)) fields.set(`/${text}`, new Map());
+      const here = fields.get(`/${text}`);
+      for (const [name, groups] of rule.removals) here.set(name, new Set([...(here.get(name) ?? []), ...groups]));
+    }
+  }
+  return fields;
+}
+
+/** Buttons that send a field to an address where the firewall reads it as code, although it does not at another button. */
+function unevenButtons(file, source, exempt) {
+  return formsWithSeveralAddresses(source).flatMap((form) => {
+    const groups = (address, name) => [...(exempt.get(address)?.get(name) ?? [])];
+    return [...form.targets].flatMap(([address, line]) => [...form.fields].flatMap((name) => {
+      const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name)));
+      groups(address, name).forEach((group) => missing.delete(group));
+      return missing.size ? [{ address, text: `${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}` }] : [];
+    }));
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1073,6 +1151,34 @@ test('shouldResolveEveryWafExclusionRoute_toPageOrServlet', () => {
     '}',
   ].join('\n'), ['/ws/services'], 'DeadOnlyService.java');
   assert.equal(deadClassRoutes.length, 0, 'a @RequestMapping class with zero active HTTP verb methods must expose zero routes');
+});
+
+test('shouldExemptTheSameFields_forEveryButtonOfAForm', () => {
+  // A button with `formaction` sends every field of its form, also those that its handler never reads, and the
+  // firewall reads them all: with a pasted link in the notes "Cancel" would answer 403, on a packaged install only.
+  const exempt = exemptFieldsByAddress(fs.readdirSync(WAF_DIR).filter((name) => /^REQUEST-90\d-/.test(name))
+    .map((name) => exemptArguments(path.join(WAF_DIR, name))));
+  const pages = fs.readdirSync(PAGES_DIR, { recursive: true }).filter((name) => /\.jspf?$/.test(name)).sort();
+  let forms = 0;
+  const problems = pages.flatMap((name) => {
+    const source = fs.readFileSync(path.join(PAGES_DIR, name), 'utf8');
+    forms += formsWithSeveralAddresses(source).length;
+    return unevenButtons(name, source, exempt);
+  });
+  assert.ok(forms >= 10, `expected 10+ forms with several addresses, found ${forms}`);
+  const isKnown = ({ address }) => PRINTS_WITHOUT_EXCLUSIONS.includes(address);
+  assert.deepEqual(problems.filter((problem) => !isKnown(problem)).map(({ text }) => text), []);
+  assert.deepEqual([...new Set(problems.filter(isKnown).map(({ address }) => address))].sort(), PRINTS_WITHOUT_EXCLUSIONS,
+    'an address without a gap has no place on the list');
+  // The check itself: a button, or a script, sends the form to an address whose rule leaves something out for the field.
+  const page = '<form method="post" name="F" action="<%= ctx("a>b") %>/a/Save"><textarea name="notes"></textarea>\n'
+    + '<button formaction="${ctx}/a/Cancel">x</button></form>\n'
+    + '<form method="post" action="/a/Other"></form>\n'
+    + '<script>document.forms[0].action = "<%= ctx %>/a/Copy"; document.F.action=\'/a/Cut\'; document.G.action = "/a/Else";</script>';
+  const notes = (...groups) => new Map([['notes', new Set(groups)], ['other', new Set(['xss'])]]);
+  assert.deepEqual(unevenButtons('p.jsp', page, new Map([['/a/Save', notes('sqli', 'xss')], ['/a/Copy', notes('xss')], ['/a/Cut', notes('sqli', 'xss')]])).map(({ text }) => text),
+    ['p.jsp:2: sends notes to /a/Cancel, where no exclusion names it for sqli, xss',
+      'p.jsp:4: sends notes to /a/Copy, where no exclusion names it for sqli']);
 });
 
 test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFixes', () => {

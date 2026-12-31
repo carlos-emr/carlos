@@ -1693,7 +1693,7 @@ DELIMITER ;`);
             const body = new URLSearchParams(new FormData(form));
             if (!body.get('chartContext')) throw new Error('The rendered issue form has no chart context');
             body.set('method', 'issueChange');
-            body.set('caseIssueId', checkbox.dataset.issueId);
+            body.set('caseIssueId', `${checkbox.dataset.issueId}:${checkbox.dataset.catalogIssueId}`);
             body.set('ajax', 'true');
             body.set('issueCertain', radio.value);
             body.set('CSRF-TOKEN', csrf);

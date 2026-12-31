@@ -495,18 +495,38 @@ it is drawn:
 | A value or a form could not be read | 400 |
 | `SecurityException`, `AccessDeniedException` | 403 with the refusal page |
 | `ResponseStatusException`, for example with `HttpStatus.NOT_FOUND` for a record that does not exist | Its status |
-| Anything else | 500 with the error page |
+| Anything else | 500 with the error page, or with the page that the controller has for a `PageFault` |
 
 The refusal page and the error page show an incident number. The log has the same number with the type of the exception,
 the controller and the provider number. The text of an exception appears neither on the page nor in the log, because it
 can contain anything, a patient's name included. So write what you need for a diagnosis to the log yourself, through
-`LogSafe`.
+`LogSafe`. A handler that catches a failure, for example to show its own message, logs it with
+`LogSafe.exceptionTrace(failure)`: the types and the first places in the code (32 for each), without the texts. Never hand the exception
+itself to the logger, and do not log its type alone, because that does not show where a save failed:
+
+```java
+logger.error("Failed to add lot number record: {}", LogSafe.exceptionTrace(failure));
+```
+
+A box inside a larger page cannot show the general error page. Its controller declares the page that takes its place;
+status, incident number and log entry stay the same:
+
+```java
+@ExceptionHandler(PageFault.class)
+public String failed() {
+    return "encounter/LeftNavBarError";
+}
+```
+
+A handler for `PageFault` always names a page. It must not write to the response: what the failed handler wrote may still be
+in there, and the text would end up behind it.
 
 A module with an error page of its own has a class with `@ControllerAdvice` for its package. `OntarioBillingFailures`
 and `McedtFailures` are examples. Their methods call `IncidentLog.expected(…)`, so that these cases get a number as
-well. An `@ExceptionHandler` answers like any other handler: it returns the name of a page, or takes the response and
-writes to it. It names the exceptions of its module. CARLOS does not start with one that takes `SecurityException`,
-`AccessDeniedException` or a type above or below them, such as `Exception`: it would answer a refusal as well.
+well. An `@ExceptionHandler` for another exception answers like any other handler: it returns the name of a page, or takes
+the response and writes to it. It names the exceptions of its module. CARLOS does not start with one that takes
+`SecurityException`, `AccessDeniedException` or a type above or below them, such as `Exception`: it would answer a refusal
+as well.
 
 ## Language
 

@@ -21,34 +21,25 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Add/Edit favourite service code macros for the Ontario billing workflow.
-  Expected request model data: favouriteModel (BillingOnFavouriteViewModel).
-  Security and mutation routing are handled by ViewBillingOnFavouriteController; this
-  JSP is pure presentation.
-  Keep request setup in the controller and use CARLOS encoding helpers for all
-  dynamic output rendered by the page.
+  The billing favourites: the service codes and diagnoses that the billing form fills in under one name.
+  Model: favouriteModel (BillingOnFavouriteViewModel).
   @since 2026-04-13
 --%>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%
-    // Resolve i18n strings needed inside <script> blocks.
-    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
-    pageContext.setAttribute("ctx",             request.getContextPath());
-    pageContext.setAttribute("msgConfirmDelete", bundle.getString("billing.billingOnFavourite.msgConfirmDelete"));
-    pageContext.setAttribute("msgConfirmSave",   bundle.getString("billing.billingOnFavourite.msgConfirmSave"));
-    pageContext.setAttribute("alertInvalidCode", bundle.getString("billing.billingOnFavourite.alertInvalidServiceCode"));
-    pageContext.setAttribute("alertInvalidNum",  bundle.getString("billing.billingOnFavourite.alertInvalidNumber"));
-    pageContext.setAttribute("alertInvalidDx",   bundle.getString("billing.billingOnFavourite.alertInvalidDx"));
-%>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="billing.billingOnFavourite.msgConfirmDelete" var="msgConfirmDelete"/>
+<fmt:message key="billing.billingOnFavourite.msgConfirmSave" var="msgConfirmSave"/>
+<fmt:message key="billing.billingOnFavourite.alertInvalidServiceCode" var="alertInvalidCode"/>
+<fmt:message key="billing.billingOnFavourite.alertInvalidNumber" var="alertInvalidNum"/>
+<fmt:message key="billing.billingOnFavourite.alertInvalidDx" var="alertInvalidDx"/>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <meta charset="UTF-8">
     <title><fmt:message key="billing.billingOnFavourite.title"/></title>
@@ -71,21 +62,19 @@
 
 <h5 class="mb-3"><fmt:message key="billing.billingOnFavourite.title"/></h5>
 
-<c:if test="${not empty favouriteModel.messageKey}">
-    <div class="alert alert-${favouriteModel.messageLevel} py-1 mb-2 small">
-        <fmt:message key="${favouriteModel.messageKey}">
-            <c:if test="${not empty favouriteModel.messageName}">
-                <fmt:param value="${carlos:forHtml(favouriteModel.messageName)}"/>
-            </c:if>
-        </fmt:message>
-    </div>
-</c:if>
+<div class="alert alert-${favouriteModel.messageLevel} py-1 mb-2 small">
+    <fmt:message key="${favouriteModel.messageKey}">
+        <c:if test="${not empty favouriteModel.messageName}">
+            <fmt:param value="${carlos:forHtml(favouriteModel.messageName)}"/>
+        </c:if>
+    </fmt:message>
+</div>
 
 <%-- ===== Form 1: select an existing favourite to edit or delete ===== --%>
 <div class="card mb-3">
     <div class="card-body py-2">
         <form method="post" name="baseur0" id="baseur0"
-              action="${ctx}/billing/CA/ON/ViewBillingONFavourite">
+              action="${ctx}/billing/CA/ON/BillingONFavouriteSearch">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <label for="favSelect" class="fw-semibold mb-0">
                     <fmt:message key="billing.billingOnFavourite.labelChooseFavourite"/>
@@ -93,17 +82,15 @@
                 <select name="name" id="favSelect" class="form-select form-select-sm" style="width: auto;">
                     <option value=""><fmt:message key="billing.billingOnFavourite.optChooseOne"/></option>
                     <c:forEach var="favName" items="${favouriteModel.names}">
-                        <option value="<carlos:encode value='${favName.value}' context='htmlAttribute'/>">
-                            <carlos:encode value="${favName.value}" context="html"/>
+                        <option value="<carlos:encode value='${favName}' context='htmlAttribute'/>">
+                            <carlos:encode value="${favName}" context="html"/>
                         </option>
                     </c:forEach>
                 </select>
-                <%-- Hidden field provides submit=Search for isMutationSubmission --%>
-                <input type="hidden" name="submit" value="Search">
-                <button type="submit" name="action" value="Edit" class="btn btn-secondary btn-sm">
+                <button type="submit" class="btn btn-secondary btn-sm">
                     <fmt:message key="billing.billingOnFavourite.btnEdit"/>
                 </button>
-                <button type="submit" name="action" value="Delete" id="btnDelete"
+                <button type="submit" formaction="${ctx}/billing/CA/ON/BillingONFavouriteDelete" id="btnDelete"
                         class="btn btn-danger btn-sm">
                     <fmt:message key="billing.billingOnFavourite.btnDelete"/>
                 </button>
@@ -115,11 +102,13 @@
 <%-- ===== Form 2: add / edit service code macro ===== --%>
 <div class="card">
     <div class="card-body py-2">
+        <%-- Search stays the first button of the form, because the Enter key presses it. --%>
         <form method="post" name="baseurl" id="baseurl"
-              action="${ctx}/billing/CA/ON/ViewBillingONFavourite">
+              action="${ctx}/billing/CA/ON/BillingONFavouriteSearch">
+            <input type="hidden" name="searchedName"
+                   value="<carlos:encode value='${favouriteModel.searchedName}' context='htmlAttribute'/>"/>
 
-            <%-- Name row + Search button (Search button comes before the hidden Save field
-                 so getParameter("submit") returns "Search" when Search is clicked) --%>
+            <%-- Name row --%>
             <div class="row align-items-center mb-2">
                 <label for="favName" class="col-auto col-form-label col-form-label-sm fw-semibold">
                     <fmt:message key="billing.billingOnFavourite.labelName"/>
@@ -127,11 +116,10 @@
                 <div class="col">
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <input class="form-control form-control-sm" type="text" name="name" id="favName"
-                               value="<carlos:encode value='${favouriteModel.formFields[\"name\"]}' context='htmlAttribute'/>"
+                               value="<carlos:encode value='${favouriteModel.name}' context='htmlAttribute'/>"
                                maxlength="50"
                                placeholder="<fmt:message key='billing.billingOnFavourite.nameHint'/>"/>
-                        <%-- value="Search" is the mutation-signal sentinel checked by isMutationSubmission --%>
-                        <button type="submit" name="submit" value="Search" class="btn btn-secondary btn-sm">
+                        <button type="submit" class="btn btn-secondary btn-sm">
                             <fmt:message key="billing.billingOnFavourite.btnSearch"/>
                         </button>
                     </div>
@@ -139,37 +127,34 @@
             </div>
 
             <%-- Service code rows --%>
-            <c:forEach begin="0" end="${favouriteModel.serviceFieldCount - 1}" var="i">
-                <c:set var="codeKey" value="serviceCode${i}"/>
-                <c:set var="unitKey" value="serviceUnit${i}"/>
-                <c:set var="atKey"   value="serviceAt${i}"/>
+            <c:forEach items="${favouriteModel.services}" var="service" varStatus="row">
                 <div class="row align-items-center mb-1">
                     <label class="col-auto col-form-label col-form-label-sm fw-semibold" style="min-width: 9rem;">
                         <fmt:message key="billing.billingOnFavourite.labelServiceCode">
-                            <fmt:param value="${i + 1}"/>
+                            <fmt:param value="${row.count}"/>
                         </fmt:message>
                     </label>
                     <div class="col">
                         <div class="d-flex align-items-center gap-1 flex-wrap">
                             <input class="form-control form-control-sm fav-code" type="text"
-                                   name="serviceCode${i}"
-                                   value="<carlos:encode value='${favouriteModel.formFields[codeKey]}' context='htmlAttribute'/>"
+                                   name="serviceCode"
+                                   value="<carlos:encode value='${service.code}' context='htmlAttribute'/>"
                                    maxlength="5" onblur="upCaseCtrl(this)"/>
                             <span class="text-muted small"><fmt:message key="billing.billingOnFavourite.codeHint"/></span>
                             <label class="fw-semibold mb-0 ms-2">
                                 <fmt:message key="billing.billingOnFavourite.labelUnit"/>
                             </label>
                             <input class="form-control form-control-sm fav-unit" type="text"
-                                   name="serviceUnit${i}"
-                                   value="<carlos:encode value='${favouriteModel.formFields[unitKey]}' context='htmlAttribute'/>"
+                                   name="serviceUnit"
+                                   value="<carlos:encode value='${service.units}' context='htmlAttribute'/>"
                                    maxlength="2"/>
                             <span class="text-muted small"><fmt:message key="billing.billingOnFavourite.unitHint"/></span>
                             <label class="fw-semibold mb-0 ms-2">
                                 <fmt:message key="billing.billingOnFavourite.labelAt"/>
                             </label>
                             <input class="form-control form-control-sm fav-at" type="text"
-                                   name="serviceAt${i}"
-                                   value="<carlos:encode value='${favouriteModel.formFields[atKey]}' context='htmlAttribute'/>"
+                                   name="serviceAt"
+                                   value="<carlos:encode value='${service.at}' context='htmlAttribute'/>"
                                    maxlength="4"/>
                             <span class="text-muted small"><fmt:message key="billing.billingOnFavourite.atHint"/></span>
                         </div>
@@ -185,34 +170,29 @@
                 <div class="col">
                     <div class="d-flex align-items-center gap-1 flex-wrap">
                         <input class="form-control form-control-sm fav-dx" type="text" name="dx"
-                               value="<carlos:encode value='${favouriteModel.formFields[\"dx\"]}' context='htmlAttribute'/>"
+                               value="<carlos:encode value='${favouriteModel.diagnoses[0]}' context='htmlAttribute'/>"
                                maxlength="40"/>
                         <span class="text-muted small"><fmt:message key="billing.billingOnFavourite.dxHint"/></span>
                         <label class="fw-semibold mb-0 ms-2">
                             <fmt:message key="billing.billingOnFavourite.labelDx1"/>
                         </label>
                         <input class="form-control form-control-sm fav-dx" type="text" name="dx1"
-                               value="<carlos:encode value='${favouriteModel.formFields[\"dx1\"]}' context='htmlAttribute'/>"
+                               value="<carlos:encode value='${favouriteModel.diagnoses[1]}' context='htmlAttribute'/>"
                                maxlength="40"/>
                         <label class="fw-semibold mb-0 ms-2">
                             <fmt:message key="billing.billingOnFavourite.labelDx2"/>
                         </label>
                         <input class="form-control form-control-sm fav-dx" type="text" name="dx2"
-                               value="<carlos:encode value='${favouriteModel.formFields[\"dx2\"]}' context='htmlAttribute'/>"
+                               value="<carlos:encode value='${favouriteModel.diagnoses[2]}' context='htmlAttribute'/>"
                                maxlength="40"/>
                     </div>
                 </div>
             </div>
 
-            <%-- Save / Close row.
-                 The hidden submit=Save field comes after the Search button in DOM order, so
-                 getParameter("submit") still returns "Search" when Search is clicked, but
-                 returns "Save" when the visible (unnamed) save button is clicked. --%>
+            <%-- Save / Close row --%>
             <div class="d-flex gap-2 justify-content-center pt-2 border-top">
-                <input type="hidden" name="action"
-                       value='<carlos:encode value="${favouriteModel.action}" context="htmlAttribute"/>'/>
-                <input type="hidden" name="submit" value="Save"/>
-                <button type="submit" class="btn btn-primary btn-sm" id="btnSave">
+                <c:set var="saveAddress" value="${favouriteModel.newName ? '/billing/CA/ON/BillingONFavouriteAdd' : '/billing/CA/ON/BillingONFavouriteSave'}"/>
+                <button type="submit" formaction="${ctx}${saveAddress}" class="btn btn-primary btn-sm" id="btnSave">
                     <fmt:message key="admin.resourcebaseurl.btnSave"/>
                 </button>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="window.close()">
@@ -266,17 +246,13 @@
 
     function checkAllFields() {
         var form = document.forms['baseurl'];
-        for (var i = 0; i < 10; i++) {
-            var code = form.elements['serviceCode' + i];
-            var unit = form.elements['serviceUnit' + i];
-            var at   = form.elements['serviceAt'   + i];
-            if (code && code.value.length > 0 && !isServiceCode(code.value)) {
+        for (var code of form.querySelectorAll('input[name="serviceCode"]')) {
+            if (!isServiceCode(code.value)) {
                 alert(i18n.alertCode); return false;
             }
-            if (unit && unit.value.length > 0 && !isNumber(unit.value)) {
-                alert(i18n.alertNum); return false;
-            }
-            if (at && at.value.length > 0 && !isNumber(at.value)) {
+        }
+        for (var number of form.querySelectorAll('input[name="serviceUnit"], input[name="serviceAt"]')) {
+            if (!isNumber(number.value)) {
                 alert(i18n.alertNum); return false;
             }
         }
@@ -338,7 +314,7 @@
         }
 
         initCodeAutocomplete(
-            jQuery("input[name^='serviceCode']"),
+            jQuery("input[name='serviceCode']"),
             '/billing/CA/ON/ViewBillingCodeSearchAjax'
         );
         // Favourite dx codes remain capped at 4 characters when saved

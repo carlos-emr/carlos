@@ -108,7 +108,8 @@ public final class AppointmentCutRecordController extends PageSupport {
             return NONE;
         } catch (AppointmentUpdateException refused) {
             if (refused.getReason() == AppointmentUpdateException.Reason.STALE_VERSION) {
-                return AppointmentEditConflict.refuse(request, response);
+                AppointmentEditConflict.refuse(request, response);
+                return "editConflict";
             }
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Appointment not found");
             return NONE;

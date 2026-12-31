@@ -360,13 +360,15 @@
                                             var url = "<%=request.getContextPath()%>/oscarMDS/AddReportComment";
                                             var formid = "#acknowledgeForm_" + docId;
 
-                                            document.getElementById("ackStatus").value = status;
-                                            var data = jQuery(formid).serialize();
+                                            // Only the request carries this status. The form keeps "A" for Acknowledge, because a
+                                            // refused comment leaves the page open.
+                                            var data = new URLSearchParams(jQuery(formid).serialize());
+                                            data.set("status", status);
 
                                             jQuery.ajax({
                                                 type: "POST",
                                                 url: url,
-                                                data: data,
+                                                data: data.toString(),
                                                 success: function (data) {
                                                     window.location.reload();
                                                 },
@@ -777,7 +779,7 @@
                                                 <input type="hidden" name="segmentID" value="<carlos:encode value='<%= docId %>' context="htmlAttribute"/>"/>
                                                 <input type="hidden" name="multiID" value="<carlos:encode value='<%= docId %>' context="htmlAttribute"/>"/>
                                                 <input type="hidden" name="providerNo" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>"/>
-                                                <input type="hidden" name="status" value="A" id="ackStatus"/>
+                                                <input type="hidden" name="status" value="A"/>
                                                 <input type="hidden" name="labType" value="DOC"/>
                                                 <input type="hidden" name="ajaxcall" value="yes"/>
                                                 <textarea tabindex="<%=tabindex++%>" name="comment" cols="40"

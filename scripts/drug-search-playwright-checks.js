@@ -126,7 +126,7 @@ legacyHarness.runLegacyCheck('drug-search',async({cancellation})=>{
     assert(
       !/unavailable/i.test(statusBefore),
       `The DrugRef status banner already reads "${statusBefore}" before any search was made. `
-        + 'The status probe (rx/updateDrugrefDB, method=verify) is failing or being rejected.',
+        + 'The status probe (rx/drugrefVersion) is failing or being rejected.',
     );
 
     const searchBox = rxPage.locator('#searchString');

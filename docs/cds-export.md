@@ -821,7 +821,7 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
 - The registry and the CPP problems are separate records with their own status; the encounter
   shows both lists. Adding a registry entry writes no CPP note. Signing a note with a certain
   issue that has a Dx association (`CaseManagementManagerImpl.saveToDx`, `association=1`), or
-  adding an issue mapped in `caisi_issues_dx.properties`, creates a registry row for the same
+  the operation `addToDx` of `/CaseManagementView`, creates a registry row for the same
   diagnosis; that row is exported once as its own item, with its association flag in the residual,
   beside the CPP item, as the legacy exporter exported both.
 - The CARLOS CDS importer never writes `dxresearch` or `Episode`, so an imported chart has no

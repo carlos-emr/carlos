@@ -15,6 +15,7 @@ package io.github.carlos_emr.carlos.providers.gate;
 import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterDao;
 import io.github.carlos_emr.carlos.commn.model.Encounter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -22,12 +23,14 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 /** Supplies the exact encounter whose stored patient passed the chart read checks. */
-abstract class BaseProviderEncounterGateController extends BaseProviderViewGateController {
+abstract class BaseProviderEncounterGateController extends PageSupport {
 
     private final EncounterDao encounterDao;
+    private final SecurityInfoManager securityInfoManager;
+
     protected BaseProviderEncounterGateController(EncounterDao encounterDao, SecurityInfoManager securityInfoManager) {
-        super(securityInfoManager);
         this.encounterDao = encounterDao;
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -35,14 +38,12 @@ abstract class BaseProviderEncounterGateController extends BaseProviderViewGateC
      *
      * @param request encounter view request
      * @param response response receiving invalid or missing encounter errors
-     * @param actor authenticated provider
-     * @return null to render the authorized encounter or NONE after an error
+     * @return SUCCESS to render the authorized encounter or NONE after an error
      * @throws IOException if the error response cannot be sent
      * @throws SecurityException if the chart is restricted
      */
-    @Override
-    protected final String checkRequest(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor)
-            throws IOException {
+    protected final String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         String id = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("encounter_no"));
         if (id == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -53,8 +54,8 @@ abstract class BaseProviderEncounterGateController extends BaseProviderViewGateC
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager(), actor, String.valueOf(encounter.getDemographicNo()), "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, actor, String.valueOf(encounter.getDemographicNo()), "_eChart", "r");
         request.setAttribute("authorizedEncounter", encounter);
-        return null;
+        return SUCCESS;
     }
 }

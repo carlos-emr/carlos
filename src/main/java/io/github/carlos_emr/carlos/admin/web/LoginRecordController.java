@@ -176,7 +176,8 @@ public class LoginRecordController {
             // The service checks the scope again under the administration lock. A refusal is not a failed save.
             throw outOfScope;
         } catch (RuntimeException failure) {
-            logger.error("Security record update failed for securityNo={}", LogSafe.sanitizeObject(securityNo), failure);
+            logger.error("Security record update failed for securityNo={}: {}", LogSafe.sanitizeObject(securityNo),
+                    LogSafe.exceptionTrace(failure));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return SecurityUpdateOutcome.FAILED;
         }
@@ -243,7 +244,7 @@ public class LoginRecordController {
         } catch (SecurityException outOfScope) {
             throw outOfScope;
         } catch (RuntimeException failure) {
-            logger.error("Failed to delete security entry and revoke its access", failure);
+            logger.error("Failed to delete security entry and revoke its access: {}", LogSafe.exceptionTrace(failure));
             return "Failed to delete security entry. Nothing was changed; try again.";
         }
         if (deleted == null) {
@@ -253,7 +254,7 @@ public class LoginRecordController {
             LogAction.addLog(user.getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_SECURITY, keyword,
                     request.getRemoteAddr());
         } catch (RuntimeException failure) {
-            logger.error("Audit log failed after security entry deletion", failure);
+            logger.error("Audit log failed after security entry deletion: {}", LogSafe.exceptionTrace(failure));
             return "Security entry was deleted, but audit logging failed. Escalate for review.";
         }
         return "Security entry deleted for user: " + deleted.getUserName();

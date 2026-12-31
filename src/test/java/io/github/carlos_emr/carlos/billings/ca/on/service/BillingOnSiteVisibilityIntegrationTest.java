@@ -99,7 +99,7 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
                     VALUES (?, ?, ?, ?, '1', 'U', '7.25')
                     """, disk, id.equals(LOCAL) ? LOCAL_HTML : OTHER_HTML, id, id);
         }
-        lookup = new BillingOnLookupService(null, null, null, providerDao, null, null, null, filenameDao, providerSiteDao, null);
+        lookup = new BillingOnLookupService(null, null, null, providerDao, null, null, filenameDao, providerSiteDao, null);
         reviews = new BillingReviewLoader(null, new BillingOnDiskLoader(null, diskNameDao, filenameDao, mock(BillingOnOutputFilenames.class)), lookup, null);
     }
 

@@ -68,7 +68,7 @@ public class DeletePatientLettersController extends PageSupport {
     /** A report_letters id: a positive int, no sign or spaces. */
     private static final Pattern TEMPLATE_ID = Pattern.compile("[1-9][0-9]{0,8}");
 
-    private static Logger log = MiscUtils.getLogger();
+    private static final Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PatientLetterTokenLoader patientLetterTokenLoader;
 

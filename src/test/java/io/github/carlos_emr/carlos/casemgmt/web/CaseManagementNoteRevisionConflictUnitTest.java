@@ -1440,7 +1440,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         checkbox.setIssue(issue);
         form.getIssueCheckList().add(checkbox);
         var originalIssues = form.getIssueCheckList();
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
 
         assertThat(action.issueDelete(request, response)).isEqualTo("ajaxStaleSelection".equals(scenario) ? "none" : "windowCloseError");
 
@@ -1452,6 +1452,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(issues, times("expiredLock".equals(scenario) ? 0 : 1)).findById(71L);
         verify(manager, times("expiredLock".equals(scenario) ? 0 : 1)).canWriteIssue(eq(login), same(issue), eq(7));
         verify(manager, never()).deleteIssueById(any());
+        verify(manager, never()).deleteUnusedIssue(any());
         verify(manager, never()).removeIssueFromCPP(any(), any());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any(), any());

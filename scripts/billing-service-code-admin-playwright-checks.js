@@ -144,19 +144,20 @@ async function search(page, serviceCode) {
   await page.locator('input[name="service_code"]').fill(serviceCode);
   await Promise.all([
     page.waitForResponse((response) => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/billing/CA/ON/AddEditServiceCode'), { timeout: 30000 }),
-    page.locator('button[name="submitFrm"][value="Search"]').first().click(),
+      && new URL(response.url()).pathname.endsWith('/billing/CA/ON/AddEditServiceCodeSearch'), { timeout: 30000 }),
+    page.getByRole('button', { name: 'Search', exact: true }).click(),
   ]);
   await page.waitForLoadState('domcontentloaded', { timeout: 30000 });
   await assertNotErrorPage(page, `search ${serviceCode}`);
   return page.locator('.alert').first().innerText().catch(() => '');
 }
 
-async function save(page) {
+/** Presses Save, which changes the chosen entry or adds the first entry of a new code. */
+async function save(page, address) {
   await Promise.all([
     page.waitForResponse((response) => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/billing/CA/ON/AddEditServiceCode'), { timeout: 30000 }),
-    page.locator('input[name="submitFrm"][value="Save"]').click(),
+      && new URL(response.url()).pathname.endsWith(address), { timeout: 30000 }),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   await page.waitForLoadState('domcontentloaded', { timeout: 30000 });
   await assertNotErrorPage(page, 'save');
@@ -214,7 +215,7 @@ legacyHarness.runLegacyCheck('billing-service-code-admin',async({cancellation})=
     assert(Number(await page.locator('input[name="value"]').inputValue()) === Number(original.value),
       `search did not load the fee of ${existingCode}`);
     cancellation?.throwIfCancelled();
-    assert((await page.locator('input[name="submitFrm"][value="Save"]').count()) === 1, 'search result did not offer Save');
+    assert((await page.getByRole('button', { name: 'Save', exact: true }).count()) === 1, 'search result did not offer Save');
     cancellation?.throwIfCancelled();
 
     // 2. Update fee + description, then restore.
@@ -224,7 +225,7 @@ legacyHarness.runLegacyCheck('billing-service-code-admin',async({cancellation})=
     cancellation?.throwIfCancelled();
     await page.locator('textarea[name="description"]').fill(newDescription);
     cancellation?.throwIfCancelled();
-    banner = await save(page);
+    banner = await save(page, '/billing/CA/ON/AddEditServiceCodeSave');
     cancellation?.throwIfCancelled();
     assert(banner.includes(`${existingCode} is updated`), `save banner was "${banner}"`);
     let row = latestRow(existingCode);
@@ -244,7 +245,7 @@ legacyHarness.runLegacyCheck('billing-service-code-admin',async({cancellation})=
     cancellation?.throwIfCancelled();
     await page.locator('textarea[name="description"]').fill(original.description.trim());
     cancellation?.throwIfCancelled();
-    banner = await save(page);
+    banner = await save(page, '/billing/CA/ON/AddEditServiceCodeSave');
     cancellation?.throwIfCancelled();
     assert(banner.includes(`${existingCode} is updated`), `restore banner was "${banner}"`);
     row = latestRow(existingCode);
@@ -269,7 +270,7 @@ legacyHarness.runLegacyCheck('billing-service-code-admin',async({cancellation})=
     cancellation?.throwIfCancelled();
     assert((await page.locator('#billingservice_date').inputValue()) === '2026-01-01', 'issued date did not keep the typed value');
     cancellation?.throwIfCancelled();
-    banner = await save(page);
+    banner = await save(page, '/billing/CA/ON/AddEditServiceCodeAdd');
     cancellation?.throwIfCancelled();
     assert(banner.includes(`${newCode} is added`), `add banner was "${banner}"`);
     row = latestRow(newCode);

@@ -23,11 +23,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
 
 import org.apache.logging.log4j.Logger;
@@ -35,10 +32,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingGroupNumber;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry;
-import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
-import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFavouriteDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
-import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFavourite;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFilename;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
@@ -75,39 +69,24 @@ import io.github.carlos_emr.SxmlMisc;
 public class BillingOnLookupService {
 
     private static final Logger _logger = MiscUtils.getLogger();
-    private static final String KEY_TYPE_TO_SEARCH = "billing.billingOnFavourite.msgTypeToSearch";
-    private static final String KEY_NOT_SAVE_SEARCH_FIRST = "billing.billingOnFavourite.msgNotSaveSearchFirst";
-    private static final String KEY_NOT_SAVE_NAME_CHANGED = "billing.billingOnFavourite.msgNotSaveNameChanged";
-    private static final String KEY_UPDATED = "billing.billingOnFavourite.msgUpdated";
-    private static final String KEY_ADDED = "billing.billingOnFavourite.msgAdded";
-    private static final String KEY_NOT_ADDED = "billing.billingOnFavourite.msgNotAdded";
-    private static final String KEY_NOTHING_TO_DELETE = "billing.billingOnFavourite.msgNothingToDelete";
-    private static final String KEY_DELETED = "billing.billingOnFavourite.msgDeleted";
-    private static final String KEY_NOT_FOUND = "billing.billingOnFavourite.msgNotFound";
-    private static final String LEVEL_INFO = "info";
-    private static final String LEVEL_SUCCESS = "success";
-    private static final String LEVEL_WARNING = "warning";
-    private static final String LEVEL_DANGER = "danger";
 
     private final OscarAppointmentDao appointmentDao;
     private final ProfessionalSpecialistDao professionalSpecialistDao;
     private final ClinicLocationDao clinicLocationDao;
     private final ProviderDao providerDao;
     private final BillingPaymentTypeDao billingPaymentTypeDao;
-    private final BillingONFavouriteDao billingONFavouriteDao;
     private final DemographicManager demographicManager;
     private final BillingONFilenameDao billingONFilenameDao;
     private final ProviderSiteDao providerSiteDao;
     private final AppointmentArchiveDao appointmentArchiveDao;
 
     /** Test-friendly constructor — package-private, takes DAO mocks directly. */
-    BillingOnLookupService(OscarAppointmentDao appointmentDao, ProfessionalSpecialistDao professionalSpecialistDao, ClinicLocationDao clinicLocationDao, ProviderDao providerDao, BillingPaymentTypeDao billingPaymentTypeDao, BillingONFavouriteDao billingONFavouriteDao, DemographicManager demographicManager, BillingONFilenameDao billingONFilenameDao, ProviderSiteDao providerSiteDao, AppointmentArchiveDao appointmentArchiveDao) {
+    BillingOnLookupService(OscarAppointmentDao appointmentDao, ProfessionalSpecialistDao professionalSpecialistDao, ClinicLocationDao clinicLocationDao, ProviderDao providerDao, BillingPaymentTypeDao billingPaymentTypeDao, DemographicManager demographicManager, BillingONFilenameDao billingONFilenameDao, ProviderSiteDao providerSiteDao, AppointmentArchiveDao appointmentArchiveDao) {
         this.appointmentDao = appointmentDao;
         this.professionalSpecialistDao = professionalSpecialistDao;
         this.clinicLocationDao = clinicLocationDao;
         this.providerDao = providerDao;
         this.billingPaymentTypeDao = billingPaymentTypeDao;
-        this.billingONFavouriteDao = billingONFavouriteDao;
         this.demographicManager = demographicManager;
         this.billingONFilenameDao = billingONFilenameDao;
         this.providerSiteDao = providerSiteDao;
@@ -643,297 +622,6 @@ public class BillingOnLookupService {
             retval.add(d.getProviderNo() == null ? "" : d.getProviderNo());
         }
         return retval;
-    }
-
-    // name : code|dx|
-    /**
-     * Returns billing favourite list.
-     * @return List<String>
-     */
-    public List<String> getBillingFavouriteList() {
-        List<String> retval = new ArrayList<String>();
-        List<BillingONFavourite> bs = billingONFavouriteDao.findCurrent();
-        Collections.sort(bs, BillingONFavourite.NAME_COMPARATOR);
-        for (BillingONFavourite b : bs) {
-            retval.add(b.getName());
-            retval.add(b.getServiceDx());
-        }
-        return retval;
-    }
-
-    /**
-
-     * Returns billing favourite one.
-
-     *
-
-     * @param name String
-
-     * @return List<String>
-
-     */
-
-    public List<String> getBillingFavouriteOne(String name) {
-        List<String> retval = new ArrayList<String>();
-        List<BillingONFavourite> bs = billingONFavouriteDao.findByName(name);
-        for (BillingONFavourite b : bs) {
-            if (b.getDeleted() == 1)
-                continue;
-            retval.add(b.getName());
-            retval.add(b.getServiceDx());
-        }
-        return retval;
-    }
-
-    /**
-
-     * Persists billing favourite list.
-
-     *
-
-     * @param name String
-
-     * @param list String
-
-     * @param providerNo String
-
-     * @return int
-
-     */
-
-    @org.springframework.transaction.annotation.Transactional
-    public int addBillingFavouriteList(String name, String list, String providerNo) {
-        // Method-level @Transactional overrides the class-level readOnly=true
-        // — without it the persist below silently no-ops (Hibernate flush
-        // mode MANUAL on read-only transactions drops the insert).
-        BillingONFavourite b = new BillingONFavourite();
-        b.setName(name);
-        b.setServiceDx(list);
-        b.setProviderNo(providerNo);
-        b.setTimestamp(new Date());
-        b.setDeleted(0);
-        billingONFavouriteDao.persist(b);
-
-        return b.getId();
-    }
-
-    //	 @ OSCARSERVICE
-    /**
-     * delBillingFavouriteList.
-     *
-     * @param name String
-     * @param providerNo String
-     * @return boolean
-     */
-    @org.springframework.transaction.annotation.Transactional
-    public boolean delBillingFavouriteList(String name, String providerNo) {
-        // Method-level @Transactional overrides the class-level readOnly=true
-        // — without it the merge below silently no-ops (Hibernate flush
-        // mode MANUAL on read-only transactions drops the soft-delete).
-        // Favourites are one shared clinic list keyed by name, so any billing editor may delete
-        // one. Rows with a NULL provider_no (OSCAR 19 migration) must match too, so look up by
-        // name only and record the deleting provider on each row.
-        boolean deleted = false;
-        for (BillingONFavourite b : billingONFavouriteDao.findByName(name)) {
-            if (b.getDeleted() == 1) {
-                continue;
-            }
-            b.setDeleted(1);
-            b.setProviderNo(providerNo);
-            billingONFavouriteDao.merge(b);
-            deleted = true;
-        }
-        return deleted;
-    }
-    // @ OSCARSERVICE
-
-    /**
-
-     * Updates billing favourite list.
-
-     *
-
-     * @param name String
-
-     * @param list String
-
-     * @param providerNo String
-
-     * @return boolean
-
-     */
-
-    @org.springframework.transaction.annotation.Transactional
-    public boolean updateBillingFavouriteList(String name, String list, String providerNo) {
-        // Method-level @Transactional overrides the class-level readOnly=true.
-        List<BillingONFavourite> bs = billingONFavouriteDao.findByName(name);
-        boolean updated = false;
-        for (BillingONFavourite b : bs) {
-            if (b.getDeleted() == 1) {
-                continue;
-            }
-            b.setServiceDx(list);
-            b.setProviderNo(providerNo);
-            billingONFavouriteDao.merge(b);
-            updated = true;
-        }
-        return updated;
-    }
-
-    /**
-     * Applies a favourite-list add, edit, or delete submission and returns the
-     * view state the controller passes to the read-only assembler.
-     */
-    @org.springframework.transaction.annotation.Transactional
-    public FavouriteMutationResult saveOrDeleteFavourite(FavouriteMutationRequest request) {
-        String submit = request.submit();
-        if ("Save".equals(submit)) {
-            return handleFavouriteSave(request);
-        }
-        if ("Search".equals(submit) && "Delete".equals(nullToEmpty(request.action()))) {
-            return handleFavouriteDelete(request);
-        }
-        return new FavouriteMutationResult(KEY_TYPE_TO_SEARCH, null, LEVEL_INFO, "search", Map.of());
-    }
-
-    private FavouriteMutationResult handleFavouriteSave(FavouriteMutationRequest request) {
-        String actionParam = nullToEmpty(request.action());
-        if (actionParam.startsWith("edit")) {
-            return processFavouriteEdit(request, actionParam);
-        }
-        if (actionParam.startsWith("add")) {
-            return processFavouriteAdd(request, actionParam);
-        }
-        return new FavouriteMutationResult(KEY_NOT_SAVE_SEARCH_FIRST, null, LEVEL_WARNING, "search", Map.of());
-    }
-
-    private FavouriteMutationResult processFavouriteEdit(FavouriteMutationRequest request, String actionParam) {
-        String name = nullToEmpty(request.name());
-        Map<String, String> formFields = new LinkedHashMap<>();
-        if (!name.equals(actionParam.substring("edit".length()))) {
-            formFields.put("name", name);
-            return new FavouriteMutationResult(name.isEmpty() ? KEY_NOT_SAVE_SEARCH_FIRST : KEY_NOT_SAVE_NAME_CHANGED, name.isEmpty() ? null : name, LEVEL_WARNING, "search", formFields);
-        }
-        String list = buildFavouriteServiceList(request, false);
-        boolean ok = updateBillingFavouriteList(name, list, request.providerNo());
-        formFields.put("name", name);
-        if (ok) {
-            return new FavouriteMutationResult(KEY_UPDATED, name, LEVEL_SUCCESS, "search", formFields);
-        }
-        return new FavouriteMutationResult(KEY_NOT_FOUND, name, LEVEL_WARNING, "search", formFields);
-    }
-
-    private FavouriteMutationResult processFavouriteAdd(FavouriteMutationRequest request, String actionParam) {
-        String name = nullToEmpty(request.name());
-        Map<String, String> formFields = new LinkedHashMap<>();
-        if (name.isEmpty()) {
-            formFields.put("name", name);
-            return new FavouriteMutationResult(KEY_NOT_SAVE_SEARCH_FIRST, null, LEVEL_WARNING, "search", formFields);
-        }
-        if (!name.equals(actionParam.substring("add".length()))) {
-            formFields.put("name", name);
-            return new FavouriteMutationResult(KEY_NOT_SAVE_NAME_CHANGED, name, LEVEL_WARNING, "search", formFields);
-        }
-        String list = buildFavouriteServiceList(request, true);
-        int rc = addBillingFavouriteList(name, list, request.providerNo());
-        formFields.put("name", name);
-        if (rc > 0) {
-            return new FavouriteMutationResult(KEY_ADDED, name, LEVEL_SUCCESS, "search", formFields);
-        }
-        captureFavouritePersistFields(request, formFields);
-        return new FavouriteMutationResult(KEY_NOT_ADDED, name, LEVEL_DANGER, "add" + name, formFields);
-    }
-
-    private FavouriteMutationResult handleFavouriteDelete(FavouriteMutationRequest request) {
-        String name = nullToEmpty(request.name());
-        if (name.isEmpty()) {
-            return new FavouriteMutationResult(KEY_NOTHING_TO_DELETE, null, LEVEL_WARNING, "search", Map.of());
-        }
-        boolean ok = delBillingFavouriteList(name, request.providerNo());
-        Map<String, String> formFields = new LinkedHashMap<>();
-        formFields.put("name", name);
-        if (ok) {
-            return new FavouriteMutationResult(KEY_DELETED, name, LEVEL_SUCCESS, "search", formFields);
-        }
-        return new FavouriteMutationResult(KEY_NOT_FOUND, name, LEVEL_WARNING, "search", formFields);
-    }
-
-    private String buildFavouriteServiceList(FavouriteMutationRequest request, boolean padAtPrefix) {
-        StringBuilder list = new StringBuilder();
-        for (int i = 0; i < BillingOnConstants.FIELD_SERVICE_NUM; i++) {
-            String code = nullToEmpty(request.field("serviceCode" + i));
-            if (code.length() == 5) {
-                String unitParam = nullToEmpty(request.field("serviceUnit" + i));
-                String unit = unitParam.isEmpty() ? "1" : unitParam;
-                String atParam = nullToEmpty(request.field("serviceAt" + i));
-                String at = atParam.isEmpty() ? "1" : atParam;
-                if (padAtPrefix && at.length() == 3) {
-                    if (at.startsWith(".")) {
-                        at = "0" + at;
-                    } else {
-                        at = at + "0";
-                    }
-                }
-                list.append(code).append('|').append(unit).append('|').append(at).append('|');
-            }
-        }
-        String dx = nullToEmpty(request.field("dx"));
-        if (dx.length() == 3) {
-            list.append(dx).append('|');
-            String dx1 = nullToEmpty(request.field("dx1"));
-            if (dx1.length() == 3) {
-                list.append(dx1).append('|');
-                String dx2 = nullToEmpty(request.field("dx2"));
-                if (dx2.length() == 3) {
-                    list.append(dx2).append('|');
-                }
-            }
-        }
-        return list.toString();
-    }
-
-    private void captureFavouritePersistFields(FavouriteMutationRequest request, Map<String, String> formFields) {
-        for (int i = 0; i < BillingOnConstants.FIELD_SERVICE_NUM; i++) {
-            putIfPresent(formFields, "serviceCode" + i, request.field("serviceCode" + i));
-            putIfPresent(formFields, "serviceUnit" + i, request.field("serviceUnit" + i));
-            putIfPresent(formFields, "serviceAt" + i, request.field("serviceAt" + i));
-        }
-        putIfPresent(formFields, "dx", request.field("dx"));
-        putIfPresent(formFields, "dx1", request.field("dx1"));
-        putIfPresent(formFields, "dx2", request.field("dx2"));
-    }
-
-    private static void putIfPresent(Map<String, String> fields, String key, String value) {
-        if (value != null) {
-            fields.put(key, value);
-        }
-    }
-
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
-    }
-
-    /**
-     * Immutable favourite mutation command built by the controller from request
-     * parameters.
-     */
-    public record FavouriteMutationRequest(String submit, String action, String name,
-                                           String providerNo, Map<String, String> fields) {
-        public FavouriteMutationRequest {
-            fields = fields == null ? Map.of() : new LinkedHashMap<>(fields);
-        }
-
-        public String field(String name) {
-            return fields.get(name);
-        }
-    }
-
-    /** Result of applying a favourite mutation before rendering the page. */
-    public record FavouriteMutationResult(String messageKey, String messageName, String messageLevel,
-                                          String action, Map<String, String> formFields) {
-        public FavouriteMutationResult {
-            formFields = formFields == null ? Map.of() : new LinkedHashMap<>(formFields);
-        }
     }
 
     /**

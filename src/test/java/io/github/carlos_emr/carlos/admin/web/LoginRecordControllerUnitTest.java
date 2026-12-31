@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
@@ -440,6 +441,22 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             logActionMock.verifyNoInteractions();
         }
+
+        /** The text of an exception can hold anything, a name included. */
+        @Test
+        void shouldLogTheTraceWithoutTheText_whenTheAccessCannotBeEnded() throws Exception {
+            request.setParameter("enableMfa", "1");
+            doThrow(new IllegalStateException("FAKE failure")).when(revocations)
+                    .revokeAfterAdminEdit(any(), any(), any(), any());
+            try (LogCapture logs = LogCapture.forLogger(LoginRecordController.class)) {
+                update();
+
+                assertThat(logs.messages()).singleElement().asString().doesNotContain("FAKE failure")
+                        .startsWith("Security record update failed for securityNo=41: ")
+                        .contains("java.lang.IllegalStateException");
+                assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+            }
+        }
     }
 
     @Nested
@@ -512,6 +529,26 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new RuntimeException("FAKE failure"));
 
             assertThat(delete()).isEqualTo("Security entry was deleted, but audit logging failed. Escalate for review.");
+        }
+
+        /** First the transaction fails, then the audit entry of the second try. */
+        @Test
+        void shouldLogTheTraceWithoutTheText_whenAStepFails() throws Exception {
+            when(revocations.deleteLoginAndRevoke(any(), eq(41), any())).thenThrow(new IllegalStateException("FAKE failure"))
+                    .thenReturn(login);
+            logActionMock.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString()))
+                    .thenThrow(new IllegalArgumentException("FAKE failure"));
+            try (LogCapture logs = LogCapture.forLogger(LoginRecordController.class)) {
+                delete();
+                delete();
+
+                assertThat(logs.messages()).noneMatch(line -> line.contains("FAKE failure")).satisfiesExactly(
+                        line -> assertThat(line).startsWith("Failed to delete security entry and revoke its access: ")
+                                .contains("java.lang.IllegalStateException"),
+                        line -> assertThat(line).startsWith("Audit log failed after security entry deletion: ")
+                                .contains("java.lang.IllegalArgumentException"));
+                assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+            }
         }
 
         @Test

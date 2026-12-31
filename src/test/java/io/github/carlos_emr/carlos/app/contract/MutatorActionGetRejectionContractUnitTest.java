@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMe
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -758,10 +757,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "r"),
                 // --- providers ---
                 // Preferences > View groups > Delete (#4515): removes the ticked group memberships.
-                // The providers package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers
-                // explicitly.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController",
+                        "io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#deleteMembers",
                         "_admin",
                         "w"),
                 // --- waitinglist ---
@@ -1091,11 +1088,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // or submit is save intent and needs POST. Covered by
                     // TeleplanCorrectionWcbControllerUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
-                    // Rx: only method=updateDB mutates (it rebuilds the DrugRef database) and
-                    // rejects
-                    // GET; the read-only status methods stay reachable by GET. Covered in detail by
-                    // RxUpdateDrugrefControllerUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugrefController",
                     // Appointment: rejects GET when targeting specific mutation URIs
                     // (appointmentaddrecordprint, groupappt param).
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPostController",
@@ -1531,10 +1523,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // providers
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
-                    // providers slice: DeleteMyGroupMembersController deletes group memberships and is
-                    // POST-only
-                    // (unconditional mutator, #4515).
-                    "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController",
                     // encounter slice: ConsultationFaxSubmitController queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
@@ -1614,7 +1602,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // admin.gate is not in IN_SCOPE_PACKAGE_PREFIXES; Key Manager Create Key
                     // registers explicitly (conditional on `name`, #6321).
                     "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugrefController",
                     "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
@@ -1769,8 +1756,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_billing", "w", "savePayment"),
                 Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
                         "_billing", "w", "deletePayment"),
-                Arguments.of("io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugrefController",
-                        "_admin", "w", "updateDB"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "delete"),
                 Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "save"),

@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
@@ -147,6 +148,11 @@ public class PharmacyInfoDaoImpl extends AbstractDaoImpl<PharmacyInfo> implement
     @Override
     public PharmacyInfo getPharmacy(Integer ID) {
         return find(ID);
+    }
+
+    @Override
+    public PharmacyInfo findForShare(Integer id) {
+        return entityManager.find(PharmacyInfo.class, id, LockModeType.PESSIMISTIC_READ);
     }
 
     @Override

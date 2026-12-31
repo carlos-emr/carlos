@@ -74,7 +74,7 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/documents.md](differences/documents.md) | documents, and the table of old page names of public eForms |
 | [differences/filters.md](differences/filters.md) | filters-1 to filters-5: what changes when `HttpMethodGuardFilter` goes |
 | [differences/group.md](differences/group.md) | GR-1 to GR-5: small repairs on the way |
-| [differences/group-2.md](differences/group-2.md) | GR2-1 |
+| [differences/group-2.md](differences/group-2.md) | GR2-1, Dnew-group-2-1, Dnew-group-2-2 |
 | [differences/integration.md](differences/integration.md) | integration-1 to integration-13 |
 | [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
 | [differences/rx.md](differences/rx.md) | rx-1, rx-2 |
@@ -226,6 +226,30 @@ D166. In both the Rx and CarlosRx allergy choosers, ticking a category could sen
 ## Saved form XML
 
 D167. The saved-form XML writer in the release stopped the Spring build at Checkstyle because its storage switch lacked a default. A future unsupported storage type now stops the export through the existing XML write error. SQL null, empty text and empty binary values keep distinct XML elements. `CdsExportSavedFormXmlUnitTest` exercises every storage type, including these three empty values.
+
+## The audit entry of an acknowledgement
+
+Dnew-td-1. After a report was acknowledged, the button of the inbox and the macros looked its patient up for the audit log. If somebody had moved the report to another chart in between, the entry named the patient of that chart. Now the transaction that stores the review also reads the patient, while the report is locked, and the entry names that one. For a document, the button now takes the patient from the document's own link to the chart, as the macros did before. If the patient cannot be read, the review is not stored. `ReportAcknowledgementPatientIntegrationTest` moves the report between the two transactions, for the button and for a macro.
+
+## Acknowledging a document after a refused comment
+
+Dnew-td-2. On the page of a document with several pages, saving a comment put the status of the comment into the form that Acknowledge sends. If the server refused the comment, Acknowledge then sent a comment again and the document stayed in the inbox. The comment now sends its status without changing the form. `scripts/multi-page-document-comment.test.js` acknowledges after a refused comment.
+
+## Replacing the diagnosis of an issue in a chart that is open twice
+
+Dnew-td-3. A chart keeps the issues of the patient as they were when the note was opened. Whoever replaced a diagnosis last won: the diagnosis that another user had chosen in the meantime was lost, in the ongoing concerns as well. If both saved at the same moment, the issue and the ongoing concerns could end with different diagnoses. Two issues of the patient could also get the same one. The page now names the issue together with the diagnosis that it shows. The server locks the patient and compares it with the stored one, and the new diagnosis must not belong to the patient already. Otherwise nothing is saved, the answer is 409, and the page says why. The modern chart then loads the list of issues again, so that the next try can succeed. Deleting an issue and changing its status compare the same way. When a deletion also saves the open note, it locks the issue instead of the patient. The ongoing concerns change with the diagnosis or not at all. After a replacement the list shows the status that is stored. It used to keep the old one, and the next save of the note stored that again.
+
+Saving a note also wrote every issue of its list back as it was when the note was opened. That brought the old diagnosis back, in the same issue or, from the classic form, as a second one, and it undid what others had changed of the status. A saved note now leaves the diagnosis of a stored issue alone and writes only the status that its own user has changed. If somebody has deleted an issue that is ticked for the note, the note keeps the diagnosis: the issue is stored again, or the one that has this diagnosis by now is linked with its own status. The form with Save did that before as well; the save before another note is opened was refused. Without a tick, or if the user may not write the issue, it is left out. The list then shows the issues as they are stored.
+
+The classic form keeps the typed text while its user searches for another diagnosis, as it does when an issue is added. `ChartIssueTwoEditorsIntegrationTest` changes one patient's issues from two sessions, one after the other and at the same time. `CaseManagementCompactSaveTransactionIntegrationTest` saves a note whose list is out of date, from both forms, and deletes an issue with the note while it is being replaced.
+
+## Adding issues to a chart
+
+Dnew-td-4. When one of several ticked issues could not be saved, those before it were in the chart, but the note did not list them. Now all are saved or none, and the open note changes only after that. An issue that another user had added since the note was opened was neither listed nor ticked, and the note was saved without it. If both added it at the same moment, the patient had it twice. Now the note lists and ticks the stored issue with its own status, except that a resolved one is open again (Dnew-td-5). `ChartIssueTwoEditorsIntegrationTest` covers these cases, and `CaseManagementCompactSaveTransactionIntegrationTest` saves the note after it and finds one link.
+
+## Assigning an issue that the chart has already
+
+Dnew-td-5. Assigning an issue that the open note listed already set it to chronic, uncertain, not major and unresolved, and the next save of the note stored all four. Now only the last one is left: a resolved issue is open again, in the list at once and in the chart with the next save of the note. Acute, certain and major stay as they are stored. An issue that another user has added since the note was opened (Dnew-td-4) is treated in the same way. `CaseManagementCompactSaveTransactionIntegrationTest` assigns an acute, certain, major and resolved issue from both charts and saves the note with both forms.
 
 ## Test fixtures
 

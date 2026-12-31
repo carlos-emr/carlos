@@ -96,23 +96,13 @@ public class OutcomesDashboardController extends PageSupport {
     }
 
     /**
-     * Entry point for {@code POST /web/dashboard/OutcomesDashboard}.
+     * Publishes the requested active, shared metric sets for an authorized and opted-in provider.
      *
      * @return {@link #NONE}; every outcome writes its JSON status body directly
      * @throws IOException if writing the response fails
      */
     @PostMapping("/web/dashboard/OutcomesDashboard")
     @RequiresPrivilege("_dashboardDisplay")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return refreshIndicators(request, response);
-    }
-
-    /**
-     * Publishes the requested active, shared metric sets for an authorized and opted-in provider.
-     *
-     * @return {@link #NONE}; every outcome writes its JSON status body directly
-     * @throws IOException if writing the response fails
-     */
     public String refreshIndicators(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

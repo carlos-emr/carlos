@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
@@ -37,6 +38,8 @@ import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 
@@ -64,6 +67,8 @@ public class PharmacyManager {
     private DemographicPharmacyDao demographicPharmacyDao;
     @Autowired
     private PharmacyInfoDao pharmacyInfoDao;
+    @Autowired
+    private DemographicDao demographicDao;
 
     public List<DemographicPharmacy> getPharmacies(LoggedInInfo loggedInInfo, Integer demographicId) {
         List<DemographicPharmacy> result = demographicPharmacyDao.findAllByDemographicId(demographicId);
@@ -86,7 +91,12 @@ public class PharmacyManager {
         return demographicPharmacy;
     }
 
+    /** Locks the patient before the list is read, as {@code RxPharmacyService} does. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public DemographicPharmacy addPharmacy(LoggedInInfo loggedInInfo, Integer demographicId, Integer pharmacyId, Integer preferredOrder) {
+        if (!demographicDao.lockForMerge(demographicId)) {
+            throw new IllegalArgumentException("Unable to locate the patient");
+        }
         DemographicPharmacy result = demographicPharmacyDao.addPharmacyToDemographic(pharmacyId, demographicId, preferredOrder);
 
         if (result != null) {
@@ -97,7 +107,10 @@ public class PharmacyManager {
         return result;
     }
 
+    /** Locks the patient before the list is read, as {@code RxPharmacyService} does. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void removePharmacy(LoggedInInfo loggedInInfo, Integer demographicId, Integer pharmacyId) {
+        demographicDao.lockForMerge(demographicId);
         DemographicPharmacy pharmacy = demographicPharmacyDao.find(pharmacyId);
         if (pharmacy == null) {
             throw new IllegalArgumentException("Unable to locate pharmacy association with id " + pharmacyId);

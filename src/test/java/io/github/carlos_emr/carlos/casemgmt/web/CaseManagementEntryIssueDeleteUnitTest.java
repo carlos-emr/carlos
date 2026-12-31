@@ -76,7 +76,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         request.setParameter("noteId", "501");
         request.setParameter("caseNote_note", TYPED);
         request.setParameter("sign", "off");
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:81");
         request.setParameter("renderedIssueIdentity", "", "71:81");
         request.getSession().setAttribute("userrole", "doctor");
         ChartProgramContext.remember(request, "7");
@@ -172,7 +172,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.issueDelete(request, response)).isEqualTo("issueList_ajax");
 
-        verify(manager).deleteIssueById(issue);
+        verify(manager).deleteUnusedIssue(issue);
         verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
         assertThat(request.getAttribute("ajaxsave")).isNull();
         assertThat(request.getAttribute("origNoteId")).isNull();

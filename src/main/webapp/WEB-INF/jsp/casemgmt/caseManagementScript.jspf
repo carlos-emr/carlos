@@ -18,6 +18,7 @@
 <fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
 <fmt:message key="encounter.cppDateError.msg" var="cppDateErrorText"/>
 <fmt:message key="encounter.noteFieldsLoadError.msg" var="noteFieldsLoadErrorText"/>
+<fmt:message key="encounter.issuesChangedError.msg" var="issuesChangedErrorText"/>
 <fmt:message key="encounter.groupNote.replaceCopies.msg" var="groupNoteReplaceText"/>
 <fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
 <fmt:message key="web.record.details.saving" var="noteSavingLabel"/>
@@ -32,12 +33,13 @@
 <fmt:message key="encounter.hiddenDraftWarning.msg" var="hiddenDraftWarningLabel"/>
 <fmt:message key="oscarEncounter.measurements.confirmDraft" var="measurementUnconfirmedLabel"/>
 <fmt:message key="encounter.Index.btnRetryLoadNotes" var="measurementRetryLabel"/>
-<script src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-Hj3x9onETR0tVgPlNveNRvTMvqdkts/X75G4oXBBNaDjnqQmf4PzeeCeJHkjb1bb"
+<script src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-ehjOiwxWfDSkE0P1rWJEv61W5eUUZdn+1MbdEJKFOYBvLNldpmzZZGD6+s1oue4g"
         data-show-family-doctor="${showFamilyDoctor}"
         data-show-referring-doctor="${showReferringDoctor}"
         data-session-ended-not-saved-text="${carlos:forHtmlAttribute(sessionEndedNotSavedText)}"
         data-cpp-date-error-text="${carlos:forHtmlAttribute(cppDateErrorText)}"
         data-note-fields-load-error-text="${carlos:forHtmlAttribute(noteFieldsLoadErrorText)}"
+        data-issues-changed-error-text="${carlos:forHtmlAttribute(issuesChangedErrorText)}"
         data-group-note-replace-text="${carlos:forHtmlAttribute(groupNoteReplaceText)}"
         data-facility-selection-pending-not-saved-text="${carlos:forHtmlAttribute(facilitySelectionPendingNotSavedText)}"
         data-note-saving-label="${carlos:forHtmlAttribute(noteSavingLabel)}"

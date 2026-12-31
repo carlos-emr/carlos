@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.*;
@@ -17,6 +18,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,6 +69,21 @@ class FileLabsControllerUnitTest extends CarlosUnitTestBase {
         assertThat(result().path("success").asBoolean()).isFalse(); assertThat(result().path("accepted").asBoolean()).isEqualTo(accepted);
         assertThat(result().path("document").asInt()).isEqualTo(42); assertThat(result().path("retryable").asBoolean()).isFalse();
         assertThat(response.getContentAsString()).doesNotContain("PRIVATE");
+    }
+
+    /** The text of an exception can name a patient. The answer cannot be written either, so both lines are there. */
+    @Test void shouldLogTheTraceWithoutTheText_whenAFilingFails() throws Exception {
+        filing.when(() -> CommonLabResultData.fileLabs(any(), eq(info))).thenThrow(
+                new CommonLabResultData.FilingFailure(new SecurityException("PRIVATE denial detail"), false));
+        var broken = mock(jakarta.servlet.http.HttpServletResponse.class);
+        when(broken.getOutputStream()).thenThrow(new IOException("PRIVATE stream detail"));
+        try (LogCapture logs = LogCapture.forLogger(FileLabsController.class)) {
+            action.fileReport(info, request, broken);
+            assertThat(logs.messages()).noneMatch(line -> line.contains("PRIVATE")).satisfiesExactly(
+                    line -> assertThat(line).startsWith("Inbox filing was not confirmed: ").contains("Caused by: java.lang.SecurityException"),
+                    line -> assertThat(line).startsWith("Could not report inbox filing outcome: ").contains("java.io.IOException"));
+            assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+        }
     }
 
     @Test void successfulBatchUsesJsonMediaTypeAndSerializedCanonicalReferences() throws Exception {

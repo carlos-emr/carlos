@@ -104,7 +104,7 @@ test('the print path does not gain a Tel: segment', async () => {
 });
 
 test('the segment is built server-side from composePharmacyPhone and JavaScript-encoded', () => {
-  assert.match(jsp, /String pharmacyPhone = RxPharmacyData\.composePharmacyPhone\(pharmacy\);/);
+  assert.match(jsp, /String pharmacyPhone = RxPharmacyService\.composePharmacyPhone\(pharmacy\);/);
   assert.match(jsp, /String pharmacyPhoneSegment = pharmacyPhone\.isEmpty\(\) \? "" : " Tel: " \+ pharmacyPhone;/);
   // One output of the segment, and only in the single-quoted JS string after the Fax#: part.
   assert.equal(jsp.split('pharmacyPhoneSegment').length - 1, 2); // its declaration and its one output

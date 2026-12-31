@@ -56,10 +56,14 @@ async function workflow(s) {
         assert.equal(stored().length, 0, 'The owned favourite survived cleanup');
       });
       await form.locator('#favName').fill(name);
-      await ui.clickAndAwaitReload(editor, form.locator('button[name="submit"][value="Search"]'));
-      assert.equal(await form.locator('input[name="action"]').inputValue(), 'add' + name);
+      await ui.clickAndAwaitReload(editor, form.getByRole('button', { name: 'Search', exact: true }));
+      assert.equal(await form.locator('input[name="searchedName"]').inputValue(), name);
+      assert.match(await form.locator('#btnSave').getAttribute('formaction'), /\/billing\/CA\/ON\/BillingONFavouriteAdd$/,
+        'Searching an unused name did not offer to add it');
+      const codeBoxes = form.locator('input[name="serviceCode"]');
+      assert.equal(await codeBoxes.count(), 12, 'The editor must offer twelve service rows');
       for (const [i, [code]] of services.entries()) {
-        await form.locator(`input[name="serviceCode${i}"]`).fill(code);
+        await codeBoxes.nth(i).fill(code);
       }
       for (const [i, dx] of DIAGNOSES.entries()) {
         await form.locator(`input[name="dx${i || ''}"]`).fill(dx);
