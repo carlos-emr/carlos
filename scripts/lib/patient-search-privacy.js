@@ -158,8 +158,8 @@ async function checkPatientSearchPrivacy(session, program) {
   await session.step('merged search sorts before paging and preserves its scope using POST', async () => {
     await merge.locator('input[name="search_mode"][value="search_name"]').check();
     await merge.locator('form[name="titlesearch"] input[name="keyword"]').fill(keyword);
-    const state = { keyword, dboperation: 'demographic_search_merged' };
-    await submitSearch(session, merge, 'form[name="titlesearch"] button[name="dboperation"]',
+    const state = { keyword, mergedOnly: 'true' };
+    await submitSearch(session, merge, 'form[name="titlesearch"] button[name="mergedOnly"]',
       '/admin/DemographicMergeRecord', state);
     await submitSearch(session, merge, 'button[form="search-sort"][value="first_name"]',
       '/admin/DemographicMergeRecord', { ...state, orderby: 'first_name', limit1: 0 });
@@ -201,8 +201,8 @@ async function checkPatientSearchPrivacy(session, program) {
   if (process.env.EXPECT_PROGRAM_DOMAIN_RESTRICTION !== undefined) {
     await session.step('merged results obey the configured program domain after admission removal', async () => {
       sql.execute(`DELETE FROM admission WHERE program_id=${program} AND client_id IN (${owned().join(',')})`);
-      await submitSearch(session, merge, 'form[name="titlesearch"] button[name="dboperation"]',
-        '/admin/DemographicMergeRecord', { keyword, dboperation: 'demographic_search_merged' });
+      await submitSearch(session, merge, 'form[name="titlesearch"] button[name="mergedOnly"]',
+        '/admin/DemographicMergeRecord', { keyword, mergedOnly: 'true' });
       const expected = process.env.EXPECT_PROGRAM_DOMAIN_RESTRICTION === 'true' ? 0 : 10;
       h.assert(await merge.locator('input[name="records"]').count() === expected,
         'Merged search did not enforce the configured program domain');
