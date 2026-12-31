@@ -207,6 +207,18 @@ class AppointmentGroupControllerUnitTest {
                 eq(10016), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Add", "Update"})
+    void shouldBookWithoutAProgram_forAUserWhoHasChosenNone(String operation) throws Exception {
+        press(operation, issue());
+
+        if (operation.equals("Add")) {
+            verify(groups).add(any(), any(), anyList(), eq(0), any());
+        } else {
+            verify(groups).update(any(), any(), anyList(), eq(0), any());
+        }
+    }
+
     private static AppointmentForm formOf(int appointment, int patient) {
         return new AppointmentForm(appointment, null, null, patient, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null);

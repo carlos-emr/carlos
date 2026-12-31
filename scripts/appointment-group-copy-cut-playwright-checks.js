@@ -191,6 +191,16 @@ async function workflow(s) {
   }
   const groupBox = (page, providerNo, column) =>
     page.locator(`tr:has(input[name^="provider_no"][value="${providerNo}"]) input[type="checkbox"][name^="${column}"]`);
+  // Only a button books, replaces, cancels or removes: the Enter key in a field sends nothing.
+  async function enterSendsNothing(page, providerNo) {
+    const sent = [];
+    const note = request => { if (request.isNavigationRequest()) sent.push(request.url()); };
+    page.on('request', note);
+    await groupBox(page, providerNo, 'one').press('Enter');
+    await page.waitForTimeout(500);
+    page.off('request', note);
+    h.assert(sent.length === 0, 'Enter in a check box of the group page sent the form');
+  }
 
   await s.step('the throwaway day sheet shows both owned providers and moves to the next day', async () => {
     // The second provider has no ScheduleDate row, and with viewall=0 (or absent, e.g. when
@@ -236,6 +246,7 @@ async function workflow(s) {
     for (const providerNo of ownedProviders) {
       h.assert(await groupBox(popup, providerNo, 'one').isChecked(), 'Group Action did not preselect a matching group appointment');
     }
+    await enterSendsNothing(popup, first);
     // Group Update replaces the appointments it names: a second press used to be refused as another
     // user's change (HTTP 409), and the popup stayed open although the first press had saved.
     await pressTwice(popup, 'update', 'Group Update');

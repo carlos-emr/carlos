@@ -82,7 +82,7 @@ class AppointmentWithoutNameJspIntegrationTest {
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         when(appointments.find(77)).thenReturn(nameless);
         when(appointments.find(Integer.valueOf(77))).thenReturn(nameless);
-        when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(sameTime);
+        when(appointments.findOverlapping(any(), any(), any())).thenReturn(sameTime);
 
         AppointmentStatus toDo = new AppointmentStatus();
         toDo.setStatus("t");

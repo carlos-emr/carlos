@@ -74,6 +74,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class AppointmentGroupSlotLoader {
+    private static final String LAST_MINUTE_OF_THE_DAY = "23:59";
 
     private final OscarAppointmentDao appointments;
     private final MyGroupDao groups;
@@ -96,9 +97,11 @@ public class AppointmentGroupSlotLoader {
         String end = ConversionUtils.toTimeStringNoSeconds(stored == null ? form.end() : stored.getEndTime());
         String name = StringUtils.defaultString(stored == null ? form.keyword() : stored.getName());
 
-        Date from = ConversionUtils.fromTimeStringNoSeconds(start);
+        // An appointment that ends after midnight takes the rest of its day.
+        Date firstMinute = ConversionUtils.fromTimeStringNoSeconds(start);
+        Date lastMinute = ConversionUtils.fromTimeStringNoSeconds(end.compareTo(start) < 0 ? LAST_MINUTE_OF_THE_DAY : end);
         Map<String, List<Booking>> bookings = new HashMap<>();
-        for (Appointment other : appointments.search_otherappt(day, from, ConversionUtils.fromTimeStringNoSeconds(end), from, from)) {
+        for (Appointment other : appointments.findOverlapping(day, firstMinute, lastMinute)) {
             String otherStart = ConversionUtils.toTimeStringNoSeconds(other.getStartTime());
             String otherEnd = ConversionUtils.toTimeStringNoSeconds(other.getEndTime());
             String otherName = StringUtils.defaultString(other.getName());

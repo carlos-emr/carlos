@@ -50,7 +50,7 @@ class AppointmentGroupSlotLoaderUnitTest {
     void setUp() {
         when(groups.search_groupprovider("FAKE-group")).thenReturn(List.of(new Provider("101"), new Provider("102"),
                 new Provider("103")));
-        when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(sameTime);
+        when(appointments.findOverlapping(any(), any(), any())).thenReturn(sameTime);
     }
 
     private AppointmentGroupSlot load() {

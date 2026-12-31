@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -47,6 +48,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 @Tag("unit")
@@ -68,6 +71,8 @@ class AppointmentGroupServiceUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void signIn() {
+        // OtherIdManager, which names the kinds of numbers, looks its DAO up when the class is loaded.
+        registerMock(OtherIdDAO.class, otherIds);
         Provider provider = new Provider("999998");
         provider.setLastName("FAKE-Provider");
         provider.setFirstName("Dana");
@@ -216,14 +221,54 @@ class AppointmentGroupServiceUnitTest extends CarlosUnitTestBase {
         verify(storageStarted).run();
     }
 
+    /** Which of the ticked providers stands first says nothing about the others. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void shouldCancelTheStoredAppointments_whenAnotherProviderHasNone(int withoutAppointment) {
+        Appointment first = stored(10, SHOWN);
+        Appointment last = stored(12, SHOWN);
+        List<AppointmentGroupRow> rows = new ArrayList<>(List.of(row("101", 10, SHOWN), row("103", 12, SHOWN)));
+        rows.add(withoutAppointment, row("102", null, null));
+
+        assertThat(service.cancel(user, form(), rows, storageStarted)).isTrue();
+
+        assertThat(List.of(first, last)).extracting(Appointment::getStatus).containsOnly("C");
+        verify(archives).archiveAppointment(first);
+        verify(archives).archiveAppointment(last);
+        verify(appointments, never()).persist(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void shouldRemoveTheStoredAppointment_whenAnotherProviderHasNone(int withoutAppointment) {
+        Appointment stored = stored(10, SHOWN);
+        List<AppointmentGroupRow> rows = new ArrayList<>(List.of(row("101", 10, SHOWN)));
+        rows.add(withoutAppointment, row("102", null, null));
+
+        assertThat(service.delete(user, form(), rows, storageStarted)).isTrue();
+
+        verify(archives).archiveAppointment(stored);
+        verify(appointments).remove(10);
+        verify(appointments, never()).persist(any());
+    }
+
     @Test
-    void shouldStoreNothing_whenTheFirstProviderHasNoAppointmentToCancelOrDelete() {
-        stored(10, SHOWN);
-        List<AppointmentGroupRow> rows = List.of(row("101", null, null), row("102", 10, SHOWN));
+    void shouldStoreNothing_whenNoTickedProviderHasAnAppointmentToCancelOrDelete() {
+        List<AppointmentGroupRow> rows = List.of(row("101", null, null), row("102", null, null));
 
         assertThat(service.cancel(user, form(), rows, storageStarted)).isFalse();
         assertThat(service.delete(user, form(), rows, storageStarted)).isFalse();
         verifyNothingStored();
+    }
+
+    @Test
+    void shouldStoreNoReasonCode_whenTheFormHasNone() {
+        values.remove("reasonCode");
+
+        assertThat(service.add(user, form(), List.of(row("101", null, null)), 0, storageStarted)).isTrue();
+        assertThat(service.update(user, form(), List.of(row("102", null, null)), 0, storageStarted)).isTrue();
+
+        assertThat(booked(2)).extracting(Appointment::getReasonCode).containsOnlyNulls();
     }
 
     @Test
