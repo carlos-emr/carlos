@@ -23,7 +23,6 @@
  */
 package io.github.carlos_emr.carlos.inboxhub.query;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Objects;
 
 public class InboxhubQuery {
@@ -126,7 +125,6 @@ public class InboxhubQuery {
     }
 
     private Boolean viewMode = false;
-    private Boolean clearFilters = false;
     private Boolean doc = false;
     private Boolean lab = false;
     private Boolean hrm = false;
@@ -183,14 +181,6 @@ public class InboxhubQuery {
 
     public void setAcknowledgedToday(Boolean acknowledgedToday) {
         this.acknowledgedToday = acknowledgedToday;
-    }
-
-    public Boolean getClearFilters() {
-        return clearFilters;
-    }
-
-    public void setClearFilters(Boolean clearFilters) {
-        this.clearFilters = clearFilters;
     }
 
     public String getSearchProviderNo() {
@@ -329,29 +319,11 @@ public class InboxhubQuery {
         this.pageSize = pageSize;
     }
 
-    /**
-     * Reset all of the InboxhubQuery related variables
-     * @param request
-     */
-    public void reset(HttpServletRequest request) {
-        this.clearFilters = false;
-        this.searchProviderName = "";
-        this.searchProviderNo = "-1";
-        this.demographicNo = null;
-        this.patientFirstName = "";
-        this.patientLastName = "";
-        this.patientHealthNumber = "";
-        this.status = StatusFilter.NEW.getValue();
-        this.startDate = "";
-        this.endDate = "";
-        this.doc = false;
-        this.lab = false;
-        this.hrm = false;
-        this.unmatched = false;
-        this.acknowledgedToday = false;
-        this.abnormal = AbnormalFilter.ALL.getValue();
-        this.searchAll = ProviderSearchFilter.SPECIFIC_PROVIDER.getValue();
-        this.viewMode = false;
+    /** The new reports that no provider has, of every kind and patient. */
+    public static InboxhubQuery unclaimed() {
+        InboxhubQuery query = new InboxhubQuery();
+        query.setSearchAll(ProviderSearchFilter.NO_PROVIDER.getValue());
+        return query;
     }
 
     public interface FilterEnum {

@@ -46,7 +46,7 @@ globalThis.inboxhubPatients = (function () {
         element('patientPageError').hidden = true;
         element('patientPageSpinner').hidden = false;
         const request = jQuery.ajax({
-            url: inboxContextPath + '/web/inboxhub/Inboxhub?method=displayInboxPatients',
+            url: inboxContextPath + '/web/inboxhub/InboxhubPatients',
             method: 'POST',
             dataType: 'html',
             data: search + '&patientPage=' + page
@@ -87,12 +87,12 @@ globalThis.inboxhubPatients = (function () {
 
     function sync(serialized) {
         const parameters = new URLSearchParams(serialized);
-        parameters.delete('query.viewMode');
+        parameters.delete('viewMode');
         const updated = parameters.toString();
         if (search === undefined) {
             search = updated;
             // The form already rendered the unmatched counts.
-            dirty = parameters.get('query.unmatched') !== 'true';
+            dirty = parameters.get('unmatched') !== 'true';
             element('inboxhubPatientSidebar').addEventListener('click', onClick);
             element('inboxSearchForm').addEventListener('submit', event => {
                 if (!event.defaultPrevented) close();

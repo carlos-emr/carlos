@@ -88,7 +88,7 @@ const TYPE_FILTERS = [
   },
 ];
 
-/** The review-status radios and the value each writes into query.status. */
+/** The review-status radios and the value each writes into status. */
 const STATUS_FILTERS = [
   { id: '#statusNew', value: 'N', title: 'New' },
   { id: '#statusAcknowledged', value: 'A', title: 'Acknowledged' },

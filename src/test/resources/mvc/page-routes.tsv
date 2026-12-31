@@ -1736,4 +1736,7 @@
 /web/dashboard/display/ExportResults	POST	io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController#export	right:_demographic:r	-
 /web/dashboard/display/ICD9Description	GET	io.github.carlos_emr.carlos.dashboard.admin.DrilldownPatientsController#describeDiagnosis	right:_dxresearch:r	-
 /web/dashboard/display/sharedOutcomesDashboard	GET	io.github.carlos_emr.carlos.dashboard.display.gate.ViewSharedOutcomesDashboardController#show	right:_dashboardDisplay:r	view:/WEB-INF/jsp/web/dashboard/display/sharedOutcomesDashboard.jsp
-/web/inboxhub/Inboxhub	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.ManageInboxhubController#execute	right:_appointment.doctorLink:r	displayList=view:/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp displayPatients=view:/WEB-INF/jsp/web/inboxhub/InboxhubPatients.jsp displayView=view:/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp success=view:/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp
+/web/inboxhub/Inboxhub	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.InboxhubController#show	right:_appointment.doctorLink:r	view:/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp
+/web/inboxhub/InboxhubList	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.InboxhubController#showList	right:_appointment.doctorLink:r	view:/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp
+/web/inboxhub/InboxhubPatients	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.InboxhubController#showPatients	right:_appointment.doctorLink:r	view:/WEB-INF/jsp/web/inboxhub/InboxhubPatients.jsp
+/web/inboxhub/InboxhubView	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.InboxhubController#showPreview	right:_appointment.doctorLink:r	view:/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp

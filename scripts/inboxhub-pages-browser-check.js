@@ -28,10 +28,10 @@ async function check() {
         const tab = await browser.newPage();
         const errors = [];
         tab.on('pageerror', error => errors.push(error.message));
-        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" name="query.viewMode" value="false"><input name="query.status" value="N">
-            <input id="btnDoc" name="query.doc" type="checkbox" checked>
-            <input id="btnLab" name="query.lab" type="checkbox" checked>
-            <input id="btnHRM" name="query.hrm" type="checkbox" checked></form>
+        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" name="viewMode" value="false"><input name="status" value="N">
+            <input id="btnDoc" name="doc" type="checkbox" checked>
+            <input id="btnLab" name="lab" type="checkbox" checked>
+            <input id="btnHRM" name="hrm" type="checkbox" checked></form>
             <form id="lab"><input name="segmentID" value="202"><input name="labType" value="HL7"></form>
             <input id="totalDocsCount" value="45"><input id="totalLabsCount" value="205">
             <input id="totalHRMCount" value="45"><input id="totalResultsCount" value="295">
@@ -322,7 +322,7 @@ async function check() {
                     const results = Array.from({length: size}, (_, i) => row(type, i + 1)).join('');
                     searchProviderNo = 'A';
                     const field = document.createElement('input');
-                    field.name = 'query.searchProviderNo';
+                    field.name = 'searchProviderNo';
                     field.value = 'B';
                     inboxSearchForm.appendChild(field);
                     fetchInboxhubData();
@@ -332,7 +332,7 @@ async function check() {
                     const submit = HTMLFormElement.prototype.submit;
                     let requested;
                     HTMLFormElement.prototype.submit = function() {
-                        requested = new FormData(this).get('query.searchProviderNo');
+                        requested = new FormData(this).get('searchProviderNo');
                         fetchInboxhubData();
                         last().send(first(results));
                     };
@@ -354,7 +354,7 @@ async function check() {
         for (const opener of [false, true]) {
             for (const split of [false, true]) {
                 const result = await tab.evaluate(({opener, split}) => {
-                    document.querySelector('[name="query.status"]').value = '';
+                    document.querySelector('[name="status"]').value = '';
                     fetchInboxhubData();
                     const labs = row('HL7', 1) + (split ? '' : row('HL7', 2)) + row('HL7', 3);
                     last().send(first(labs));
@@ -403,7 +403,7 @@ async function check() {
         // totals. Widening back to All must restore counts for the other types.
         assert.deepEqual(await tab.evaluate(() => {
             toggleRapidReview(false);
-            document.querySelector('[name="query.status"]').value = 'N';
+            document.querySelector('[name="status"]').value = 'N';
             const docs = row('DOC', 1) + row('DOC', 2);
             const labs = row('HL7', 1) + row('HL7', 2) + row('HL7', 3);
             const reply = (rows, totals) => last().reply(first(rows)
@@ -435,7 +435,7 @@ async function check() {
             last().reply(first(row('DOC', 7)) + '<template data-inbox-page="1" data-has-more="true" data-totals="2,0,0,2"></template>');
             filterByType('ALL');
             const all = last().params;
-            return [doc.get('demographicFilter'), doc.get('typeFilter'), doc.has('query.doc'), doc.has('query.lab'),
+            return [doc.get('demographicFilter'), doc.get('typeFilter'), doc.has('doc'), doc.has('lab'),
                 all.get('demographicFilter'), all.get('typeFilter')];
         }), ['42', 'all', true, false, '42', 'all']);
 
@@ -471,7 +471,7 @@ async function check() {
                 const scope = () => {
                     const params = last().params;
                     return [params.get('demographicFilter'), params.get('typeFilter'),
-                        params.has('query.doc'), params.has('query.lab'), activeTypeFilter];
+                        params.has('doc'), params.has('lab'), activeTypeFilter];
                 };
                 fetchInboxhubDataByMode({checked: true});
                 const preview = scope();
@@ -491,7 +491,7 @@ async function check() {
             btnLab.checked = false;
             fetchInboxhubDataByMode({checked: true});
             const params = last().params;
-            return [params.get('demographicFilter'), params.get('typeFilter'), params.has('query.lab')];
+            return [params.get('demographicFilter'), params.get('typeFilter'), params.has('lab')];
         }), ['42', 'all', false]);
         assert.deepEqual(errors, []);
     } finally {

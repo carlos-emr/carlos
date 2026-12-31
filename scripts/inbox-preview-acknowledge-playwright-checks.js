@@ -32,7 +32,7 @@
  * that matter each observe the mechanism instead:
  *
  *   - NO RE-FETCH: the requests the page makes between the click and the card
- *     disappearing must include no displayInboxView/displayInboxList POST.
+ *     disappearing must include no InboxhubView/InboxhubList POST.
  *     That POST is the regression itself.
  *   - THE OTHER CARDS KEPT THEIR DOCUMENTS: a value is set on each surviving
  *     iframe's own window before the click and read back after. It survives if
@@ -64,7 +64,7 @@ const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 
 /* The Inboxhub AJAX endpoints. A hit on either between the click and the card
  * disappearing IS the re-fetch this check exists to catch. */
-const REFETCH_PATTERN = /Inboxhub\?method=displayInbox(View|List)/;
+const REFETCH_PATTERN = /Inboxhub(View|List)$/;
 
 /** Open the Inbox the way a clinician does: the schedule's own control. */
 async function openInbox(context, schedulePage, recorder, timeout) {

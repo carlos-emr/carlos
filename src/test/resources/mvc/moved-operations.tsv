@@ -620,3 +620,6 @@ old address	parameter=value	new address	old address	firewall
 /web/dashboard/display/BulkPatientAction	method=getICD9Description	/web/dashboard/display/ICD9Description	-	-
 /web/dashboard/display/BulkPatientAction	method=setPatientsInactive	/web/dashboard/display/BulkPatientSetInactive	-	-
 /web/dashboard/display/DrilldownDisplay	method=getDrilldownBySharedMetricSetName	/web/dashboard/display/DrilldownDisplayBySharedMetricSet	-	-
+/web/inboxhub/Inboxhub	method=displayInboxList	/web/inboxhub/InboxhubList	-	-
+/web/inboxhub/Inboxhub	method=displayInboxPatients	/web/inboxhub/InboxhubPatients	-	-
+/web/inboxhub/Inboxhub	method=displayInboxView	/web/inboxhub/InboxhubView	-	-

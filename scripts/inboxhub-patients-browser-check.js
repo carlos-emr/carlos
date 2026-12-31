@@ -38,8 +38,8 @@ async function checkPatients() {
             <button id="inbox-sidebar-toggle" onclick="toggleInboxSidebar()">Search</button>
             <div id="inbox-sidebar" style="display:none">
               <form id="inboxSearchForm" data-revoke-state='{"filter":"&demographicFilter=42&typeFilter=lab"}'>
-                <input id="btnViewMode" name="query.viewMode" value="false">
-                <input name="query.status" value="N">
+                <input id="btnViewMode" name="viewMode" value="false">
+                <input name="status" value="N">
                 <button type="button" id="search" onclick="fetchInboxhubData()">Search</button>
               </form>
               <div id="inboxhubPatientSidebar">
@@ -124,10 +124,10 @@ async function checkPatients() {
         assert.equal(await page.textContent('#patientNumDocs0'), '1');
 
         await page.click('[data-step="-1"]');
-        await page.fill('[name="query.status"]', 'A');
+        await page.fill('[name="status"]', 'A');
         await page.click('#search');
         assert.equal(await page.evaluate(() => requests[4].xhr.aborted), true);
-        assert.equal((await body(5)).get('query.status'), 'A');
+        assert.equal((await body(5)).get('status'), 'A');
         assert.equal((await body(5)).get('patientPage'), '1');
         await resolve(4, result(1, 200));
         assert.equal(await page.locator('#patient200hl7s').count(), 0);

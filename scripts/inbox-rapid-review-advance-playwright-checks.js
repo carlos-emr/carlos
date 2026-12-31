@@ -38,7 +38,7 @@
  *     The demo dataset carries one accession with over thirty versions, so a
  *     check that expected exactly one row to go would misread that filing as
  *     a disturbed list.
- *   - NO RE-FETCH: the list was fully loaded, so a displayInboxList POST
+ *   - NO RE-FETCH: the list was fully loaded, so a InboxhubList POST
  *     between the click and the advance would mean the in-place path has
  *     regressed as well.
  *
@@ -61,7 +61,7 @@ const { widenToAnyProvider } = require('./inbox-preview-acknowledge-playwright-c
 
 /* The Inboxhub AJAX endpoints. A hit on either between the acknowledgement and
  * the advance means the fully loaded list was re-fetched. */
-const REFETCH_PATTERN = /Inboxhub\?method=displayInbox(View|List)/;
+const REFETCH_PATTERN = /Inboxhub(View|List)$/;
 
 /** Open the Inbox the way a clinician does: the schedule's own control. */
 async function openInbox(context, schedulePage, recorder, timeout) {
