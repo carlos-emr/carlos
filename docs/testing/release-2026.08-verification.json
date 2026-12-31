@@ -14698,7 +14698,7 @@
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14708,11 +14708,11 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryController.java": {
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryControllerUnitTest.java"
       ],
       "checks": [
         "java-all"

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsController.java",
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryController.java",
   "kind": "floor",
   "floor": {
     "executableLines": 229,

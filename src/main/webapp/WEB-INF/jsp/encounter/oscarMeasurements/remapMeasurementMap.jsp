@@ -66,7 +66,7 @@
 </head>
 
 <body>
-<form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(param.outcome)}"
+<form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(outcome)}"
       method="post" name="CONFIG" action="RemapMeasurementMap">
     <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"> <input
         type="hidden" name="identifier" value="<carlos:encode value='<%= identifier %>' context="htmlAttribute"/>"> <input

@@ -5,7 +5,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementEntryController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -20,8 +20,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,7 +45,7 @@ class ProcessMeasurementsSubmissionJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(EctMeasurementsController.class, () -> newController(EctMeasurementsController.class))
+                .controller(MeasurementEntryController.class, () -> newController(MeasurementEntryController.class))
                 .grantRole("doctor", "x", security)
                 .start();
     }
@@ -67,10 +65,9 @@ class ProcessMeasurementsSubmissionJspIntegrationTest {
         request.getSession().setAttribute("user", "999998");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"/encounter/Measurements", "/encounter/Measurements2"})
-    void shouldStayOpenAndSayWhy_whenNothingWasEntered(String address) throws Exception {
-        Document page = server.open(address).post()
+    @Test
+    void shouldStayOpenAndSayWhy_whenNothingWasEntered() throws Exception {
+        Document page = server.open("/encounter/Measurements").post()
                 .parameter("demographicNo", "1001").parameter("numType", "1").parameter("inputValue-0", " ")
                 .render(ProcessMeasurementsSubmissionJspIntegrationTest::signIn).assertOk().document();
 

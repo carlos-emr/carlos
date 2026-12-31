@@ -54,11 +54,12 @@ For example, Spring accepts `/library/eforms/signatureControl.jsp` for installed
 `WEB-INF`. The [compatibility checks](architecture/mvc.md#preserve-the-contract-during-a-refactor) cover the
 rendered page, saved data and client response separately.
 
-Two special cases in the address list are worth noting.
+These cases in the address list are worth noting.
 
 | Address | Before | Now |
 |---|---|---|
 | `/administration/` | 404 | The administration page, as at `/administration` |
+| `/encounter/Measurements2`, `/encounter/oscarMeasurements/DeleteData2` | Second names of the addresses that save and delete measurements | 404. Use `/encounter/Measurements` and `/encounter/oscarMeasurements/DeleteData` |
 | `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
 
 ### Operations with an address of their own

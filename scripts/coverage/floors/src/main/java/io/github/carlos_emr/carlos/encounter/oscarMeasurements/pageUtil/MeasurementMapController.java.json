@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctRemoveMeasurementMapController.java",
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementMapController.java",
   "kind": "floor",
   "floor": {
     "executableLines": 33,

@@ -814,7 +814,7 @@ This ensures consistent behavior across all browser versions and configurations.
 ### Server-Side AJAX Detection Methods
 
 Beyond the three HTTP header-based filters above, several controllers use **query/form parameters** to detect AJAX requests:
-- `EctMeasurementsController` — checks `request.getParameter("ajax")` to return different JSP results
+- `MeasurementEntryController` — checks `request.getParameter("ajax")` to return different JSP results
 - `EctSaveEncounterController` — checks `submitMethod=ajax` parameter
 - `CaseManagementEntryController` — checks `ajax` parameter, returns `"issueList_ajax"` result
 - `CreateHl7LabLabelController` — checks `ajaxcall` parameter, besides the header

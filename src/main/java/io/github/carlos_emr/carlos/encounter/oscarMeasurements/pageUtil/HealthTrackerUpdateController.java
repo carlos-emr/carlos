@@ -75,7 +75,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * session can belong to a different visit of the same patient (#7486).
  *
  * <p><b>Privilege choice.</b> The gate is {@code _measurement w}, matching the
- * sibling {@link EctMeasurementsController} and the endpoint this replaces. The
+ * sibling {@link MeasurementEntryController} and the endpoint this replaces. The
  * Health Tracker page additionally hides its Save controls behind
  * {@code _flowsheet w}, but that is a UI affordance: what this endpoint writes is
  * measurement rows, so measurement-write is the privilege that governs it.

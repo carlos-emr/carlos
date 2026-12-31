@@ -104,7 +104,7 @@ The following findings also need separate changes.
 | The instruction parser reads a quantity with `Integer.parseInt` when it derives a duration from it | `prescript/util/RxUtil.java` |
 | Quantity text with grouped digits, a fraction or a range is still split at its first number ("1,000 mL" gives `Qty:1 ,000 mL`) | `prescript/util/RxUtil.java` |
 | Unused code that still has the old habit | `util/UtilMisc.java`, `integration/fhir/model/Immunization.java`, and `prescript/data/RxDrugData.java` `getStrengths` and `getStrengthsLists` (deprecated, no callers; they join DrugRef's strength text to its unit as sent) |
-| Out of scope, measurement text: range messages print bounds with `Double.toString` ("0.0") | `encounter/oscarMeasurements/pageUtil/EctMeasurementsController.java`, `encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java` |
+| Out of scope, measurement text: range messages print bounds with `Double.toString` ("0.0") | `encounter/oscarMeasurements/pageUtil/MeasurementEntryController.java`, `encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java` |
 
 ### Stored values
 

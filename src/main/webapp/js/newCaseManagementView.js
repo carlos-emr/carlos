@@ -6086,7 +6086,7 @@ function autoSave() {
             var target;
             try { target = new URL(url, window.location.href); } catch (invalid) { /* Refuse before posting. */ }
             if (!target || target.origin !== window.location.origin
-                    || (target.pathname !== ctx + '/encounter/Measurements' && target.pathname !== ctx + '/encounter/Measurements2')) {
+                    || target.pathname !== ctx + '/encounter/Measurements') {
                 releaseEditor();
                 throw new Error(draftSaveFailedMessage);
             }

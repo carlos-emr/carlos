@@ -1124,7 +1124,7 @@ async function run(s) {
       const deletion = new URLSearchParams({type: 'BP', demographicNo: d.patient, 'CSRF-TOKEN': token});
       deletion.append('deleteCheckbox', entered[d.label].bp);
       deletion.append('deleteCheckbox', entered[otherLabel].bp);
-      const refusedDelete = await context.request.post(h.appUrl(s.config.baseUrl, '/encounter/oscarMeasurements/DeleteData2'), {
+      const refusedDelete = await context.request.post(h.appUrl(s.config.baseUrl, '/encounter/oscarMeasurements/DeleteData'), {
         data: deletion.toString(), headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token},
         maxRedirects: 0, failOnStatusCode: false,
       });

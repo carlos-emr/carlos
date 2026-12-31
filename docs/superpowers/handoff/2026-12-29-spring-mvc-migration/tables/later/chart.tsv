@@ -5,3 +5,12 @@ CaseManagementEntry	*	body	S~<label for="issue-result-\d+">([^<]*)</label>~\1~	c
 CaseManagementEntry	*	body	s~<P><b>Search the Issue </b></P>(\s*)<input type="text" name="searString" />~<P><b><label for="issue-search">Search the Issue </label></b></P>\1<input type="text" id="issue-search" name="searString" />~	chart-1	the search prompt labels the search field
 CaseManagementEntry#issueAdd*	*	*	. && ^status 500->409$	chart-1	without the results of a search nothing is added, and the search page says so
 CaseManagementEntry#submitChangeDiagnosis*	*	*	. && ^status 200->4(?:00|09)$	chart-1	nothing ticked (400), or no results of a search (409): the search page says so
+# Dnew-chart-1, readings
+encounter/Measurements2|encounter/oscarMeasurements/DeleteData2	*	*	. && ^new 404 	Dnew-chart-1	the second names are gone; the plain names answer as they did
+encounter/oscarMeasurements/DeleteData	*	*	. && ^status 200->(?:302|400)$	Dnew-chart-1	the history of the type, or the refusal of a request without a patient
+encounter/oscarMeasurements/SetupDisplayHistory	*	*	. && ^status 200->400$	Dnew-chart-1	a history without a type
+# Dnew-chart-2, code mappings
+encounter/oscarMeasurements/RemoveMeasurementMap|encounter/oscarMeasurements/AddMeasurementMap	*	*	. && ^status 405->200$	Dnew-chart-2	a GET with the fields of a write shows the page
+encounter/oscarMeasurements/RemapMeasurementMap	*	*	. && ^status 200->400$	Dnew-chart-2	a replacement without one of its fields
+# Dnew-chart-3, follow-up measurement
+oscarMeasurement/AddShortMeasurement	*	*	. && ^status (?:200|403)->400$	Dnew-chart-3	without a type, a value or patients

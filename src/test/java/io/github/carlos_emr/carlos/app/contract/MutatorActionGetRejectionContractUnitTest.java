@@ -265,9 +265,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
                         "_demographic", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurementController",
-                        "_measurement", "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController",
                         "_edoc", "w"),
                 Arguments.of(
@@ -520,10 +517,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "w"),
                 // --- clinical measurements / flowsheets ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController",
-                        "_measurement",
-                        "w"),
                 // Health Tracker save endpoint. Unconditional: it rejects non-POST before
                 // it looks at any parameter, so the restored tracker page cannot be made
                 // to write measurements from a link or an image tag.
@@ -531,19 +524,10 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.HealthTrackerUpdateController",
                         "_measurement",
                         "w"),
-                // Measurement delete endpoint (DisplayHistory, newHistoryIndex, AddMeasurementData
-                // and the Health Tracker's fetch all POST to it). Unconditional: it 405s any
-                // non-POST before the privilege check and before any DAO lookup.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDeleteDataController",
-                        "_measurement",
-                        "d"),
                 // Customize Measurements writes (issue #3335). Every one is the target of a POST
                 // form
                 // and 405s any other method before its privilege check and before any DAO use; the
-                // pages that show those forms are separate GET routes (Setup*, View*). The two
-                // LOINC
-                // mapping actions render their own page on GET, so they are CONDITIONAL_MUTATORS.
+                // pages that show those forms are separate GET routes (Setup*, View*).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController",
                         "_admin.measurements",
@@ -1231,14 +1215,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Covered by
                     // EctSelectMeasurementGroupControllerUnitTest.
                     "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSelectMeasurementGroupController",
-                    // Customize Measurements ▸ Add / Remove-Remap Measurement Mapping: a GET
-                    // without write
-                    // parameters renders the page (and its Search); identifier+loinc_code (a
-                    // mapping) or id
-                    // (a removal/remap) is POST-only (issue #3335). Covered by
-                    // EctMeasurementMapWriteControllersUnitTest.
-                    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementMapController",
-                    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctRemoveMeasurementMapController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -1501,9 +1477,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
-                    // (EctMeasurementsController, HealthTrackerUpdateController and EctDeleteDataController
-                    // are covered by
-                    // the encounter.oscarMeasurements. entry in IN_SCOPE_PACKAGE_PREFIXES.)
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",

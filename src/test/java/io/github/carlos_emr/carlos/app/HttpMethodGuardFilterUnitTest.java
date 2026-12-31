@@ -1245,8 +1245,8 @@ class HttpMethodGuardFilterUnitTest {
     /**
      * Customize Measurements (issue #3335). The Setup* routes only load lists into the
      * session and render a form, so GET must reach them. AddMeasurementMap and
-     * RemoveMeasurementMap render their page on a GET without write parameters and reject a
-     * non-POST write themselves; the other write routes stay POST-only here.
+     * RemoveMeasurementMap show their page on GET and write on POST; the other write routes
+     * stay POST-only here.
      */
     @Nested
     @DisplayName("Customize Measurements routes")

@@ -43,7 +43,7 @@
 
     </head>
     <body>
-    <form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(param.outcome)}"
+    <form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(outcome)}"
       method="post" name="LOINC" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/oscarMeasurements/NewMeasurementMap"><input
             type="hidden" name="identifier" value="">
         <table style="width:100%">

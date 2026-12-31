@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctDeleteDataController.java",
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementHistoryController.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 58,
+    "executableLines": 36,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "61a4d70ad2e3d0ccddea5a2e7800455ed639e03a"
+    "sourceBlob": "9380b58e5239899110fd81a93bc904692d1f0ba5"
   },
   "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

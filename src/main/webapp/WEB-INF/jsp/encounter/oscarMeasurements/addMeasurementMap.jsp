@@ -80,7 +80,7 @@
         }
 
 
-        <%String outcome = request.getParameter("outcome");
+        <%String outcome = (String) request.getAttribute("outcome");
         if (outcome != null){
             if (outcome.equals("success")){
                 %>
