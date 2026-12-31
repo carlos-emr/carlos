@@ -1556,7 +1556,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
         }
 
-        LoginInfoBean entry = (LoginInfoBean) LoginList.getLoginListInstance().get(WAN_ADDRESS);
+        LoginInfoBean entry = LoginList.getLoginListInstance().get(WAN_ADDRESS);
         assertThat(entry).isNotNull();
         assertThat(entry.getTimes()).as("still the two password failures").isEqualTo(2);
         assertThat(entry.getPending()).as("the code check's slot is released").isZero();

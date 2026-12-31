@@ -28,6 +28,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
@@ -84,6 +85,11 @@ public final class RestCsrfRequestFilter implements RestRequestFilter {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
+    // Match the route suffix in either pathInfo or the full request URI, without scanning
+    // the context path with a greedy wildcard.
+    private static final Pattern ATTACHMENT_ROUTE =
+            Pattern.compile("/consults/getEReferAttachments(?:\\.[a-zA-Z0-9]++)?/?\\z");
+
     private static final String HEADER_ORIGIN = "Origin";
     private static final String HEADER_REFERER = "Referer";
     private static final String HEADER_SEC_FETCH_SITE = "Sec-Fetch-Site";
@@ -103,7 +109,7 @@ public final class RestCsrfRequestFilter implements RestRequestFilter {
         String path = httpRequest.getPathInfo();
         if (path == null) path = httpRequest.getRequestURI();
         boolean consumesAttachments = ("GET".equals(method) || "HEAD".equals(method))
-                && path != null && path.matches(".*/consults/getEReferAttachments(?:[.][a-zA-Z0-9]+)?/?");
+                && path != null && ATTACHMENT_ROUTE.matcher(path).find();
         if (!isStateChangingMethod(method) && !consumesAttachments) {
             return httpRequest;
         }

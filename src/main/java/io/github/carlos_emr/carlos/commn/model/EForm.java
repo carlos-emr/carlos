@@ -27,6 +27,7 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.TimeOfDay;
 
 import jakarta.persistence.*;
@@ -169,7 +170,7 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
         }
         var document = org.jsoup.parser.Parser.htmlParser().setTrackPosition(true).parseInput(html, "");
         var tokens = document.select("input[name]").stream()
-                .filter(input -> "CSRF-TOKEN".equalsIgnoreCase(input.attr("name").trim()))
+                .filter(input -> AsciiStrings.equalsIgnoreCase("CSRF-TOKEN", input.attr("name").trim()))
                 .map(org.jsoup.nodes.Node::sourceRange)
                 .sorted(java.util.Comparator.comparingInt(range -> range.start().pos()))
                 .toList();
