@@ -183,6 +183,17 @@ class MailboxPagesIntegrationTest {
                 .containsExactly("User Name:", "New Password:", "Confirm Password:");
     }
 
+    /** What the handler does is checked by scripts/enter-key-sends-no-claims.test.js. */
+    @Test
+    void shouldCatchTheEnterKeyOnEveryBox_beforeItPressesAButton() throws Exception {
+        MailboxPage shown = list(new ResourceFilterForm("000123", null, null, 1), sent(1, ResourceStatus.UPLOADED));
+
+        assertThat(tab("Upload", Map.of("tab", "upload", "files", List.of(file("FAKE-1.txt")))).select("[type=checkbox]"))
+                .isNotEmpty().allMatch(box -> box.closest("[onkeydown]") != null);
+        assertThat(tab("Sent", Map.of("tab", "sent", "sentPage", shown)).select("[type=checkbox]"))
+                .isNotEmpty().allMatch(box -> box.closest("[onkeydown]") != null);
+    }
+
     @Test
     void shouldNameTheFiles_inTheLanguageOfTheBrowser() throws Exception {
         MailboxPage shown = list(new ResourceFilterForm("000123", null, null, 1), sent(1, ResourceStatus.DOWNLOADABLE));

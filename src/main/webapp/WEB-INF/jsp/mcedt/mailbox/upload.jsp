@@ -47,8 +47,10 @@
     }
 </script>
 <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
+<%-- Enter on a box would press Submit, which sends the ticked files to the Ministry. --%>
 <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/uploadAndSubmitToMcedt" method="post"
-      id="formUpload" onsubmit="listPicked();">
+      id="formUpload" onsubmit="listPicked();"
+      onkeydown="if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !['submit', 'button', 'image', 'reset', 'file'].includes(event.target.type)) event.preventDefault();">
     <input type="hidden" id="fileName" name="fileName" value=""/>
     <input type="hidden" id="resourceType" name="resourceType" value=""/>
     * You may select a maximum of 5 files at a time to upload to MC-EDT

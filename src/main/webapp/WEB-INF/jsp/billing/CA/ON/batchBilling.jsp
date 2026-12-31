@@ -126,7 +126,10 @@
             </div>
     </div><!--row well-->
 
-    <div class="row">
+    <%-- Enter in the date or on a box would press Generate, which bills the ticked rows. The form element ends with the
+         part above, so this part listens. --%>
+    <div class="row"
+         onkeydown="if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !['submit', 'button', 'image', 'reset', 'file'].includes(event.target.type)) event.preventDefault();">
 
         <c:choose>
         <c:when test="${batchModel.rowsAvailable}">

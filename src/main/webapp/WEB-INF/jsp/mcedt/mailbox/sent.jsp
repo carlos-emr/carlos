@@ -101,8 +101,10 @@
 <br/>** Only files with upload status can be deleted or submitted from/to MC-EDT.
 <c:choose>
     <c:when test="${not empty sentPage.files}">
+        <%-- Enter on a box would press Delete Selected. The boxes are not inside their form, so the table listens. --%>
         <table class="table scrollable whiteBox" width="100%" border="0" cellspacing="0" cellpadding="5"
-               style="margin:5px 0 15px;">
+               style="margin:5px 0 15px;"
+               onkeydown="if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !['submit', 'button', 'image', 'reset', 'file'].includes(event.target.type)) event.preventDefault();">
             <thead>
             <tr class="greenBox">
                 <th>Select</th>
