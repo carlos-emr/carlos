@@ -184,6 +184,19 @@ class ScheduleWorkspaceStatusControllerUnitTest {
     }
 
     @Test
+    @DisplayName("the number of the visit is read like every number of a form")
+    void shouldReadTheAppointmentNumber_withLeadingZeros() throws Exception {
+        grant(security, "_appointment", "w");
+        request.setParameter("appointmentNo", "0042");
+        when(transitions.transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION), any()))
+                .thenReturn(new TransitionResult(SELF, "T"));
+
+        answer();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
     @DisplayName("a transition answers 200 with the stored provider and status, never cached or sniffed")
     void shouldAnswerStoredStatus_whenTransitionSucceeds() throws Exception {
         grant(security, "_appointment", "w");
