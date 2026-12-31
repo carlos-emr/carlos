@@ -78,9 +78,10 @@ class FormSubmissionGuardWiringRegressionTest {
                 "FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_CREATE, demo)", "<% } %>");
     }
 
-    @Test
-    void shouldSendTheTokenOfTheReview_inTheOntarioBillReview() throws IOException {
-        String review = read(JSP.resolve(Path.of("billing", "CA", "ON", "billingONReview.jsp")));
+    @ParameterizedTest
+    @ValueSource(strings = {"billingONReview.jsp", "billingShortcutPg2.jsp"})
+    void shouldSendTheTokenOfTheReview_inEachOntarioBill(String page) throws IOException {
+        String review = read(JSP.resolve(Path.of("billing", "CA", "ON", page)));
 
         assertThat(review).contains("name=\"" + FormSubmissionGuard.PARAMETER + "\" value=\"<carlos:encode value='${formSubmissionToken}'");
     }
@@ -90,6 +91,8 @@ class FormSubmissionGuardWiringRegressionTest {
             "/appointment/AddRecord",
             "/appointment/appointmentgrouprecords",
             "/billing/CA/ON/BillingONSave",
+            "/billing/CA/ON/BillingShortcutPg2Save",
+            "/billing/CA/ON/BillingShortcutPg2SaveAndBack",
             "/billing/CA/ON/Add3rdPartyPayment",
             "/demographic/DemographicAddRecord",
             "/admin/ProviderAddARecord",

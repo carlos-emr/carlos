@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -53,6 +54,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -146,7 +148,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
         MockHttpServletRequest request = baseRequest("3");
 
-        service.save(request, PROVIDER);
+        service.save(request, PROVIDER, null);
 
         ArgumentCaptor<List<BillingServiceLine>> lines = ArgumentCaptor.forClass(List.class);
         verify(submissionService).getHospitalSubmission(any(), eq("2026-04-02"), eq("45.00"), lines.capture());
@@ -178,7 +180,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-07-15")))
                 .thenReturn(List.of(july));
 
-        service.save(request, PROVIDER);
+        service.save(request, PROVIDER, null);
 
         ArgumentCaptor<List<BillingServiceLine>> lines = ArgumentCaptor.forClass(List.class);
         verify(submissionService).getHospitalSubmission(any(), eq("2026-06-15"), eq("120.00"), lines.capture());
@@ -221,7 +223,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_visittype", "00| Clinic");
         request.setParameter("dxCode", "401");
 
-        service.save(request, PROVIDER);
+        service.save(request, PROVIDER, null);
 
         ArgumentCaptor<BillingDetail> details = ArgumentCaptor.forClass(BillingDetail.class);
         verify(billingDetailDao, org.mockito.Mockito.times(3)).persist(details.capture());
@@ -268,12 +270,27 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldTellTheClaimOfTheConfirmation_beforeTheBillIsPriced() {
+        MockHttpSession session = new MockHttpSession();
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BILLING_ON_HOSPITAL_SAVE, "42");
+        FormSubmissionGuard.Claim claim = FormSubmissionGuard.attempt(session, token,
+                FormSubmissionGuard.Scope.BILLING_ON_HOSPITAL_SAVE, "42", 0).claim();
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "unused");
+
+        assertThatThrownBy(() -> service.save(request, PROVIDER, claim)).isInstanceOf(BillingValidationException.class);
+
+        // This test has no transaction, so the claim knows that a save began, not how it ended.
+        assertThat(claim.canRetry()).isFalse();
+    }
+
+    @Test
     void shouldRefuseTheSave_whenNoServiceDateCanBeBilled() {
         // Once skipped, which saved no claim yet reported "Billing records were added" (#7300).
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("billDate", "unused");
 
-        assertThatThrownBy(() -> service.save(request, PROVIDER))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .extracting(refused -> ((BillingValidationException) refused).publicReason())
                 .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
@@ -292,7 +309,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-06-15")))
                 .thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.save(request, PROVIDER))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("whole number from 1 to 99");
         verify(submissionService, never()).getHospitalSubmission(any(), eq("2026-07-15"), any(), any());
@@ -326,7 +343,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", "100");
 
-        assertThatThrownBy(() -> service.save(request, PROVIDER))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("whole number from 1 to 99");
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
@@ -339,7 +356,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", "0");
 
-        assertThatThrownBy(() -> service.save(request, PROVIDER))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class);
         verify(billingDao, never()).persist(any());
     }
@@ -467,7 +484,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = tickE409A(baseRequest("1"), "1");
         request.setParameter("rulePerc", "onlyAboveCode");
 
-        assertThatThrownBy(() -> service.save(request, PROVIDER))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOfSatisfying(BillingValidationException.class, refused -> assertThat(refused.publicReason())
                         .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED));
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
@@ -541,7 +558,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_billtype", "PAT | Bill Patient");
         request.setParameter("serviceUnit0", "x");
 
-        assertThatThrownBy(() -> service.save(request, PROVIDER))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessage(BillingShortcutPg2Service.UNIT_NUMBER_SAVE_REJECTED);
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());

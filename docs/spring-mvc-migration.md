@@ -158,6 +158,7 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-5 | When one service of a third-party invoice had a fee that is no number, the payments window was a failure page. A payment for a service that somebody had removed in the meantime was dropped, and the rest was recorded without a word | The window opens and marks that row with "Amount unreadable". The payment is refused, says why, and nothing is recorded |
 | Dnew-on-billing-6 | In batch billing a service date that could not be read led to a failure page, and the ticks were lost. The date `2026-02-30` was billed as 2 March | The page comes back with the reason and with the ticks. A date that does not exist is refused |
 | Dnew-on-billing-7 | A user who may bill but has no right to the disease registry got an empty page instead of the review of an Ontario bill, and could not save it. The shipped receptionist is such a user | The review comes without the boxes of the registry, and the bill can be saved |
+| Dnew-on-billing-8 | A double click on "Save" of the Ontario hospital bill stored its claims twice | They are stored once |
 
 ### Administrators and packagers
 

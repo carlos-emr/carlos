@@ -170,7 +170,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
                                                                           String fees, String charges) {
             MockHttpServletRequest request = bill(calendar(days), "X729A", "2");
 
-            BillingShortcutPg2ViewModel model = service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             String[] day = days.split(" ");
             String[] fee = fees.split(" ");
@@ -185,7 +185,6 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             assertThat(lines.getAllValues()).as(scenario)
                     .extracting(claim -> claim.getFirst().code() + " " + claim.getFirst().unit() + " x " + claim.getFirst().price())
                     .containsExactly("X729A 2 x " + fee[0], "X729A 2 x " + fee[1]);
-            assertThat(model.isSaveRefused()).isFalse();
         }
 
         @Test
@@ -193,7 +192,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("isNewONbilling", "false");
             MockHttpServletRequest request = legacyBill(calendar("2026-11-08 2026-11-02"), "X729A", "2");
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<Billing> claims = ArgumentCaptor.forClass(Billing.class);
             verify(billingDao, times(2)).persist(claims.capture());
@@ -248,7 +247,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
             // The service's class-level transaction rolls back on this throw, so no claim of the
             // bill stays behind, and the page never reports a bill that was not saved.
-            assertThatThrownBy(() -> service.save(request, PROVIDER))
+            assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                     .isInstanceOf(BillingValidationException.class)
                     .hasMessage("Bill save rolled back: a hospital claim header was not written");
             verify(submissionService, times(1)).addBillingRecord(any());
@@ -329,7 +328,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = bill(calendar("2026-11-10 2026-11-07"), "X730A", "2", "X731A", "1");
             assertThat(service.review(request).isSaveRefused()).isFalse();
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             InOrder saves = inOrder(submissionService);
             saves.verify(submissionService).getHospitalSubmission(any(), eq("2026-11-10"), eq("22.45"), any());
@@ -344,7 +343,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             assertThat(review.getCombinedMsgs()).doesNotContain("Error");
             assertThat(review.isSaveRefused()).isFalse();
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("11.11"), lines.capture());
@@ -440,7 +439,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             // Row 4 (serviceDate3) is not posted at all; row 5 has no unit, which bills one.
             request.setParameter("serviceDate4", "X731A");
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("58.01"), lines.capture());
@@ -464,7 +463,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
                     .doesNotContain("99.99");
             assertThat(review.isSaveRefused()).isFalse();
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             String[] day = days.split(" ");
             InOrder saves = inOrder(submissionService);
@@ -521,7 +520,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldBillOneUnit_whenTheTickedCodeHasNoCount(String unit) {
             MockHttpServletRequest request = tick(bill(calendar("2026-11-08")), "X731A", unit);
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("11.11"), lines.capture());
@@ -533,7 +532,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldBillTheCodeInCapitals_whenTheGridNamesItInLowerCase() {
             MockHttpServletRequest request = tick(bill(calendar("2026-11-08")), "x729a", "3");
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("70.35"), lines.capture());
@@ -684,7 +683,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1");
             assertThat(service.review(request).isSaveRefused()).isFalse();
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("30.00"), lines.capture());
@@ -717,7 +716,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             when(billingServiceDao.findByServiceCodeAndLatestDate(eq("X735A"), any())).thenReturn(found);
             MockHttpServletRequest request = bill(calendar("2026-11-04"), "X735A", "1");
 
-            service.save(request, PROVIDER);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("12.00"), lines.capture());
@@ -849,7 +848,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertRefusedUnpriced(MockHttpServletRequest request) {
-        assertThatThrownBy(() -> service.save(request, PROVIDER))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOfSatisfying(BillingValidationException.class,
                         refused -> assertThat(refused.publicReason()).isEqualTo(PublicReason.HOSPITAL_DATE_NOT_PRICED));
     }

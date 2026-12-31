@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,6 +78,15 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 @Transactional
 public class BillingShortcutPg2Service {
+
+    private static final String PROVIDER_PARAMETER = "xml_provider";
+    private static final String PATIENT_PARAMETER = "demographic_no";
+    private static final String CLINIC_NO = "clinic_no";
+    private static final String REFERRAL_CODE_PARAMETER = "referralCode";
+    private static final String ALL_CODES_ABOVE = "allAboveCode";
+    private static final String SERVICE_CODE_ERROR = "service code ";
+    private static final String ROW_END = "</td></tr>";
+
     private static final String BILL_TYPE_PARAMETER = "xml_billtype";
     /** A service date as page 1's calendar writes it. */
     private static final Pattern SERVICE_DAY = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
@@ -120,18 +130,22 @@ public class BillingShortcutPg2Service {
 
     /** The confirmation of a hospital bill: what each service date costs, and what refuses the bill. Writes nothing. */
     public BillingShortcutPg2ViewModel review(HttpServletRequest request) {
-        return confirmation(request, providerDao.getProvider(request.getParameter("xml_provider")),
-                loadDemographic(request.getParameter("demographic_no")), priceDates(request));
+        return confirmation(request, providerDao.getProvider(request.getParameter(PROVIDER_PARAMETER)),
+                loadDemographic(request.getParameter(PATIENT_PARAMETER)), priceDates(request));
     }
 
     /**
      * Saves one claim for each service date.
      *
      * @param providerNo who saves the bill
-     * @return the confirmation of the claims that were saved
+     * @param claim      the claim on the confirmation, so that it can be sent again only if the transaction was rolled back;
+     *                   {@code null} without one
      * @throws BillingValidationException if a date cannot be billed; nothing was saved
      */
-    public BillingShortcutPg2ViewModel save(HttpServletRequest request, String providerNo) {
+    public void save(HttpServletRequest request, String providerNo, FormSubmissionGuard.Claim claim) {
+        if (claim != null) {
+            claim.storageStarted();
+        }
         // The confirmation offers no Save while it names an error, so these refuse a stale or replayed save.
         Review review = priceDates(request);
         if (review.unitRefused) {
@@ -142,10 +156,8 @@ public class BillingShortcutPg2Service {
         if (!review.errors.isEmpty()) {
             throw new BillingValidationException(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
         }
-        Provider provider = providerDao.getProvider(request.getParameter("xml_provider"));
-        DemoContext patient = loadDemographic(request.getParameter("demographic_no"));
-        persistBills(request, review.claims, patient, provider, providerNo);
-        return confirmation(request, provider, patient, review);
+        Provider provider = providerDao.getProvider(request.getParameter(PROVIDER_PARAMETER));
+        persistBills(request, review.claims, loadDemographic(request.getParameter(PATIENT_PARAMETER)), provider, providerNo);
     }
 
     private BillingShortcutPg2ViewModel confirmation(HttpServletRequest request, Provider provider, DemoContext patient,
@@ -217,7 +229,7 @@ public class BillingShortcutPg2Service {
         StringBuilder html = new StringBuilder();
         BigDecimal total = new BigDecimal("0.00");
         for (DatedClaim claim : review.claims) {
-            html.append("<tr><td colspan='2'>Calculation for ").append(claim.serviceDate()).append("</td></tr>")
+            html.append("<tr><td colspan='2'>Calculation for ").append(claim.serviceDate()).append(ROW_END)
                     .append(claim.calc().rowsHtml)
                     .append(totalRow("Total for " + claim.serviceDate() + ": ", claim.calc().total));
             total = total.add(claim.calc().amount);
@@ -247,7 +259,7 @@ public class BillingShortcutPg2Service {
     }
 
     private static String totalRow(String label, String total) {
-        return "<tr><td align='right' colspan='2'>" + label + total + "</td></tr>";
+        return "<tr><td align='right' colspan='2'>" + label + total + ROW_END;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -342,7 +354,7 @@ public class BillingShortcutPg2Service {
         Object beanObj = request.getSession().getAttribute("providerBean"); // NOSONAR javabugs:S2259 - getSession() never returns null
         providerBean = (beanObj instanceof java.util.Properties) ? (java.util.Properties) beanObj : new java.util.Properties();
 
-        String xmlProvider = nullToEmpty(request.getParameter("xml_provider"));
+        String xmlProvider = nullToEmpty(request.getParameter(PROVIDER_PARAMETER));
         String assgProviderNo = nullToEmpty(request.getParameter("assgProvider_no"));
 
         b.billingProviderLabel(providerBean.getProperty(xmlProvider, ""));
@@ -358,7 +370,7 @@ public class BillingShortcutPg2Service {
         // codes that match the clinic prefix as N/A.
         String sliCode = BillingOnRequestParameters.sliLabel(request.getParameter("xml_slicode"));
         String clinicNoTrim = io.github.carlos_emr.CarlosProperties.getInstance()
-                .getProperty("clinic_no", "").trim();
+                .getProperty(CLINIC_NO, "").trim();
         boolean sliNotApplicable = isSliNotApplicable(sliCode, clinicNoTrim);
         b.sliCode(sliCode).sliNotApplicable(sliNotApplicable);
 
@@ -367,7 +379,7 @@ public class BillingShortcutPg2Service {
         b.dxCode(nullToEmpty(request.getParameter("dxCode")));
         b.rulePerc(nullToEmpty(request.getParameter("rulePerc")));
         b.referralDocName(nullToEmpty(request.getParameter("referralDocName")));
-        b.referralCodeParam(nullToEmpty(request.getParameter("referralCode")));
+        b.referralCodeParam(nullToEmpty(request.getParameter(REFERRAL_CODE_PARAMETER)));
 
         // billDate may contain a newline-separated list of dates (multi-row
         // billing). Each line is HTML-encoded and joined with <br> so the JSP
@@ -394,6 +406,10 @@ public class BillingShortcutPg2Service {
         Enumeration<String> en = request.getParameterNames();
         while (en.hasMoreElements()) {
             String name = en.nextElement();
+            // The page has a token of its own; one of another page must not stand beside it.
+            if (FormSubmissionGuard.PARAMETER.equals(name)) {
+                continue;
+            }
             String v = request.getParameter(name);
             echoes.put(name, v == null ? "" : v);
         }
@@ -434,7 +450,7 @@ public class BillingShortcutPg2Service {
         StringBuilder unpricedRows = new StringBuilder();
 
         String rulePerc = request.getParameter("rulePerc");
-        if (rulePerc == null) rulePerc = "allAboveCode";
+        if (rulePerc == null) rulePerc = ALL_CODES_ABOVE;
         int rulePercLabelNum = -1;
 
         String[] billrec = new String[]{"", "", "", "", ""};
@@ -460,7 +476,7 @@ public class BillingShortcutPg2Service {
             if (isFeeLine(fee)) {
                 lines.add(new BillingServiceLine(billrec[i], fee.getDescription(), billrecunit[i], fee.getValue()));
             } else {
-                if (!"allAboveCode".equals(rulePerc) && rulePercLabelNum == -1) {
+                if (!ALL_CODES_ABOVE.equals(rulePerc) && rulePercLabelNum == -1) {
                     rulePercLabelNum = (i - 1 == -1) ? 0 : i - 1;
                 }
                 percentageRows.add(new PercentageCodeRow(billrec[i], fee.getPercentage(), billrecunit[i],
@@ -500,7 +516,7 @@ public class BillingShortcutPg2Service {
         // code ticked in the list has no row among them, so when every percentage code is ticked there
         // is nothing to take it of. Refuse it rather than guess: a premium may be paid only on some of
         // the bill's codes, so the biller says which ones it covers.
-        if (!"allAboveCode".equals(rulePerc) && rulePercLabelNum == -1 && !percentageRows.isEmpty()) {
+        if (!ALL_CODES_ABOVE.equals(rulePerc) && rulePercLabelNum == -1 && !percentageRows.isEmpty()) {
             for (PercentageCodeRow row : percentageRows) {
                 String shown = SafeEncode.forHtml(row.code());
                 result.errors.add(errorLine("percentage code " + shown + " is ticked in the code list, so Cal.% mode"
@@ -565,10 +581,10 @@ public class BillingShortcutPg2Service {
                     .append(" (").append(Math.round(unit.floatValue())).append(")</td>")
                     .append("<td align='right'>").append(i == 0 ? "" : " + ")
                     .append(price).append(" x ").append(unit).append(" = ")
-                    .append(bdTotal).append("</td></tr>");
+                    .append(bdTotal).append(ROW_END);
         }
 
-        if ("allAboveCode".equals(rulePerc)) {
+        if (ALL_CODES_ABOVE.equals(rulePerc)) {
             bdPercBase = bdTotal;
         }
         BigDecimal[] bdPercs = new BigDecimal[size];
@@ -580,14 +596,14 @@ public class BillingShortcutPg2Service {
                     .append(SafeEncode.forHtml(row.code()))
                     .append(" (1)</td><td align='right'>Percentage : ")
                     .append(bdPercBase).append(" x ").append(perc).append(" = ")
-                    .append(bdPerc).append("</td></tr>");
+                    .append(bdPerc).append(ROW_END);
             if (aLimits[idx3]) {
                 bdPerc = bdPerc.min(BillingMoney.amount(aMaxFee[idx3]));
                 bdPerc = bdPerc.max(BillingMoney.amount(aMinFee[idx3]));
                 msg.append("<tr bgcolor='ivory'><td align='right' colspan='2'>Adjust to (")
                         .append(SafeEncode.forHtml(aMinFee[idx3])).append(", ")
                         .append(SafeEncode.forHtml(aMaxFee[idx3])).append("): </td>")
-                        .append("<td align='right'>").append(bdPerc).append("</td></tr>");
+                        .append("<td align='right'>").append(bdPerc).append(ROW_END);
             }
             bdTotal = bdTotal.add(bdPerc);
             bdPercs[idx3] = bdPerc;
@@ -629,7 +645,7 @@ public class BillingShortcutPg2Service {
             // No fee in force on this date, as before a code's first fee: the claim cannot be
             // priced, so refuse it rather than save it without the code (#7300). A stored fee of
             // 0.00 is a fee, and is billed as one.
-            result.errors.add(errorLine("service code " + shown + " has no fee on " + serviceDate
+            result.errors.add(errorLine(SERVICE_CODE_ERROR + shown + " has no fee on " + serviceDate
                     + ". Use Back to Edit to change the date or the code; an administrator can add the fee."));
             unpricedRows.append(unpricedRow(shown, "No fee on " + serviceDate));
             return null;
@@ -640,7 +656,7 @@ public class BillingShortcutPg2Service {
             String ended = fee.getTerminationDate() == null
                     ? "its fee has no termination date, which an administrator can set"
                     : "its fee's termination date is " + ConversionUtils.toDateString(fee.getTerminationDate());
-            result.errors.add(errorLine("service code " + shown + " is not billable on " + serviceDate + ": "
+            result.errors.add(errorLine(SERVICE_CODE_ERROR + shown + " is not billable on " + serviceDate + ": "
                     + ended + ". Use Back to Edit to change the date or the code."));
             unpricedRows.append(unpricedRow(shown, "Not billable on " + serviceDate));
             return null;
@@ -650,7 +666,7 @@ public class BillingShortcutPg2Service {
             // The fee form lets an administrator leave a code's fee blank, or type one that is not a
             // number; such a code failed the page, without naming it.
             String stored = feeLine ? "fee" : "percentage";
-            result.errors.add(errorLine("service code " + shown + " has no fee on " + serviceDate + ": its stored "
+            result.errors.add(errorLine(SERVICE_CODE_ERROR + shown + " has no fee on " + serviceDate + ": its stored "
                     + stored + " is not a number. Use Back to Edit to change the date or the code; an administrator"
                     + " can correct the " + stored + "."));
             unpricedRows.append(unpricedRow(shown, "No fee on " + serviceDate));
@@ -699,7 +715,7 @@ public class BillingShortcutPg2Service {
     /** A red review row for a code that cannot be billed; {@code code} must already be encoded. */
     private static String unpricedRow(String code, String reason) {
         return "<tr bgcolor='#FFDDDD'><td align='right' width='20%'>" + code + "</td><td align='right'>"
-                + reason + "</td></tr>";
+                + reason + ROW_END;
     }
 
     /**
@@ -745,9 +761,9 @@ public class BillingShortcutPg2Service {
         // clinic_no=0 / appointment_no=0 — orphan rows that contaminate
         // downstream reports. Throw, so that the operator gets the validation
         // page.
-        b.setClinicNo(parseRequiredInt("clinic_no", request.getParameter("clinic_no")));
-        b.setDemographicNo(parseRequiredInt("demographic_no", request.getParameter("demographic_no")));
-        b.setProviderNo(request.getParameter("xml_provider"));
+        b.setClinicNo(parseRequiredInt(CLINIC_NO, request.getParameter(CLINIC_NO)));
+        b.setDemographicNo(parseRequiredInt(PATIENT_PARAMETER, request.getParameter(PATIENT_PARAMETER)));
+        b.setProviderNo(request.getParameter(PROVIDER_PARAMETER));
         b.setAppointmentNo(parseRequiredInt("appointment_no", request.getParameter("appointment_no")));
         b.setOrganizationSpecCode(request.getParameter("ohip_version"));
         b.setDemographicName(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.requiredName(request));
@@ -810,9 +826,9 @@ public class BillingShortcutPg2Service {
 
     private String buildContent(HttpServletRequest request, DemoContext demo) {
         String content = "";
-        String referralCode = (request.getParameter("referralCode") != null
-                && request.getParameter("referralCode").length() == 6)
-                ? request.getParameter("referralCode") : null;
+        String referralCode = (request.getParameter(REFERRAL_CODE_PARAMETER) != null
+                && request.getParameter(REFERRAL_CODE_PARAMETER).length() == 6)
+                ? request.getParameter(REFERRAL_CODE_PARAMETER) : null;
         if (referralCode != null) {
             content += "<xml_referral>checked</xml_referral>";
             content += "<rdohip>" + referralCode + "</rdohip>";

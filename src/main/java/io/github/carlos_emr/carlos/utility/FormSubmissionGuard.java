@@ -96,6 +96,8 @@ public final class FormSubmissionGuard {
         APPOINTMENT_GROUP,
         /** The Ontario bill review page: Save, Save &amp; Add Another, Save &amp; Print and Settle &amp; Print. */
         BILLING_ON_SAVE,
+        /** The confirmation of the Ontario hospital bill: Save, and Save and Back. */
+        BILLING_ON_HOSPITAL_SAVE,
         /**
          * {@code billing/CA/ON/billingON3rdPaymentsSave} from the Ontario invoice's payments window (Save, and
          * Save &amp; settle), bound to the invoice number.

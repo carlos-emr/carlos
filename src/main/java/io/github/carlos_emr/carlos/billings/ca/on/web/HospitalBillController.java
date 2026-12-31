@@ -22,8 +22,11 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -36,6 +39,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -46,6 +50,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @Controller
 public class HospitalBillController {
+
+    private static final String PATIENT_PARAMETER = "demographic_no";
+    private static final String CONFIRMATION = "billing/CA/ON/billingShortcutPg2";
 
     private final BillingShortcutPg1ViewModelAssembler form;
     private final BillingShortcutPg2Service bills;
@@ -68,7 +75,10 @@ public class HospitalBillController {
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String review(HttpServletRequest request, Model model) {
         model.addAttribute("shortcutPg2Model", bills.review(request));
-        return "billing/CA/ON/billingShortcutPg2";
+        // Each rendering of the confirmation saves one bill, whichever of its buttons is pressed (#4225).
+        model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.BILLING_ON_HOSPITAL_SAVE, request.getParameter(PATIENT_PARAMETER)));
+        return CONFIRMATION;
     }
 
     /**
@@ -77,18 +87,49 @@ public class HospitalBillController {
      */
     @PostMapping(value = "/billing/CA/ON/BillingShortcutPg2Save", params = {"!button", "!submit"})
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String save(HttpServletRequest request, LoggedInInfo user, Model model) {
-        model.addAttribute("shortcutPg2Model", bills.save(request, user.getLoggedInProviderNo()));
-        model.addAttribute("hospitalBillSaved", true);
-        return "billing/CA/ON/billingShortcutPg2";
+    public String save(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
+        return saveOnce(request, response, user, () -> {
+            model.addAttribute("shortcutPg2Model", bills.review(request));
+            model.addAttribute("hospitalBillSaved", true);
+            return CONFIRMATION;
+        });
     }
 
     /** Saves a claim for each service date and goes back to the first page, for the next bill of the patient. */
     @PostMapping("/billing/CA/ON/BillingShortcutPg2SaveAndBack")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String saveAndGoBack(HttpServletRequest request, LoggedInInfo user) {
-        bills.save(request, user.getLoggedInProviderNo());
-        return "redirect:" + nextBill(request.getParameter("demographic_no"), user);
+    public String saveAndGoBack(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user) {
+        return saveOnce(request, response, user, () -> "redirect:" + nextBill(request.getParameter(PATIENT_PARAMETER), user));
+    }
+
+    /**
+     * Saves the claims, once for each time that the confirmation was shown (#4225). A second click gets the answer of the
+     * first one. A save that failed can be tried again from the same page.
+     */
+    private String saveOnce(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+                            Supplier<String> savedPage) {
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_ON_HOSPITAL_SAVE,
+                request.getParameter(PATIENT_PARAMETER), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            // A request without a token is saved: nothing tells it from the first one of its page.
+            case PROCEED, ABSENT -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    bills.save(request, user.getLoggedInProviderNo(), claim);
+                    if (claim != null) {
+                        claim.saved("");
+                    }
+                }
+            }
+            case ALREADY_SAVED -> {
+                // The same answer once more, with nothing written.
+            }
+            default -> {
+                FormSubmissionGuard.refuse(request, response, attempt.verdict());
+                return "common/formSubmissionRefused";
+            }
+        }
+        return savedPage.get();
     }
 
     /** The first page of a hospital bill without an appointment, as the link on the master record opens it. */
@@ -99,11 +140,11 @@ public class HospitalBillController {
                 .with("billForm", settings.getProperty("hospital_view", settings.getProperty("default_view")))
                 .with("hotclick", "")
                 .with("appointment_no", 0)
-                .with("demographic_no", patientNo)
+                .with(PATIENT_PARAMETER, patientNo)
                 .with("providerview", 1)
                 .with("user_no", user.getLoggedInProviderNo())
                 .with("apptProvider_no", "none")
-                .with("appointment_date", LocalDate.now())
+                .with("appointment_date", LocalDate.now(ZoneId.systemDefault()))
                 .with("start_time", "0:00:00")
                 .with("bNewForm", 1)
                 .with("status", "t");

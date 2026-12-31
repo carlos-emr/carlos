@@ -59,6 +59,8 @@
        bgcolor="#CCCCFF">
     <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/billing/CA/ON/BillingShortcutPg2Save" onsubmit="return onSave();">
         <input type="hidden" value="" name="submitType"/>
+        <%-- One bill per rendering of this confirmation (issue #4225); FormSubmissionGuard.PARAMETER. --%>
+        <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
         <tr>
             <td>
                 <table border="0" cellspacing="0" cellpadding="0" width="100%">

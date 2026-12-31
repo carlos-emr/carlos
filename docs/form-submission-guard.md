@@ -188,6 +188,12 @@ payment extension rows, so a payment recorded in the Payments window while the p
 not a conflict. A post with no `correctionVersion` (a page opened before the check existed) is
 saved unchecked. The legacy `BillingCorrectionSubmit` route is not covered.
 
+The Ontario hospital bill (`billing/CA/ON/BillingShortcutPg2Save` and `BillingShortcutPg2SaveAndBack`) uses
+`BILLING_ON_HOSPITAL_SAVE`, bound to the patient. The confirmation (`billingShortcutPg2.jsp`) issues the token each time it
+is shown. `BillingShortcutPg2Service.save` writes the claims of all service dates in one transaction and calls
+`claim.storageStarted()` first. A repeat writes nothing and ends as the first post did. `ABSENT` is saved, as for the bill
+review.
+
 INR Batch Billing (`billing/CA/ON/ViewInrGenINRbilling` and `billing/CA/ON/ViewInrOnGenINRbilling`,
 #7154 A8) uses `INR_BATCH`, with no binding. `BillingInrReportViewModelAssembler` issues the token
 for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both addresses
