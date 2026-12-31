@@ -381,7 +381,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass through GET to the BC reprocessBill route, which opens Bill Status and the adjust bill page")
         void shouldPassThrough_forGetToBcReprocessBillOpenAction() throws Exception {
-            // BillingReProcessBillController itself answers 405 to a GET carrying billCheck or billingmasterNo (#4343).
+            // Every menu, list and Edit link opens it with GET (#4343). The saves have addresses of their own.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/billing/CA/BC/reprocessBill");
             when(request.getParameter("method")).thenReturn(null);

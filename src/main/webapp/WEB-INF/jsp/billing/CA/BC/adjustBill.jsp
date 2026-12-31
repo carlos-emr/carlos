@@ -61,13 +61,11 @@
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.Billingmaster" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillViewModel" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Billing" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
@@ -78,14 +76,12 @@
 
 
 <%
-    BillingmasterDAO billingMasterDao = SpringUtils.getBean(BillingmasterDAO.class);
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 %>
 <%
 
     String curUser_no = (String) session.getAttribute("user");
-    String UpdateDate = "";
     String DemoNo = "";
     String DemoName = "";
     String DemoAddress = "";
@@ -121,16 +117,13 @@
     List<BillingFormData.BillingVisit> billvisit = billform.getVisitType(billRegion);
     request.setAttribute("billvisit", billvisit);
     int bFlag = 0;
-    // The controller authorized this exact claim for both display and save.
-    String billingmasterNo = (String) request.getAttribute("billingmaster_no");
+    AdjustBillViewModel adjust = (AdjustBillViewModel) request.getAttribute("adjust");
     MSPReconcile msp = new MSPReconcile();
-    Billingmaster billingmaster = billingMasterDao.getBillingMasterByBillingMasterNo(billingmasterNo);
+    Billingmaster billingmaster = adjust.claim();
+    String billingmasterNo = String.valueOf(billingmaster.getBillingmasterNo());
     Properties allFields = MSPReconcile.claimFields(billingmaster);
-    MSPBillingNote billingNote = new MSPBillingNote();
-    String corrNote = billingNote.getNote(billingmasterNo);
-    BillingNote bNote = new BillingNote();
-    String messageNotes = bNote.getNote(billingmasterNo);
-    //TODO get note for this record and put it on screen and then be able to save a new note
+    String corrNote = adjust.correspondenceNote();
+    String messageNotes = adjust.messageNote();
 
     GregorianCalendar now = new GregorianCalendar();
     int curYear = now.get(Calendar.YEAR);
@@ -142,11 +135,9 @@
     String serviceLocation = allFields.getProperty("serviceLocation");
 
 
-    Billing bill = billingMasterDao.getBilling(billingmaster.getBillingNo());
+    Billing bill = adjust.invoice();
     BillingCodeData bcd = new BillingCodeData();
     request.setAttribute("invoiceNo", String.valueOf(billingmaster.getBillingNo()));
-    String correctionVersion = io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion
-            .bcAdjustment(bill, billingmaster, corrNote, messageNotes);
     GstReport gstReport = new GstReport();
     java.math.BigDecimal __gstBd = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(GstSettingsService.class).getCurrentPercent();
     String gstPercent = __gstBd == null ? "" : __gstBd.toPlainString();
@@ -167,9 +158,9 @@
     <%-- The WCB form list loaded into #wcbForms explains its requirements with data-carlos-tooltip-* hints. --%>
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/carlos-tooltip.js"></script>
     <script language="JavaScript">
-        if ('<carlos:encode value='<%= StringUtils.noNull((String) request.getAttribute("close")) %>' context="javaScriptBlock"/>' == 'true') {
-            window.close();
-        }
+        <c:if test="${close}">
+        window.close();
+        </c:if>
 
         function setfocus() {
             this.focus();
@@ -262,7 +253,11 @@
 
 
         function checkDebitRequest() {
-            if (document.forms['reprocessBilling'].submissionCode.value == "E") {
+            var debit = document.forms['reprocessBilling'].submissionCode.value == "E";
+            // The Enter key presses the first button of a form, also a hidden one. A disabled one does nothing.
+            var resubmit = document.getElementById('submitButton');
+            if (resubmit) resubmit.disabled = !debit;
+            if (debit) {
                 ShowElementById('DEBITREQUEST');
                 ShowElementById('submitButton');
             } else {
@@ -510,7 +505,6 @@
 
 
     DemoNo = "" + bill.getDemographicNo();
-    UpdateDate = MyDateFormat.getMyStandardDate(bill.getUpdateDate());//  rslocation.getString("update_date");
     BillDate = MyDateFormat.getMyStandardDate(bill.getBillingDate());//  rslocation.getString("billing_date");
     BillType = bill.getStatus();
     Provider = bill.getProviderNo();
@@ -551,11 +545,8 @@
     }
 
 %>
-<form name="reprocessBilling" action="${pageContext.request.contextPath}/billing/CA/BC/reprocessBill" method="post" onsubmit="return checkSubmitType()">
-    <input type="hidden" name="update_date" value="<carlos:encode value='<%= UpdateDate %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="demoNo" value="<carlos:encode value='<%= DemoNo %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="correctionVersion" value="<carlos:encode value='<%= correctionVersion %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="billNumber" value="<carlos:encode value='<%= allFields.getProperty("billingNo", "") %>' context="htmlAttribute"/>"/>
+<form name="reprocessBilling" action="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillSave" method="post" onsubmit="return checkSubmitType()">
+    <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(adjust.version())}"/>
     <table width="100%" border="0">
         <tr bgcolor="#CCCCFF">
             <td height="21" colspan="2" class="bCellData"><fmt:message key='billing.billingCorrection.msgPatientInformation'/><input type="hidden" name="billingmasterNo"
@@ -846,13 +837,11 @@
                 <input type="hidden" name="gstTotal" id="gstTotal" value="<carlos:encode value='<%= allFields.getProperty("gst", "0.00") %>' context="htmlAttribute"/>"/>
             </td>
             <td class="bCellData">
-                <input type="hidden" name="billing_unit" value="<carlos:encode value='<%= allFields.getProperty("billingUnit", "") %>' context="htmlAttribute"/>">
                 <input type="text" style="font-size:80%;" name="billingUnit"
                        value="<carlos:encode value='<%= allFields.getProperty("billingUnit", "") %>' context="htmlAttribute"/>" size="6" maxlength="6" id="billingUnit">
             </td>
             <td class="bCellData" nowrap>
                 <div align="right">
-                    <input type="hidden" name="billing_amount" value="<carlos:encode value='<%= allFields.getProperty("bilAmount", "") %>' context="htmlAttribute"/>">
                     <input type="text" style="font-size:80%;" size="8" maxlength="8" name="billingAmount"
                            value="<carlos:encode value='<%= allFields.getProperty("billAmount", "") %>' context="htmlAttribute"/>"
                            onChange="javascript:validateNum(this); calculateGst()" id="billingAmount">
@@ -1039,10 +1028,10 @@
                 <div id="DEBITREQUEST">
                     Select sequence number you would like to debit <input name="debitRequestSeqNum" type="text"
                                                                           maxlength="7" size="7"
-                                                                          value="<carlos:encode value='<%= getDebitRequestSeqNum(allFields.getProperty("originalClaim")) %>' context="htmlAttribute"/>"/>
+                                                                          value="${carlos:forHtmlAttribute(adjust.debit().sequence())}"/>
                     </br><fmt:message key="billing.billingCorrection.msgSelectMSPReceivedDate"/> <input
                         id="debitRequestDate" name="debitRequestDate" type="text" maxlength="8" size="8"
-                        value="<carlos:encode value='<%= getDebitRequestDate(allFields.getProperty("originalClaim")) %>' context="htmlAttribute"/>"/>
+                        value="${carlos:forHtmlAttribute(adjust.debit().day())}"/>
                     <a id="hlADate"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0"/></a>
                     <!--Date Received MSP <input type="text" />-->
                 </div>
@@ -1224,28 +1213,25 @@
     --%>
 
 
-    <input type="hidden" value="0" name="saveandclose"/>
-
     <%
         if (!BillType.equals("S")) {
     %>
     <tr>
         <td colspan="4" class="bCellData">
-            <%-- Each button posts a fixed value that BillingReProcessBillController recognises; only its text is translated. --%>
-            <button type="submit" name="submit" value="Reprocess Bill"><fmt:message key='billing.billingCorrection.btnReprocessBill'/></button>
-            <button type="submit" name="submit" value="Resubmit Bill"><fmt:message key='billing.billingCorrection.btnResubmitBill'/></button>
-            <button type="submit" name="submit" id="reprocessAndReSubmitBill" value="Reprocess and Resubmit Bill"><fmt:message key='billing.billingCorrection.btnReprocessAndResubmitBill'/></button>
-            <button type="submit" name="submit" value="Settle Bill"><fmt:message key='billing.billingCorrection.btnSettleBill'/></button>
+            <button type="submit" id="saveBill"><fmt:message key='billing.billingCorrection.btnReprocessBill'/></button>
+            <button type="submit" id="resubmitBill" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillResubmit"><fmt:message key='billing.billingCorrection.btnResubmitBill'/></button>
+            <button type="submit" id="reprocessAndReSubmitBill" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillResubmitAndClose"><fmt:message key='billing.billingCorrection.btnReprocessAndResubmitBill'/></button>
+            <button type="submit" id="settleBill" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillSettle"><fmt:message key='billing.billingCorrection.btnSettleBill'/></button>
 
         </td>
     </tr>
     <%} else {%>
     <tr>
         <td colspan="4" class="bCellData">
-            <button type="submit" name="submit" id="submitButton" style="display:none;"
-                    value="Reprocess and Resubmit Bill"><fmt:message key='billing.billingCorrection.btnReprocessAndResubmitBill'/></button>
+            <button type="submit" id="submitButton" style="display:none;" disabled
+                    formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillResubmitAndClose"><fmt:message key='billing.billingCorrection.btnReprocessAndResubmitBill'/></button>
             <% if (!bill.getBillingtype().equals("Pri")) { %>
-            <button type="submit" name="submit" value="Revert to PWE"><fmt:message key='billing.billingCorrection.btnRevertToPWE'/></button>
+            <button type="submit" id="revertToPwe" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillRevertToPaidWithExplanation"><fmt:message key='billing.billingCorrection.btnRevertToPWE'/></button>
             <% } %>
         </td>
     </tr>
@@ -1682,16 +1668,3 @@
 </script>
 </body>
 </html>
-<%!
-    public String getDebitRequestSeqNum(String str) {
-        if (str == null || str.length() < 12) {
-            return "";
-        }
-        String retval = str.substring(5, 12);
-        return retval;
-    }
-
-    public String getDebitRequestDate(String str) {
-        return (str == null || str.length() < 20) ? "" : str.substring(12, 20);
-    }
-%>

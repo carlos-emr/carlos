@@ -7,27 +7,22 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillController;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillPages;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -35,6 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
@@ -50,7 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,13 +56,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Fictional H2 invoices through the production BC DAOs, writer and disk output.
@@ -235,7 +228,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         try {
             assertThat(nextFile(committed).getNumClaims()).isZero();
 
-            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute("billsNotSaved")).isEqualTo(Map.of());
+            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute(AdjustBillController.NOT_SAVED)).isNull();
 
             TeleplanSubmission batch = nextFile(committed);
             assertThat(batch.getNumClaims()).isOne();
@@ -279,7 +272,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         try {
             assertThat(nextFile(committed).getNumClaims()).isZero();
 
-            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute("billsNotSaved")).isEqualTo(Map.of());
+            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute(AdjustBillController.NOT_SAVED)).isNull();
 
             TeleplanSubmission batch = nextFile(committed);
             assertThat(batch.getNumClaims()).isOne();
@@ -328,7 +321,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             return line;
         });
         try {
-            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute("billsNotSaved")).isEqualTo(Map.of());
+            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute(AdjustBillController.NOT_SAVED)).isNull();
 
             TeleplanSubmission batch = nextFile(committed);
             assertThat(batch.getNumClaims()).isEqualTo(2);
@@ -387,7 +380,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
 
             String reason = "billing.billingCorrection.alert." + (fault.startsWith("number") ? "wcbHealthNumber" : "wcbForm");
             if (fromBillStatus) {
-                assertThat(answer.getAttribute("billsNotSaved")).isEqualTo(Map.of(
+                assertThat(answer.getAttribute(AdjustBillController.NOT_SAVED)).isEqualTo(Map.of(
                         String.valueOf(claim.getBillingNo()), reason));
             } else {
                 assertThat(answer.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo(reason);
@@ -476,10 +469,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             return line;
         });
         try {
-            resubmit(claim, false, "", form -> {
-                form.setMvaClaim(chosen);
-                form.setSubmissionCode("I");
-            });
+            resubmit(claim, false, "", Map.of("mvaClaim", chosen, "submissionCode", "I"));
 
             assertThat(em.find(Billingmaster.class, claim.getBillingmasterNo()).getMvaClaimCode()).isEqualTo(chosen);
             assertThat(nextFile(committed).getMspFile().lines().filter(row -> row.startsWith("C02")).toList())
@@ -548,21 +538,16 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
 
     private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String changeType,
                                             String chosenForm) throws Exception {
-        return resubmit(claim, fromBillStatus, chosenForm, form -> form.setStatus(changeType));
+        return resubmit(claim, fromBillStatus, chosenForm, Map.of("status", changeType));
     }
 
     /**
      * Resubmits the claim from Bill Status, or from Adjust Bill with the chosen WorkSafeBC form and other choices.
      *
-     * @return the request, which holds what the action tells the user
+     * @return the request, which holds what the page tells the user
      */
     private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String chosenForm,
-                                            Consumer<BillingReProcessBillForm> choices) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
-        LoggedInInfo login = new LoggedInInfo();
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        request.getSession().setAttribute("user", "BCFIX");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+                                            Map<String, String> choices) throws Exception {
         Demographic patient = new Demographic();
         patient.setFirstName("ALPHA");
         patient.setLastName("FAKE");
@@ -572,53 +557,39 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         patient.setYearOfBirth("1980");
         patient.setMonthOfBirth("02");
         patient.setDateOfBirth("29");
-        CarlosProperties properties = CarlosProperties.getInstance();
-        String region = properties.getProperty("billregion");
-        properties.setProperty("billregion", "BC");
-        try (var _ = mockConstruction(DemographicData.class,
-                (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
-            SecurityInfoManager security = mock(SecurityInfoManager.class);
-            when(security.hasPrivilege(login, "_billing", "w", "710000")).thenReturn(true);
-            when(security.isAllowedAccessToPatientRecord(login, 710000)).thenReturn(true);
-            BillingReProcessBillController action = newController(BillingReProcessBillController.class, security);
-            BillingReProcessBillForm form = new BillingReProcessBillForm();
+        DemographicManager patients = mock(DemographicManager.class);
+        when(patients.getDemographic(any(), eq("710000"))).thenReturn(patient);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_billing"), eq("w"), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), eq(710000))).thenReturn(true);
+        try (var _ = new ClinicSettings().set("billregion", "BC");
+             var pages = AdjustBillPages.with(security, patients, transactionManager)) {
+            MockHttpServletRequest request = pages.signedIn("POST",
+                    "/billing/CA/BC/reprocessBill" + (fromBillStatus ? "ResubmitSelected" : "Resubmit"));
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());
-                request.setParameter("submitOperation", "Reprocess and Resubmit Bill");
-                assertThat(action.execute(request, response, form)).as(response::getErrorMessage).isEqualTo("save");
+                assertThat(pages.send(request).getStatus())
+                        .isEqualTo(request.getAttribute(AdjustBillController.NOT_SAVED) == null ? 302 : 200);
                 return request;
             }
             String number = String.valueOf(claim.getBillingmasterNo());
-            request.setParameter("billingmasterNo", number);
-            request.setParameter("correctionVersion", LegacyBillingCorrectionVersion
+            Map<String, String> fields = new HashMap<>(Map.of("providerNo", "BCFIX", "dependentNo", "00", "afterHours", "0",
+                    "billingUnit", "1", "billingAmount", "12.34", "dx1", "010", "submissionCode", "0", "serviceDate", "20260401",
+                    "serviceLocation", "E", "locationVisit", "00"));
+            fields.putAll(Map.of("billingmasterNo", number, "WCBid", chosenForm, "status", "", "insurerCode", "",
+                    "service_code", claim.getBillingCode(), "correspondenceCode", "0"));
+            fields.put("mvaClaim", claim.getMvaClaimCode());
+            fields.put("icbcClaim", claim.getIcbcClaimNo());
+            fields.put("correctionVersion", LegacyBillingCorrectionVersion
                     .bcAdjustment(masters.getBilling(claim.getBillingNo()), masters.getBillingmaster(number),
                             new MSPBillingNote().getNote(number),
                             new BillingNote().getNote(number)));
-            request.setParameter("WCBid", chosenForm);
-            form.setBillingmasterNo(number);
-            form.setSubmit("Resubmit Bill");
-            form.setStatus("");
-            form.setInsurerCode("");
-            form.setProviderNo("BCFIX");
-            form.setDependentNo("00");
-            form.setAfterHours("0");
-            form.setService_code(claim.getBillingCode());
-            form.setBillingUnit("1");
-            form.setBillingAmount("12.34");
-            form.setDx1("010");
-            form.setSubmissionCode("0");
-            form.setServiceDate("20260401");
-            form.setServiceLocation("E");
-            form.setLocationVisit("00");
-            form.setCorrespondenceCode("0");
-            form.setMvaClaim(claim.getMvaClaimCode());
-            form.setIcbcClaim(claim.getIcbcClaimNo());
-            choices.accept(form);
-            assertThat(action.execute(request, response, form)).as(response::getErrorMessage)
-                    .isEqualTo(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE) == null ? "success" : "none");
+            fields.putAll(choices);
+            fields.values().removeIf(Objects::isNull);
+            fields.forEach(request::setParameter);
+            assertThat(pages.send(request).getStatus())
+                    .isEqualTo(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE) == null ? 302 : 400);
             return request;
-        } finally {
-            if (region == null) properties.remove("billregion"); else properties.setProperty("billregion", region);
         }
     }
 

@@ -101,7 +101,6 @@ class FullPathReWriteJspRegressionTest {
 
         assertThat(adjustBill)
                 .contains("var t0 = encodeURIComponent(document.forms['reprocessBilling'].elements[d].value)")
-                .contains("var t0 = encodeURIComponent(document.forms[form].elements[code].value)")
                 .contains("var t0 = encodeURIComponent(document.forms['reprocessBilling'].service_code.value)")
                 .contains("encodeURIComponent(form)")
                 .contains("encodeURIComponent(field)")

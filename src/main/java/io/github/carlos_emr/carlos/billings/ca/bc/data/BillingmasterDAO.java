@@ -278,6 +278,12 @@ public class BillingmasterDAO {
     }
 
     /** Lock the local payment target until the remittance import or WCB correction commits. */
+    /** Reads a claim in the transaction of the caller, so that it fits the invoice and the notes read there. */
+    @Transactional(propagation = Propagation.REQUIRED, readOnly = true)
+    public Billingmaster findClaim(int claimNumber) {
+        return entityManager.find(Billingmaster.class, claimNumber);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public Billingmaster lockForRemittance(int billingmasterNo) {
         return entityManager.find(Billingmaster.class, billingmasterNo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);

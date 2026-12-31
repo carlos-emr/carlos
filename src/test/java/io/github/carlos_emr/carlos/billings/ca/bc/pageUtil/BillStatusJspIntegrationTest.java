@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillController;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -67,6 +69,19 @@ class BillStatusJspIntegrationTest {
                 .startsWith(BATCH_NOTICE + " Not saved: invoice 9554602. The chart names another province");
         assertThat(alerts(Map.of("9554603", "billing.billingCorrection.alert.wcbForm"))).singleElement().asString()
                 .startsWith(BATCH_NOTICE + " Not saved: invoice 9554603. A WorkSafeBC claim needs one WCB form for this patient");
+    }
+
+    /** Each button has an address of its own, and the claims are sent in the body. */
+    @Test
+    void shouldSendTheTickedClaims_toTheAddressOfTheButton() throws Exception {
+        Document page = notSubmitted();
+
+        Element form = page.selectFirst("form:has(#settleButton)");
+        assertThat(form.attr("method")).isEqualToIgnoringCase("post");
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/billing/CA/BC/reprocessBillResubmitSelected");
+        assertThat(form.select("#settleButton").attr("formaction"))
+                .isEqualTo(JspRenderServer.CONTEXT_PATH + "/billing/CA/BC/reprocessBillSettleSelected");
+        assertThat(page.select("[name=submitOperation]")).isEmpty();
     }
 
     @Test
@@ -146,7 +161,7 @@ class BillStatusJspIntegrationTest {
         return server.request(PAGE).render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            request.setAttribute(BillingReProcessBillController.NOT_SAVED, notSaved);
+            request.setAttribute(AdjustBillController.NOT_SAVED, notSaved);
         }).assertOk().document().select("[role=alert]").eachText();
     }
 }

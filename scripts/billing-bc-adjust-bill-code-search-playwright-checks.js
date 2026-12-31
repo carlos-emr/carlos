@@ -177,10 +177,10 @@ async function workflow(s) {
   });
 
   await s.step(STEP.save, async () => {
-    const reprocess = form(adjust).locator('button[name="submit"][value="Reprocess Bill"]');
+    const reprocess = form(adjust).locator('button#saveBill');
     h.assert(await reprocess.count() === 1, 'The adjust page has no Reprocess Bill button');
     const posted = adjust.waitForRequest(request => request.method() === 'POST'
-      && new URL(request.url()).pathname.endsWith('/billing/CA/BC/reprocessBill'), { timeout: TIMEOUT });
+      && new URL(request.url()).pathname.endsWith('/billing/CA/BC/reprocessBillSave'), { timeout: TIMEOUT });
     await ui.clickAndAwaitReload(adjust, reprocess, { label: 'Reprocess Bill', timeout: TIMEOUT });
     await posted;
     await h.assertNotErrorPage(adjust, 'BC reprocess save result');

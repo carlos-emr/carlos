@@ -425,8 +425,7 @@ const ERROR_PAGE_REFUSALS = [
 /**
  * The BC billing views, which refuse the same way and showed the same error page. Each is probed wherever the full-privilege control is served it: some
  * need the BC billing tables, so on an Ontario database they are skipped rather than counted
- * against the control ratio. Every one is read-only on a GET without its write parameters: reprocessBill
- * writes only on a POST carrying a save, and the others only show a page.
+ * against the control ratio. Every one only shows a page.
  */
 const BC_BILLING_ERROR_PAGE_REFUSALS = [
     'billing/CA/BC/ManageTeleplan',

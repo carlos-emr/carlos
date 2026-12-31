@@ -12,7 +12,7 @@
  * (the adjust bill page) ▸ Settle Bill. Asserted: the owned bill is listed; the adjust page opens
  * for it and its Billing Notes box holds exactly the stored note; Settle posts, marks the bill
  * settled and writes one billing_history row; the save keeps the note exactly, apostrophe
- * included; a GET carrying a save parameter is refused with 405 and nothing changes. Direct
+ * included; a GET to the address of a save is refused with 405 and nothing changes. Direct
  * requests are negative probes only.
  *
  * Regression for findings 145 and 147: exact note text survives the save and the adjust page loads.
@@ -178,14 +178,14 @@ async function workflow(s) {
         AND diagnostic_code REGEXP '^[0-9]{3}$' ORDER BY diagnostic_code LIMIT 1`);
       h.assert(/^\d{3}$/.test(dx), 'No other three-digit BC diagnostic code to fix the claim with');
       await form.locator('input[name="dx1"]').fill(dx);
-      const reprocess = form.locator('button[name="submit"][value="Reprocess Bill"]');
+      const reprocess = form.locator('button#saveBill');
       h.assert(await reprocess.count() === 1, 'The adjust page has no Reprocess Bill button');
       const historyBefore = Number(historyRows());
       h.assert(Number.isSafeInteger(historyBefore), 'The owned bill history count is not an integer');
       const posted = adjust.waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/billing/CA/BC/reprocessBill'), { timeout: TIMEOUT });
+        && new URL(response.url()).pathname.endsWith('/billing/CA/BC/reprocessBillSave'), { timeout: TIMEOUT });
       await ui.clickAndAwaitReload(adjust, reprocess, { label: 'Reprocess Bill', timeout: TIMEOUT });
-      h.assert((await posted).status() === 200, 'Reprocess Bill did not answer 200');
+      h.assert((await posted).status() === 302, 'Reprocess Bill did not lead back to the bill');
       await h.assertNotErrorPage(adjust, 'BC reprocess save result');
       await expectValue(sql, `SELECT dx_code1 FROM billingmaster WHERE billingmaster_no=${billingmasterNo}`, dx,
         'Reprocess Bill did not store the chosen diagnostic code');
@@ -204,9 +204,9 @@ async function workflow(s) {
     return;
   }
 
-  await s.step('a GET that carries a save parameter is refused and changes nothing', async () => {
+  await s.step('a GET to the address of a save is refused and changes nothing', async () => {
     const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl,
-      `/billing/CA/BC/reprocessBill?billingmasterNo=${billingmasterNo}&submit=Settle%20Bill`), { maxRedirects: 0 });
+      `/billing/CA/BC/reprocessBillSettle?billingmasterNo=${billingmasterNo}`), { maxRedirects: 0 });
     h.assert(response.status() === 405, `A GET save answered ${response.status()}, not 405`);
     h.assert(sql.value(`SELECT billingstatus FROM billingmaster WHERE billingmaster_no=${billingmasterNo}`) === 'O',
       'A refused GET changed the bill');
@@ -214,10 +214,10 @@ async function workflow(s) {
   });
 
   await s.step('Settle Bill posts, settles the bill and archives its history', async () => {
-    const settle = adjust.locator('form[name="reprocessBilling"] button[name="submit"][value="Settle Bill"]');
+    const settle = adjust.locator('form[name="reprocessBilling"] button#settleBill');
     h.assert(await settle.count() === 1, 'The adjust page has no Settle Bill button');
     const posted = adjust.waitForRequest(request => request.method() === 'POST'
-      && new URL(request.url()).pathname.endsWith('/billing/CA/BC/reprocessBill'), { timeout: TIMEOUT });
+      && new URL(request.url()).pathname.endsWith('/billing/CA/BC/reprocessBillSettle'), { timeout: TIMEOUT });
     await ui.clickAndAwaitReload(adjust, settle, { label: 'Settle Bill', timeout: TIMEOUT });
     await posted;
     await h.assertNotErrorPage(adjust, 'BC reprocess save result');

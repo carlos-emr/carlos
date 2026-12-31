@@ -664,11 +664,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // (submit present)
                     // removes memberships and must be a POST. Covered by AdminGroupActionsTest.
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
-                    // BC invoice list / adjust bill (#4343): GET opens Bill Status or a bill's
-                    // adjust page;
-                    // billCheck or billingmasterNo is save intent and needs POST.
-                    // Covered by BillingReProcessBillControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
@@ -825,7 +820,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController",
                     "io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController",
                     "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",

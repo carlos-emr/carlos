@@ -16,9 +16,6 @@ no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonit
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.saveEntity
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.updatePage
 no transaction: appointment.service.AppointmentSlotLockService.release PageMonitorDao.cancelPageIdForProvider
-no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.archiveLine BillingHistoryDAO.createBillingHistoryArchive
-no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.saveNotes BillingNote.addNote
-no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.saveNotes MSPBillingNote.addNote
 no transaction: billings.ca.bc.pageUtil.BillingSaveBillingController.createBillArchive BillingHistoryDAO.createBillingHistoryArchive
 no transaction: billings.ca.bc.pageUtil.BillingSaveBillingController.updateAppointmentStatus AppointmentArchiveDao.archiveAppointment
 no transaction: billings.ca.bc.pageUtil.BillingSaveBillingController.updateAppointmentStatus OscarAppointmentDao.merge
