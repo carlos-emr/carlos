@@ -116,11 +116,13 @@ class ReferralSpecialistServiceUnitTest {
         verifyNoInteractions(professionalSpecialistDao, consultationServiceDao, serviceSpecialistsDao);
     }
 
-    @Test
-    void shouldAllowUnassignedSpecialist_whenNoSpecialtySelected() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "   "})
+    void shouldAllowUnassignedSpecialist_whenNoSpecialtySelected(String specialty) {
         authorize();
         ProfessionalSpecialist specialist = specialist();
-        specialist.setSpecialtyType("0");
+        specialist.setSpecialtyType(specialty);
         manager.saveProfessionalSpecialist(loggedInInfo, specialist);
         verify(professionalSpecialistDao).persist(specialist);
         verifyNoInteractions(consultationServiceDao, serviceSpecialistsDao);

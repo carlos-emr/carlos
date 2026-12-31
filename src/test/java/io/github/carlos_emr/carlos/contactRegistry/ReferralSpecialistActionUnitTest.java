@@ -165,6 +165,18 @@ class ReferralSpecialistActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(specialists);
     }
 
+    @Test
+    void shouldCreateAnActionPerRequest_whenStrutsLooksUpTheConfiguredBean() {
+        try (var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            context.registerBean(SecurityInfoManager.class, () -> security);
+            context.registerBean(ReferralSpecialistService.class, () -> specialists);
+            context.register(ReferralSpecialistAction.class);
+            context.refresh();
+            var first = context.getBean("referralSpecialistAction", ReferralSpecialistAction.class);
+            assertThat(context.getBean("referralSpecialistAction")).isNotSameAs(first);
+        }
+    }
+
     private void allow(String securityObject) {
         when(security.hasPrivilege(eq(user), eq(securityObject), eq("r"), isNull())).thenReturn(true);
     }
