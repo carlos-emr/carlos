@@ -503,6 +503,9 @@ async function cleanUpNoteDraft(page, originalNote) {
   });
   const response = await cancelled;
   assert(response.ok(), `discarding the run's note draft failed with HTTP ${response.status()}`);
+  // The application closes the editor with its draft. Here it stays open, so it must forget the draft that is gone,
+  // or it takes the restored text for a change and asks before the chart is left.
+  await page.evaluate(() => acknowledgedDrafts.delete(document.getElementsByName('caseNote_note')[0]));
   return "run's draft discarded";
 }
 
