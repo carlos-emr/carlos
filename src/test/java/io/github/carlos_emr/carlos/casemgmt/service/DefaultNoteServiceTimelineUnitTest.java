@@ -326,12 +326,16 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(bc).extracting(NoteDisplay::getNoteId).containsExactly(7, 7, 7);
         assertThat(bc.get(0).getNote()).isEqualTo("Synthetic note 7");
         assertThat(bc.get(1).isEformData()).isTrue();
+        assertThat(bc.get(1).getProviderName()).isEmpty();
         assertThat(bc.get(2).isEncounterForm()).isTrue();
         verify(billing, never()).getInvoicesMeta(PATIENT);
         province = "ON";
+        when(providers.getProvider(PROVIDER)).thenReturn(new Provider(PROVIDER, "Form", "doctor", "", "", "Sam"));
         forms.set(0, new PatientForm("BPMH", 7, PATIENT, new Timestamp(TIE.getTime()), null));
         var on = select().getNotes();
         assertThat(on).extracting(NoteDisplay::getNoteId).containsExactly(7, 7, 7, 7);
+        assertThat(on.get(1).getProviderName()).isEqualTo("Form, Sam");
+        assertThat(on.get(1).getProviderNo()).isEqualTo(PROVIDER);
         assertThat(on.get(3).isInvoice()).isTrue();
         assertThat(((NoteDisplayNonNote) on.get(3)).getLinkInfo()).contains("billing_no=7");
     }
@@ -422,6 +426,27 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(invoices).extracting(NoteDisplay::getProviderNo).containsExactly("def ", "abc ", "", "");
         assertThat(invoices).extracting(NoteDisplay::getProviderName).containsExactly("LEE, Sam", "Lee, Sam", "", "");
         assertThat(invoices.getFirst().getObservationDate()).isEqualTo(TIE);
+    }
+
+    @Test
+    void shouldMatchSingleInvoiceDisplay_whenOnlyTheCreatorResolvesAndTimeIsMissing() {
+        var author = new Provider("42", "Lee", "doctor", "", "", "Sam");
+        var invoice = header(7, "gone", "42");
+        ReflectionTestUtils.setField(invoice, "billingTime", null);
+        when(providers.getProvider("42")).thenReturn(author);
+
+        var single = new NoteDisplayNonNote(invoice);
+        var prepared = new NoteDisplayNonNote(invoice, List.of(), null, author);
+        assertThat(prepared.getNote()).isEqualTo(single.getNote()).isEqualTo(" billed by Lee, Sam for Not Set");
+        assertThat(prepared.getObservationDate()).isEqualTo(invoice.getBillingDate());
+        assertThat(prepared.getProviderNo()).isEqualTo(single.getProviderNo()).isEqualTo("42");
+
+        var unassigned = new NoteDisplayNonNote(header(8, "", null));
+        assertThat(unassigned.getNote()).isEqualTo(" billed by Not Set");
+        assertThat(unassigned.getProviderNo()).isEmpty();
+        verify(providers).getProvider("gone");
+        verify(providers).getProvider("42");
+        verifyNoMoreInteractions(providers);
     }
 
     @Test

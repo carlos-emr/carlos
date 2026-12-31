@@ -631,6 +631,7 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
         stats.setStatisticsEnabled(true);
         try {
             long before = stats.getPrepareStatementCount();
+            assertThat(billingONCHeader1Dao.getTimelineInvoices(DEMO_NO, List.of())).isEmpty();
             var rows = billingONCHeader1Dao.getTimelineInvoices(DEMO_NO,
                     List.of(selected.getId(), unresolved.getId(), other.getId(), deleted.getId()));
             assertThat(rows).extracting(row -> row.header().getId()).containsExactlyInAnyOrder(selected.getId(), unresolved.getId());
