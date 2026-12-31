@@ -334,7 +334,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                 org.mockito.Mockito.anyCollection())).thenReturn(snapshot);
         for (int patient : new int[]{101, 102}) {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", Integer.toString(patient))).thenReturn(true);
-            when(snapshot.hasPrivilege("_demographic", "w", Integer.toString(patient))).thenReturn(true);
+            when(snapshot.hasPrivilege("_demographic", "r", Integer.toString(patient))).thenReturn(true);
         }
         when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
         request.setParameter("setName", "DiabetesSet");

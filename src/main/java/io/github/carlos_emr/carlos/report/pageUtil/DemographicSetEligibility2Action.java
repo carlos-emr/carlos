@@ -80,8 +80,9 @@ public class DemographicSetEligibility2Action extends ActionSupport {
             patients.add(Integer.valueOf(patient));
         }
         // Check the entire selection, including chart locks and active site/team scope, before any write.
+        // The set is changed (_report write, above), not the patient: reading the patient is enough.
         if (!ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
-                .filterAllowedDemographics(actor, patients, "_demographic", "w").containsAll(patients)) {
+                .filterAllowedDemographics(actor, patients, "_demographic", "r").containsAll(patients)) {
             throw new SecurityException("Patient outside reporting scope");
         }
         String setName = request.getParameter("setName");
