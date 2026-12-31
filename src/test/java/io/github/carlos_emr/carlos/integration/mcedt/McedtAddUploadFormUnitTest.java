@@ -5,6 +5,10 @@
 package io.github.carlos_emr.carlos.integration.mcedt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -14,6 +18,13 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
+import io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /** The older upload page submits once. Leaving it must not send the selected file. */
 @Tag("unit")
@@ -49,6 +60,24 @@ class McedtAddUploadFormUnitTest {
         assertThat(form.select("[onsubmit], [onclick], [formaction]")).isEmpty();
         assertThat(form.hasAttr("onsubmit")).isFalse();
         assertThat(source).doesNotContain(".submit(", ".requestSubmit(", "function create(");
+    }
+
+    @Test
+    void shouldAskForTheRightToWrite_beforeTheFileIsLookedAt() throws Exception {
+        SecurityInfoManager readOnly = mock(SecurityInfoManager.class);
+        when(readOnly.hasPrivilege(any(), eq("_admin.billing"), eq("r"), any())).thenReturn(true);
+        try (PageServletFixture pages =
+                     PageServletFixture.with(readOnly, UploadController.class, UploadController::new)) {
+            MockHttpServletRequest request = pages.signedIn("POST", "/mcedt/addUpload");
+            request.setContentType(PostedForm.TYPE);
+            request.setContent(PostedForm.body(PostedForm.text("method", "addUpload"),
+                    PostedForm.file("content", "HF123456.001", null, "")));
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+        }
     }
 
     @Test

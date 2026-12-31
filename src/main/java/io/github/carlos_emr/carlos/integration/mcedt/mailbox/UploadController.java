@@ -47,6 +47,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -89,6 +90,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
     }
 
     @PostMapping("/mcedt/addUpload")
+    @RequiresPrivilege(value = McedtSecurity.PRIVILEGE, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")

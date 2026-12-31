@@ -361,6 +361,8 @@ HTTP method and the right have been checked, and only for a handler that takes f
 - Such a method takes the exception and what stands in [the list](#what-a-handler-can-take), but no form object and no
   files, because Spring fills in neither there. A value that the page needs again, such as the number of the patient, is
   a `@RequestParam(required = false) String`. It is `null` if nothing of the form could be used.
+- The method runs instead of the handler, so none of the checks inside the handler has run. With `@RequiresSignIn` it
+  makes those checks itself before it returns a page.
 - A form that did not arrive whole, or that is larger than allowed, is refused for every handler, also for one that
   takes no files: it would take the missing fields for empty ones. Only a page with `@BarePage` still runs, without
   fields.
