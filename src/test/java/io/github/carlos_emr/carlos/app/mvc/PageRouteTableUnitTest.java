@@ -117,7 +117,14 @@ class PageRouteTableUnitTest {
 
     @AfterAll
     static void close() {
-        pages.close();
+        try {
+            if (pages != null) {
+                pages.close();
+            }
+        } finally {
+            pages = null;
+            rows = null;
+        }
     }
 
     @Test

@@ -260,10 +260,10 @@ public final class JspRenderServer implements AutoCloseable {
 
     private final Path source;
     private final Path webapp;
-    private final Map<String, String> files;
+    private Map<String, String> files;
     private final Set<String> present = new HashSet<>();
     private final Map<String, PendingRender> pending = new ConcurrentHashMap<>();
-    private final BeanFactory previousBeanFactory;
+    private BeanFactory previousBeanFactory;
     private Tomcat tomcat;
     private boolean startAttempted;
     private HttpClient client;
@@ -354,7 +354,7 @@ public final class JspRenderServer implements AutoCloseable {
         private GenericWebApplicationContext pages;
 
         private PageControllers(Map<Class<?>, Supplier<?>> controllers) {
-            this.controllers = controllers;
+            this.controllers = new LinkedHashMap<>(controllers);
         }
 
         @Override
@@ -365,7 +365,15 @@ public final class JspRenderServer implements AutoCloseable {
 
         @Override
         public void contextDestroyed(ServletContextEvent event) {
-            pages.close();
+            try {
+                if (pages != null) {
+                    pages.close();
+                }
+            } finally {
+                pages = null;
+                controllers.clear();
+                PageServletFixture.uninstall(event.getServletContext());
+            }
         }
     }
 
@@ -470,21 +478,58 @@ public final class JspRenderServer implements AutoCloseable {
      * @throws LifecycleException if Tomcat fails to stop
      */
     @Override
-    public void close() throws LifecycleException {
+    public synchronized void close() throws LifecycleException {
         if (closed) {
             return;
         }
         closed = true;
+        Throwable failure = null;
         try {
             if (client != null) {
-                client.close();
+                try {
+                    client.close();
+                } catch (RuntimeException | Error error) {
+                    failure = error;
+                }
             }
             if (tomcat != null && startAttempted) {
-                tomcat.stop();
-                tomcat.destroy();
+                try {
+                    tomcat.stop();
+                } catch (LifecycleException | RuntimeException | Error error) {
+                    if (failure == null) {
+                        failure = error;
+                    } else {
+                        failure.addSuppressed(error);
+                    }
+                } finally {
+                    try {
+                        tomcat.destroy();
+                    } catch (LifecycleException | RuntimeException | Error error) {
+                        if (failure == null) {
+                            failure = error;
+                        } else {
+                            failure.addSuppressed(error);
+                        }
+                    }
+                }
             }
         } finally {
             ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", previousBeanFactory);
+            tomcat = null;
+            client = null;
+            previousBeanFactory = null;
+            files = Map.of();
+            present.clear();
+            pending.clear();
+        }
+        if (failure instanceof LifecycleException lifecycle) {
+            throw lifecycle;
+        }
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
         }
     }
 

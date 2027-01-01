@@ -27,6 +27,7 @@ import java.util.stream.StreamSupport;
 import io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController;
 import io.github.carlos_emr.carlos.security.MfaController;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -74,6 +75,12 @@ class PageControllerUsersUnitTest {
         compiledNames = types.stream().collect(Collectors.toMap(PageControllerUsersUnitTest::compiledName,
                 type -> withSuperclasses(type).map(PageControllerUsersUnitTest::compiledName).collect(Collectors.toSet())));
         simpleNames = types.stream().map(Class::getSimpleName).collect(Collectors.toSet());
+    }
+
+    @AfterAll
+    static void clearControllers() {
+        compiledNames = null;
+        simpleNames = null;
     }
 
     @Test

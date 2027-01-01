@@ -22,6 +22,8 @@ import java.util.function.Supplier;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.MultipartConfigElement;
+import jakarta.servlet.ServletContextEvent;
+import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.http.HttpServlet;
 import org.apache.catalina.Context;
 import org.apache.catalina.LifecycleException;
@@ -29,6 +31,7 @@ import org.apache.catalina.startup.Tomcat;
 import org.apache.tomcat.util.descriptor.web.ErrorPage;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
+import org.springframework.web.context.support.GenericWebApplicationContext;
 
 /**
  * A Tomcat with the page servlet and the controllers of a test, for what only a container can show: how it
@@ -42,8 +45,8 @@ public final class PageTomcat implements AutoCloseable {
 
     private static final Duration LIMIT = Duration.ofSeconds(20);
 
-    private final Tomcat tomcat;
-    private final HttpClient client;
+    private Tomcat tomcat;
+    private HttpClient client;
 
     private PageTomcat(Tomcat tomcat) {
         this.tomcat = tomcat;
@@ -99,9 +102,49 @@ public final class PageTomcat implements AutoCloseable {
 
     @Override
     public void close() throws LifecycleException {
-        client.close();
-        tomcat.stop();
-        tomcat.destroy();
+        Throwable failure = null;
+        try {
+            if (client != null) {
+                try {
+                    client.close();
+                } catch (RuntimeException | Error error) {
+                    failure = error;
+                }
+            }
+            if (tomcat != null) {
+                try {
+                    tomcat.stop();
+                } catch (LifecycleException | RuntimeException | Error error) {
+                    if (failure == null) {
+                        failure = error;
+                    } else {
+                        failure.addSuppressed(error);
+                    }
+                } finally {
+                    try {
+                        tomcat.destroy();
+                    } catch (LifecycleException | RuntimeException | Error error) {
+                        if (failure == null) {
+                            failure = error;
+                        } else {
+                            failure.addSuppressed(error);
+                        }
+                    }
+                }
+            }
+        } finally {
+            client = null;
+            tomcat = null;
+        }
+        if (failure instanceof LifecycleException lifecycle) {
+            throw lifecycle;
+        }
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
     }
 
     /** What the server consists of. */
@@ -203,8 +246,30 @@ public final class PageTomcat implements AutoCloseable {
         }
 
         public PageTomcat start() throws LifecycleException {
-            application.addServletContainerInitializer((_, servletContext) -> PageServletFixture.install(servletContext,
-                    PageServletFixture.createContext(servletContext, null, controllers)), null);
+            Map<Class<?>, Supplier<?>> ownedControllers = new LinkedHashMap<>(controllers);
+            application.addServletContainerInitializer((_, servletContext) -> servletContext.addListener(
+                    new ServletContextListener() {
+                        private GenericWebApplicationContext pages;
+
+                        @Override
+                        public void contextInitialized(ServletContextEvent event) {
+                            pages = PageServletFixture.createContext(event.getServletContext(), null, ownedControllers);
+                            PageServletFixture.install(event.getServletContext(), pages);
+                        }
+
+                        @Override
+                        public void contextDestroyed(ServletContextEvent event) {
+                            try {
+                                if (pages != null) {
+                                    pages.close();
+                                }
+                            } finally {
+                                pages = null;
+                                ownedControllers.clear();
+                                PageServletFixture.uninstall(event.getServletContext());
+                            }
+                        }
+                    }), null);
             tomcat.start();
             return new PageTomcat(tomcat);
         }

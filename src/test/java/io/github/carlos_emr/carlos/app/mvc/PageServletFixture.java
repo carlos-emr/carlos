@@ -57,9 +57,11 @@ public final class PageServletFixture implements AutoCloseable {
     /** The bean of the application that the declared rights are asked of. */
     private static final String RIGHTS = "carlosMethodSecurity";
 
-    private final MockServletContext application = new MockServletContext();
-    private final GenericWebApplicationContext pages;
-    private final PageDispatcherServlet servlet = new PageDispatcherServlet();
+    private MockServletContext application = new MockServletContext();
+    private GenericWebApplicationContext pages;
+    private GenericApplicationContext ownedRoot;
+    private PageDispatcherServlet servlet = new PageDispatcherServlet();
+    private boolean servletInitialized;
 
     /** Controllers that need nothing from the application. */
     public PageServletFixture(Class<?>... controllers) {
@@ -68,17 +70,24 @@ public final class PageServletFixture implements AutoCloseable {
 
     /** Controllers that Spring builds with the beans of a root context, as in the application. */
     public PageServletFixture(ApplicationContext root, Class<?>... controllers) {
-        this(application -> createContext(application, root, List.of(controllers)));
+        this((GenericApplicationContext) null, application -> createContext(application, root, List.of(controllers)));
     }
 
-    private PageServletFixture(Function<ServletContext, GenericWebApplicationContext> controllers) {
-        application.setContextPath(CONTEXT_PATH);
-        pages = controllers.apply(application);
-        install(application, pages);
+    private PageServletFixture(GenericApplicationContext ownedRoot,
+                               Function<ServletContext, GenericWebApplicationContext> controllers) {
+        this.ownedRoot = ownedRoot;
         try {
+            application.setContextPath(CONTEXT_PATH);
+            pages = controllers.apply(application);
+            install(application, pages);
             servlet.init(new MockServletConfig(application, PageDispatcherServlet.NAME));
+            servletInitialized = true;
         } catch (ServletException failure) {
+            closeAndSuppress(failure);
             throw new IllegalStateException(failure);
+        } catch (RuntimeException | Error failure) {
+            closeAndSuppress(failure);
+            throw failure;
         }
     }
 
@@ -89,7 +98,7 @@ public final class PageServletFixture implements AutoCloseable {
      * @param others     classes that Spring builds beside it, such as a {@code @ControllerAdvice}
      */
     public static <T> PageServletFixture with(Class<T> type, Supplier<? extends T> controller, Class<?>... others) {
-        return with((ApplicationContext) null, type, controller, others);
+        return with((GenericApplicationContext) null, type, controller, others);
     }
 
     /**
@@ -99,16 +108,18 @@ public final class PageServletFixture implements AutoCloseable {
      */
     public static <T> PageServletFixture with(SecurityInfoManager rights, Class<T> type, Supplier<? extends T> controller,
                                               Class<?>... others) {
-        return with(root(rights), type, controller, others);
+        GenericApplicationContext ownedRoot = createRoot(rights);
+        return with(ownedRoot, type, controller, others);
     }
 
-    private static PageServletFixture with(ApplicationContext root, Class<?> type, Supplier<?> controller, Class<?>... others) {
+    private static PageServletFixture with(GenericApplicationContext ownedRoot, Class<?> type, Supplier<?> controller,
+                                           Class<?>... others) {
         Map<Class<?>, Supplier<?>> all = new LinkedHashMap<>();
         all.put(type, controller);
         for (Class<?> other : others) {
             all.put(other, null);
         }
-        return new PageServletFixture(application -> createContext(application, root, all));
+        return new PageServletFixture(ownedRoot, application -> createContext(application, ownedRoot, all));
     }
 
     /**
@@ -117,6 +128,10 @@ public final class PageServletFixture implements AutoCloseable {
      * @param rights for example a mock that grants one right
      */
     public static ApplicationContext root(SecurityInfoManager rights) {
+        return createRoot(rights);
+    }
+
+    private static GenericApplicationContext createRoot(SecurityInfoManager rights) {
         GenericApplicationContext root = new GenericApplicationContext();
         registerRights(root, () -> rights);
         root.refresh();
@@ -138,8 +153,8 @@ public final class PageServletFixture implements AutoCloseable {
         for (Class<?> controller : controllers) {
             all.put(controller, () -> ControllerFactory.newController(controller));
         }
-        ApplicationContext root = root(ControllerFactory.registered(SecurityInfoManager.class));
-        return new PageServletFixture(application -> createContext(application, root, all));
+        GenericApplicationContext ownedRoot = createRoot(ControllerFactory.registered(SecurityInfoManager.class));
+        return new PageServletFixture(ownedRoot, application -> createContext(application, ownedRoot, all));
     }
 
     /** The context of the page servlet with controllers that Spring builds. */
@@ -173,6 +188,17 @@ public final class PageServletFixture implements AutoCloseable {
     /** Puts a context where the page servlet looks for it. */
     public static void install(ServletContext application, GenericWebApplicationContext pages) {
         application.setAttribute(PageContextListener.CONTEXT_ATTRIBUTE, pages);
+    }
+
+    /**
+     * Removes a context from where the page servlet looks for it.
+     *
+     * @param application ServletContext to clear
+     */
+    public static void uninstall(ServletContext application) {
+        if (application != null) {
+            application.removeAttribute(PageContextListener.CONTEXT_ATTRIBUTE);
+        }
     }
 
     @SuppressWarnings("unchecked") // Every caller pairs a class with a supplier of that class.
@@ -228,9 +254,60 @@ public final class PageServletFixture implements AutoCloseable {
         servlet.service(request, response);
     }
 
+    private void closeAndSuppress(Throwable primary) {
+        try {
+            close();
+        } catch (RuntimeException | Error cleanup) {
+            primary.addSuppressed(cleanup);
+        }
+    }
+
     @Override
     public void close() {
-        servlet.destroy();
-        pages.close();
+        Throwable failure = null;
+        try {
+            if (servlet != null && servletInitialized) {
+                try {
+                    servlet.destroy();
+                } catch (RuntimeException | Error error) {
+                    failure = error;
+                }
+            }
+            if (pages != null) {
+                try {
+                    pages.close();
+                } catch (RuntimeException | Error error) {
+                    if (failure == null) {
+                        failure = error;
+                    } else {
+                        failure.addSuppressed(error);
+                    }
+                }
+            }
+            if (ownedRoot != null) {
+                try {
+                    ownedRoot.close();
+                } catch (RuntimeException | Error error) {
+                    if (failure == null) {
+                        failure = error;
+                    } else {
+                        failure.addSuppressed(error);
+                    }
+                }
+            }
+        } finally {
+            uninstall(application);
+            servlet = null;
+            servletInitialized = false;
+            pages = null;
+            ownedRoot = null;
+            application = null;
+        }
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
     }
 }

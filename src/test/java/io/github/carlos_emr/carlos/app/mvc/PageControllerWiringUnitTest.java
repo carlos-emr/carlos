@@ -15,6 +15,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
 
 import jakarta.servlet.Filter;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -50,6 +51,11 @@ class PageControllerWiringUnitTest {
     @BeforeAll
     static void readTheConfiguration() throws Exception {
         application = ApplicationBeans.read(PageControllerWiringUnitTest.class);
+    }
+
+    @AfterAll
+    static void clearConfiguration() {
+        application = null;
     }
 
     @Test

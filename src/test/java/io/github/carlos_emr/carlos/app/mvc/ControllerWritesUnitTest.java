@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.test.support.ShrinkingList;
 import jakarta.persistence.EntityManager;
 import org.apache.logging.log4j.Logger;
 import org.hibernate.Session;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -211,6 +212,12 @@ class ControllerWritesUnitTest {
                         NoteSteps.class).map(CompiledClasses::name).collect(Collectors.toSet())::contains,
                 Stream.of(WritingController.class, InheritingController.class, HelpedController.class, ServedController.class, SteppingController.class,
                         LoggingController.class).map(CompiledClasses::name).toList());
+    }
+
+    @AfterAll
+    static void clearClasses() {
+        classes = null;
+        examples = null;
     }
 
     @Test

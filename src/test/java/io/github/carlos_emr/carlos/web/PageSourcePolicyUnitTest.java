@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -68,6 +69,11 @@ class PageSourcePolicyUnitTest {
                 : PageSource.ofPage(PARTS.read(page)), isWithoutPolicy(page) ? 1 : 0));
         files(SCRIPT).forEach(script -> add(found, script, PageSource.ofScript(PARTS.read(script)), 0));
         now = new UnfinishedPages(found);
+    }
+
+    @AfterAll
+    static void clearExceptions() {
+        now = null;
     }
 
     @Test

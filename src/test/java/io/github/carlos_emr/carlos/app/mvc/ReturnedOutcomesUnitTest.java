@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -78,6 +79,13 @@ class ReturnedOutcomesUnitTest {
             unused.removeIf(name -> name.equals(PageSupport.INPUT) || route.flags().contains("on-failure:" + name));
             UNUSED.put(handler, unused);
         }
+    }
+
+    @AfterAll
+    static void clearOutcomes() {
+        UNDECLARED.clear();
+        COMPUTED.clear();
+        UNUSED.clear();
     }
 
     private static Method handler(PageRoutes.Route route) {
