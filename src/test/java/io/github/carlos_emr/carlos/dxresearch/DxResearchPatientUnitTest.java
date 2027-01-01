@@ -93,6 +93,58 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
+    @Test
+    void shouldRejectDelete_whenRequestedByGet() throws Exception {
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        var dao = createAndRegisterMock(DxresearchDAO.class);
+        request.setMethod("GET");
+        request.setParameter("status", "D");
+
+        assertEquals("none", new dxResearchUpdate2Action().execute());
+
+        assertEquals(405, response.getStatus());
+        verifyNoInteractions(security, dao, dates);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"did,", "did, invalid", "providerNo,", "providerNo, invalid"})
+    void shouldRejectDelete_whenIdentifierIsMissingOrInvalid(String parameter, String value) throws Exception {
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        var dao = createAndRegisterMock(DxresearchDAO.class);
+        request.setParameter("status", "D");
+        when(security.hasPrivilege(actor, "_dxresearch", "d", null)).thenReturn(true);
+        if (value == null) {
+            request.removeParameter(parameter);
+        } else {
+            request.setParameter(parameter, value);
+        }
+
+        assertEquals("none", new dxResearchUpdate2Action().execute());
+
+        assertEquals(400, response.getStatus());
+        verifyNoInteractions(dao, dates);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldReturnNotFound_whenDiagnosisToDeleteIsMissing() throws Exception {
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        var dao = createAndRegisterMock(DxresearchDAO.class);
+        request.setParameter("status", "D");
+        when(security.hasPrivilege(actor, "_dxresearch", "d", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", "d", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+
+        assertEquals("none", new dxResearchUpdate2Action().execute());
+
+        assertEquals(404, response.getStatus());
+        verify(dao).find(Integer.valueOf(11));
+        verifyNoMoreInteractions(dao);
+        verifyNoInteractions(dates);
+        logActionMock.verifyNoInteractions();
+    }
+
     @ParameterizedTest
     @CsvSource({"'', u", "D, d"})
     void shouldRejectLockedOrMismatchedRecords_beforeSaving(String status, String right) throws Exception {

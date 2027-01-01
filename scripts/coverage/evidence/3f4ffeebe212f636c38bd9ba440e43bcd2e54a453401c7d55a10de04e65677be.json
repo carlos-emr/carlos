@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "comparisonSha256": "578f27b6551c13d5432a30295896ba4cd80d5d6a7224f6aba5e7e76d17e6e875",
+  "baselineCommit": "0b9179765668888ae48a7bbc06d7f6df21fb5a8c",
+  "baselineSourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "baselineReportSha256": "09f1055fe04627bc29bdf2f0a7747cbbd0f5cc447f0fd14790a4a10ac204adc6",
+  "baselineLane": "Disease Registry package, JDK 25, JUnit Console, H2 and embedded Tomcat, 143 passed, 0 skipped, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchUpdate2Action.java": {
+      "executableLines": 65,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "87a465b17a0c5a52318579cbecc7de3860f58b65"
+    }
+  }
+}
