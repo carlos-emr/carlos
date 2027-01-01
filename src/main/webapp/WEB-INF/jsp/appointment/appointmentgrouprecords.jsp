@@ -28,95 +28,35 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    View for AppointmentGroupController#show.
+    Lists group providers for the selected appointment slot so bookings can be added, updated,
+    cancelled, or deleted together.
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_appointment" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_appointment");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+    Model:
+        group  (String)                    - logged-in provider's group number
+        slot   (AppointmentGroupSlot)      - date, times, and provider rows for the slot
+        stored (Boolean)                   - true when editing an existing appointment
+        page   (AppointmentGroupViewModel) - submission guard token, version prefix, formatted name, forwarded fields
 
-<%@ page import="java.util.Enumeration" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="org.owasp.csrfguard.CsrfGuard" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlot" %>
+    @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/css/appointment/appointmentgrouprecords.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/appointment/appointmentgrouprecords.js" defer="defer"/>
         <title><fmt:message key="appointment.appointmentgrouprecords.title"/></title>
-        <style>
-            .provider-current { background-color: var(--carlos-bg-light, #e8f0fe); }
-            .provider-available { background-color: #f8f9fa; }
-            .provider-unavailable { background-color: #e9ecef; }
-        </style>
-        <script type="text/javascript">
-            function onCheck(a) {
-                if (a.checked) {
-                    var s;
-                    if (a.name.indexOf("one") != -1) {
-                        s = "two" + a.name.substring(3);
-                    } else {
-                        s = "one" + a.name.substring(3);
-                    }
-                    unCheck(s);
-                }
-            }
-
-            function unCheck(s) {
-                for (var i = 0; i < document.groupappt.elements.length; i++) {
-                    if (document.groupappt.elements[i].name == s) {
-                        document.groupappt.elements[i].checked = false;
-                    }
-                }
-            }
-
-            function isCheck(s) {
-                for (var i = 0; i < document.groupappt.elements.length; i++) {
-                    if (document.groupappt.elements[i].name == s) {
-                        return (document.groupappt.elements[i].checked);
-                    }
-                }
-            }
-
-            function checkAll(col, value, opo) {
-                var f = document.groupappt.elements;
-                for (var i = 0; i < document.groupappt.elements.length; i++) {
-                    if (value == 'true') {
-                        if (document.groupappt.elements[i].name.indexOf(col) != -1) {
-                            var tar = document.groupappt.elements[i].name;
-                            var oposite = opo + tar.substring(3);
-                            if (isCheck(oposite)) continue;
-                            document.groupappt.elements[i].checked = true;
-                        }
-                    } else {
-                        if (document.groupappt.elements[i].name.indexOf(col) != -1) {
-                            document.groupappt.elements[i].checked = false;
-                        }
-                    }
-                }
-                return false;
-            }
-
-        </script>
     </head>
 
     <body>
@@ -133,28 +73,21 @@
 
     <%-- The Enter key in a check box would press the first button: nothing is booked, changed or removed that way. --%>
     <form name="groupappt" method="POST"
-          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);"
-          action="<%=request.getContextPath() %>/appointment/appointmentgrouprecordsAdd">
+          data-on-keydown="appointmentGroup.blockEnter"
+          action="${pageContext.request.contextPath}/appointment/appointmentgrouprecordsAdd">
         <%-- One save per rendering (FormSubmissionGuard): a repeat of a saved group action ends as that save did. --%>
-        <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
-               value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.APPOINTMENT_GROUP, null) %>' context="htmlAttribute"/>">
+        <input type="hidden" name="${carlos:forHtmlAttribute(page.submissionParameter)}"
+               value="${carlos:forHtmlAttribute(page.submissionToken)}">
 
-        <%
-            String csrfTokenName = CsrfGuard.getInstance().getTokenName();
-            for (Enumeration<String> e = request.getParameterNames(); e.hasMoreElements(); ) {
-                String temp = e.nextElement();
-                if (temp.equals("search_mode") || temp.equals("chart_no") || temp.equals(csrfTokenName)
-                        || temp.equals(FormSubmissionGuard.PARAMETER))
-                    continue;
-                out.println("<input type=\"hidden\" name=\"" + SafeEncode.forHtmlAttribute(temp) + "\" value=\"" + SafeEncode.forHtmlAttribute(request.getParameter(temp) == null ? "" : request.getParameter(temp)) + "\">");
-            }
-        %>
+        <c:forEach var="field" items="${page.forwardedFields}">
+            <input type="hidden" name="${carlos:forHtmlAttribute(field.name)}" value="${carlos:forHtmlAttribute(field.value)}">
+        </c:forEach>
 
         <div class="d-flex justify-content-between align-items-center bg-light border rounded p-2 mb-2">
             <div class="d-flex align-items-center gap-2">
                 <span class="badge bg-secondary"><carlos:encode value="${slot.date}"/></span>
-                <span class="badge bg-info text-dark"><carlos:encode value="${slot.start} - ${slot.end}"/></span>
-                <span class="fw-bold"><carlos:encode value='<%= UtilMisc.toUpperLowerCase(((AppointmentGroupSlot) request.getAttribute("slot")).name()) %>'/></span>
+                <span class="badge bg-info text-dark"><carlos:encode value="${slot.start}"/> - <carlos:encode value="${slot.end}"/></span>
+                <span class="fw-bold"><carlos:encode value="${page.slotName}"/></span>
             </div>
             <span class="badge bg-primary"><fmt:message key="appointment.appointmentgrouprecords.legendGroup"/> <carlos:encode value="${group}"/></span>
         </div>
@@ -183,21 +116,21 @@
                 <td class="text-center">
                     <input type="checkbox" class="form-check-input" name="one${row.count}" value="${row.count}"
                            ${(stored ? line.bookedForThePatient() : current) ? 'checked' : ''}
-                           onclick="onCheck(this)">
+                           data-on-click="appointmentGroup.toggleExclusive">
                     <input type="hidden" name="provider_no${row.count}" value="${carlos:forHtmlAttribute(line.provider.providerNo)}">
                     <input type="hidden" name="last_name${row.count}" value="${carlos:forHtmlAttribute(line.provider.lastName)}">
                     <input type="hidden" name="first_name${row.count}" value="${carlos:forHtmlAttribute(line.provider.firstName)}">
                     <c:if test="${not empty own}">
-                    <input type="hidden" name="appointment_no${row.count}" value="${own.appointmentNo}">
+                    <input type="hidden" name="appointment_no${row.count}" value="${carlos:forHtmlAttribute(own.appointmentNo)}">
                     <%-- The version this row was listed at; a group edit refuses a row changed since. --%>
-                    <input type="hidden" name="<%= AppointmentEditConflict.ROW_PARAMETER_PREFIX %>${row.count}"
+                    <input type="hidden" name="${carlos:forHtmlAttribute(page.versionParameterPrefix)}${row.count}"
                            value="${carlos:forHtmlAttribute(own.version)}">
                     </c:if>
                 </td>
                 <td class="text-center">
                     <input type="checkbox" class="form-check-input" name="two${row.count}" value="${row.count}"
                            ${line.bookedWithoutPatient() ? 'checked' : ''}
-                           onclick="onCheck(this)">
+                           data-on-click="appointmentGroup.toggleExclusive">
                 </td>
                 <td>
                     <%-- A dot before the name marks a booking without the record of a patient. --%>
@@ -216,12 +149,12 @@
             <tfoot>
             <tr class="table-light">
                 <td class="text-end" colspan="2">
-                    <a href="#" onClick='checkAll("one", "true", "two"); return false;'><fmt:message key="appointment.appointmentgrouprecords.btnCheckAll"/></a>
-                    | <a href="#" onClick='checkAll("one", "false", "two"); return false;'><fmt:message key="appointment.appointmentgrouprecords.btnClearAll"/></a>
+                    <button type="button" class="link-button" data-on-click="appointmentGroup.checkAll" data-col="one" data-checked="true" data-opposite="two"><fmt:message key="appointment.appointmentgrouprecords.btnCheckAll"/></button>
+                    | <button type="button" class="link-button" data-on-click="appointmentGroup.checkAll" data-col="one" data-checked="false" data-opposite="two"><fmt:message key="appointment.appointmentgrouprecords.btnClearAll"/></button>
                 </td>
                 <td colspan="2">
-                    <a href="#" onClick='checkAll("two", "true", "one"); return false;'><fmt:message key="appointment.appointmentgrouprecords.btnCheckAll"/></a>
-                    | <a href="#" onClick='checkAll("two", "false", "one"); return false;'><fmt:message key="appointment.appointmentgrouprecords.btnClearAll"/></a>
+                    <button type="button" class="link-button" data-on-click="appointmentGroup.checkAll" data-col="two" data-checked="true" data-opposite="one"><fmt:message key="appointment.appointmentgrouprecords.btnCheckAll"/></button>
+                    | <button type="button" class="link-button" data-on-click="appointmentGroup.checkAll" data-col="two" data-checked="false" data-opposite="one"><fmt:message key="appointment.appointmentgrouprecords.btnClearAll"/></button>
                 </td>
             </tr>
             </tfoot>
@@ -236,14 +169,15 @@
                 <fmt:message key="appointment.appointmentgrouprecords.msgDeleteConfirmation" var="msgDeleteConfirmation"/>
                 <fmt:message key="appointment.appointmentgrouprecords.btnGroupDelete" var="btnGroupDelete"/>
                 <input type="submit" class="btn btn-primary btn-sm"
-                       formaction="<%=request.getContextPath() %>/appointment/appointmentgrouprecordsUpdate"
+                       formaction="${pageContext.request.contextPath}/appointment/appointmentgrouprecordsUpdate"
                        value="${carlos:forHtmlAttribute(btnGroupUpdate)}">
                 <input type="submit" class="btn btn-secondary btn-sm"
-                       formaction="<%=request.getContextPath() %>/appointment/appointmentgrouprecordsCancel"
+                       formaction="${pageContext.request.contextPath}/appointment/appointmentgrouprecordsCancel"
                        value="${carlos:forHtmlAttribute(btnGroupCancel)}">
                 <input type="submit" class="btn btn-danger btn-sm"
-                       formaction="<%=request.getContextPath() %>/appointment/appointmentgrouprecordsDelete"
-                       onclick="return confirm('${carlos:forJavaScriptAttribute(msgDeleteConfirmation)}');"
+                       formaction="${pageContext.request.contextPath}/appointment/appointmentgrouprecordsDelete"
+                       data-on-click="appointmentGroup.confirmDelete"
+                       data-confirm-text="${carlos:forHtmlAttribute(msgDeleteConfirmation)}"
                        value="${carlos:forHtmlAttribute(btnGroupDelete)}">
                 </c:when>
                 <c:otherwise>
@@ -255,7 +189,7 @@
                 <fmt:message key="global.btnBack" var="btnBack"/>
                 <input type="button" class="btn btn-secondary btn-sm"
                        value="${carlos:forHtmlAttribute(btnBack)}"
-                       onClick="window.history.go(-1);return false;">
+                       data-on-click="go-back">
             </div>
         </div>
 

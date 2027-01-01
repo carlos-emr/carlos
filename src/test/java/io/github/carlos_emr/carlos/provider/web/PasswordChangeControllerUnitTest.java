@@ -21,7 +21,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.security.SelfServiceCredentialService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -32,6 +34,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** What the form checks in the browser is only a help: a request sent without it must not get a weak password stored. */
@@ -49,11 +53,14 @@ class PasswordChangeControllerUnitTest {
     private static final String FORM = "/provider/ViewProviderChangePassword?errormsg=";
     private static final String STORES = "provider/providerupdatepassword";
 
-    private final PasswordChangeController controller = new PasswordChangeController();
+    private final ProviderChangePasswordViewModelAssembler assembler = mock(ProviderChangePasswordViewModelAssembler.class);
+    private final SelfServiceCredentialService credentials = mock(SelfServiceCredentialService.class);
+    private final PasswordChangeController controller = new PasswordChangeController(assembler, credentials);
     private final CarlosProperties properties = mock(CarlosProperties.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private MockedStatic<CarlosProperties> configuration;
+    private MockedStatic<LogAction> audit;
 
     @BeforeEach
     void setUp() {
@@ -64,12 +71,15 @@ class PasswordChangeControllerUnitTest {
         when(properties.getProperty("password_pin_min_length")).thenReturn("4");
         configuration = mockStatic(CarlosProperties.class);
         configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+        audit = mockStatic(LogAction.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
+        when(credentials.change(any(), any())).thenReturn(true);
         request.addPreferredLocale(Locale.ENGLISH);
     }
 
     @AfterEach
     void tearDown() {
+        audit.close();
         configuration.close();
     }
 
@@ -92,6 +102,15 @@ class PasswordChangeControllerUnitTest {
     @Test
     void shouldGoToThePageThatStoresIt_whenThePasswordKeepsTheRules() {
         assertThat(update(COMPLIANT, null)).isEqualTo(STORES);
+        verify(credentials).change(user, request);
+    }
+
+    @Test
+    void shouldReturnToTheForm_whenCredentialVerificationFails() {
+        when(credentials.change(any(), any())).thenReturn(false);
+
+        assertThat(refusal(update(COMPLIANT, null)))
+                .startsWith("Credentials unchanged.");
     }
 
     @Test
@@ -99,6 +118,7 @@ class PasswordChangeControllerUnitTest {
         assertThat(refusal(update(TOO_SHORT, null))).isEqualTo("Password is too short, minimum length is 8 symbols.");
         assertThat(refusal(update(TWO_GROUPS, null))).isEqualTo("Password must contain at least 3"
                 + " of the following: capital chars, lower chars, digits, special chars.");
+        verifyNoInteractions(credentials);
     }
 
     @Test

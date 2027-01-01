@@ -56,27 +56,88 @@ test('shared lab script remains usable when channel construction is blocked', ()
   assert.equal(warnings.length, 1);
 });
 
+const carlosPageJs = fs.readFileSync('src/main/webapp/js/carlosPage.js', 'utf8');
 const searchPage = fs.readFileSync('src/main/webapp/WEB-INF/jsp/oscarMDS/PatientSearch.jsp', 'utf8');
-const selectPatient = searchPage.slice(searchPage.indexOf('function selectPatient(demoNo)'),
-  searchPage.indexOf('// Legacy addName compatibility'));
+const patientSearchJs = fs.readFileSync('src/main/webapp/js/mds/patientSearch.js', 'utf8');
+assert.match(searchPage, /data-start="mds\.patientSearch"/);
+assert.match(searchPage, /<carlos:script src="\/js\/mds\/patientSearch\.js"/);
+
+function loadPatientSearch({ dataset = {}, fetch, close, BroadcastChannel, console } = {}) {
+  const starters = new Map();
+  const actions = new Map();
+  const elements = dataset._elements || {};
+  const win = {
+    opener: null,
+    location: { origin: 'https://example.test' },
+    resizeTo() {},
+    close: close || (() => {}),
+    CarlosCsrf: { token: async () => 'fixture-token' },
+    URL,
+    URLSearchParams,
+    FormData: class {},
+    File: class {},
+    Blob: class {},
+    Element: class {},
+    performance: { getEntriesByType: () => [] },
+    fetch,
+    console: console || { warn() {}, error() {} },
+    document: {
+      readyState: 'loading',
+      addEventListener() {},
+      getElementById: id => elements[id] || null,
+    },
+  };
+  win.parent = win;
+  win.window = win;
+  if (BroadcastChannel) win.BroadcastChannel = BroadcastChannel;
+  vm.createContext(win);
+  vm.runInContext(carlosPageJs, win);
+  const realCarlosPage = win.carlosPage;
+  win.carlosPage = {
+    ...realCarlosPage,
+    start(name, fn) { starters.set(name, fn); },
+    on(type, handlers) {
+      for (const [name, fn] of Object.entries(handlers)) actions.set(`${type}:${name}`, fn);
+    },
+  };
+  vm.runInContext(patientSearchJs, win);
+  const { _elements, ...rootDataset } = dataset;
+  starters.get('mds.patientSearch')({ dataset: rootDataset });
+  return {
+    selectPatient: async demoNo => {
+      actions.get('click:mds.patientSearch.select')(
+        { tagName: 'BUTTON', dataset: { demoNo } },
+        { stopPropagation() {} },
+      );
+      for (let i = 0; i < 6; i++) await new Promise(setImmediate);
+    },
+  };
+}
+
 test('a stale patient match displays the assignment conflict and keeps the form open', async () => {
-  const notice = { style: { display: 'none' }, scrollIntoView() {} };
+  const notice = { hidden: true, scrollIntoView() {} };
   const message = { textContent: '' };
   let closed = false;
   let sent;
-  const context = {
-    document: { querySelector: () => ({ value: 'csrf' }), getElementById: id =>
-      ({ patientMatchError: notice, patientMatchErrorMessage: message })[id] },
-    window: { close() { closed = true; } },
-    console: { error() {} },
-    fetch: async (url, options) => { sent = new URLSearchParams(options.body); return { ok: false, status: 409 }; },
-  };
-  const source = selectPatient.replace('${carlos:forJavaScript(assignmentRevision)}', 'opened-revision')
-    .replace('${carlos:forJavaScript(assignmentConflict)}', 'Reopen the report to review the assignment.');
-  vm.runInNewContext(source, context);
-  await context.selectPatient('100');
+  const app = loadPatientSearch({
+    dataset: {
+      _elements: { patientMatchError: notice, patientMatchErrorMessage: message },
+      contextPath: '/carlos',
+      matchUrl: '/carlos/oscarMDS/PatientMatch',
+      labNo: '42',
+      labType: 'HL7',
+      assignmentRevision: 'opened-revision',
+      assignmentConflict: 'Reopen the report to review the assignment.',
+    },
+    close() { closed = true; },
+    fetch: async (url, options) => {
+      sent = new URLSearchParams(options.body);
+      return { ok: false, status: 409, redirected: false, url: `https://example.test${url}` };
+    },
+  });
+  await app.selectPatient('100');
   assert.equal(sent.get('assignmentRevision'), 'opened-revision');
-  assert.equal(notice.style.display, 'block');
+  assert.equal(notice.hidden, false);
   assert.equal(message.textContent, 'Reopen the report to review the assignment.');
   assert.equal(closed, false);
 });
@@ -88,10 +149,21 @@ for (const failure of ['none', 'constructor', 'post']) {
     const warnings = [];
     const errors = [];
     const messages = [];
-    const context = {
-      document: { querySelector: () => ({ value: 'fixture-token' }), getElementById: () => null },
-      window: { opener: null, close() { assert.equal(consumed, true); closed = true; } },
-      fetch: async () => ({ ok: true, async json() { await Promise.resolve(); consumed = true; return { success: true }; } }),
+    const app = loadPatientSearch({
+      dataset: {
+        contextPath: '/carlos',
+        matchUrl: '/carlos/oscarMDS/PatientMatch',
+        labNo: '42',
+        labType: 'HL7',
+      },
+      close() { assert.equal(consumed, true); closed = true; },
+      fetch: async (url) => ({
+        ok: true,
+        status: 200,
+        redirected: false,
+        url: `https://example.test${url}`,
+        async json() { await Promise.resolve(); consumed = true; return { success: true }; },
+      }),
       console: { warn: message => warnings.push(message), error: message => errors.push(message) },
       BroadcastChannel: class {
         constructor(name) {
@@ -104,10 +176,8 @@ for (const failure of ['none', 'constructor', 'post']) {
         }
         close() { }
       },
-    };
-    vm.createContext(context);
-    vm.runInContext(selectPatient, context);
-    await context.selectPatient('100');
+    });
+    await app.selectPatient('100');
     assert.equal(closed, true);
     assert.deepEqual(errors, []);
     assert.equal(warnings.length, failure === 'none' ? 0 : 1);
@@ -117,16 +187,23 @@ for (const failure of ['none', 'constructor', 'post']) {
 
 test('legacy MDS report reloads only for its own successful MDS match', () => {
   const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp', 'utf8');
-  const script = jsp.slice(jsp.indexOf('// Refresh only this MDS report'), jsp.indexOf('function getComment()'))
-    .replace("${carlos:forJavaScript(pageContext.request.contextPath)}", '/carlos')
-    .replace("${carlos:forJavaScript(param.segmentID)}", '42');
+  assert.match(jsp, /data-start="mds\.segmentDisplay"/);
+  assert.match(jsp, /<carlos:script src="\/js\/mds\/segmentDisplay\.js"/);
+  const segmentDisplayJs = fs.readFileSync('src/main/webapp/js/mds/segmentDisplay.js', 'utf8');
   let channel;
   let reloads = 0;
   let closed = false;
-  vm.runInNewContext(script, {
+  let starter;
+  vm.runInNewContext(segmentDisplayJs, {
     BroadcastChannel: class { constructor(name) { this.name = name; channel = this; } close() { closed = true; } },
     window: { location: { reload() { reloads++; } } },
+    console: { warn() {} },
+    carlosPage: {
+      start(name, fn) { if (name === 'mds.segmentDisplay') starter = fn; },
+      on() {},
+    },
   });
+  starter({ dataset: { contextPath: '/carlos', segmentId: '42', commentPrompt: '' } });
   assert.equal(channel.name, 'lab-patient-match-/carlos');
   for (const data of [null, {}, { type: 'patient-matched', labType: 'HL7', labNo: '42' },
     { type: 'patient-matched', labType: 'MDS', labNo: '43' }]) channel.onmessage({ data });

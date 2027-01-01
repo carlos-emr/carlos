@@ -169,6 +169,7 @@
         advisory.textContent = (formSettings().msgAdvisoryScriptErrors || "").replace("{0}", count);
         advisory.classList.remove("d-none");
     }
+    window.showAdvisory = showAdvisory;
 
     function getPdf(attachmentName, attachmentId, preview) {
         cancelAttachmentPreview();

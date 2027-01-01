@@ -55,7 +55,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -101,8 +100,14 @@ class TicklerWindowControllerUnitTest {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final TicklerManager ticklers = mock(TicklerManager.class);
     private final TicklerAttachmentService attachments = mock(TicklerAttachmentService.class);
+    private final TicklerMainViewModelAssembler mainView = mock(TicklerMainViewModelAssembler.class);
+    private final TicklerDemoMainViewModelAssembler demoMainView = mock(TicklerDemoMainViewModelAssembler.class);
+    private final TicklerAddViewModelAssembler addView = mock(TicklerAddViewModelAssembler.class);
+    private final TicklerEditViewModelAssembler editView = mock(TicklerEditViewModelAssembler.class);
+    private final TicklerSuggestedTextViewModelAssembler suggestedTextView = mock(TicklerSuggestedTextViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, TicklerWindowController.class,
-            () -> new TicklerWindowController(rights, ticklers, attachments));
+            () -> new TicklerWindowController(rights, ticklers, attachments, mainView, demoMainView,
+                    addView, editView, suggestedTextView));
     private MockHttpServletRequest request;
 
     @BeforeEach
@@ -220,16 +225,23 @@ class TicklerWindowControllerUnitTest {
         verifyNoPatientWasAskedFor();
     }
 
-    /** The page has to take the patient that was checked here, not the text of the address. */
+    /** The page and assembler have to take only the patient that was checked here, not the raw demoview text. */
     @Test
-    void shouldReadOnlyTheCheckedPatient_inThePageOfTheList() throws IOException {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerDemoMain.jsp"), StandardCharsets.UTF_8);
+    void shouldReadOnlyTheCheckedPatient_inThePageOfTheList() throws Exception {
+        open("GET", LIST_OF_PATIENT, "demoview", "0008");
+        verify(demoMainView).assemble(any(), eq(8), any(), any(), any(), any(), any());
 
-        assertThat(jsp).containsSubsequence("request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)",
-                        "demographicDao.getDemographicById(demoViewDemographicNo)")
-                .containsSubsequence("request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)",
-                        "ticklerManager.search_tickler_bydemo(loggedInInfo, demoViewDemographicNo,")
-                .doesNotContain("Integer.parseInt(demoViewParam)");
+        open("GET", LIST_OF_PATIENT, "demoview", "all");
+        verify(demoMainView).assemble(any(), isNull(), any(), any(), any(), any(), any());
+
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerDemoMainViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(assembler)
+                .contains("demographicDao.getDemographicById(authorizedPatient)")
+                .contains("ticklerManager.search_tickler_bydemo(user, authorizedPatient,")
+                .doesNotContain("Integer.parseInt(demoview)")
+                .doesNotContain("Integer.valueOf(demoview)");
     }
 
     // Edit

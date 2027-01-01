@@ -244,7 +244,7 @@ for (const choose of ['search', 'recent']) {
   });
 }
 
-for (const [host, file] of [['Inbox', 'share/javascript/oscarMDSIndex.js'], ['Pending Docs', 'WEB-INF/jsp/oscarMDS/documentsInQueues.jsp']]) {
+for (const [host, file] of [['Inbox', 'share/javascript/oscarMDSIndex.js'], ['Pending Docs', 'js/mds/documentsInQueues.js']]) {
   test(`${host} document viewer: another patient replaces only the previous patient's MRP`, async () => {
     const document = pageDocument();
     for (const id of ['autocompletedemo7', 'autocomplete_choices7', 'providerList7']) document.node(id);
@@ -255,8 +255,17 @@ for (const [host, file] of [['Inbox', 'share/javascript/oscarMDSIndex.js'], ['Pe
     const context = vm.createContext({document, URLSearchParams, AbortController, console, getCsrfToken: () => 'token',
       $: id => document.getElementById(id), fetch: async () => ({ok: true, json: async () => found})});
     vm.runInContext(read('documentManager/showDocument.js'), context);
-    const source = read(file), start = source.indexOf('function addDocToList('), next = source.indexOf('\n' + (/( *)$/.exec(source.slice(0, start))[1]) + '}', start);
-    vm.runInContext(source.slice(start, next) + '\n}', context);
+    const source = read(file), sliceFn = name => {
+      const fnStart = source.indexOf(`function ${name}(`);
+      if (fnStart < 0) return '';
+      const indent = /( *)$/.exec(source.slice(0, fnStart))[1];
+      const fnEnd = source.indexOf('\n' + indent + '}', fnStart);
+      assert.ok(fnEnd > fnStart, `Closing brace for function ${name} not found in ${file}`);
+      return source.slice(fnStart, fnEnd) + '\n' + indent + '}\n';
+    };
+    const addDocSource = sliceFn('addDocToList');
+    assert.ok(addDocSource, `function addDocToList not found in ${file}`);
+    vm.runInContext(sliceFn('byId') + addDocSource, context);
     vm.runInContext("setupDemoAutoCompletion('7', '/carlos')", context);
     async function choose(patient) {
       found = [{label: patient.name, value: patient.demographicNo, formattedName: patient.name, providerNo: patient.providerNo, provider: patient.providerName}];

@@ -311,7 +311,7 @@ async function runReport(report) {
  */
 async function assertFixtureIsReportedDue(report) {
   const row = report.locator('#preventionTable tbody tr')
-    .filter({ has: report.locator(`a[onclick*="demographic_no=${fixtureDemographicNo}"]`) })
+    .filter({ has: report.locator(`a[href*="demographic_no=${fixtureDemographicNo}"], a[onclick*="demographic_no=${fixtureDemographicNo}"]`) })
     .first();
   // The demographic number stays in the locator and the SQL, never in the output.
   // CLAUDE.md treats demographic_no as a PHI-correlating identifier and specifically

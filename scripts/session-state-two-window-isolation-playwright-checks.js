@@ -248,7 +248,7 @@ async function healthTrackerVisits(s, A, B) {
 
   /** Schedule ▸ M: opens the Master Record and records the appointment as the patient's visit. */
   async function openFromDaySheet(label, patient) {
-    const link = daySheet.locator(`a.masterBtn[onclick*="appointment=${appointmentOf[label]}'"]`).first();
+    const link = daySheet.locator(`a.masterBtn[onclick*="appointment=${appointmentOf[label]}'"], a.masterBtn[data-appt-no="${appointmentOf[label]}"]`).first();
     await link.waitFor({ state: 'visible', timeout: TIMEOUT });
     const [stored, master] = await Promise.all([
       daySheet.waitForResponse(r => r.request().method() === 'POST'

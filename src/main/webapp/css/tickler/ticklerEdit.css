@@ -1,0 +1,152 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+/* Links - CARLOS primary blue */
+a { color: var(--carlos-primary); }
+a:hover { color: #28619a; }
+
+.tickler-edit-container { max-width: 860px; }
+.tickler-hidden { display: none; }
+.tickler-bold-link { font-weight: bold; }
+.tickler-section-box {
+    border: 1px solid var(--carlos-border);
+    border-top: none;
+    padding: 10px;
+}
+.tickler-msg-table-border {
+    border: 1px solid var(--carlos-border);
+    border-top: none;
+}
+.tickler-msg-col-wide { width: 50%; }
+.tickler-pre-wrap { white-space: pre-wrap; }
+.tickler-suggested-label { white-space: nowrap; font-size: 13px; }
+.tickler-suggested-select { flex: 1; }
+
+/* Tickler attachments (#3984): the picker dialog styles itself; these cover the
+   Manage Attachments row and the jQuery UI close control it repurposes. */
+.attachments-cell { white-space: nowrap; }
+#attachmentNames { white-space: normal; margin-top: 6px; font-size: 12px; }
+#attachmentNames .attachment-group-heading { font-weight: 600; margin-top: 4px; }
+#attachmentNames ul { list-style: none; margin: 2px 0 4px; padding-left: 1.2em; }
+#attachmentNames li { padding: 1px 0; }
+.ui-dialog { font-size: small !important; z-index: 1060; }
+.ui-widget-overlay { z-index: 1055; }
+.save-and-close-button {
+    width: auto !important;
+    height: auto !important;
+    background-color: var(--carlos-primary) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 4px !important;
+    padding: 0.35rem 0.75rem !important;
+    font-size: 0.8rem !important;
+    white-space: nowrap;
+}
+.save-and-close-button:hover { opacity: 0.85 !important; }
+
+/* Section headers - CARLOS primary */
+.section-header {
+    background-color: var(--carlos-primary);
+    color: #fff;
+    font-weight: 600;
+    padding: 6px 10px;
+    margin-top: 10px;
+    margin-bottom: 0;
+    font-size: 14px;
+    border-radius: 3px 3px 0 0;
+}
+
+/* Demographic card */
+.demo-card {
+    background: #fff;
+    border: 1px solid var(--carlos-border);
+    border-radius: 4px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.demo-card .demo-label {
+    font-weight: 600;
+    color: #666;
+    font-size: 11px;
+    text-transform: uppercase;
+    margin-bottom: 1px;
+}
+.demo-card .demo-value { font-size: 13px; }
+.demo-card .demo-name { font-size: 15px; font-weight: 600; }
+
+/* Message history */
+.msg-table { font-size: 13px; }
+.msg-table td { vertical-align: top; }
+.msg-table .msg-original { font-weight: 600; }
+.msg-table tr.tickler-comment-row:nth-child(odd) td { background-color: #fafafa; }
+.msg-table tr.tickler-comment-row:nth-child(even) td { background-color: #fff; }
+
+/* Right-side controls - compact spacing */
+.edit-controls label { font-weight: 600; font-size: 13px; margin-bottom: 2px; display: block; }
+.edit-controls .form-select, .edit-controls .form-control { margin-bottom: 10px; }
+
+/* Quick-pick date grid */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    grid-gap: 2px;
+    width: 270px;
+}
+
+.grid a, .today-button {
+    background-color: var(--carlos-bg-light);
+    border: 1px solid var(--carlos-border);
+    text-align: center;
+    padding: 2px;
+    margin: 1px;
+    display: flex;
+    justify-content: center;
+    text-decoration: none;
+    color: var(--carlos-text);
+    font-size: 11px;
+    border-radius: 3px;
+}
+
+.grid a:hover, .today-button:hover {
+    background-color: var(--carlos-primary);
+    color: #fff;
+}
+
+.today-button {
+    width: 125px;
+    cursor: pointer;
+}
+
+/* Action bar */
+.action-bar-bottom {
+    background: var(--carlos-bg-light);
+    border-top: 1px solid var(--carlos-border);
+    padding: 10px 15px;
+    margin-top: 15px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    border-radius: 0 0 4px 4px;
+}

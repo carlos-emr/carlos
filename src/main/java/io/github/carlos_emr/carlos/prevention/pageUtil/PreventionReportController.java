@@ -51,7 +51,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import java.util.Properties;
+
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -66,6 +70,7 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReport;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportFactory;
@@ -93,48 +98,78 @@ public class PreventionReportController {
     private final DemographicReportFavouriteService patientSets;
     private final DemographicReportLoader patients;
     private final DemographicManager demographics;
+    private final SecurityInfoManager securityInfoManager;
+    private final PreventionReportViewModelAssembler viewModelAssembler;
 
+    /**
+     * Creates the prevention report controller with its required collaborators.
+     *
+     * @param patientSets         DemographicReportFavouriteService saved patient queries
+     * @param patients            DemographicReportLoader query runner for patient sets
+     * @param demographics        DemographicManager patient demographic lookup manager
+     * @param securityInfoManager SecurityInfoManager authorization check for {@code _prevention} read
+     * @param viewModelAssembler  PreventionReportViewModelAssembler view-model builder for the report page
+     */
     public PreventionReportController(DemographicReportFavouriteService patientSets, DemographicReportLoader patients,
-            DemographicManager demographics) {
+            DemographicManager demographics, SecurityInfoManager securityInfoManager,
+            PreventionReportViewModelAssembler viewModelAssembler) {
         this.patientSets = patientSets;
         this.patients = patients;
         this.demographics = demographics;
+        this.securityInfoManager = securityInfoManager;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     /** The form, and with a set of patients and a kind of report the report below it. */
     @GetMapping("/prevention/PreventionReport")
     @RequiresPrivilege("_report")
-    public String show(@ModelAttribute PreventionReportForm form, LoggedInInfo user, HttpServletResponse response,
-            Model model) {
+    public String show(@ModelAttribute PreventionReportForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        if (!securityInfoManager.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_prevention)");
+        }
         int patientSet = NumberUtils.toInt(form.patientSet());
         PreventionReport report = PreventionReportFactory.getPreventionReport(form.prevention());
         if (patientSet <= 0 || report == null) {
+            model.addAttribute("page", viewModelAssembler.assembleForm(form.patientSet(), form.prevention(),
+                    form.asofDate(), false));
             return PAGE;
         }
         LocalDate asOf = parseAsOfDate(form.asofDate());
         Date day = Date.from(asOf.atStartOfDay(ZoneId.systemDefault()).toInstant());
         String normalizedAsofDate = asOf.format(AS_OF_DATE_FORMAT);
-        model.addAttribute("asDate", day);
-        if ("ChildImmunizations".equals(form.prevention())) {
-            model.addAttribute("ReportType", form.prevention());
-        }
+        boolean childImmunizations = "ChildImmunizations".equals(form.prevention());
         Map<?, ?> found;
         try {
             found = report.runReport(user, rows(patientSet, normalizedAsofDate), day);
         } catch (PreventionDatePrecisionException _) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            model.addAttribute("preventionDateReview", true);
+            model.addAttribute("page", viewModelAssembler.assembleForm(String.valueOf(patientSet), form.prevention(),
+                    normalizedAsofDate, true));
             return PAGE;
         }
-        for (String part : List.of("up2date", "percent", "percentWithGrace", "returnReport", "inEligible",
-                "eformSearch", "followUpType", "BillCode")) {
-            model.addAttribute(part, found.get(part));
-        }
-        model.addAttribute("preventionEligibilityReview", count(found, PreventionReport.ELIGIBILITY_REVIEW_COUNT) > 0);
-        showRecords(found, user, model);
-        model.addAttribute("prevType", form.prevention());
-        model.addAttribute("patientSet", String.valueOf(patientSet));
-        model.addAttribute("prevention", form.prevention());
+        boolean eligibilityReview = count(found, PreventionReport.ELIGIBILITY_REVIEW_COUNT) > 0;
+        List<?> entries = found.get("returnReport") instanceof List<?> list ? list : List.of();
+        Map<Integer, Demographic> records = new HashMap<>();
+        int unreadable = collectRecords(entries, count(found, PreventionReport.UNREADABLE_COUNT), user, records);
+        HttpSession session = request.getSession(false);
+        Properties providerNames = session != null && session.getAttribute("providerBean") instanceof Properties props
+                ? props : null;
+        model.addAttribute("page", viewModelAssembler.assembleReport(
+                user,
+                String.valueOf(patientSet),
+                form.prevention(),
+                normalizedAsofDate,
+                day,
+                childImmunizations,
+                eligibilityReview,
+                valueAsString(found, "inEligible"),
+                valueAsString(found, "up2date"),
+                valueAsString(found, "percent"),
+                unreadable,
+                entries,
+                records,
+                providerNames));
         return PAGE;
     }
 
@@ -169,13 +204,12 @@ public class PreventionReportController {
     }
 
     /**
-     * Hands the page the record of each patient of the list, and the number of the patients who could not be read: the
-     * page then says above the totals that the report is incomplete. A patient without a record is one of them.
+     * Looks up the demographic record of each patient in the list, and returns the count of patients who could not be
+     * read so the page reports that it is incomplete. A patient without a record is included in that count.
      */
-    private void showRecords(Map<?, ?> found, LoggedInInfo user, Model model) {
-        Map<Integer, Demographic> records = new HashMap<>();
-        int unreadable = count(found, PreventionReport.UNREADABLE_COUNT);
-        List<?> rows = found.get("returnReport") instanceof List<?> list ? list : List.of();
+    private int collectRecords(List<?> rows, int unreadableCount, LoggedInInfo user,
+            Map<Integer, Demographic> records) {
+        int unreadable = unreadableCount;
         for (Object row : rows) {
             if (row instanceof PreventionReportDisplay display && display.demographicNo != null) {
                 Demographic patient = demographics.getDemographic(user, display.demographicNo.toString());
@@ -188,8 +222,12 @@ public class PreventionReportController {
                 }
             }
         }
-        model.addAttribute("reportDemographics", records);
-        model.addAttribute("unreadablePatients", String.valueOf(unreadable));
+        return unreadable;
+    }
+
+    private static String valueAsString(Map<?, ?> found, String name) {
+        Object value = found.get(name);
+        return value == null ? null : String.valueOf(value);
     }
 
     private static int count(Map<?, ?> found, String name) {

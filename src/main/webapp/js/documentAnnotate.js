@@ -33,7 +33,32 @@
 (function () {
     'use strict';
 
-    var cfg = window.CARLOS_ANNOTATE;
+    function configFromDataset(el) {
+        if (!el || !el.dataset || !el.dataset.docId) { return null; }
+        return {
+            contextPath: el.dataset.contextPath || '',
+            docId: Number(el.dataset.docId),
+            sourceDigest: el.dataset.sourceDigest || '',
+            pageCount: Number(el.dataset.pageCount),
+            demographicNo: Number(el.dataset.demographicNo),
+            i18n: {
+                pageLabel: el.dataset.i18nPageLabel || '',
+                saving: el.dataset.i18nSaving || '',
+                saved: el.dataset.i18nSaved || '',
+                saveFailed: el.dataset.i18nSaveFailed || '',
+                promptText: el.dataset.i18nPromptText || '',
+                promptEditText: el.dataset.i18nPromptEditText || '',
+                signatureHere: el.dataset.i18nSignatureHere || '',
+                openSaved: el.dataset.i18nOpenSaved || '',
+                documentServerBusy: el.dataset.i18nDocumentServerBusy || '',
+                pageLoadFailed: el.dataset.i18nPageLoadFailed || '',
+                saveUnconfirmed: el.dataset.i18nSaveUnconfirmed || ''
+            }
+        };
+    }
+
+    var pagesEl = document.getElementById('pages');
+    var cfg = window.CARLOS_ANNOTATE || configFromDataset(pagesEl);
     if (!cfg) { return; }
 
     var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -77,7 +102,6 @@
         gestureResets: []    // one per page: drops that page's stale gesture on a new press anywhere
     };
 
-    var pagesEl = document.getElementById('pages');
     var statusEl = document.getElementById('status');
 
     // Images and text extraction share the server's bounded PDF workers. A smooth jump

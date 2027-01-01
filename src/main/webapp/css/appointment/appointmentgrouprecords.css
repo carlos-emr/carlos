@@ -1,0 +1,17 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * Modifications by CARLOS Contributors, 2026: derived from WEB-INF/jsp/appointment/appointmentgrouprecords.jsp.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.provider-current {
+    background-color: var(--carlos-bg-light, #e8f0fe);
+}
+
+.provider-available {
+    background-color: #f8f9fa;
+}
+
+.provider-unavailable {
+    background-color: #e9ecef;
+}

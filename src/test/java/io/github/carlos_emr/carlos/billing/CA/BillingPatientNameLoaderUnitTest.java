@@ -40,9 +40,12 @@ class BillingPatientNameLoaderUnitTest {
 
     @Test
     void shouldOmitPatientNames_fromScheduleAndHistoryDestinations() throws Exception {
-        String schedule = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/schedule/scheduleflipview.jsp"));
-        assertThat(schedule).contains("addappointment?demographic_no=").doesNotContain("&name=");
-        String history = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingON.jsp"));
+        String schedule = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleFlipViewViewModelAssembler.java"));
+        assertThat(schedule).contains("\"/appointment/addappointment\"").contains("withOptional(\"demographic_no\"")
+                .doesNotContain("\"name\"");
+        String history = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/webapp/js/billing/CA/ON/billingON.js"));
         assertThat(history).contains("ViewBillingONHistorySpec?demographic_no=").doesNotContain("&demo_name=");
     }
 

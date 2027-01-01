@@ -316,6 +316,10 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                         mockSecurityInfoManager, transactions));
         registerMock(UploadedDocumentPersister.class,
                 new UploadedDocumentPersister(inboxRoutingDao, queueDocumentLinkDao));
+        registerMock(io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class,
+                mock(io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class));
+        registerMock(io.github.carlos_emr.carlos.documentManager.EditDocumentViewModelAssembler.class,
+                mock(io.github.carlos_emr.carlos.documentManager.EditDocumentViewModelAssembler.class));
 
         lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", "123")).thenReturn(true);

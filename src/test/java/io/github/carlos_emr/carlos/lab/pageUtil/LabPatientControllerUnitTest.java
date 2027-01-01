@@ -41,6 +41,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
@@ -53,6 +54,8 @@ import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.OpenEChartViewModel;
+import io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -72,7 +75,8 @@ class LabPatientControllerUnitTest {
     private final PatientLabRoutingDao routings = mock(PatientLabRoutingDao.class);
     private final MrpRoutingService mrpRouting = mock(MrpRoutingService.class);
     private final LabPatientController controller = new LabPatientController(routings,
-            mock(LabAssignmentReviewService.class), mrpRouting, mock(LabPatientUnlinkService.class));
+            mock(LabAssignmentReviewService.class), mrpRouting, mock(LabPatientUnlinkService.class),
+            mock(PatientSearchViewModelAssembler.class));
     private final LoggedInInfo user = new LoggedInInfo();
     private final IntegrationPages pages = IntegrationPages.around(controller, security).as(user);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oscarMDS/PatientMatch");
@@ -107,7 +111,10 @@ class LabPatientControllerUnitTest {
 
         assertThat(controller.openPatient(555, "HL7", "FAKE-O'Test, A & B")).isEqualTo("redirect:/oscarMDS/ViewOpenEChart"
                 + "?demographicNo=42&labNo=555&labType=HL7&keyword=FAKE-O%27Test%2C+A+%26+B");
-        assertThat(controller.showChart()).isEqualTo("oscarMDS/OpenEChart");
+        ExtendedModelMap model = new ExtendedModelMap();
+        assertThat(controller.showChart("42", "555", "HL7", null, model)).isEqualTo("oscarMDS/OpenEChart");
+        assertThat(((OpenEChartViewModel) model.getAttribute("page")).chartUrl())
+                .startsWith("/encounter/IncomingEncounter?demographicNo=42&reason=Lab+Results-Notes");
     }
 
     @Test

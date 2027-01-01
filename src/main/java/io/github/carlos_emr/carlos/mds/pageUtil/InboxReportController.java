@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityRespo
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.LabSearchViewModel;
+import io.github.carlos_emr.carlos.mds.web.SelectProviderAltViewModelAssembler;
 import io.github.carlos_emr.carlos.mds.web.SplitViewerViewModelAssembler;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,24 +56,29 @@ public class InboxReportController {
     private final SecurityInfoManager rights;
     private final SplitViewerViewModelAssembler splitViewer;
     private final MrpDeliveryService delivery;
+    private final SelectProviderAltViewModelAssembler providerPicker;
 
     public InboxReportController(SecurityInfoManager rights, SplitViewerViewModelAssembler splitViewer,
-                                 MrpDeliveryService delivery) {
+                                 MrpDeliveryService delivery, SelectProviderAltViewModelAssembler providerPicker) {
         this.rights = rights;
         this.splitViewer = splitViewer;
         this.delivery = delivery;
+        this.providerPicker = providerPicker;
     }
 
     @GetMapping("/oscarMDS/ViewSearch")
     @RequiresPrivilege(LAB)
-    public String showSearch() {
+    public String showSearch(@RequestParam(required = false) String providerNo, Model model) {
+        model.addAttribute("page", new LabSearchViewModel(providerNo));
         return "oscarMDS/Search";
     }
 
     /** The providers to whom the report on display can be sent. */
     @GetMapping("/oscarMDS/ViewSelectProviderAltView")
     @RequiresPrivilege(LAB)
-    public String chooseProviderInReport() {
+    public String chooseProviderInReport(@RequestParam(name = "doc_no", required = false) String docNo,
+                                         @RequestParam(required = false) String providerNo, Model model) {
+        model.addAttribute("page", providerPicker.assemble(docNo, providerNo));
         return "oscarMDS/SelectProviderAltView";
     }
 

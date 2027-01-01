@@ -33,7 +33,7 @@ const REPORT_INR_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/billing
 const REPORT_INR_JS = path.join(REPO_ROOT, 'src/main/webapp/js/billing/CA/ON/inr/reportINR.js');
 const NOTE_BROWSER_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp');
 const SCHEDULE_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/encounter/immunization/Schedule.jsp');
-const CALENDAR_POPUP_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/share/CalendarPopup.jsp');
+const CALENDAR_POPUP_JS = path.join(REPO_ROOT, 'src/main/webapp/js/share/CalendarPopup.js');
 
 function readRepoFile(filePath) {
   return fs.readFileSync(filePath, 'utf8');
@@ -115,7 +115,7 @@ h.runCheck({
     const reportInrJsSrc = readRepoFile(REPORT_INR_JS);
     const noteBrowserSrc = readRepoFile(NOTE_BROWSER_JSP);
     const scheduleSrc = readRepoFile(SCHEDULE_JSP);
-    const calendarPopupSrc = readRepoFile(CALENDAR_POPUP_JSP);
+    const calendarPopupSrc = readRepoFile(CALENDAR_POPUP_JS);
 
     // Static regression assertions on the actual modified JSP/JS sources.
     h.assert(!oscarJsCode.includes('eval('), 'Oscar.js must not call eval()');
@@ -124,7 +124,7 @@ h.runCheck({
     h.assert(!noteBrowserSrc.includes('.innerHTML ='), 'noteBrowser.jsp must not use innerHTML iframe assembly');
     h.assert(flowsheetMgrSrc.includes(".text(fs.displayName"), 'FlowsheetManager.jsp must use text-safe DOM builder');
     h.assert(eformReportSrc.includes(".text(e.name"), 'eformReportTool.jsp must use text-safe DOM builder');
-    h.assert(calendarPopupSrc.includes('targetForm.elements.namedItem('), 'CalendarPopup.jsp must use namedItem()');
+    h.assert(calendarPopupSrc.includes('targetForm.elements.namedItem('), 'CalendarPopup.js must use namedItem()');
 
     const { chromium } = require('playwright');
     const launchOptions = { headless: true };
@@ -463,17 +463,13 @@ h.runCheck({
     h.assert(landed.includes('Meta refresh succeeded'), 'Meta refresh failed under CSP sandbox');
     await linkPage.close();
 
-    // 3c: real extracted CalendarPopup.jsp typeInDate. FormPropertyEncoder's rendered output is checked against
+    // 3c: real extracted CalendarPopup.js typeInDate. FormPropertyEncoder's rendered output is checked against
     // the installed formInvoice and formGrowthChart pages by form-property-encoding-playwright-checks.js.
-    const rawTypeInDateFn = extractFunction(calendarPopupSrc, 'typeInDate');
-    const buildTypeInDateForField = (fieldName) => rawTypeInDateFn
-      .replace(/<%[\s\S]*?if \(formDateBoxTarget\.isPresent\(\)\)[\s\S]*?%>/, '')
-      .replace(/<%= target\.formIndex\(\) %>/g, '0')
-      .replace(/<carlos:encode value='<%= target\.fieldName\(\) %>' context="javaScriptBlock"\/>/g, fieldName)
-      .replace(/<%\s*\}\s*else if \(!urlfrom\.isEmpty\(\)\)[\s\S]*?%>/, '')
-      .replace(/opener\.location\.href[\s\S]*?<%  \}  %>/, '');
-    const typeInDateValidSrc = buildTypeInDateForField('xml_vdate');
-    const typeInDateProtoSrc = buildTypeInDateForField('__proto__');
+    const forbiddenFieldsDecl = calendarPopupSrc.slice(
+      calendarPopupSrc.indexOf('const FORBIDDEN_FIELD_NAMES ='),
+      calendarPopupSrc.indexOf(']);') + 3,
+    );
+    const rawTypeInDateFn = `${forbiddenFieldsDecl}\n${extractFunction(calendarPopupSrc, 'typeInDate')}`;
 
     await page.setContent(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>CARLOS #6878 — CalendarPopup Write-back</title>
@@ -496,15 +492,14 @@ h.runCheck({
   </div>
 </body></html>`);
 
-    const formCheck = await page.evaluate(({ validSrc, protoSrc }) => {
+    const formCheck = await page.evaluate(({ fnSrc }) => {
       window.__xss = 0;
       const str_date = "2000\x2F01\x2F01\x22;window.__xss++;\x2F\x2F\x3C\x2Fscript\x3E";
       const fakeOpener = { document };
       const fakeSelf = { closed: 0, close() { this.closed += 1; } };
-      const runValid = new Function('opener', 'self', `${validSrc}; return typeInDate;`)(fakeOpener, fakeSelf);
-      const runProto = new Function('opener', 'self', `${protoSrc}; return typeInDate;`)(fakeOpener, fakeSelf);
-      runValid('2026', '12', '06');
-      runProto('2026', '12', '06');
+      const runTypeInDate = new Function('opener', 'self', `${fnSrc}; return typeInDate;`)(fakeOpener, fakeSelf);
+      runTypeInDate('2026', '12', '06', { formIndex: '0', fieldName: 'xml_vdate' });
+      runTypeInDate('2026', '12', '06', { formIndex: '0', fieldName: '__proto__' });
       document.getElementById('form-status').textContent =
         'PASS — xml_vdate=' + document.forms[0].elements.namedItem('xml_vdate').value
         + ', jsVarLen=' + str_date.length;
@@ -514,7 +509,7 @@ h.runCheck({
         protoPolluted: Object.prototype.hasOwnProperty.call(HTMLFormControlsCollection.prototype, 'value'),
         selfClosed: fakeSelf.closed,
       };
-    }, { validSrc: typeInDateValidSrc, protoSrc: typeInDateProtoSrc });
+    }, { fnSrc: rawTypeInDateFn });
     h.assert(formCheck.xss === 0, 'XSS executed through the CalendarPopup write-back');
     h.assert(formCheck.xmlVdate === '2026-12-06', 'CalendarPopup namedItem write-back failed');
     h.assert(!formCheck.protoPolluted, 'CalendarPopup mutated HTMLFormControlsCollection.prototype.value');

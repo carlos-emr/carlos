@@ -30,9 +30,12 @@
 package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.http.HttpStatus;
@@ -44,9 +47,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Groups;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
+import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -69,10 +74,56 @@ public class MessengerGroupController {
     @GetMapping(path = "/messenger",
             params = {"method!=add", "method!=remove", "method!=create", "method!=delete", "method!=update"})
     @RequiresPrivilege("_admin")
-    public String show(LoggedInInfo user, Model model) {
-        model.addAttribute("groups", messengerGroupManager.getAllGroupsWithMembers(user));
-        model.addAttribute("localContacts", messengerGroupManager.getAllLocalMessengerContactList(user));
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String ctx = request.getContextPath() == null ? "" : request.getContextPath();
+        Map<Groups, List<MsgProviderData>> rawGroups = messengerGroupManager.getAllGroupsWithMembers(user);
+        List<MsgProviderData> rawContacts = messengerGroupManager.getAllLocalMessengerContactList(user);
+        List<MessengerGroupAdminViewModel.Contact> contacts = mapContacts(rawContacts);
+        List<MessengerGroupAdminViewModel.Group> groups = mapGroups(rawGroups);
+        MessengerGroupAdminViewModel.Settings settings = new MessengerGroupAdminViewModel.Settings(
+                ctx + "/messenger",
+                ctx + "/messenger/AddMember",
+                ctx + "/messenger/RemoveMember",
+                ctx + "/messenger/RemoveGroupMember",
+                ctx + "/messenger/CreateGroup",
+                ctx + "/messenger/DeleteGroup");
+        model.addAttribute("page", new MessengerGroupAdminViewModel(contacts, groups, settings));
         return "messenger/config/MessengerAdmin";
+    }
+
+    private static List<MessengerGroupAdminViewModel.Contact> mapContacts(List<MsgProviderData> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<MessengerGroupAdminViewModel.Contact> contacts = new ArrayList<>(raw.size());
+        for (MsgProviderData data : raw) {
+            ContactIdentifier id = data.getId();
+            String compositeId = id == null || id.getCompositeId() == null ? "" : id.getCompositeId();
+            String memberKey = id == null ? "" : (id.getContactId() == null ? "" : id.getContactId()) + "-" + id.getFacilityId();
+            contacts.add(new MessengerGroupAdminViewModel.Contact(
+                    compositeId,
+                    memberKey,
+                    data.getLastName() == null ? "" : data.getLastName(),
+                    data.getFirstName() == null ? "" : data.getFirstName(),
+                    data.getProviderType() == null ? "" : data.getProviderType(),
+                    data.isMember()));
+        }
+        return contacts;
+    }
+
+    private static List<MessengerGroupAdminViewModel.Group> mapGroups(Map<Groups, List<MsgProviderData>> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<MessengerGroupAdminViewModel.Group> groups = new ArrayList<>(raw.size());
+        for (Map.Entry<Groups, List<MsgProviderData>> entry : raw.entrySet()) {
+            Groups group = entry.getKey();
+            groups.add(new MessengerGroupAdminViewModel.Group(
+                    group.getId() == null ? "" : group.getId().toString(),
+                    group.getGroupDesc() == null ? "" : group.getGroupDesc(),
+                    mapContacts(entry.getValue())));
+        }
+        return groups;
     }
 
     /**

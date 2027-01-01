@@ -27,28 +27,32 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-// Execute the actual JSP constructor calls. The live browser regression separately
+// Execute the actual external script constructor calls. The live browser regression separately
 // uses the bundled Toast UI implementation and intercepts every off-host request.
 for (const [sourceFile, mount, linkedFromJsp] of [
   ['src/main/webapp/js/admin/helpLink.js', 'resource_helpHtml_editor', 'src/main/webapp/WEB-INF/jsp/admin/helpLink.jsp'],
-  ['src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp', 'messagediv', null],
-  ['src/main/webapp/WEB-INF/jsp/messenger/ViewMessage.jsp', 'viewer', null],
+  ['src/main/webapp/js/messenger/createMessage.js', 'messagediv', 'src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp'],
+  ['src/main/webapp/js/messenger/viewMessage.js', 'viewer', 'src/main/webapp/WEB-INF/jsp/messenger/ViewMessage.jsp'],
 ]) {
   test(`${sourceFile} disables editor telemetry and retains HTML sanitization`, () => {
     const source = fs.readFileSync(path.join(__dirname, '..', sourceFile), 'utf8');
     if (linkedFromJsp) {
       const jsp = fs.readFileSync(path.join(__dirname, '..', linkedFromJsp), 'utf8');
-      assert.match(jsp, /<carlos:script\s+src="\/js\/admin\/helpLink\.js"/);
-      assert.doesNotMatch(jsp, /new\s+Editor\s*\(/);
+      const scriptPath = sourceFile.replace(/^src\/main\/webapp/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      assert.match(jsp, new RegExp(`<carlos:script\\s+src="${scriptPath}"`));
+      assert.doesNotMatch(jsp, /new\s+(?:window\.)?(?:toastui\.)?Editor\b/);
     }
-    const constructors = [...source.matchAll(/new (?:Editor|toastui\.Editor\.factory)\(\{[\s\S]*?\n\s*\}\);/g)];
+    const constructors = [...source.matchAll(/new (?:Editor|(?:window\.)?toastui\.Editor\.factory)\(\{[\s\S]*?\n\s*\}\);/g)];
     assert.equal(constructors.length, 1, 'Expected the page editor initialization');
     const options = [];
     function Editor(configuration) { options.push(configuration); }
     Editor.factory = Editor;
     const sanitized = [];
     vm.runInNewContext(constructors[0][0], {
-      Editor, toastui: { Editor }, content: 'Synthetic message',
+      Editor, toastui: { Editor }, window: { toastui: { Editor } },
+      content: 'Synthetic message',
+      container: { id: mount }, viewerEl: { id: mount },
+      settings: { editorLanguage: 'en' },
       document: {
         getElementById: id => ({ id }),
         querySelector: selector => ({ id: selector.slice(1) }),

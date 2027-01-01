@@ -45,7 +45,9 @@ import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -63,11 +65,11 @@ class ProgramPagesUnitTest {
     private final ClinicalProgramManager programs = mock(ClinicalProgramManager.class);
     private final ProgramReferralManager referrals = mock(ProgramReferralManager.class);
     private final ProviderDao providers = mock(ProviderDao.class);
-    private final ProgramAdminController admin = new ProgramAdminController(programs, providers, mock(SiteDao.class));
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ProgramAdminController admin = new ProgramAdminController(programs, providers, mock(SiteDao.class), rights);
     private final ProgramReferralController referral = new ProgramReferralController(referrals, programs);
     private final ProgramReportController report = new ProgramReportController(referrals);
-    private final ProgramWaitlistController waitlist = new ProgramWaitlistController(referrals);
-    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ProgramWaitlistController waitlist = new ProgramWaitlistController(referrals, rights);
     private PageServletFixture pages;
 
     @BeforeEach
@@ -221,6 +223,7 @@ class ProgramPagesUnitTest {
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(LIST);
 
         assertThat(request.getAttribute("enrolledDisplay")).isEqualTo(Map.of(10, "Restricted", 11, "4", 12, "0"));
+        assertThat(request.getAttribute("canWriteProgramAdmin")).isEqualTo(true);
     }
 
     @Test
@@ -302,6 +305,20 @@ class ProgramPagesUnitTest {
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("Only on-hold referrals can be resumed."));
         assertThat(request.getAttribute("selectedStatus")).isEqualTo("ACTIVE");
+        assertThat(request.getAttribute("canWriteProgram")).isEqualTo(true);
+    }
+
+    @Test
+    void shouldRefuseWith403Before400_whenWaitlistReceivesUnreadableIdsWithoutPrivilege() throws Exception {
+        reset(rights);
+
+        assertThat(send("GET", "/programs/ProgramWaitlist", "programId", "not-a-number").getStatus()).isEqualTo(403);
+        assertThat(send("POST", "/programs/ProgramWaitlistEnroll", "referralId", "not-a-number").getStatus()).isEqualTo(403);
+        verifyNoInteractions(referrals);
+
+        when(rights.hasPrivilege(any(), eq("_program"), eq("r"), (String) isNull())).thenReturn(true);
+        assertThat(send("POST", "/programs/ProgramWaitlistEnroll", "referralId", "not-a-number").getStatus()).isEqualTo(403);
+        verifyNoInteractions(referrals);
     }
 
     @Test

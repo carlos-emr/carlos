@@ -34,30 +34,44 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("documentManager")
 class DocumentReportJspRegressionTest {
 
+    private static final Path DOCUMENT_REPORT_JSP =
+            resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF", "jsp", "documentManager",
+                    "documentReport.jsp"));
+    private static final Path DOCUMENT_REPORT_ASSEMBLER =
+            resolveProjectPath(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos",
+                    "documentManager", "DocumentReportViewModelAssembler.java"));
+    private static final Path DOCUMENT_REPORT_JS =
+            resolveProjectPath(Path.of("src", "main", "webapp", "js", "documentManager", "documentReport.js"));
+
     @Test
     @DisplayName("should resolve staff and the administrator delete privilege before rendering rows")
     void shouldReuseStaffAndDeletePrivilege_forEveryDocument() throws IOException {
-        String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
-        int loop = source.indexOf("for (int i = 0; i < categories.size(); i++)");
+        String assembler = Files.readString(DOCUMENT_REPORT_ASSEMBLER, StandardCharsets.UTF_8);
+        String jsp = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
+        int loop = assembler.indexOf("for (int i = 0; i < rawCategories.size(); i++)");
         assertThat(loop).isPositive();
-        assertThat(source.substring(0, loop))
-                .contains("EDocUtil.getDocumentProviderNames(categories)")
-                .contains("boolean canDeleteOthers = false;")
-                .contains("objectName=\"_admin,_admin.edocdelete\" rights=\"r\"")
-                .contains("canDeleteOthers = true;");
-        assertThat(source.substring(loop))
-                .contains("providerNames.getOrDefault(curdoc.getCreatorId(), \"\") %>' context=\"html\"")
-                .contains("providerNames.getOrDefault(curdoc.getResponsibleId(), \"\") %>' context=\"html\"")
-                .contains("user_no.equalsIgnoreCase(curdoc.getCreatorId())")
-                .contains("if (creator || canDeleteOthers)")
+        assertThat(assembler.substring(0, loop))
+                .contains("EDocUtil.getDocumentProviderNames(rawCategories)")
+                .contains("rights.hasPrivilege(user, \"_admin\", SecurityInfoManager.READ, null)")
+                .contains("rights.hasPrivilege(user, \"_admin.edocdelete\", SecurityInfoManager.READ, null)");
+        assertThat(assembler.substring(loop))
+                .contains("providerNames.getOrDefault(doc.getCreatorId(), \"\")")
+                .contains("providerNames.getOrDefault(doc.getResponsibleId(), \"\")")
+                .contains("curUser.equalsIgnoreCase(nonNull(doc.getCreatorId()))")
+                .contains("creator || canDeleteOthers");
+        assertThat(jsp)
+                .contains("<carlos:encode value=\"${doc.creatorName()}\"/>")
+                .contains("<carlos:encode value=\"${doc.responsibleName()}\"/>")
                 .doesNotContain("curdoc.getCreatorName()", "curdoc.getResponsibleName()", "<security:oscarSec");
     }
 
     @Test
-    @DisplayName("should JavaScript-encode the localized no-document-selected message")
+    @DisplayName("should HTML-attribute-encode the localized no-document-selected message passed to script")
     void shouldEncodeNoDocumentMessage_whenRenderingScript() throws IOException {
         String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
-        assertThat(source).contains("var msgNoDocSelected = '${carlos:forJavaScript(noDocSelectedText)}';")
+        assertThat(source)
+                .contains("<fmt:message key=\"dms.documentReport.msgNoDocSelected\" var=\"msgNoDocSelectedText\"/>")
+                .contains("data-msg-no-doc-selected=\"${carlos:forHtmlAttribute(msgNoDocSelectedText)}\"")
                 .doesNotContain("var msgNoDocSelected = '<fmt:message");
     }
 
@@ -69,17 +83,18 @@ class DocumentReportJspRegressionTest {
     @Test
     @DisplayName("should offer the document Tickler link only on a patient's document list")
     void shouldOfferTicklerLink_onlyOnPatientDocumentList() throws IOException {
-        String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(DOCUMENT_REPORT_ASSEMBLER, StandardCharsets.UTF_8);
+        String jsp = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
 
-        assertThat(source).containsPattern("<% if \\(\"demographic\"\\.equals\\(module\\)\\) \\{\\s*"
-                + "String tickler_url = request\\.getContextPath\\(\\) \\+ \"/tickler/ForwardDemographicTickler\\?");
-        assertThat(source.split("/tickler/ForwardDemographicTickler", -1)).hasSize(2);
-        assertThat(source).doesNotContain("moduleid.equals(session.getAttribute(\"user\"))");
+        assertThat(assembler)
+                .contains("boolean demographicModule = \"demographic\".equals(module);")
+                .contains("String ticklerUrl = demographicModule")
+                .contains("\"/tickler/ForwardDemographicTickler\"")
+                .doesNotContain("moduleid.equals(session.getAttribute(\"user\"))");
+        assertThat(assembler.split("/tickler/ForwardDemographicTickler", -1)).hasSize(2);
+        assertThat(jsp)
+                .contains("<c:if test=\"${page.demographicModule() and not empty doc.ticklerUrl()}\">");
     }
-
-    private static final Path DOCUMENT_REPORT_JSP =
-            resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF", "jsp", "documentManager",
-                    "documentReport.jsp"));
 
     /**
      * Resolves a repo-relative fixture by walking up from the working directory, so the test
@@ -99,49 +114,34 @@ class DocumentReportJspRegressionTest {
         throw new IllegalStateException("Unable to locate " + relativePath);
     }
 
-    /**
-     * {@code submitDocAction()} creates a form and submits it in the same tick, so CSRFGuard's
-     * injection never reaches it: its client script injects into the forms present when it runs,
-     * and the {@code injectIntoDynamicNodes} observer has not fired yet. Without the token copied
-     * across, every delete and undelete from this page is answered 403 ("Required Token is missing
-     * from the Request") and the document silently stays put.
-     */
     @Test
     @DisplayName("should copy the CSRF token into the dynamic document-action form")
     void shouldCopyCsrfToken_intoDynamicDocumentActionForm() throws IOException {
-        String documentReport = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(DOCUMENT_REPORT_JS, StandardCharsets.UTF_8);
 
-        assertThat(documentReport)
+        assertThat(script)
                 .contains("function appendCsrfToken(form) {")
                 .contains("document.querySelector('input[name=\"CSRF-TOKEN\"]')");
 
-        // The call has to sit inside submitDocAction, before the submit -- a defined-but-uncalled
-        // helper looks identical to a fix and ships the same 403.
-        int helperCall = documentReport.indexOf("if (!appendCsrfToken(form)) {");
-        int submit = documentReport.indexOf("form.submit();");
+        int helperCall = script.indexOf("if (!appendCsrfToken(form)) {");
+        int submit = script.indexOf("form.submit();");
         assertThat(helperCall)
                 .as("submitDocAction must call appendCsrfToken, before the form is submitted")
                 .isGreaterThan(0)
                 .isLessThan(submit);
     }
 
-    /**
-     * Without a token the helper must refuse rather than submit anyway: submitting only trades a
-     * silent no-op for CSRFGuard's 403 error page, which is the failure the helper exists to
-     * prevent. The user gets a reload-and-retry message instead.
-     */
     @Test
     @DisplayName("should abort the document action when no CSRF token is on the page")
     void shouldAbortDocumentAction_whenCsrfTokenMissing() throws IOException {
-        String documentReport = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(DOCUMENT_REPORT_JS, StandardCharsets.UTF_8);
+        String jsp = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
 
-        assertThat(documentReport)
+        assertThat(script)
                 .contains("if (!csrfEl || !csrfEl.value) {")
-                .contains("showListAlert(msgCsrfTokenMissing);")
-                // Through forJavaScript, not raw: a translated apostrophe would otherwise close
-                // the string literal and break every handler in this script block.
-                .contains("<fmt:message key=\"dms.documentReport.msgCsrfTokenMissing\""
-                        + " var=\"csrfTokenMissingText\"/>")
-                .contains("var msgCsrfTokenMissing = '${carlos:forJavaScript(csrfTokenMissingText)}';");
+                .contains("showListAlert(config.msgCsrfTokenMissing);");
+        assertThat(jsp)
+                .contains("<fmt:message key=\"dms.documentReport.msgCsrfTokenMissing\" var=\"msgCsrfTokenMissingText\"/>")
+                .contains("data-msg-csrf-token-missing=\"${carlos:forHtmlAttribute(msgCsrfTokenMissingText)}\"");
     }
 }

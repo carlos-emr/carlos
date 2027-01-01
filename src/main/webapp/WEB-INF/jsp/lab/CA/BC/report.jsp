@@ -28,277 +28,171 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obx" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao" %>
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Message" %>
-<%@ page import="io.github.carlos_emr.MyDateFormat" %>
-<%@ page import="io.github.carlos_emr.Misc" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%!
-    private static String pathnetIdentifierLabel(String value) {
-        if (value == null) return "";
-        int separator = value.indexOf(' ');
-        return separator < 0 ? value : value.substring(separator + 1);
-    }
-%>
-
-<%
-    int pid = ((Hl7Link) request.getAttribute("link")).getId();
-    Hl7PidDao pidDao = SpringUtils.getBean(Hl7PidDao.class);
-%>
-
-<html>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
     <title>CARLOS PathNET - View Lab Report</title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/oscar.css">
-    <script language="JavaScript">
-        window.opener.location.reload();
-    </script>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/share/css/oscar.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/lab/pathNetReport.js" defer="defer"/>
 </head>
 <body>
-<form action="<%= request.getContextPath() %>/lab/CA/BC/SignPathnetReport" method="post">
-    <table width="100%" class="DarkBG">
+<div data-start="lab.pathNetReport">
+<form action="${ctx}/lab/CA/BC/SignPathnetReport" method="post">
+    <table class="DarkBG" style="width:100%;" role="presentation">
         <tr>
-            <td height="40" width="25"></td>
-            <td width="50%" align="left"><font color="#4D4D4D"><b><font
-                    size="4">oscar<font size="3">PathNET - View Lab Report</font></font></b></font>
+            <td style="height:40px; width:25px;"></td>
+            <td class="align-left" style="width:50%; color:#4D4D4D;">
+                <strong><span style="font-size:large;">CARLOS</span><span style="font-size:medium;">PathNET - View Lab Report</span></strong>
             </td>
-            <td align="right" class="Text" nowrap>
-                <c:set var="signed" value="${link.status eq 'S'}"/>
-                <c:if test="${signed}">
-                    <b>Signed Off By: </b><carlos:encode value="${empty signer ? link.providerNo : signer.formattedName}"/>
-                    on <fmt:formatDate value="${link.signedOn}" pattern="yyyy-MM-dd HH:mm:ss"/>
+            <td class="Text align-right no-wrap">
+                <c:if test="${page.signed}">
+                    <strong>Signed Off By: </strong><carlos:encode value="${page.signerName}"/>
+                    on <carlos:encode value="${page.signedOn}"/>
                 </c:if>
-                <input type="hidden" name="pid" value="${link.id}"/>
-                <label><input type="checkbox" onclick="this.form.submit();" ${signed ? 'checked disabled' : ''}/>Sign</label>
+                <input type="hidden" name="pid" value="${carlos:forHtmlAttribute(page.pid)}"/>
+                <label><input type="checkbox" data-on-click="lab.pathNetReport.sign"${page.signed ? ' checked disabled' : ''}/>Sign</label>
             </td>
         </tr>
     </table>
 </form>
-    <%
-        Hl7Pid hl7pid = pidDao.find(pid);
-        if (hl7pid != null) {
-            Integer age = null;
-            if (hl7pid.getDateOfBirth() != null) {
-                java.util.GregorianCalendar calendar = new java.util.GregorianCalendar();
-                calendar.setTime(hl7pid.getDateOfBirth());
-                age = MyDateFormat.getAge(calendar.get(java.util.GregorianCalendar.YEAR), calendar.get(java.util.GregorianCalendar.MONTH), calendar.get(java.util.GregorianCalendar.DATE));
-            }
-    %>
-    <table width="100%">
+
+<table style="width:100%;" role="presentation">
+    <tr>
+        <td colspan="4" class="align-right">
+            <input type="button" name="print" value="Print" data-on-click="print-page"/>
+        </td>
+    </tr>
+    <c:if test="${not empty page.patient}">
         <tr>
-            <td colspan="4" align="right"><input type="button" name="print"
-                                                 value="Print" onclick="window.print(); return false;"/></td>
-        </tr>
-        <tr>
-            <td class="Text" width="100px">Patient:</td>
-            <td class="Text"><carlos:encode value='<%= hl7pid.getPatientName() %>' context="html"/>
-            </td>
-            <td class="Text" align="right">DOB:</td>
-            <td class="Text" width="100px"><carlos:encode value='<%= ConversionUtils.toDateString(hl7pid.getDateOfBirth()) %>' context="html"/>
-            </td>
+            <td class="Text" style="width:100px;">Patient:</td>
+            <td class="Text"><carlos:encode value="${page.patient.name}"/></td>
+            <td class="Text align-right">DOB:</td>
+            <td class="Text" style="width:100px;"><carlos:encode value="${page.patient.dateOfBirth}"/></td>
         </tr>
         <tr>
             <td class="Text">PHN:</td>
-            <td class="Text"><carlos:encode value='<%= hl7pid.getExternalId() %>' context="html"/>
-            </td>
-            <td class="Text" align="right">Age:</td>
-            <td class="Text"><%=age == null ? "" : age%>
-            </td>
+            <td class="Text"><carlos:encode value="${page.patient.phn}"/></td>
+            <td class="Text align-right">Age:</td>
+            <td class="Text"><carlos:encode value="${page.patient.age}"/></td>
         </tr>
         <tr>
             <td class="Text"></td>
             <td class="Text"></td>
-            <td class="Text" align="right">Sex:</td>
-            <td class="Text"><carlos:encode value='<%= hl7pid.getSex() %>' context="html"/>
-            </td>
+            <td class="Text align-right">Sex:</td>
+            <td class="Text"><carlos:encode value="${page.patient.sex}"/></td>
         </tr>
         <tr>
             <td class="Text">Address:</td>
-            <td class="Text" colspan="3"><%=SafeEncode.forHtml(hl7pid.getPatientAddress()).replaceAll("\\\\\\.br\\\\", " ")%>
-            </td>
+            <td class="Text" colspan="3"><carlos:encode value="${page.patient.address}"/></td>
         </tr>
         <tr>
             <td class="Text">Phone:</td>
-            <td class="Text"><carlos:encode value='<%= hl7pid.getHomeNumber() %>' context="html"/>
-            </td>
+            <td class="Text"><carlos:encode value="${page.patient.phone}"/></td>
             <td class="Text"></td>
             <td class="Text"></td>
         </tr>
-        <%
-            }
-
-            Hl7ObrDao obrDao = SpringUtils.getBean(Hl7ObrDao.class);
-            for (Hl7Obr hl7obr : obrDao.findByPid(pid)) {
-                String fillerOrderNumber = Misc.check(hl7obr.getFillerOrderNumber(), "");
-                int labSeparator = fillerOrderNumber.indexOf('-', 3);
-                String labLabel = labSeparator < 0 ? fillerOrderNumber : fillerOrderNumber.substring(0, labSeparator);
-        %>
+    </c:if>
+    <c:forEach items="${page.orders}" var="order">
         <tr>
             <td colspan="4">&nbsp;</td>
         </tr>
         <tr>
             <td class="Text">Lab:</td>
-            <td class="Text"
-                colspan="3"><carlos:encode value='<%= labLabel %>' context="html"/>
-            </td>
+            <td class="Text" colspan="3"><carlos:encode value="${order.labLabel}"/></td>
         </tr>
         <tr>
             <td class="Text">Ordered By:</td>
-            <td class="Text"><%=SafeEncode.forHtml(hl7obr.getOrderingProvider()).replaceAll("~", ",<br/>")%>
+            <td class="Text">
+                <c:forEach items="${order.orderingProviders}" var="line" varStatus="status">
+                    <c:if test="${status.index gt 0}">,<br/></c:if><carlos:encode value="${line}"/>
+                </c:forEach>
             </td>
             <td class="Text">Requested On:</td>
-            <td class="Text"><carlos:encode value='<%= String.valueOf(hl7obr.getRequestedDateTime()) %>' context="html"/>
-            </td>
+            <td class="Text"><carlos:encode value="${order.requestedOn}"/></td>
         </tr>
         <tr>
             <td class="Text">Copies To:</td>
-            <td class="Text"><%=SafeEncode.forHtml(hl7obr.getResultCopiesTo()).replaceAll("~", ",<br/>")%>
+            <td class="Text">
+                <c:forEach items="${order.copiesTo}" var="line" varStatus="status">
+                    <c:if test="${status.index gt 0}">,<br/></c:if><carlos:encode value="${line}"/>
+                </c:forEach>
             </td>
             <td class="Text">Observed On:</td>
-            <td class="Text"><carlos:encode value='<%= String.valueOf(hl7obr.getOberservationDateTime()) %>' context="html"/>
-            </td>
+            <td class="Text"><carlos:encode value="${order.observedOn}"/></td>
         </tr>
-        <%
-            }
+    </c:forEach>
+</table>
 
-        %>
-    </table>
-    <table cellspacing="0" cellpadding="0" width="100%">
-        <%
-            boolean other = true;
-            String section = "";
-            for (Object[] o : obrDao.findLabResultsByPid(pid)) {
-                Hl7Obr hl7_obr = (Hl7Obr) o[0];
-                Hl7Obx hl7_obx = (Hl7Obx) o[1];
+<table class="cell-spacing-0 cell-padding-0" style="width:100%;">
+    <tbody>
+    <c:forEach items="${page.results}" var="item">
+        <c:if test="${item.showSectionHeader}">
+            <tr><td colspan="7">&nbsp;</td></tr>
+            <tr><td class="Section" colspan="7"><carlos:encode value="${item.sectionName}"/></td></tr>
+        </c:if>
+        <c:if test="${item.showServiceHeader}">
+            <tr><td colspan="7">&nbsp;</td></tr>
+            <tr>
+                <td class="Text" colspan="3"><strong>Service Id:</strong><carlos:encode value="${item.serviceId}"/></td>
+                <td class="Text no-wrap"><strong>Last Modified:</strong><carlos:encode value="${item.lastModified}"/></td>
+                <td class="Text no-wrap" colspan="3"><strong>Result Status:</strong><carlos:encode value="${item.resultStatus}"/></td>
+            </tr>
+            <tr>
+                <td class="Text valign-top">Note:</td>
+                <td class="Text" colspan="6"><carlos:encode value="${item.headerNote}"/>&nbsp;</td>
+            </tr>
+        </c:if>
+        <c:if test="${item.hasObxRow}">
+            <c:if test="${item.showColumnHeader}">
+                <tr>
+                    <td>&nbsp;</td>
+                    <th scope="col" style="width:15%;" class="Header">Test</th>
+                    <th scope="col" style="width:5%;" class="Header">Flags</th>
+                    <th scope="col" style="width:55%;" class="Header">Results</th>
+                    <th scope="col" style="width:8%;" class="Header">Range</th>
+                    <th scope="col" style="width:8%;" class="Header">Units</th>
+                    <th scope="col" class="Header">Note</th>
+                </tr>
+            </c:if>
+            <tr>
+                <td>&nbsp;</td>
+                <td class="Text no-wrap ${item.odd ? 'LightBG' : 'WhiteBG'}"><carlos:encode value="${item.testName}"/></td>
+                <td class="Text no-wrap ${item.odd ? 'LightBG' : 'WhiteBG'}">
+                    <strong><c:choose><c:when test="${empty item.abnormalFlag}">&nbsp;</c:when><c:otherwise><carlos:encode value="${item.abnormalFlag}"/></c:otherwise></c:choose></strong>
+                </td>
+                <td class="Text ${item.odd ? 'LightBG' : 'WhiteBG'}">
+                    <c:choose>
+                        <c:when test="${item.abnormal}"><strong><carlos:encode value="${item.observationResult}"/></strong></c:when>
+                        <c:otherwise><carlos:encode value="${item.observationResult}"/></c:otherwise>
+                    </c:choose>
+                </td>
+                <td class="Text no-wrap ${item.odd ? 'LightBG' : 'WhiteBG'}"><carlos:encode value="${item.referenceRange}"/></td>
+                <td class="Text no-wrap ${item.odd ? 'LightBG' : 'WhiteBG'}"><carlos:encode value="${item.units}"/></td>
+                <td class="Text no-wrap ${item.odd ? 'LightBG' : 'WhiteBG'}"
+                    title="${carlos:forHtmlAttribute(item.fullNote)}"><carlos:encode value="${item.previewNote}"/></td>
+            </tr>
+        </c:if>
+    </c:forEach>
+    </tbody>
+</table>
 
-                if (hl7_obx.getSetId() == null || ConversionUtils.fromIntString(hl7_obx.getSetId()) == 1) {
-                    if (!section.equalsIgnoreCase(hl7_obr.getDiagnosticServiceSectId())) {
-                        section = hl7_obr.getDiagnosticServiceSectId();
-        %>
-        <tr>
-            <td colspan="7">&nbsp;</td>
-        </tr>
-        <tr>
-            <td class="Section"
-                colspan="7"><%=((hl7_obr.getDiagnosticServiceSectId() != null) ? SafeEncode.forHtml(hl7_obr.getDiagnosticServiceSectId()) : "Other")%>
-            </td>
-        </tr>
-        <%
-            }
-        %>
-        <tr>
-            <td colspan="7">&nbsp;</td>
-        </tr>
-        <tr>
-            <td class="Text" colspan="3"><b>Service
-                Id:</b><carlos:encode value='<%= pathnetIdentifierLabel(hl7_obr.getUniversalServiceId()) %>' context="html"/>
-            </td>
-            <td class="Text" nowrap><b>Last Modified:</b><carlos:encode value='<%= String.valueOf(hl7_obr.getResultsReportStatusChange()) %>' context="html"/>
-            </td>
-            <td class="Text" nowrap colspan="3"><b>Result
-                Status:</b><%=(hl7_obr.getResultStatus().equalsIgnoreCase("f") ? "Final" : "Pending")%>
-            </td>
-        </tr>
-        <tr>
-            <td class="Text" valign="top">Note:</td>
-            <td class="Text" colspan="6"><%=SafeEncode.forHtml(hl7_obx.getNote()).replaceAll("\\\\\\.br\\\\", " ")%>&nbsp;</td>
-        </tr>
-        <%
-            }
-
-            if (hl7_obx.getSetId() != null) {
-                if ("1".equals(hl7_obx.getSetId())) {
-                    other = true;
-        %>
-        <tr>
-            <td>&nbsp;</td>
-            <td style="width: 15%;" class="Header">Test</td>
-            <td style="width: 5%;" class="Header">Flags</td>
-            <td style="width: 55%;" class="Header">Results</td>
-            <td style="width: 8%;" class="Header">Range</td>
-            <td style="width: 8%;" class="Header">Units</td>
-            <td class="Header">Note</td>
-        </tr>
-        <%
-            }
-        %>
-        <tr>
-            <td>&nbsp;</td>
-            <td class="Text" nowrap
-                class="<%=(other? "LightBG" : "WhiteBG")%>"><carlos:encode value='<%= pathnetIdentifierLabel(hl7_obx.getObservationIdentifier()) %>' context="html"/>
-            </td>
-            <td class="Text" nowrap class="<%=(other? "LightBG" : "WhiteBG")%>">
-                <b><%=((hl7_obx.getAbnormalFlags().toUpperCase().equals("N")) ? "&nbsp;" : SafeEncode.forHtml(Misc.check(hl7_obx.getAbnormalFlags(), "", "&nbsp;")))%>
-                </b></td>
-            <td class="Text"
-                class="<%=(other? "LightBG" : "WhiteBG")%>"><%=((hl7_obx.getAbnormalFlags().toUpperCase().equals("N")) ? SafeEncode.forHtml(hl7_obx.getObservationResults()) : "<b>" + SafeEncode.forHtml(hl7_obx.getObservationResults()) + "</b>").replaceAll("\\\\\\.br\\\\", " ")%>
-            </td>
-            <td class="Text" nowrap class="<%=(other? "LightBG" : "WhiteBG")%>"><carlos:encode value='<%= hl7_obx.getReferenceRange() %>' context="html"/>
-            </td>
-            <td class="Text" nowrap class="<%=(other? "LightBG" : "WhiteBG")%>"><carlos:encode value='<%= hl7_obx.getUnits() %>' context="html"/>
-            </td>
-            <%
-                String rawObxNote = hl7_obx.getNote() != null ? hl7_obx.getNote() : "";
-                String normalizedObxNote = rawObxNote.replace("\\.br\\", " ");
-                String previewObxNote = normalizedObxNote.length() < 20
-                        ? normalizedObxNote
-                        : normalizedObxNote.substring(0, 20);
-            %>
-            <td class="Text" nowrap
-                title="<carlos:encode value='<%= normalizedObxNote %>' context="htmlAttribute"/>"
-                class="<%=(other? "LightBG" : "WhiteBG")%>"><carlos:encode value='<%= previewObxNote %>' context="html"/>
-            </td>
-        </tr>
-        <%
-                }
-                other = !other;
-            }
-        %>
-    </table>
-    <%
-        for (Object[] o : pidDao.findDocNotes(pid)) {
-            Hl7Message hl7_message = (Hl7Message) o[1];
-    %>
-    <form action="<%= request.getContextPath() %>/lab/CA/BC/SavePathnetReportNotes" method="post">
-        <input type="hidden" name="pid" value="${link.id}"/>
-        <br>
-        <label for="notes"><b>Notes:</b></label>
-        <textarea id="notes" name="notes" rows="7"
-                  style="width: 100%;"><carlos:encode value='<%= Misc.check(hl7_message.getNotes(), "") %>' context="html"/></textarea>
-        <div class="LightBG" align="right"><input type="submit" value="Save"/></div>
+<c:forEach items="${page.notes}" var="noteText" varStatus="status">
+    <form action="${ctx}/lab/CA/BC/SavePathnetReportNotes" method="post">
+        <input type="hidden" name="pid" value="${carlos:forHtmlAttribute(page.pid)}"/>
+        <br/>
+        <label for="notes_${status.index}"><strong>Notes:</strong></label>
+        <textarea id="notes_${status.index}" name="notes" rows="7" style="width:100%;"><carlos:encode value="${noteText}"/></textarea>
+        <div class="LightBG align-right"><input type="submit" value="Save"/></div>
     </form>
-    <%
-        }
-    %>
+</c:forEach>
+</div>
 </body>
 </html>

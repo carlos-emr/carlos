@@ -39,15 +39,22 @@
 
     @since 2026-04-05
 --%>
-<%@ page contentType="text/html;charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/appointment/appointmentResult.js" defer="defer"/>
+        <c:if test="${success}">
+            <carlos:script src="/js/appointment/refreshScheduleAndClose.js" defer="defer"/>
+        </c:if>
     </head>
     <body>
     <center>
@@ -60,14 +67,12 @@
 
         <c:choose>
             <c:when test="${success}">
+                <c:set var="receiptUrl" value=""/>
+                <c:if test="${printReceipt}">
+                    <c:set var="receiptUrl" value="${pageContext.request.contextPath}/appointment/printappointment?appointment_no=${carlos:forUriComponent(appointmentNo)}"/>
+                </c:if>
                 <p>
-                <h1><fmt:message key="appointment.appointmentupdatearecord.msgUpdateSuccess"/></h1>
-                <script language="JavaScript">
-                    <c:if test="${printReceipt}">
-                    popupFocusPage(350, 750, '${pageContext.request.contextPath}/appointment/printappointment?appointment_no=${carlos:forJavaScript(carlos:forUriComponent(appointmentNo))}', 'appointmentReceipt');
-                    </c:if>
-                    <%@ include file="refreshScheduleAndClose.jspf" %>
-                </script>
+                <h1 data-start="appointment.updateResult" data-receipt-url="${carlos:forHtmlAttribute(receiptUrl)}"><fmt:message key="appointment.appointmentupdatearecord.msgUpdateSuccess"/></h1>
             </c:when>
             <c:otherwise>
                 <p>
@@ -78,7 +83,7 @@
         <p></p>
         <hr width="90%"/>
         <form>
-            <input type="button" value="<fmt:message key="global.btnClose"/>" onClick="closeit()">
+            <input type="button" value="<fmt:message key="global.btnClose"/>" data-on-click="appointment.refreshAndClose">
         </form>
     </center>
     </body>

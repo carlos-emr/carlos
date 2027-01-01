@@ -18,9 +18,9 @@ import java.util.Properties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * When {@code TicklerWindowController} drops a patient the forwarding document is not
- * theirs (#4839), {@code ticklerAdd.jsp} must not fill the form from the {@code demographic_no}
- * parameter anyway, and must say plainly that a patient has to be chosen.
+ * When {@code TicklerWindowController} drops a patient because the forwarding document is not
+ * theirs (#4839), {@code TicklerAddViewModelAssembler} must leave the patient empty and
+ * {@code ticklerAdd.jsp} must say plainly that a patient has to be chosen.
  */
 @DisplayName("ticklerAdd.jsp dropped document patient regressions")
 @Tag("unit")
@@ -28,24 +28,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TicklerAddDocumentPatientJspRegressionTest {
 
     private static final Path TICKLER_ADD_JSP = Path.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp");
+    private static final Path WINDOW_CONTROLLER =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerWindowController.java");
+    private static final Path ADD_ASSEMBLER =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerAddViewModelAssembler.java");
     private static final String KEY = "tickler.ticklerAdd.msgChoosePatientForDocument";
 
     @Test
     @DisplayName("should read the patient parameter only through the dropped-patient guard")
     void shouldReadPatientParameter_onlyThroughDroppedPatientGuard() throws IOException {
-        String source = Files.readString(TICKLER_ADD_JSP, StandardCharsets.UTF_8);
+        String controller = Files.readString(WINDOW_CONTROLLER, StandardCharsets.UTF_8);
+        String assembler = Files.readString(ADD_ASSEMBLER, StandardCharsets.UTF_8);
+        String jsp = Files.readString(TICKLER_ADD_JSP, StandardCharsets.UTF_8);
 
-        assertThat(source).contains("request.getAttribute(\"" + TicklerWindowController.PATIENT_DROPPED_FOR_DOCUMENT + "\")");
-        // A dropped document patient is never read; otherwise the patient comes only from the
-        // patient-lock check (#5067), which reads demographic_no / demographicNo itself.
-        assertThat(source).containsPattern("String requestDemographicNo = null;\\s*if \\(!patientDroppedForDocument\\) \\{"
-                + "[^}]*requestDemographicNo = PatientReadAccess\\.authorizedOptionalPatient\\(request,");
-        // No raw read of the parameter remains: the patient lookup, the hidden demographic_no
-        // input and the refresh broadcast all use the guarded value.
-        assertThat(source).doesNotContain("request.getParameter(\"demographic_no\")");
-        assertThat(source).contains("demographicDao.getDemographic(requestDemographicNo)");
-        assertThat(source).contains("String demoNoParam = requestDemographicNo;");
-        assertThat(source).contains("requestDemographicNo != null ? requestDemographicNo : \"0\"");
+        assertThat(controller)
+                .contains("PATIENT_DROPPED_FOR_DOCUMENT")
+                .contains("if (patientDropped)")
+                .contains("PatientReadAccess.authorizedOptionalPatient(request, security, user,");
+        assertThat(assembler)
+                .contains("String requestDemographicNo = patientDroppedForDocument ? null : authorizedDemographicNo;")
+                .contains("demographicDao.getDemographic(requestDemographicNo)")
+                .contains("String broadcastDemoNo = requestDemographicNo != null ? requestDemographicNo : \"0\";")
+                .doesNotContain("demographic_no");
+        assertThat(jsp).doesNotContain("request.getParameter(\"demographic_no\")");
     }
 
     @Test
@@ -53,7 +58,7 @@ class TicklerAddDocumentPatientJspRegressionTest {
     void shouldShowChoosePatientMessage_whenPatientWasDropped() throws IOException {
         String source = Files.readString(TICKLER_ADD_JSP, StandardCharsets.UTF_8);
 
-        assertThat(source).containsPattern("<% if \\(patientDroppedForDocument\\) \\{ %>\\s*<tr>\\s*<td colspan=\"2\">\\s*"
+        assertThat(source).containsPattern("<c:if test=\"\\$\\{page\\.patientDroppedForDocument\\}\">\\s*<tr>\\s*<td colspan=\"2\">\\s*"
                 + "<div id=\"choosePatientForDocument\" class=\"alert alert-warning\" role=\"alert\">"
                 + "<fmt:message key=\"" + KEY.replace(".", "\\.") + "\"/></div>");
     }
@@ -70,11 +75,11 @@ class TicklerAddDocumentPatientJspRegressionTest {
         if (!"en".equals(locale)) {
             assertThat(value).isNotEqualTo(english);
         }
+        assertThat(TicklerWindowController.PATIENT_DROPPED_FOR_DOCUMENT).isEqualTo("ticklerPatientDroppedForDocument");
     }
 
     private static Properties bundle(String locale) throws IOException {
         Properties properties = new Properties();
-        // The bundles are plain ASCII with Unicode escapes (OscarResourcesBundleParseTest pins that).
         try (InputStream in = Files.newInputStream(
                 Path.of("src/main/resources/oscarResources_" + locale + ".properties"))) {
             properties.load(in);

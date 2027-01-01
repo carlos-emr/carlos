@@ -24,29 +24,24 @@
 
     Purpose:
     Render the dedicated refusal result inside ticklerEdit.jsp's hidden iframe.
-    EditTicklerController sets HTTP 400 before dispatching this result.
+    EditTicklerController sets HTTP 400 and populates page (TicklerRefusalViewModel).
 
     Features:
     Provides an encoded, localized message and the refusal sentinel recognized
     by the parent editor, which keeps the entered fields and attachment selection
     available for correction and retry.
 
-    Parameters:
-    None. The message comes from the resource bundle; submitted values stay in
-    the parent form and are not rendered in this response.
-
     @since 2026-11-02
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<% pageContext.setAttribute("refusalLocale", LocaleUtils.resolveBundleLocale(request)); %>
-<fmt:setLocale value="${refusalLocale}"/>
+<carlos:scriptPolicy/>
+<fmt:setLocale value="${page.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="tickler.ticklerEdit.attachments.error" var="attachmentError"/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(refusalLocale.toLanguageTag())}">
+<html lang="${carlos:forHtmlAttribute(page.languageTag)}">
 <head><title></title></head>
 <body>
 <p id="tickler-edit-attachments-refused"><carlos:encode value="${attachmentError}"/></p>

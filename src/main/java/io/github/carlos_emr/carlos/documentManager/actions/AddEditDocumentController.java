@@ -65,15 +65,18 @@ import org.springframework.web.multipart.MultipartFile;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler;
 import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.EditDocumentViewModelAssembler;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
@@ -154,6 +157,8 @@ public class AddEditDocumentController {
     private final DocumentReviewService documentReviewService;
     private final DocumentCreationService documentCreationService;
     private final UploadedDocumentPersister uploadedDocumentPersister;
+    private final DocumentReportViewModelAssembler documentReportAssembler;
+    private final EditDocumentViewModelAssembler editDocumentAssembler;
 
     /**
      * Constructs the controller with its required collaborators.
@@ -165,6 +170,8 @@ public class AddEditDocumentController {
      * @param documentReviewService DocumentReviewService transactional edit and review persistence
      * @param documentCreationService DocumentCreationService transactional creation and DB binary storage
      * @param uploadedDocumentPersister UploadedDocumentPersister two-phase inbox upload persistence
+     * @param documentReportAssembler DocumentReportViewModelAssembler building {@code documentReport.jsp} on refusal
+     * @param editDocumentAssembler EditDocumentViewModelAssembler building {@code editDocument.jsp} on refusal
      */
     public AddEditDocumentController(SecurityInfoManager securityInfoManager,
             ProgramManager2 programManager2,
@@ -172,7 +179,9 @@ public class AddEditDocumentController {
             @Qualifier("documentDao") DocumentDao documentDao,
             DocumentReviewService documentReviewService,
             DocumentCreationService documentCreationService,
-            UploadedDocumentPersister uploadedDocumentPersister) {
+            UploadedDocumentPersister uploadedDocumentPersister,
+            DocumentReportViewModelAssembler documentReportAssembler,
+            EditDocumentViewModelAssembler editDocumentAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.programManager2 = programManager2;
         this.providerDao = providerDao;
@@ -180,6 +189,8 @@ public class AddEditDocumentController {
         this.documentReviewService = documentReviewService;
         this.documentCreationService = documentCreationService;
         this.uploadedDocumentPersister = uploadedDocumentPersister;
+        this.documentReportAssembler = documentReportAssembler;
+        this.editDocumentAssembler = editDocumentAssembler;
     }
 
     /**
@@ -376,12 +387,33 @@ public class AddEditDocumentController {
             response.sendRedirect(buildAddSuccessRedirect(request, form, module));
             return null;
         }
-        request.setAttribute(ATTR_COMPLETED_FORM, submittedForm(form));
+        AddEditDocument2Form retry = submittedForm(form);
+        request.setAttribute(ATTR_COMPLETED_FORM, retry);
         request.setAttribute(PARAM_FUNCTION, module);
         request.setAttribute(PARAM_FUNCTION_ID, nullToEmpty(form.getFunctionId()));
         request.setAttribute(PARAM_PARENT_AJAX_ID, nullToEmpty(form.getParentAjaxId()));
         request.setAttribute(PARAM_CUR_USER, nullToEmpty(form.getCurUser()));
         request.setAttribute(PARAM_APPOINTMENT_NO, nullToEmpty(form.getAppointmentNo()));
+        @SuppressWarnings("unchecked")
+        Hashtable<String, String> docErrors = request.getAttribute(ATTR_DOC_ERRORS) instanceof Hashtable<?, ?> map
+                ? (Hashtable<String, String>) map : null;
+        DocumentReportViewModelAssembler.Criteria criteria = new DocumentReportViewModelAssembler.Criteria(
+                request.getContextPath(),
+                module,
+                nullToEmpty(form.getFunctionId()),
+                request.getParameter("view"),
+                request.getParameter("viewstatus"),
+                nullToEmpty(form.getAppointmentNo()),
+                "add",
+                request.getParameter("defaultDocType"),
+                nullToEmpty(form.getParentAjaxId()),
+                request.getParameter("updateParent"),
+                ScheduleNav.isActive(request),
+                retry,
+                docErrors,
+                null);
+        request.setAttribute("page", documentReportAssembler.assemble(
+                loggedInInfo, LocaleUtils.resolveBundleLocale(request), criteria));
         return VIEW_DOCUMENT_REPORT;
     }
 
@@ -954,31 +986,44 @@ public class AddEditDocumentController {
         errors.put("uploaderror", "dms.error.uploadError");
         request.setAttribute(ATTR_DOC_ERRORS, errors);
         request.setAttribute(ATTR_EDIT_DOCUMENT_NO, "");
+        request.setAttribute("page", editDocumentAssembler.assemble(
+                LoggedInInfo.getLoggedInInfoFromSession(request), "", "", "", null, errors, null, "", ""));
         return VIEW_EDIT_DOCUMENT;
     }
 
     private String editFailureResult(HttpServletRequest request, AddEditDocumentForm form,
             String documentNo, Hashtable<String, String> errors) {
+        AddEditDocument2Form retry = submittedForm(form);
         request.setAttribute(ATTR_DOC_ERRORS, errors);
         request.setAttribute(ATTR_EDIT_DOCUMENT_NO, documentNo);
-        request.setAttribute(ATTR_COMPLETED_FORM, submittedForm(form));
+        request.setAttribute(ATTR_COMPLETED_FORM, retry);
+        request.setAttribute("page", editDocumentAssembler.assemble(
+                LoggedInInfo.getLoggedInInfoFromSession(request),
+                documentNo,
+                nullToEmpty(form.getFunction()),
+                nullToEmpty(form.getFunctionId()),
+                retry,
+                errors,
+                null,
+                request.getParameter("contentRevision"),
+                request.getParameter("metadataRevision")));
         return VIEW_EDIT_DOCUMENT;
     }
 
     private String buildAddSuccessRedirect(HttpServletRequest request, AddEditDocumentForm form, String module) {
-        StringBuilder redirect = new StringBuilder(request.getContextPath() + "/documentManager/ViewDocumentReport");
-        redirect.append("?docerrors=docerrors");
-        appendQueryParameter(redirect, PARAM_FUNCTION, module);
-        appendQueryParameter(redirect, PARAM_FUNCTION_ID, nullToEmpty(form.getFunctionId()));
-        appendQueryParameter(redirect, PARAM_APPOINTMENT_NO, nullToEmpty(form.getAppointmentNo()));
+        LocalAddress redirect = LocalAddress.of("/documentManager/ViewDocumentReport")
+                .with("docerrors", "docerrors")
+                .with(PARAM_FUNCTION, module)
+                .with(PARAM_FUNCTION_ID, nullToEmpty(form.getFunctionId()))
+                .with(PARAM_APPOINTMENT_NO, nullToEmpty(form.getAppointmentNo()));
         if (filled(form.getParentAjaxId())) {
-            appendQueryParameter(redirect, PARAM_PARENT_AJAX_ID, form.getParentAjaxId());
-            appendQueryParameter(redirect, "updateParent", "true");
+            redirect.with(PARAM_PARENT_AJAX_ID, form.getParentAjaxId())
+                    .with("updateParent", "true");
         }
         if (ScheduleNav.isActive(request)) {
-            appendQueryParameter(redirect, ScheduleNav.PARAM, ScheduleNav.ENABLED);
+            redirect.with(ScheduleNav.PARAM, ScheduleNav.ENABLED);
         }
-        return redirect.toString();
+        return request.getContextPath() + redirect;
     }
 
     private String existingProviderOrUnassigned(String providerNo) {
@@ -1206,13 +1251,6 @@ public class AddEditDocumentController {
     private static boolean isHtml5UploadRequest(HttpServletRequest request) {
         String uri = request.getRequestURI();
         return uri != null && uri.endsWith(UPLOAD_INBOX_PATH);
-    }
-
-    private static void appendQueryParameter(StringBuilder redirect, String name, String value) {
-        redirect.append('&')
-                .append(name)
-                .append('=')
-                .append(SafeEncode.forUriComponent(value));
     }
 
     private void sendHtml5UploadError(HttpServletResponse response,

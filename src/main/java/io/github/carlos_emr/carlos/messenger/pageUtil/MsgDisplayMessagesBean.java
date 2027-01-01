@@ -480,9 +480,10 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
 
             orderBy = orderTable.get(order);
             if (orderBy == null) {
-                orderBy = "m.messageid";
+                orderBy = " m.messageid desc";
+            } else {
+                orderBy += desc + ", m.messageid desc";
             }
-            orderBy += desc + ", m.messageid desc";
         }
         MiscUtils.getLogger().debug("order " + order + " orderby " + orderBy);
         return orderBy;

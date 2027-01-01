@@ -414,12 +414,13 @@ class AdministrationNavigationRegressionTest {
 
         int apptLink = apptDay.indexOf("id=\"admin-panel\"");
         assertThat(apptLink).as("appointmentprovideradminday.jsp should offer the Administration link").isNotNegative();
-        int apptInclude = apptDay.lastIndexOf("<%@ include file=\"/WEB-INF/jspf/administration-menu-gate.jspf\" %>", apptLink);
-        int apptTest = apptDay.lastIndexOf("<c:if test=\"${canOpenAdministration}\">", apptLink);
-        assertThat(apptInclude).isNotNegative();
-        assertThat(apptTest).isGreaterThan(apptInclude);
+        int apptTest = apptDay.lastIndexOf("<c:if test=\"${page.canOpenAdministration}\">", apptLink);
+        assertThat(apptTest).isNotNegative();
         assertThat(apptDay.indexOf("</c:if>", apptLink)).isPositive();
         assertThat(apptDay).doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
+        String dayAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java"));
+        assertThat(dayAssembler).contains("mainMenuViewModelAssembler.assemble(request, user)");
     }
 
     /**

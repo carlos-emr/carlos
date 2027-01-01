@@ -55,6 +55,7 @@ class DocumentReportAndAddJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static final AtomicBoolean CAN_WRITE_EDOC = new AtomicBoolean(true);
+    private static DocumentReportViewModelAssembler ASSEMBLER;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -78,10 +79,12 @@ class DocumentReportAndAddJspIntegrationTest {
                 mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class);
         when(programs.getProgramDomain(any(), anyString())).thenReturn(List.of());
 
+        UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        ASSEMBLER = new DocumentReportViewModelAssembler(security, userProperties, docClasses);
         server = JspRenderServer.builder(directory)
                 .jsp(REPORT_PAGE, ADD_PAGE)
                 .grantRole("doctor", "x", security)
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .bean(UserPropertyDAO.class, userProperties)
                 .bean(DocumentDao.class, documents)
                 .bean(CtlDocTypeDao.class, mock(CtlDocTypeDao.class))
                 .bean(CtlDocClassDao.class, docClasses)
@@ -104,7 +107,14 @@ class DocumentReportAndAddJspIntegrationTest {
         JspRenderServer.RenderedPage page = server.request(REPORT_PAGE)
                 .parameter("function", "provider")
                 .parameter("functionid", PROVIDER)
-                .render(DocumentReportAndAddJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request), java.util.Locale.ENGLISH,
+                            new DocumentReportViewModelAssembler.Criteria(
+                                    request.getContextPath(), "provider", PROVIDER, "all", "active", "0", null,
+                                    null, "", "false", false, null, null, null)));
+                })
                 .assertOk();
 
         assertThat(page.document().select("#addDocAccordion")).isEmpty();
@@ -117,7 +127,14 @@ class DocumentReportAndAddJspIntegrationTest {
         JspRenderServer.RenderedPage page = server.request(REPORT_PAGE)
                 .parameter("function", "provider")
                 .parameter("functionid", PROVIDER)
-                .render(DocumentReportAndAddJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request), java.util.Locale.ENGLISH,
+                            new DocumentReportViewModelAssembler.Criteria(
+                                    request.getContextPath(), "provider", PROVIDER, "all", "active", "0", null,
+                                    null, "", "false", false, null, null, null)));
+                })
                 .assertOk();
 
         assertThat(page.document().select("#addDocAccordion")).hasSize(1);
@@ -154,6 +171,11 @@ class DocumentReportAndAddJspIntegrationTest {
                     errors.put("desctoolong", "dms.error.descriptionTooLong");
                     request.setAttribute("docerrors", errors);
                     request.setAttribute("completedForm", completed);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request), java.util.Locale.ENGLISH,
+                            new DocumentReportViewModelAssembler.Criteria(
+                                    request.getContextPath(), "provider", PROVIDER, "all", "active", "0", "add",
+                                    null, "", "false", false, completed, errors, null)));
                 })
                 .assertOk();
 

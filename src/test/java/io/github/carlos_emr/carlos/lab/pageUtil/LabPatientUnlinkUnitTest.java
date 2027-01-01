@@ -58,7 +58,8 @@ class LabPatientUnlinkUnitTest {
     private final LabPatientUnlinkService unlinkService = mock(LabPatientUnlinkService.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private final LabPatientController controller = new LabPatientController(mock(PatientLabRoutingDao.class),
-            mock(LabAssignmentReviewService.class), mock(MrpRoutingService.class), unlinkService);
+            mock(LabAssignmentReviewService.class), mock(MrpRoutingService.class), unlinkService,
+            mock(io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler.class));
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 

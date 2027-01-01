@@ -51,15 +51,16 @@ import org.junit.jupiter.api.Test;
 class InboxPageValuesRegressionTest {
 
     private static final Path JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "oscarMDS", "Page.jsp");
+    private static final Path PAGE_JS = Path.of("src", "main", "webapp", "js", "mds", "inboxPage.js");
     private static final Path INDEX_JS = Path.of("src", "main", "webapp", "share", "javascript", "oscarMDSIndex.js");
-    private static final Path QUEUES_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "oscarMDS", "documentsInQueues.jsp");
+    private static final Path QUEUES_JS = Path.of("src", "main", "webapp", "js", "mds", "documentsInQueues.js");
 
     private static List<String> reportLinks(String jsp) {
         var matcher = java.util.regex.Pattern.compile("<a\\s+href=\"[^\"]+\"[\\s\\S]*?</a>").matcher(jsp);
         List<String> links = new java.util.ArrayList<>();
         while (matcher.find()) {
             String link = matcher.group();
-            if (link.contains("reportWindow(") || link.contains("popupConsultation(")) {
+            if (link.contains("mds.page.openReport") || link.contains("reportWindow(") || link.contains("popupConsultation(")) {
                 links.add(link);
             }
         }
@@ -70,14 +71,16 @@ class InboxPageValuesRegressionTest {
     @DisplayName("should open each report from a real URL that carries every request value intact")
     void shouldOpenReports_fromRealUrls() throws IOException {
         String jsp = Files.readString(JSP, StandardCharsets.UTF_8);
+        String pageJs = Files.readString(PAGE_JS, StandardCharsets.UTF_8);
         List<String> links = reportLinks(jsp);
 
         assertThat(links).isNotEmpty();
         assertThat(jsp).contains("<c:url var=\"rowUrl\" value=\"/lab/CA/ALL/ViewLabDisplay\">");
+        assertThat(pageJs).contains("window.reportWindow(link.href)");
         for (String link : links) {
             assertThat(link).as(link.strip())
                     .doesNotContain("href=\"javascript:")
-                    .contains("this.href")
+                    .contains("data-on-click=\"mds.page.openReport\"")
                     .doesNotContainPattern("(providerNo|searchProviderNo|status|segmentID|segmentId|id)=<%= ?(providerNo|searchProviderNo|status|segmentID) ?%>");
         }
     }
@@ -134,7 +137,7 @@ class InboxPageValuesRegressionTest {
     void shouldOpenConsultationPopup_withDefinedWindowName() throws IOException {
         // The consult link now has a real href: if popupConsultation throws, the browser follows the link
         // in place. msgConsReq was never defined, so it always threw.
-        for (Path file : new Path[] {INDEX_JS, QUEUES_JSP}) {
+        for (Path file : new Path[] {INDEX_JS, QUEUES_JS}) {
             assertThat(Files.readString(file, StandardCharsets.UTF_8)).as(file.toString())
                     .doesNotContain("window.open(page, msgConsReq")
                     .contains("window.open(page, 'consultationRequest', windowprops)");

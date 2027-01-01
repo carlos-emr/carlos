@@ -16,6 +16,9 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.LabSearchViewModel;
+import io.github.carlos_emr.carlos.mds.web.SelectProviderAltViewModel;
+import io.github.carlos_emr.carlos.mds.web.SelectProviderAltViewModelAssembler;
 import io.github.carlos_emr.carlos.mds.web.SplitViewerViewModelAssembler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,6 +32,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +56,7 @@ class InboxReportControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final CtlDocumentDao links = mock(CtlDocumentDao.class);
     private final MrpDeliveryService delivery = mock(MrpDeliveryService.class);
+    private final SelectProviderAltViewModelAssembler providerPicker = mock(SelectProviderAltViewModelAssembler.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private InboxReportController action;
@@ -69,7 +74,8 @@ class InboxReportControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("document", "42");
         when(security.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), org.mockito.ArgumentMatchers.nullable(String.class))).thenReturn(true);
-        action = new InboxReportController(security, new SplitViewerViewModelAssembler(documents), delivery);
+        action = new InboxReportController(security, new SplitViewerViewModelAssembler(documents), delivery,
+                providerPicker);
     }
 
     private String split() throws Exception {
@@ -84,8 +90,15 @@ class InboxReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldOpenTheSearchAndTheChoiceOfAProvider_forAReaderOfLabs() {
-        assertThat(action.showSearch()).isEqualTo("oscarMDS/Search");
-        assertThat(action.chooseProviderInReport()).isEqualTo("oscarMDS/SelectProviderAltView");
+        ExtendedModelMap searchModel = new ExtendedModelMap();
+        assertThat(action.showSearch("999998", searchModel)).isEqualTo("oscarMDS/Search");
+        assertThat(searchModel.getAttribute("page")).isEqualTo(new LabSearchViewModel("999998"));
+
+        SelectProviderAltViewModel pickerModelData = new SelectProviderAltViewModel("42", "101", List.of());
+        when(providerPicker.assemble("42", "101")).thenReturn(pickerModelData);
+        ExtendedModelMap pickerModel = new ExtendedModelMap();
+        assertThat(action.chooseProviderInReport("42", "101", pickerModel)).isEqualTo("oscarMDS/SelectProviderAltView");
+        assertThat(pickerModel.getAttribute("page")).isSameAs(pickerModelData);
     }
 
     @Test

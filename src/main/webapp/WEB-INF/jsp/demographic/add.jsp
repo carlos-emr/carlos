@@ -146,7 +146,7 @@
         <%@ include file="record-calendar-language.jspf" %>
 
         <!-- calendar setup helper function -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-nvRf3zWn109quQjToIyEU/HpAS96CI3dmmo4guOIhd8mpt0eIpPs98bM3WkXQO2n"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js" integrity="sha384-v81FyBA/7l9xgcWA7+1iGuDXPvNlSd9J9JwMsKwXZCw7L5bP2YVB4qfSKJkCAEb0"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-UK2gkt/XKuab4squS7DSA4CFubV0f/2rlZkPPfKEuRGxUwgoav4K5zY9d2FfEipy"></script>
 

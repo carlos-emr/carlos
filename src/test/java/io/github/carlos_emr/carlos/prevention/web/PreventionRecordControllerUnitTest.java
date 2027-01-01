@@ -5,8 +5,10 @@ package io.github.carlos_emr.carlos.prevention.web;
 import java.sql.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -96,6 +98,8 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
     private final CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
     private final WorkFlowDao workflows = mock(WorkFlowDao.class);
     private final DhirReviewService dhirReviews = mock(DhirReviewService.class);
+    private final AddPreventionViewModelAssembler addAssembler = mock(AddPreventionViewModelAssembler.class);
+    private final DhirReviewViewModelAssembler reviewAssembler = mock(DhirReviewViewModelAssembler.class);
     private final Map<String, String> fields = new HashMap<>();
     private MockedStatic<PreventionData> data;
     private MockedStatic<PreventionDisplayConfig> display;
@@ -128,8 +132,23 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
         PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
         when(config.getPrevention("Flu")).thenReturn(new HashMap<>());
         display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
+        when(addAssembler.assemble(any(), any(), any())).thenAnswer(call -> {
+            @SuppressWarnings("unchecked")
+            List<String> errors = call.getArgument(2);
+            return new AddPreventionViewModel(
+                    null, false, errors, false, false,
+                    "", "", "", "", "", "", "", null, null, "default", "",
+                    "", "", "", "", false, "0", false, "", "", "", false, "", "",
+                    List.of(), false, List.of(), "", "", false, "", "", "", "", "", "", "",
+                    "", List.of(), "", "", "", "", "", "", false, false, "", false, false,
+                    "", false, false, false, false, false, false, "", "pending", "",
+                    false, false, new AddPreventionViewModel.ClientSettings("", false, false, ""));
+        });
+        when(reviewAssembler.assemble(any(), any(), any(), any(), any(Boolean.class)))
+                .thenAnswer(call -> mock(DhirReviewViewModel.class));
         controller = new PreventionRecordController(inTransactions(
-                new PreventionRecordService(rights, demographic, preventions, workflows, catalogue)), dhirReviews, manager);
+                new PreventionRecordService(rights, demographic, preventions, workflows, catalogue)),
+                dhirReviews, manager, addAssembler, reviewAssembler);
         pages = PageServletFixture.with(rights, PreventionRecordController.class, () -> controller);
         session = pages.signedIn("POST", SAVE).getSession();
     }
@@ -235,7 +254,7 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
                 any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("synthetic failure"));
         assertThat(answer()).isEqualTo(WINDOW);
         assertThat(response.getStatus()).isEqualTo(500);
-        assertThat((List<?>) request.getAttribute("errors")).hasSize(1);
+        assertThat(((AddPreventionViewModel) request.getAttribute("page")).errors()).hasSize(1);
         assertThat(request.getAttribute("completedPrevention")).isNull();
         verifyNoInteractions(manager);
     }
@@ -957,14 +976,30 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
         // The second submission of the same window is answered from the first save.
         for (int submission = 0; submission < 2; submission++) {
             assertThat(answer()).isEqualTo("/WEB-INF/jsp/prevention/review.jsp");
-            assertThat(request.getAttribute("bundle")).isSameAs(bundle);
-            assertThat(request.getAttribute("preventionId")).isEqualTo(100);
-            assertThat(request.getAttribute("demographicNo")).isEqualTo("42");
+            assertThat(request.getAttribute("page")).isInstanceOf(DhirReviewViewModel.class);
+            verify(reviewAssembler, times(submission + 1)).assemble(any(), eq(bundle), eq(100), eq("42"), eq(false));
         }
 
         assertThat(session.getAttribute("bundles")).isEqualTo(Map.of("FAKE-message", bundle));
         data.verify(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any()), times(1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldPrepareDhirReview_forSaveAndSubmitInEverySupportedLocale(String languageTag) throws Exception {
+        address = SUBMIT;
+        String translatedLabel = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(languageTag))
+                .getString("oscarprevention.addpreventiondata.saveandsubmit");
+        fields.put("action", translatedLabel);
+        savesAs(100);
+        Bundle bundle = new Bundle();
+        bundle.setId("FAKE-message-" + languageTag);
+        when(dhirReviews.prepare(any(), any(), eq(100))).thenReturn(Optional.of(bundle));
+
+        assertThat(answer()).isEqualTo("/WEB-INF/jsp/prevention/review.jsp");
+        assertThat(request.getAttribute("page")).isInstanceOf(DhirReviewViewModel.class);
+        verify(dhirReviews).prepare(any(), any(), eq(100));
     }
 
     @Test

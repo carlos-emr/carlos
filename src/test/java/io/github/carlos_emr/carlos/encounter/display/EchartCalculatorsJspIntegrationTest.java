@@ -185,26 +185,33 @@ class EchartCalculatorsJspIntegrationTest {
                 .header("Accept-Language", "en")
                 .parameter("sex", hostileSex)
                 .parameter("age", "40")
-                .render(EchartCalculatorsJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("enabledCalculators", new EchartCalculatorResolver(switches).enabledCalculators());
+                    request.setAttribute("patientSex", hostileSex);
+                    request.setAttribute("patientAge", "40");
+                })
                 .assertOk();
 
         Elements links = page.document().select("td.menuLayer a");
         assertThat(links.eachText()).containsExactlyElementsOf(labels(EchartCalculator.values()));
         String sexAndAge = "?sex=" + SafeEncode.forUriComponent(hostileSex) + "&age=40";
         assertThat(sexAndAge).doesNotContain("'").doesNotContain(")");
-        assertThat(links.eachAttr("onclick")).containsExactly(
-                pops(650, 775, "https://www.mcw.edu/calculators/body-mass-index", "BodyMassIndex"),
-                pops(525, 775, JspRenderServer.CONTEXT_PATH
+        assertThat(links.eachAttr("data-on-click")).containsOnly("encounter.calculator.open");
+        assertThat(links.eachAttr("href")).containsExactly(
+                "https://www.mcw.edu/calculators/body-mass-index",
+                JspRenderServer.CONTEXT_PATH
                         + "/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction" + sexAndAge,
-                        "CoronaryArteryDiseaseRisk"),
-                pops(525, 775, "https://cvrisk.mvm.ed.ac.uk/calculator/calc.asp", "CVRisk"),
-                pops(525, 775, JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewOsteoporoticFracture"
-                        + sexAndAge, "OsteoporoticFracture"),
-                pops(650, 775, "https://www.mcw.edu/calculators/pregnancy-date", "PregancyCalculator"),
-                pops(400, 500, JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewSimpleCalculator",
-                        "SimpleCalc"),
-                pops(650, 775, JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewGeneralCalculators",
-                        "GeneralConversions"));
+                "https://cvrisk.mvm.ed.ac.uk/calculator/calc.asp",
+                JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewOsteoporoticFracture" + sexAndAge,
+                "https://www.mcw.edu/calculators/pregnancy-date",
+                JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewSimpleCalculator",
+                JspRenderServer.CONTEXT_PATH + "/encounter/calculators/ViewGeneralCalculators");
+        assertThat(links.eachAttr("data-popup-height")).containsExactly("650", "525", "525", "525", "650", "400", "650");
+        assertThat(links.eachAttr("data-popup-width")).containsExactly("775", "775", "775", "775", "775", "500", "775");
+        assertThat(links.eachAttr("data-window-name")).containsExactly(
+                "BodyMassIndex", "CoronaryArteryDiseaseRisk", "CVRisk", "OsteoporoticFracture",
+                "PregancyCalculator", "SimpleCalc", "GeneralConversions");
         assertThat(page.body()).doesNotContain("riskcalc").doesNotContain("alert(1)");
     }
 
@@ -214,7 +221,10 @@ class EchartCalculatorsJspIntegrationTest {
 
         Document list = server.request(CALCULATORS)
                 .header("Accept-Language", "en")
-                .render(EchartCalculatorsJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("enabledCalculators", new EchartCalculatorResolver(switches).enabledCalculators());
+                })
                 .assertOk()
                 .document();
 

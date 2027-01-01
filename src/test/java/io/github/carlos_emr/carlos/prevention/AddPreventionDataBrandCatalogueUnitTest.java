@@ -78,13 +78,16 @@ class AddPreventionDataBrandCatalogueUnitTest {
         assertThat(notOffered).as("catalogue units the form would replace with another").isEmpty();
     }
 
+    private static final Path ADD_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prevention/web/AddPreventionViewModelAssembler.java");
+
     @Test
     @DisplayName("should default only a new record to mL, and only when no unit is prefilled")
     void shouldDefaultToMl_onlyWhenANewRecordNamesNoUnit() throws Exception {
-        String form = Files.readString(FORM);
-        assertThat(form)
-                .contains("String d2 = (existingPrevention == null || hasSubmittedDose) ? PreventionFormCodes.doseUnitCode(pUnit) : \"\";")
-                .contains("if (existingPrevention == null && \"\".equals(dose) && \"\".equals(d2)) {")
+        String assembler = Files.readString(ADD_ASSEMBLER);
+        assertThat(assembler)
+                .contains("String d2 = (!existing || hasSubmittedDose) ? PreventionFormCodes.doseUnitCode(Objects.toString(submittedUnit, \"\")) : \"\";")
+                .contains("if (!existing && \"\".equals(rawStored) && \"\".equals(d2)) {")
                 .contains("PreventionFormCodes.routeCode(storedRoute != null ? storedRoute : pRoute)");
     }
 
@@ -94,13 +97,13 @@ class AddPreventionDataBrandCatalogueUnitTest {
         // A stored or prefilled value with no equivalent (an imported "Topical", a "tablet") is
         // listed as given: selected, encoded as an attribute in value and as HTML in the text.
         assertThat(select("<select name=\"route\" id=\"route\""))
-                .contains("<% if (!route.isEmpty() && !PreventionFormCodes.isOfferedRoute(route)) { %>")
-                .contains("<option value=\"<carlos:encode value='<%= route %>' context='htmlAttribute'/>\""
-                        + " selected=\"selected\"><carlos:encode value='<%= route %>'/></option>");
+                .contains("<c:if test=\"${not empty page.customRoute}\">")
+                .contains("<option value=\"${carlos:forHtmlAttribute(page.customRoute)}\""
+                        + " selected=\"selected\"><carlos:encode value=\"${page.customRoute}\"/></option>");
         assertThat(select("<select name=\"doseUnit\""))
-                .contains("<% if (!d2.isEmpty() && !PreventionFormCodes.isOfferedDoseUnit(d2)) { %>")
-                .contains("<option value=\"<carlos:encode value='<%= d2 %>' context='htmlAttribute'/>\""
-                        + " selected=\"selected\"><carlos:encode value='<%= d2 %>'/></option>");
+                .contains("<c:if test=\"${not empty page.customDoseUnit}\">")
+                .contains("<option value=\"${carlos:forHtmlAttribute(page.customDoseUnit)}\""
+                        + " selected=\"selected\"><carlos:encode value=\"${page.customDoseUnit}\"/></option>");
         // Those values reach that branch as given; the form's own codes never do.
         assertThat(PreventionFormCodes.routeCode("Topical")).isEqualTo("Topical");
         assertThat(PreventionFormCodes.isOfferedRoute(PreventionFormCodes.routeCode("Topical"))).isFalse();

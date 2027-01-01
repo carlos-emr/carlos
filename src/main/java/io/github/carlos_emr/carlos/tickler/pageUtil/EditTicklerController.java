@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import java.util.Date;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -48,6 +49,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.tickler.service.TicklerEditCommand;
 import io.github.carlos_emr.carlos.tickler.service.TicklerEditRefusedException;
 import io.github.carlos_emr.carlos.tickler.service.TicklerEditService;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -73,7 +75,7 @@ public class EditTicklerController {
         Date serviceDate = readServiceDate(form);
         if (form.ticklerNo() == null || form.status() == null || form.priority() == null
                 || StringUtils.isBlank(form.assignedToProviders()) || serviceDate == null) {
-            return refuse(TicklerEditRefusedException.Reason.UNUSABLE, response, messages);
+            return refuse(TicklerEditRefusedException.Reason.UNUSABLE, request, response, messages, model);
         }
         try {
             // Attachments change only if the user has opened their window: a form without the marker says nothing of them.
@@ -82,7 +84,7 @@ public class EditTicklerController {
                     TicklerAttachmentParameters.isSubmitted(request) ? TicklerAttachmentParameters.read(request) : null,
                     TicklerAttachmentParameters.readRendered(request)));
         } catch (TicklerEditRefusedException refused) {
-            return refuse(refused.getReason(), response, messages);
+            return refuse(refused.getReason(), request, response, messages, model);
         }
         model.addAttribute("parentAjaxId", form.parentAjaxId());
         return "tickler/ticklerEditSuccess";
@@ -96,8 +98,9 @@ public class EditTicklerController {
         }
     }
 
-    private static String refuse(TicklerEditRefusedException.Reason reason, HttpServletResponse response,
-            PageMessages messages) {
+    private static String refuse(TicklerEditRefusedException.Reason reason, HttpServletRequest request,
+            HttpServletResponse response, PageMessages messages, Model model) {
+        Locale refusalLocale = LocaleUtils.resolveBundleLocale(request);
         return switch (reason) {
             case UNUSABLE -> {
                 messages.addError("tickler.ticklerEdit.arg.error");
@@ -108,11 +111,13 @@ public class EditTicklerController {
                 messages.addError("tickler.ticklerEdit.stale.error");
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 response.setHeader("Cache-Control", "no-store");
+                model.addAttribute("page", new TicklerRefusalViewModel(refusalLocale, refusalLocale.toLanguageTag()));
                 yield "tickler/ticklerEditStaleRefused";
             }
             case ATTACHMENTS -> {
                 messages.addError("tickler.ticklerEdit.attachments.error");
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                model.addAttribute("page", new TicklerRefusalViewModel(refusalLocale, refusalLocale.toLanguageTag()));
                 yield "tickler/ticklerEditAttachmentsRefused";
             }
         };

@@ -22,7 +22,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.library.eforms.SignatureControlController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -95,9 +94,9 @@ class SignaturePagesJspIntegrationTest {
         assertThat(page.expectFirst("[name=saveToDB]").val()).isEqualTo("true");
         String capture = page.expectFirst("[name=signatureRequestId]").val();
         assertThat(capture).isNotBlank();
-        // The number is random, and the encoder writes some last letters as an escape.
-        String inScript = SafeEncode.forJavaScriptBlock(capture);
-        assertThat(pad.body()).contains("var requestIdKey = \"" + inScript + "\"", "&signatureRequestId=" + inScript + "\"");
+        assertThat(page.expectFirst("#signaturePad").attr("data-request-id-key")).isEqualTo(capture);
+        assertThat(page.expectFirst("#signaturePad").attr("data-preview-image-url"))
+                .contains("signatureRequestId=" + capture);
     }
 
     @Test

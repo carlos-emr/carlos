@@ -47,6 +47,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt;
 import io.github.carlos_emr.carlos.lab.service.ManualLabEntryService;
 import io.github.carlos_emr.carlos.lab.service.ManualLabEntryService.Outcome;
@@ -74,7 +75,7 @@ public class LabEntryController {
      */
     @GetMapping(ADDRESS)
     public String show(@RequestParam(required = false) String submission, HttpServletRequest request,
-                       PageMessages messages) {
+                       Model model, PageMessages messages) {
         // HEAD comes here as well, and must not use up the message that the user is to see.
         if ("GET".equals(request.getMethod())) {
             Outcome outcome = ManualLabSubmissionReceipt.consume(request.getSession(false), submission);
@@ -85,17 +86,20 @@ public class LabEntryController {
                 case null -> { }
             }
         }
+        model.addAttribute("testNamePattern", LabTest.TEST_NAME_PATTERN);
         return PAGE;
     }
 
     /** Sends the boxes of one more test, which the page puts below the others. */
     @GetMapping("/oscarMDS/ViewCreateLabTest")
-    public String showTest(@RequestParam(required = false) String id, HttpServletResponse response)
+    public String showTest(@RequestParam(required = false) String id, Model model, HttpServletResponse response)
             throws IOException {
         if (id != null && !id.matches("[0-9]{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid test id");
             return null;
         }
+        model.addAttribute("testRowId", id == null ? "0" : id);
+        model.addAttribute("testNamePattern", LabTest.TEST_NAME_PATTERN);
         return "oscarMDS/CreateLabTest";
     }
 
@@ -117,6 +121,7 @@ public class LabEntryController {
             testProblems.forEach(messages::addError);
         }
         // The page fills its boxes from the request; it only has to know which tests to draw.
+        model.addAttribute("testNamePattern", LabTest.TEST_NAME_PATTERN);
         model.addAttribute("submittedLabRows", tests.stream().map(ManualLabTestInput::row).toList());
         model.addAttribute("lastSubmittedLabRow", tests.isEmpty() ? 0 : tests.getLast().row());
         return PAGE;

@@ -31,11 +31,21 @@ import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
+import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.mds.web.OpenEChartViewModel;
+import io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ui.ExtendedModelMap;
+
+import static org.mockito.Mockito.mock;
 
 /**
  * Pages that link to a patient or a claim by its number: the Open E-Chart page only accepts a numeric
@@ -59,23 +69,24 @@ class NumericLinkNumberJspRegressionTest {
     @Test
     @DisplayName("should send anything but a patient number to the patient search before the page is drawn")
     void shouldRedirectToPatientSearch_whenPatientNumberIsNotNumeric() throws IOException {
+        LabPatientController controller = new LabPatientController(mock(PatientLabRoutingDao.class),
+                mock(LabAssignmentReviewService.class), mock(MrpRoutingService.class),
+                mock(LabPatientUnlinkService.class), mock(PatientSearchViewModelAssembler.class));
+        for (String valid : new String[] {"123", "0042"}) {
+            ExtendedModelMap model = new ExtendedModelMap();
+            assertThat(controller.showChart(valid, "5", "HL7", null, model)).isEqualTo("oscarMDS/OpenEChart");
+            assertThat(((OpenEChartViewModel) model.getAttribute("page")).chartUrl())
+                    .startsWith("/encounter/IncomingEncounter?demographicNo=" + valid + "&");
+        }
+        for (String notANumber : NOT_NUMBERS) {
+            ExtendedModelMap model = new ExtendedModelMap();
+            assertThat(controller.showChart(notANumber, "5", "HL7", "FAKE", model))
+                    .as("redirects \"%s\"", notANumber)
+                    .startsWith("redirect:/oscarMDS/ViewPatientSearch?search_mode=search_name&limit1=0&limit2=10");
+            assertThat(model.getAttribute("page")).isNull();
+        }
         String jsp = read("oscarMDS/OpenEChart.jsp");
-        String read = "String demographicNo = request.getParameter(\"demographicNo\");";
-        String guard = "if (demographicNo == null || !demographicNo.matches(";
-        int readAt = jsp.indexOf(read);
-        int guardAt = jsp.indexOf(guard);
-        int redirectAt = jsp.indexOf("response.sendRedirect(redirectURL);", guardAt);
-        int returnAt = jsp.indexOf("return;", redirectAt);
-
-        assertThat(readAt).as("the page reads the patient number").isNotNegative();
-        assertThat(guardAt).as("the check follows the read").isGreaterThan(readAt);
-        assertThat(redirectAt).as("a failed check redirects").isGreaterThan(guardAt);
-        assertThat(returnAt).as("and stops").isGreaterThan(redirectAt);
-        assertThat(jsp.indexOf("<html>")).as("before anything is drawn").isGreaterThan(returnAt);
-        assertThat(jsp.indexOf("demographicNo", readAt + read.length()))
-                .as("no use of the number before the check").isEqualTo(guardAt + "if (".length());
-
-        assertNumbersOnly(patternAt(jsp, guardAt));
+        assertThat(jsp).doesNotContain("request.getParameter(\"demographicNo\")");
     }
 
     @ParameterizedTest(name = "{0}")

@@ -115,7 +115,7 @@ async function openPreventionPopup(context, recorder, prevention) {
   }
   await assertNotErrorPage(index, 'preventions page');
 
-  const addLink = index.locator(`[onclick*="ViewAddPreventionData"][onclick*="prevention=${prevention}"]`).first();
+  const addLink = index.locator(`a[href*="ViewAddPreventionData"][href*="prevention=${prevention}"], [onclick*="ViewAddPreventionData"][onclick*="prevention=${prevention}"]`).first();
   if (await addLink.count() === 0) {
     failures.push(`the Preventions page has no add link for ${prevention}; `
       + 'pick a PREVENTION_RESOLVED that appears there, so the popup is reached the way a user reaches it');

@@ -32,60 +32,158 @@ const english = fs.readFileSync(path.join(__dirname, '../src/main/resources/osca
 const saveFailure = english.match(/^tickler\.ticklerMain\.errorNoteSaveFailed=(.+)$/m)?.[1];
 assert.ok(saveFailure, 'The shipping tickler note failure translation is missing');
 
-function dialog(file, status) {
-  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/tickler', file), 'utf8');
-  const start = source.indexOf('function saveNoteDialog()');
-  assert.ok(start > 0, `${file} has no save handler`);
-  const end = source.indexOf('\n            }', start);
-  assert.ok(end > start, `${file} has no complete save handler`);
-  const script = source.slice(start, end + '\n            }'.length)
-    .replace(/<%=\s*request.getContextPath\(\)\s*%>/g, '/carlos')
-    .replace(/alert\('<carlos:encode\b[\s\S]*?\/>'\)/g, `alert(${JSON.stringify(saveFailure)})`)
-    .replace(/alert\('\$\{carlos:forJavaScriptBlock\(ticklerNoteSaveFailed\)\}'\)/g,
-      `alert(${JSON.stringify(saveFailure)})`);
+const ROOT = path.join(__dirname, '..');
+const carlosPageJs = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/carlosPage.js'), 'utf8');
+const PAGES = {
+  'ticklerMain.jsp': {
+    script: 'ticklerMain.js',
+    startName: 'tickler.main',
+    assembler: 'TicklerMainViewModelAssembler.java',
+    settings: {
+      contextPath: '/carlos',
+      noteSaveUrl: '/carlos/CaseManagementEntryTicklerNoteSave',
+      refreshChannelScope: 'all',
+      messages: { errorNoteSaveFailed: saveFailure },
+    },
+  },
+  'ticklerDemoMain.jsp': {
+    script: 'ticklerDemoMain.js',
+    startName: 'tickler.demoMain',
+    assembler: 'TicklerDemoMainViewModelAssembler.java',
+    settings: {
+      contextPath: '/carlos',
+      parentAjaxId: '',
+      updateParent: 'false',
+      noteSaveUrl: '/carlos/CaseManagementEntryTicklerNoteSave',
+      noteSaveFailedText: saveFailure,
+    },
+  },
+};
+
+async function dialog(file, status) {
+  const meta = PAGES[file];
+  const jsp = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/tickler', file), 'utf8');
+  const script = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/tickler', meta.script), 'utf8');
+  const assembler = fs.readFileSync(
+    path.join(ROOT, 'src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil', meta.assembler), 'utf8',
+  );
+  assert.ok(jsp.includes('/share/javascript/carlosCsrfForm.js'), `${file} must load carlosCsrfForm.js`);
+  assert.ok(jsp.includes('/js/carlosPage.js'), `${file} must load carlosPage.js`);
+  assert.ok(jsp.includes(`/js/tickler/${meta.script}`), `${file} must load ${meta.script}`);
+  assert.ok(jsp.includes(`data-start="${meta.startName}"`), `${file} must start ${meta.startName}`);
+  assert.match(jsp, /data-settings="\$\{carlos:forJsonAttribute\(page\.settings\)\}"/);
+  assert.ok(jsp.includes('data-on-click="tickler.saveNote"'), `${file} must bind tickler.saveNote`);
+  assert.ok(assembler.includes('"/CaseManagementEntryTicklerNoteSave"'), `${meta.assembler} must supply noteSaveUrl`);
+  assert.ok(assembler.includes('LocaleUtils.getMessage(locale, "tickler.ticklerMain.errorNoteSaveFailed")'),
+    `${meta.assembler} must supply errorNoteSaveFailed`);
+
   const inputs = {
     tickler_note: {value: 'Unsaved H&P + retained clinical text'},
     tickler_note_noteId: {value: '17'}, tickler_note_demographicNo: {value: '101'},
     tickler_note_ticklerNo: {value: '44'},
   };
   const state = {closed: 0, alerts: [], requests: []};
-  const jquery = selector => ({dialog(operation) {
-    assert.equal(selector, '#note-form');
-    assert.equal(operation, 'close');
-    state.closed++;
-  }});
-  jquery.ajax = options => {
-    state.requests.push(options);
-    if (status === 200) options.success('');
-    else options.error({status}, 'error', '');
+  const noop = () => {};
+  const chain = {dialog: noop, off: () => chain, on: () => chain, prepend: noop};
+  const jquery = selector => selector === '#note-form'
+    ? {dialog(operation) {
+      if (operation === 'close') {
+        assert.equal(selector, '#note-form');
+        state.closed++;
+      }
+    }}
+    : selector === '#ticklerResults'
+      ? {DataTable: () => ({ajax: {reload: noop}})}
+      : chain;
+  const starters = new Map();
+  const clickHandlers = new Map();
+  class Element {}
+  class BroadcastChannel { close() {} }
+  const window = {
+    addEventListener: noop,
+    location: {origin: 'https://example.test', reload: noop},
+    opener: null,
+    CarlosCsrf: {token: async () => 'test-csrf-token'},
   };
-  const context = {jQuery: jquery, ctx: '/carlos', console: {error() {}},
-    alert: value => state.alerts.push(value), document: {getElementById: id => inputs[id]}};
+  window.window = window;
+  window.parent = window;
+  const context = {
+    window,
+    Element,
+    BroadcastChannel,
+    Blob,
+    FormData,
+    File: globalThis.File || class File {},
+    URL,
+    URLSearchParams,
+    performance: {getEntriesByType: () => []},
+    localStorage: {getItem: () => null, setItem: noop},
+    jQuery: jquery,
+    console: {error: noop, warn: noop},
+    setTimeout,
+    alert: value => state.alerts.push(value),
+    document: {
+      readyState: 'loading',
+      addEventListener: noop,
+      getElementById: id => inputs[id] || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+    fetch: async (url, options) => {
+      state.requests.push({url, options});
+      if (status === 0) throw new TypeError('Failed to fetch');
+      return {ok: status === 200, status, redirected: false, url: 'https://example.test' + url};
+    },
+  };
   vm.createContext(context);
+  vm.runInContext(carlosPageJs, context);
+  const realStart = context.window.carlosPage.start;
+  const realOn = context.window.carlosPage.on;
+  context.window.carlosPage = Object.freeze({
+    ...context.window.carlosPage,
+    start(name, fn) { starters.set(name, fn); return realStart(name, fn); },
+    on(type, map) {
+      if (type === 'click') {
+        for (const [name, fn] of Object.entries(map)) clickHandlers.set(name, fn);
+      }
+      return realOn(type, map);
+    },
+  });
+  context.carlosPage = context.window.carlosPage;
   vm.runInContext(script, context);
-  context.saveNoteDialog();
+  starters.get(meta.startName)({dataset: {settings: JSON.stringify(meta.settings)}});
+  clickHandlers.get('tickler.saveNote')();
+  for (let i = 0; i < 10 && state.closed === 0 && state.alerts.length === 0; i += 1) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await new Promise(resolve => setImmediate(resolve));
   return {state, inputs};
 }
 
 for (const file of ['ticklerMain.jsp', 'ticklerDemoMain.jsp']) {
-  test(`${file} closes only after its POST is acknowledged`, () => {
-    const {state, inputs} = dialog(file, 200);
+  test(`${file} closes only after its POST is acknowledged`, async () => {
+    const {state, inputs} = await dialog(file, 200);
     assert.equal(state.closed, 1);
     assert.deepEqual(state.alerts, []);
     assert.equal(state.requests.length, 1);
     const request = state.requests[0];
-    assert.equal(request.type || request.method, 'POST');
+    assert.equal(request.options.method, 'POST');
     assert.equal(request.url, '/carlos/CaseManagementEntryTicklerNoteSave');
-    assert.equal(Object.hasOwn(request.data, 'method'), false);
-    assert.equal(request.data.value, inputs.tickler_note.value);
-    assert.equal(request.data.demographicNo, '101');
-    assert.equal(request.data.ticklerNo, '44');
-    assert.equal(request.data.noteId, '17');
+    assert.equal(request.options.headers['CSRF-TOKEN'], 'test-csrf-token');
+    assert.equal(request.options.headers['X-Requested-With'], 'XMLHttpRequest');
+    assert.equal(request.options.body.has('method'), false);
+    assert.equal(request.options.body.get('value'), inputs.tickler_note.value);
+    assert.equal(request.options.body.get('demographicNo'), '101');
+    assert.equal(request.options.body.get('ticklerNo'), '44');
+    assert.equal(request.options.body.get('noteId'), '17');
   });
 
   for (const status of [0, 403, 500]) {
-    test(`${file} retains its open editor and exact text after HTTP ${status}`, () => {
-      const {state, inputs} = dialog(file, status);
+    test(`${file} retains its open editor and exact text after HTTP ${status}`, async () => {
+      const {state, inputs} = await dialog(file, status);
+      assert.equal(state.requests.length, 1);
+      assert.equal(state.requests[0].options.method, 'POST');
+      assert.equal(state.requests[0].url, '/carlos/CaseManagementEntryTicklerNoteSave');
       assert.equal(state.closed, 0);
       assert.equal(inputs.tickler_note.value, 'Unsaved H&P + retained clinical text');
       assert.equal(state.alerts.length, 1);

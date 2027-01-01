@@ -46,9 +46,11 @@ import java.util.Locale;
 public class ProgramWaitlistController {
 
     private final ProgramReferralManager referralManager;
+    private final SecurityInfoManager securityInfoManager;
 
-    public ProgramWaitlistController(ProgramReferralManager referralManager) {
+    public ProgramWaitlistController(ProgramReferralManager referralManager, SecurityInfoManager securityInfoManager) {
         this.referralManager = referralManager;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @GetMapping(path = "/programs/ProgramWaitlist", params = "!method")
@@ -112,6 +114,8 @@ public class ProgramWaitlistController {
         model.addAttribute("activeProviders", referralManager.getSelectableProviders(user));
         model.addAttribute("referrals",
                 referralManager.getWaitlistRows(user, form.programId(), status, form.assignedProviderNo()));
+        model.addAttribute("canWriteProgram",
+                securityInfoManager.hasPrivilege(user, "_program", SecurityInfoManager.WRITE, (String) null));
         return "programs/programWaitlist";
     }
 }

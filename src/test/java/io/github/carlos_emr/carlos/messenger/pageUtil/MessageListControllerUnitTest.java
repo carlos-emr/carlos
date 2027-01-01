@@ -75,13 +75,33 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     private final MessengerDemographicManager patientLinks = mock(MessengerDemographicManager.class);
     private final MsgSessionBeanResolver sessionBeans = mock(MsgSessionBeanResolver.class);
     private final MsgAttachmentAccess access = mock(MsgAttachmentAccess.class);
+    private final MessageListViewModelAssembler listAssembler = mock(MessageListViewModelAssembler.class);
     private final MessageListController controller = new MessageListController(
-            messages, patientLinks, sessionBeans, rights, access);
+            messages, patientLinks, sessionBeans, rights, access, listAssembler);
     private PageServletFixture pages;
+
+    private MsgDisplayMessagesBean lastBean;
+    private Integer lastFailureCount;
 
     @BeforeEach
     void setUp() {
+        lastBean = null;
+        lastFailureCount = null;
         when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(listAssembler.assembleMailbox(any(), any(), anyString(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    lastBean = call.getArgument(0);
+                    lastFailureCount = call.getArgument(8);
+                    return new MessageListViewModel(
+                            MessengerScheduleNav.POPUP, 0, "", "", "!date", lastBean.getFilter(),
+                            false, lastFailureCount, "", "", "", "", "", "", "", "", "", null,
+                            "", "", "", "", "", "", null, null, null, List.of());
+                });
+        when(listAssembler.assemblePatientList(any(), anyString(), any(), any(), any()))
+                .thenReturn(new MessageListViewModel(
+                        MessengerScheduleNav.POPUP, 3, "42", "", "date", "",
+                        false, null, null, null, null, null, null, null, null, null, null, "",
+                        null, "", null, "", "", "", null, null, null, List.of()));
         pages = PageServletFixture.with(rights, MessageListController.class, () -> controller);
     }
 
@@ -163,11 +183,11 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest first = pages.request("GET", "/messenger/DisplayMessages");
         first.setSession(session);
         pages.send(first);
-        assertThat(first.getAttribute("updateFailureCount")).isEqualTo(told);
+        assertThat(lastFailureCount).isEqualTo(told);
         MockHttpServletRequest second = pages.request("GET", "/messenger/DisplayMessages");
         second.setSession(session);
         pages.send(second);
-        assertThat(second.getAttribute("updateFailureCount")).isNull();
+        assertThat(lastFailureCount).isNull();
     }
 
     @Test
@@ -187,7 +207,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest mailbox = pages.request("GET", "/messenger/DisplayMessages");
         mailbox.setSession(session);
         pages.send(mailbox);
-        assertThat(mailbox.getAttribute("updateFailureCount")).isNull();
+        assertThat(lastFailureCount).isNull();
     }
 
     /** The window can be loaded again, and shows the box, the order and the search that were open. */
@@ -224,9 +244,8 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
 
         pages.send(request);
 
-        var list = (MsgDisplayMessagesBean) request.getAttribute("DisplayMessagesBeanId");
-        assertThat(list.getProviderNo()).isEqualTo("999998");
-        assertThat(list.getFilter()).isEqualTo(filter == null ? new MsgDisplayMessagesBean().getFilter() : filter);
+        assertThat(lastBean.getProviderNo()).isEqualTo("999998");
+        assertThat(lastBean.getFilter()).isEqualTo(filter == null ? new MsgDisplayMessagesBean().getFilter() : filter);
     }
 
     @Test

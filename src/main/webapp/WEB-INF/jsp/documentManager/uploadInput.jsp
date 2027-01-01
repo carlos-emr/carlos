@@ -15,38 +15,36 @@
     Do not show documentReport.jsp instead, as a refused Add does: that page is
     built from fields of the form (function, functionid, doctype). They are gone
     if the body could not be read, and the page is blank.
---%><%@ page contentType="text/html;charset=UTF-8" session="false"
-%><%@ page import="java.util.Collection" %><%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils"
-%><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%
-    Collection<String> uploadErrors = (Collection<String>) request.getAttribute("actionErrors");
-    String message = (uploadErrors == null || uploadErrors.isEmpty())
-            ? LocaleUtils.getBundle().getString("dms.error.uploadError")
-            : String.join(" ", uploadErrors);
-
-    String originalUri = (String) request.getAttribute(jakarta.servlet.RequestDispatcher.FORWARD_REQUEST_URI);
-    if (originalUri != null && originalUri.endsWith("/documentManager/UploadInboxDocument")) {
-        // Servlet headers are ISO-8859-1, so a localized message with non-Latin-1 characters
-        // would reach the browser mangled. Percent-encode UTF-8 text and strip the fallback
-        // header to printable ASCII so CR/LF cannot inject headers.
-        response.setHeader("oscar_error_utf8", io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(message));
-        response.setHeader("oscar_error", message.replaceAll("[^\\x20-\\x7E]", "?"));
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST, message);
-        return;
-    }
-%><fmt:setBundle basename="oscarResources"/><!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title><fmt:message key="global.error"/></title>
 </head>
 <body class="p-4">
 <div class="alert alert-danger" role="alert">
     <h5 class="alert-heading"><fmt:message key="dms.error.uploadError"/></h5>
     <%-- The message can hold the submitted file name, so encode it. --%>
-    <p class="mb-0"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(message) %></p>
+    <c:choose>
+        <c:when test="${not empty requestScope.actionErrors}">
+            <p class="mb-0"><c:forEach items="${requestScope.actionErrors}" var="uploadError" varStatus="status"><c:if test="${not status.first}"> </c:if><carlos:encode value="${uploadError}"/></c:forEach></p>
+        </c:when>
+        <c:otherwise>
+            <p class="mb-0"><fmt:message key="dms.error.uploadError"/></p>
+        </c:otherwise>
+    </c:choose>
 </div>
-<button type="button" class="btn btn-secondary" onclick="history.back();">
+<button type="button" class="btn btn-secondary" data-on-click="go-back">
     <fmt:message key="global.btnBack"/>
 </button>
 </body>

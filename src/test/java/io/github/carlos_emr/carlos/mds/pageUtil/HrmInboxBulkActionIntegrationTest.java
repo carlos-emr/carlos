@@ -235,7 +235,8 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
         new InboxReportController(security, mock(SplitViewerViewModelAssembler.class),
-                new MrpDeliveryService(demographics, providerDao, security, patientLinks, reportWrites))
+                new MrpDeliveryService(demographics, providerDao, security, patientLinks, reportWrites),
+                mock(io.github.carlos_emr.carlos.mds.web.SelectProviderAltViewModelAssembler.class))
                 .sendToMostResponsibleProvider(PATIENT, String.valueOf(reportId), "HRM", user, response);
     }
 

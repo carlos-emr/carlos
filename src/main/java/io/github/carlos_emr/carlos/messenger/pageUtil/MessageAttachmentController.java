@@ -30,12 +30,15 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.text.StringEscapeUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -43,12 +46,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
 import io.github.carlos_emr.carlos.util.Doc2PDF;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -63,9 +70,13 @@ import io.github.carlos_emr.carlos.utility.RefusalNotice;
 public class MessageAttachmentController {
 
     private final MsgAttachmentAccess attachmentAccess;
+    private final PreviewPdfViewModelAssembler previewPdfAssembler;
 
-    public MessageAttachmentController(MsgAttachmentAccess attachmentAccess) {
+    public MessageAttachmentController(
+            MsgAttachmentAccess attachmentAccess,
+            PreviewPdfViewModelAssembler previewPdfAssembler) {
         this.attachmentAccess = attachmentAccess;
+        this.previewPdfAssembler = previewPdfAssembler;
     }
 
     @GetOrPostMapping("/messenger/ViewAttach")
@@ -73,18 +84,31 @@ public class MessageAttachmentController {
     public String showChartItems(@RequestParam(defaultValue = "0") int attachId,
             @RequestParam(required = false) String chartPatientNo,
             @RequestParam(name = MsgAttachmentStaging.KEY_PARAMETER, required = false) String forwardKey,
-            LoggedInInfo user, Model model) {
+            HttpServletRequest request, LoggedInInfo user, Model model) {
         String attachment = find(user, attachId, chartPatientNo).getAttachment();
         if (attachment == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        model.addAttribute("Attachment", attachment);
-        model.addAttribute("attId", Integer.toString(attachId));
+        Document xmlDoc = MsgCommxml.parseXML(attachment);
+        if (xmlDoc == null || xmlDoc.getDocumentElement() == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        Element root = xmlDoc.getDocumentElement();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        String ctx = request.getContextPath() == null ? "" : request.getContextPath();
         // "Save Attachments" stages the ticked items under the key of the message view that opened this window, for
         // the compose page that the view opens.
-        if (MsgAttachmentStaging.isKey(forwardKey)) {
-            model.addAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE, forwardKey);
-        }
+        String safeKey = MsgAttachmentStaging.isKey(forwardKey) ? forwardKey : "";
+        MessageAttachmentViewModel.Settings settings = new MessageAttachmentViewModel.Settings(
+                ctx + "/messenger/img/plus.gif",
+                ctx + "/messenger/img/minus.gif",
+                LocaleUtils.getMessage(locale, "global.msgNotSave"));
+        model.addAttribute("page", new MessageAttachmentViewModel(
+                MsgCommxml.encode64(MsgCommxml.toXML(root)),
+                Integer.toString(attachId),
+                safeKey,
+                MessageAttachmentTreeReader.read(root),
+                settings));
         return "messenger/ViewAttachment";
     }
 
@@ -109,22 +133,64 @@ public class MessageAttachmentController {
     @RequiresPrivilege("_msg")
     public String showPdfList(@RequestParam(defaultValue = "0") int attachId,
             @RequestParam(required = false) String chartPatientNo, LoggedInInfo user, Model model) {
-        model.addAttribute("PDFAttachment", pdfList(find(user, attachId, chartPatientNo)));
-        model.addAttribute("attId", Integer.toString(attachId));
+        String rawPdfList = pdfList(find(user, attachId, chartPatientNo));
+        List<String> titles = readTitles(rawPdfList);
+        model.addAttribute("page", new MessagePdfAttachmentViewModel(
+                titles,
+                Integer.toString(attachId),
+                chartPatientNo == null ? "" : chartPatientNo));
         return "messenger/ViewPDFAttachment";
     }
 
     /** The window in which documents of a chart are chosen as PDFs for a message. It shows the list in a frame. */
     @GetMapping("/messenger/attachmentFrameset")
     @RequiresPrivilege("_msg")
-    public String showChooser() {
+    public String showChooser(
+            @RequestParam(name = "demographic_no", required = false) String demographicNo,
+            @RequestParam(name = MsgAttachmentStaging.KEY_PARAMETER, required = false) String attachmentKey,
+            Model model) {
+        String safeKey = MsgAttachmentStaging.isKey(attachmentKey) ? attachmentKey : "";
+        model.addAttribute("page", new AttachmentFramesetViewModel(demographicNo, safeKey));
         return "messenger/attachmentFrameset";
     }
 
     @GetOrPostMapping("/messenger/PreviewPDF")
     @RequiresPrivilege("_msg")
-    public String showChoices() {
+    public String showChoices(
+            @RequestParam(name = "demographic_no", required = false) String demographicNoRaw,
+            @RequestParam(name = MsgAttachmentStaging.KEY_PARAMETER, required = false) String attachmentKey,
+            HttpServletRequest request, LoggedInInfo user, Model model) {
+        int demographicNo;
+        if (demographicNoRaw == null || demographicNoRaw.isEmpty()) {
+            return "redirect:/securityError?type=_msg";
+        }
+        try {
+            demographicNo = Integer.parseInt(demographicNoRaw);
+        } catch (NumberFormatException e) {
+            return "redirect:/securityError?type=_msg";
+        }
+        if (!previewPdfAssembler.canAccessPatient(user, demographicNo)) {
+            return "redirect:/securityError?type=_demographic";
+        }
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        model.addAttribute("page", previewPdfAssembler.assemble(
+                user, demographicNo, attachmentKey, locale, request.getContextPath()));
         return "messenger/generatePreviewPDF";
+    }
+
+    private static List<String> readTitles(String pdfList) {
+        try {
+            List<?> rawTitles = Doc2PDF.getXMLTagValue(pdfList, "TITLE");
+            List<String> titles = new ArrayList<>(rawTitles.size());
+            for (Object raw : rawTitles) {
+                titles.add(raw == null ? "" : StringEscapeUtils.unescapeXml(raw.toString()));
+            }
+            return titles;
+        } catch (Exception unreadable) {
+            MiscUtils.getLogger().error("The PDF titles of a message could not be read: {}",
+                    LogSafe.exceptionTrace(unreadable));
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     /**

@@ -15,10 +15,14 @@ const test = require('node:test');
 
 const jsp = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/documentManager/addedithtmldocument.jsp'), 'utf8');
-const start = jsp.indexOf('function reviewed(ths)');
-const end = jsp.indexOf('var docSubClassList', start);
+const script = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/documentManager/addedithtmldocument.js'), 'utf8');
+const start = script.indexOf('function reviewed(button)');
+const end = script.indexOf('function newDocType()', start);
 assert.ok(start >= 0 && end > start, 'The HTML document Reviewed handler is missing');
-const source = jsp.slice(start, end);
+assert.match(jsp, /data-on-click="documentManager\.addEditHtml\.reviewed"/);
+assert.match(script, /'documentManager\.addEditHtml\.reviewed':\s*\(button\)\s*=>\s*reviewed\(button\)/);
+const source = script.slice(start, end);
 
 /** Clicks Reviewed on a fake form; submitUpload stands for the page's own validate-and-confirm step. */
 function clickReviewed({uploadAccepts, formValid}) {

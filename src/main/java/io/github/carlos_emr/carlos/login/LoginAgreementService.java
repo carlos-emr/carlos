@@ -35,6 +35,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -58,6 +59,9 @@ import org.springframework.web.multipart.MultipartFile;
 public class LoginAgreementService {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
+    private static final List<String> DURATIONS = List.of(
+            "1", "2", "3", "4", "5", "6", "7", "8", "9",
+            "10", "11", "12", "13", "14", "15", "16", "17", "18");
 
     private final PropertyDao properties;
     private final TransactionTemplate transaction;
@@ -65,6 +69,37 @@ public class LoginAgreementService {
     public LoginAgreementService(PropertyDao properties, PlatformTransactionManager transactions) {
         this.properties = properties;
         this.transaction = new TransactionTemplate(transactions);
+    }
+
+    /**
+     * Reads the current acceptable-use agreement validity and sanitized preview HTML for the upload page.
+     *
+     * @param error Boolean upload error flag ({@code null} when no upload ran)
+     * @return UploadEntryTextViewModel immutable view model for {@code admin/uploadEntryText.jsp}
+     */
+    public UploadEntryTextViewModel currentView(Boolean error) {
+        boolean validForever = false;
+        String fromDate = "";
+        String period = "year";
+        String duration = "1";
+        try {
+            Property latest = AcceptableUseAgreementManager.findLatestProperty(
+                    properties.findByName("aua_valid_from"), properties.findByName("aua_valid_duration"));
+            if (latest != null && "aua_valid_from".equals(latest.getName())) {
+                validForever = true;
+                fromDate = latest.getValue() == null ? "" : latest.getValue();
+            } else if (latest != null && latest.getValue() != null) {
+                String[] splitVal = latest.getValue().split(" ");
+                if (splitVal.length == 2) {
+                    duration = splitVal[0];
+                    period = splitVal[1];
+                }
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read current agreement validity: {}", LogSafe.exceptionTrace(failure));
+        }
+        return new UploadEntryTextViewModel(DURATIONS, duration, period, validForever, fromDate, error,
+                AcceptableUseAgreementManager.getAUAHtml());
     }
 
     /**

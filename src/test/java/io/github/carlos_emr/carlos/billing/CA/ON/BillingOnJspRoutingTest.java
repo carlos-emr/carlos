@@ -73,12 +73,12 @@ class BillingOnJspRoutingTest {
             }
         }
 
-        String billingOn = readJspContent(BILLING_ON_JSP_DIR.resolve("billingON.jsp"));
-        assertThat(billingOn).contains("jQuery.getJSON(ctx + ajaxUrl");
-        assertThat(billingOn).contains("/billing/CA/ON/ViewBillingDigSearchAjax");
-        assertThat(billingOn).contains("/billing/CA/ON/ViewBillingCodeSearchAjax");
-        assertThat(billingOn).doesNotContain("ctx + \"/billing/CA/ON/ViewBillingDigSearchAjax\"");
-        assertThat(billingOn).doesNotContain("ctx + \"/billing/CA/ON/ViewBillingCodeSearchAjax\"");
+        String billingOnJs = readJspContent(Path.of("src/main/webapp/js/billing/CA/ON/billingON.js"));
+        assertThat(billingOnJs).contains("jQuery.getJSON(billingContextPath + ajaxUrl");
+        assertThat(billingOnJs).contains("/billing/CA/ON/ViewBillingDigSearchAjax");
+        assertThat(billingOnJs).contains("/billing/CA/ON/ViewBillingCodeSearchAjax");
+        assertThat(billingOnJs).doesNotContain("billingContextPath + \"/billing/CA/ON/ViewBillingDigSearchAjax\"");
+        assertThat(billingOnJs).doesNotContain("billingContextPath + \"/billing/CA/ON/ViewBillingCodeSearchAjax\"");
 
         String billingShortcutPg1Js = readJspContent(Path.of("src/main/webapp/js/billing/CA/ON/billingShortcutPg1.js"));
         assertThat(billingShortcutPg1Js)

@@ -5,16 +5,27 @@
 package io.github.carlos_emr.carlos.provider;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleHolidayDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.web.ProviderScheduleController;
+import io.github.carlos_emr.carlos.provider.web.ScheduleDayViewModelAssembler;
+import io.github.carlos_emr.carlos.provider.web.ScheduleMonthViewModelAssembler;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import java.nio.file.Path;
@@ -41,16 +52,29 @@ class AppointmentMonthSheetJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
+        ScheduleWorkspacePreferenceResolver workspace = mock(ScheduleWorkspacePreferenceResolver.class);
+        when(workspace.resolve("101")).thenReturn(new ScheduleWorkspacePreferences(false, true, true));
+        ScheduleMonthViewModelAssembler monthAssembler = new ScheduleMonthViewModelAssembler(
+                rights,
+                mock(UserPropertyDAO.class),
+                mock(ScheduleHolidayDao.class),
+                mock(MyGroupDao.class),
+                mock(ProviderDao.class),
+                mock(ScheduleDateDao.class),
+                mock(MyGroupAccessRestrictionDao.class),
+                mock(SiteDao.class));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .file("/WEB-INF/jsp/provider/mainMenu.jsp", "")
-                .grantRole("doctor", "x", mock(SecurityInfoManager.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(ScheduleHolidayDao.class, mock(ScheduleHolidayDao.class))
-                .bean(MyGroupDao.class, mock(MyGroupDao.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
-                .bean(MyGroupAccessRestrictionDao.class, mock(MyGroupAccessRestrictionDao.class))
+                .grantRole("doctor", "x", rights)
+                .controller(ProviderScheduleController.class, () -> new ProviderScheduleController(
+                        rights,
+                        workspace,
+                        mock(AppointmentStatusTransitionService.class),
+                        mock(ScheduleDayViewModelAssembler.class),
+                        monthAssembler))
                 .start();
     }
 
@@ -62,7 +86,9 @@ class AppointmentMonthSheetJspIntegrationTest {
     }
 
     private static Document open(String year, String month, String day) throws Exception {
-        JspRenderServer.Request page = server.request(PAGE);
+        JspRenderServer.Request page = server.open("/provider/providercontrol")
+                .parameter("displaymode", "month")
+                .parameter("dboperation", "searchappointmentmonth");
         if (year != null) page.parameter("year", year);
         if (month != null) page.parameter("month", month);
         if (day != null) page.parameter("day", day);

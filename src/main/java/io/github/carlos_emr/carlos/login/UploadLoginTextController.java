@@ -62,7 +62,8 @@ public class UploadLoginTextController {
     }
 
     @GetMapping("/admin/uploadEntryText")
-    public String show() {
+    public String show(Model model) {
+        model.addAttribute("page", agreements.currentView(null));
         return PAGE;
     }
 
@@ -74,7 +75,9 @@ public class UploadLoginTextController {
         if (validity.isEmpty()) {
             messages.addErrorText("Choose a valid agreement duration or a date in yyyy-MM-dd HH:mm:ss format.");
         }
-        model.addAttribute("error", validity.isEmpty() || !isPublished(validity.get(), importFile));
+        boolean hasError = validity.isEmpty() || !isPublished(validity.get(), importFile);
+        model.addAttribute("error", hasError);
+        model.addAttribute("page", agreements.currentView(hasError));
         return PAGE;
     }
 
@@ -89,8 +92,9 @@ public class UploadLoginTextController {
     }
 
     @ExceptionHandler
-    public String refused(UploadRefusedException refused, PageMessages messages) {
+    public String refused(UploadRefusedException refused, PageMessages messages, Model model) {
         messages.addErrors(refused);
+        model.addAttribute("page", agreements.currentView(null));
         return PAGE;
     }
 }

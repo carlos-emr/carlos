@@ -59,27 +59,35 @@ public class SchedulePagesController {
     private final MainMenuViewModelAssembler mainMenuAssembler;
     private final ReceptionistFindProviderViewModelAssembler findProviderAssembler;
     private final SchedulePageScriptService schedulePageScript;
+    private final ScheduleDayViewModelAssembler dayAssembler;
+    private final ScheduleMonthViewModelAssembler monthAssembler;
 
     public SchedulePagesController(
             SecurityInfoManager rights,
             TabAlertsRefreshViewModelAssembler tabAlerts,
             MainMenuViewModelAssembler mainMenuAssembler,
             ReceptionistFindProviderViewModelAssembler findProviderAssembler,
-            SchedulePageScriptService schedulePageScript) {
+            SchedulePageScriptService schedulePageScript,
+            ScheduleDayViewModelAssembler dayAssembler,
+            ScheduleMonthViewModelAssembler monthAssembler) {
         this.rights = rights;
         this.tabAlerts = tabAlerts;
         this.mainMenuAssembler = mainMenuAssembler;
         this.findProviderAssembler = findProviderAssembler;
         this.schedulePageScript = schedulePageScript;
+        this.dayAssembler = dayAssembler;
+        this.monthAssembler = monthAssembler;
     }
 
     @GetMapping("/provider/ViewAppointmentAdminDay")
-    public String showDay() {
+    public String showDay(HttpServletRequest request, LoggedInInfo user, Locale locale, Model model) {
+        model.addAttribute("page", dayAssembler.assemble(request, user, locale));
         return "provider/appointmentprovideradminday";
     }
 
     @GetMapping("/provider/ViewAppointmentAdminMonth")
-    public String showMonth() {
+    public String showMonth(HttpServletRequest request, LoggedInInfo user, Locale locale, Model model) {
+        model.addAttribute("page", monthAssembler.assemble(request, user, locale));
         return "provider/appointmentprovideradminmonth";
     }
 

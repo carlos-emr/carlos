@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -32,8 +34,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.Position;
+import io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderViewModel.ProviderOption;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,8 +74,11 @@ public class UpdateDemographicProviderController {
     @GetMapping(value = "/admin/UpdateDemographicProvider", params = "!update")
     @RequiresPrivilege("_admin.misc")
     public String show(@RequestParam(required = false) Integer changed, LoggedInInfo user, Model model) {
-        model.addAttribute("changed", changed);
-        model.addAttribute("providers", providers.getProviders(user, true));
+        List<Provider> active = providers.getProviders(user, true);
+        List<ProviderOption> options = active == null ? List.of() : active.stream()
+                .map(provider -> new ProviderOption(provider.getProviderNo(), provider.getFormattedName()))
+                .toList();
+        model.addAttribute("page", new UpdateDemographicProviderViewModel(changed, options));
         return "admin/updatedemographicprovider";
     }
 

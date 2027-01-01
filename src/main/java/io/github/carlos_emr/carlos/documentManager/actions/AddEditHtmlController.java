@@ -28,8 +28,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Optional;
@@ -44,17 +42,21 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.documentManager.AddEditHtmlViewModelAssembler;
 import io.github.carlos_emr.carlos.documentManager.DocumentLink;
+import io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler;
 import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 
@@ -86,6 +88,8 @@ public class AddEditHtmlController {
     private final ProgramManager2 programManager2;
     private final DocumentReviewService documentReviewService;
     private final OscarAppointmentDao oscarAppointmentDao;
+    private final AddEditHtmlViewModelAssembler addEditHtmlAssembler;
+    private final DocumentReportViewModelAssembler documentReportAssembler;
 
     /**
      * Constructs the controller with its required collaborators.
@@ -94,15 +98,21 @@ public class AddEditHtmlController {
      * @param programManager2 ProgramManager2 active program lookup for new documents
      * @param documentReviewService DocumentReviewService transactional HTML/link persistence
      * @param oscarAppointmentDao OscarAppointmentDao appointment ownership lookup
+     * @param addEditHtmlAssembler AddEditHtmlViewModelAssembler building {@code addedithtmldocument.jsp} on refusal
+     * @param documentReportAssembler DocumentReportViewModelAssembler building {@code documentReport.jsp} on refusal
      */
     public AddEditHtmlController(SecurityInfoManager securityInfoManager,
             ProgramManager2 programManager2,
             DocumentReviewService documentReviewService,
-            OscarAppointmentDao oscarAppointmentDao) {
+            OscarAppointmentDao oscarAppointmentDao,
+            AddEditHtmlViewModelAssembler addEditHtmlAssembler,
+            DocumentReportViewModelAssembler documentReportAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.programManager2 = programManager2;
         this.documentReviewService = documentReviewService;
         this.oscarAppointmentDao = oscarAppointmentDao;
+        this.addEditHtmlAssembler = addEditHtmlAssembler;
+        this.documentReportAssembler = documentReportAssembler;
     }
 
     /**
@@ -277,20 +287,52 @@ public class AddEditHtmlController {
             return failure(request, form, errors, module, creating ? "" : documentNo, failureView);
         }
 
-        String redirect = request.getContextPath() + "/documentManager/ViewDocumentReport"
-                + "?function=" + URLEncoder.encode(module, StandardCharsets.UTF_8)
-                + "&functionid=" + URLEncoder.encode(nullToEmpty(form.getFunctionId()), StandardCharsets.UTF_8);
+        String redirect = request.getContextPath() + LocalAddress.of("/documentManager/ViewDocumentReport")
+                .with("function", module)
+                .with("functionid", nullToEmpty(form.getFunctionId()));
         response.sendRedirect(ScheduleNav.append(redirect, request));
         return null;
     }
 
     private String failure(HttpServletRequest request, AddEditHtmlForm form, Hashtable<String, String> errors,
             String module, String editDocumentNo, String failureView) {
+        AddEditDocument2Form retry = submittedForm(form);
         request.setAttribute(ATTR_ERRORS, errors);
-        request.setAttribute(ATTR_COMPLETED_FORM, submittedForm(form));
+        request.setAttribute(ATTR_COMPLETED_FORM, retry);
         request.setAttribute(ATTR_FUNCTION, module);
         request.setAttribute(ATTR_FUNCTION_ID, nullToEmpty(form.getFunctionId()));
         request.setAttribute(ATTR_EDIT_DOCUMENT_NO, editDocumentNo);
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (VIEW_DOCUMENT_REPORT.equals(failureView)) {
+            DocumentReportViewModelAssembler.Criteria criteria = new DocumentReportViewModelAssembler.Criteria(
+                    request.getContextPath(),
+                    module,
+                    nullToEmpty(form.getFunctionId()),
+                    request.getParameter("view"),
+                    request.getParameter("viewstatus"),
+                    nullToEmpty(form.getAppointmentNo()),
+                    request.getParameter("mode"),
+                    request.getParameter("defaultDocType"),
+                    request.getParameter("parentAjaxId"),
+                    request.getParameter("updateParent"),
+                    ScheduleNav.isActive(request),
+                    retry,
+                    null,
+                    errors);
+            request.setAttribute("page", documentReportAssembler.assemble(
+                    actor, LocaleUtils.resolveBundleLocale(request), criteria));
+        } else {
+            request.setAttribute("page", addEditHtmlAssembler.assemble(
+                    actor,
+                    editDocumentNo,
+                    module,
+                    nullToEmpty(form.getFunctionId()),
+                    retry,
+                    null,
+                    errors,
+                    request.getParameter("contentRevision"),
+                    request.getParameter("metadataRevision")));
+        }
         return failureView;
     }
 

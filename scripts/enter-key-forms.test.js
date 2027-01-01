@@ -24,8 +24,22 @@ const FORMS = {
 };
 
 const EXTERNAL_KEY = {
-  'schedule/scheduletemplatecodesetting.jsp': '../src/main/webapp/js/schedule/scheduletemplatecodesetting.js',
-  'schedule/scheduleedittemplate.jsp': '../src/main/webapp/js/schedule/scheduleedittemplate.js',
+  'appointment/appointmentgrouprecords.jsp': {
+    file: '../src/main/webapp/js/appointment/appointmentgrouprecords.js',
+    action: 'appointmentGroup.blockEnter',
+  },
+  'appointment/appointmenteditrepeatbooking.jsp': {
+    file: '../src/main/webapp/js/appointment/appointmenteditrepeatbooking.js',
+    action: 'appointmentRepeat.blockEnter',
+  },
+  'schedule/scheduletemplatecodesetting.jsp': {
+    file: '../src/main/webapp/js/schedule/scheduletemplatecodesetting.js',
+    action: 'schedule.blockEnter',
+  },
+  'schedule/scheduleedittemplate.jsp': {
+    file: '../src/main/webapp/js/schedule/scheduleedittemplate.js',
+    action: 'schedule.blockEnter',
+  },
 };
 
 for (const [page, name] of Object.entries(FORMS)) {
@@ -33,14 +47,15 @@ for (const [page, name] of Object.entries(FORMS)) {
   const form = source.match(new RegExp(`<form name="${name}"(?:<%[\\s\\S]*?%>|"[^"]*"|[^">])*>`))[0];
   let goesOn;
   if (EXTERNAL_KEY[page]) {
-    assert.match(form, /data-on-keydown="schedule\.blockEnter"/);
-    const js = fs.readFileSync(path.join(__dirname, EXTERNAL_KEY[page]), 'utf8');
+    const { file, action } = EXTERNAL_KEY[page];
+    assert.match(form, new RegExp(`data-on-keydown="${action.replace('.', '\\.')}"`));
+    const js = fs.readFileSync(path.join(__dirname, file), 'utf8');
     let handler;
     vm.runInNewContext(js, {
       carlosPage: {
         start() {},
         on(type, map) {
-          if (type === 'keydown') handler = map['schedule.blockEnter'];
+          if (type === 'keydown') handler = map[action];
         },
       },
       window: {},

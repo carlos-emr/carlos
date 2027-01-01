@@ -412,11 +412,15 @@ test('module-level helpers ignore a field with no controller', () => {
  * #demographic_no in its own select callback would silently lose the blur fix.
  */
 const JSP_DIR = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'appointment');
+const JS_DIR = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'appointment');
+const PAGE_JS = { 'addappointment.jsp': 'addAppointment.js', 'editappointment.jsp': 'editAppointment.js' };
 
 for (const page of ['addappointment.jsp', 'editappointment.jsp']) {
   test(`${page} routes the patient typeahead through appointmentPatientLink.js`, () => {
-    const source = fs.readFileSync(path.join(JSP_DIR, page), 'utf8');
-    assert.match(source, /<script src="\$\{pageContext\.request\.contextPath\}\/js\/appointmentPatientLink\.js"><\/script>/);
+    const markup = fs.readFileSync(path.join(JSP_DIR, page), 'utf8');
+    const source = fs.readFileSync(path.join(JS_DIR, PAGE_JS[page]), 'utf8');
+    assert.match(markup, /<carlos:script src="\/js\/appointmentPatientLink\.js" defer="defer"\/>/);
+    assert.match(markup, new RegExp(`<carlos:script src="/js/appointment/${PAGE_JS[page]}" defer="defer"/>`));
     assert.match(source, /var patientLink = CarlosAppointmentPatientLink\.attach\(document\);/);
     assert.match(source, /focus: function \(event, ui\) \{\s*patientLink\.highlight\(ui\.item\);/);
     assert.match(source, /select: function \(event, ui\) \{\s*patientLink\.commit\(ui\.item\);/);
@@ -432,25 +436,30 @@ for (const page of ['addappointment.jsp', 'editappointment.jsp']) {
  * reconcile step and can post a hand-edited name with the old demographic_no.
  * Every scripted submission must go through submitForm(). The expected counts
  * are the call sites audited for #3883, so a new one has to be looked at.
+ * On Edit, the previously unused onCut() now backs the Cut button directly, so
+ * there are 5 call sites instead of 6.
  */
-const SUBMIT_SITES = { 'addappointment.jsp': 1, 'editappointment.jsp': 6 };
+const SUBMIT_SITES = { 'addappointment.jsp': 1, 'editappointment.jsp': 5 };
 
 for (const [page, expected] of Object.entries(SUBMIT_SITES)) {
   test(`${page} has no scripted submit that bypasses the patient-link controller`, () => {
-    const source = fs.readFileSync(path.join(JSP_DIR, page), 'utf8');
-    const raw = source.split('\n')
-      .map((line, index) => ({ line, number: index + 1 }))
-      .filter(({ line }) => /\.submit\s*\(\s*\)|\.requestSubmit\s*\(|\$\([^)]*\)\.submit\s*\(|\.trigger\(\s*['"]submit['"]/.test(line));
-    assert.deepEqual(raw.map(({ number, line }) => `${number}: ${line.trim()}`), [],
-      'use CarlosAppointmentPatientLink.submitForm(form) instead');
+    const markup = fs.readFileSync(path.join(JSP_DIR, page), 'utf8');
+    const source = fs.readFileSync(path.join(JS_DIR, PAGE_JS[page]), 'utf8');
+    for (const [label, text] of [[page, markup], [PAGE_JS[page], source]]) {
+      const raw = text.split('\n')
+        .map((line, index) => ({ line, number: index + 1 }))
+        .filter(({ line }) => /\.submit\s*\(\s*\)|\.requestSubmit\s*\(|\$\([^)]*\)\.submit\s*\(|\.trigger\(\s*['"]submit['"]/.test(line));
+      assert.deepEqual(raw.map(({ number, line }) => `${label}:${number}: ${line.trim()}`), [],
+        'use CarlosAppointmentPatientLink.submitForm(form) instead');
+    }
     const routed = source.match(/CarlosAppointmentPatientLink\.submitForm\(/g) || [];
     assert.equal(routed.length, expected, `${page} scripted submit sites changed; audit and update SUBMIT_SITES`);
   });
 }
 
 test('addappointment.jsp Do Not Book drops the patient link', () => {
-  const source = fs.readFileSync(path.join(JSP_DIR, 'addappointment.jsp'), 'utf8');
-  const onNotBook = source.match(/function onNotBook\(\) \{[\s\S]*?\n\s{12}\}/);
+  const source = fs.readFileSync(path.join(JS_DIR, 'addAppointment.js'), 'utf8');
+  const onNotBook = source.match(/function onNotBook\(\) \{[\s\S]*?\n    \}/);
   assert.ok(onNotBook, 'onNotBook() not found');
   assert.match(onNotBook[0], /CarlosAppointmentPatientLink\.unlink\(/);
 });
@@ -488,8 +497,8 @@ test('settle(field) commits a highlighted row, and settle() ignores targets with
 });
 
 test('addappointment.jsp onButRepeat settles the link before calculateEndTime()', () => {
-  const source = fs.readFileSync(path.join(JSP_DIR, 'addappointment.jsp'), 'utf8');
-  const onButRepeat = source.match(/function onButRepeat\(\) \{[\s\S]*?\n\s{12}\}/);
+  const source = fs.readFileSync(path.join(JS_DIR, 'addAppointment.js'), 'utf8');
+  const onButRepeat = source.match(/function onButRepeat\(\) \{[\s\S]*?\n    \}/);
   assert.ok(onButRepeat, 'onButRepeat() not found');
   const settleAt = onButRepeat[0].indexOf('CarlosAppointmentPatientLink.settle(');
   const calcAt = onButRepeat[0].indexOf('if (calculateEndTime())');
@@ -555,7 +564,8 @@ function bannerPage() {
 test('Edit replaces chart, phone and roster together on selection and clears them on unlink or paste', () => {
   const { doc, elements } = bannerPage();
   const markup = fs.readFileSync(path.join(JSP_DIR, 'editappointment.jsp'), 'utf8');
-  assert.match(markup, /includeChartNo: 'true'/);
+  const script = fs.readFileSync(path.join(JS_DIR, 'editAppointment.js'), 'utf8');
+  assert.match(script, /includeChartNo: 'true'/);
   for (const id of ['chart_no', 'appointmentPatientPhone', 'appointmentPatientRoster']) {
     assert.ok(markup.includes('id="' + id + '"'));
     elements[id] = new FakeElement();
@@ -643,10 +653,13 @@ test('the banner helpers tolerate a page without banner markup', () => {
 });
 
 test('both appointment JSPs use attach() instead of their own banner copies', () => {
-  for (const page of ['addappointment', 'editappointment']) {
-    const source = fs.readFileSync(path.join(__dirname,
+  for (const [page, scriptName] of [['addappointment', 'addAppointment.js'], ['editappointment', 'editAppointment.js']]) {
+    const markup = fs.readFileSync(path.join(__dirname,
       `../src/main/webapp/WEB-INF/jsp/appointment/${page}.jsp`), 'utf8');
-    assert.match(source, /CarlosAppointmentPatientLink\.attach\(document\)/, page);
-    assert.doesNotMatch(source, /function showPatientBanners/, page);
+    const source = fs.readFileSync(path.join(__dirname,
+      `../src/main/webapp/js/appointment/${scriptName}`), 'utf8');
+    assert.match(source, /CarlosAppointmentPatientLink\.attach\(document\)/, scriptName);
+    assert.doesNotMatch(markup, /function showPatientBanners/, page);
+    assert.doesNotMatch(source, /function showPatientBanners/, scriptName);
   }
 });

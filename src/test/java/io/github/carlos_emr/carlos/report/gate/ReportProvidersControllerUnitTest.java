@@ -60,11 +60,13 @@ class ReportProvidersControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final ReportProviderRoleService roles = mock(ReportProviderRoleService.class);
+    private final ReportProviderRolesViewModelAssembler assembler = mock(ReportProviderRolesViewModelAssembler.class);
     private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        pages = PageServletFixture.with(rights, ReportProvidersController.class, () -> new ReportProvidersController(roles));
+        pages = PageServletFixture.with(rights, ReportProvidersController.class,
+                () -> new ReportProvidersController(roles, assembler));
     }
 
     @AfterEach

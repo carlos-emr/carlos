@@ -86,11 +86,14 @@ class DocumentMetadataJspOutputEncodingRegressionTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"documentReport.jsp", "editDocument.jsp", "addedithtmldocument.jsp"})
-        @DisplayName("should JavaScript-string encode every stored sub-class in the autocomplete array")
+        @DisplayName("should JSON-attribute encode settings carrying sub-classes without raw scriptlets")
         void shouldEncodeSubClasses_asJavaScriptStrings(String jsp) throws IOException {
             String page = read(jsp);
 
-            assertThat(page).contains(CARLOS_TAGLIB).contains(ENCODED_ELEMENT);
+            assertThat(page)
+                    .contains(CARLOS_TAGLIB)
+                    .contains("data-settings=\"${carlos:forJsonAttribute(page.settings())}\"")
+                    .doesNotContain("subClasses.get(");
             assertThat(RAW_ELEMENT.matcher(page).find())
                     .as("%s prints a stored document sub-class without encoding", jsp)
                     .isFalse();
@@ -119,13 +122,16 @@ class DocumentMetadataJspOutputEncodingRegressionTest {
     class DocumentListFormState {
 
         @Test
-        @DisplayName("should attribute-encode the session user carried by the combine-PDF form")
+        @DisplayName("should not emit a raw curUser field in documentReport and should encode curUser in addDocument")
         void shouldEncodeCurrentUser_inCombinePdfForm() throws IOException {
             String page = read("documentReport.jsp");
+            String addPage = read("addDocument.jsp");
 
             assertThat(page)
-                    .contains("<input type=\"hidden\" name=\"curUser\" value=\"<carlos:encode value='<%= curUser %>' context=\"htmlAttribute\"/>\">")
-                    .doesNotContain("value=\"<%=curUser%>\"");
+                    .doesNotContain("value=\"<%=curUser%>\"")
+                    .doesNotContain("name=\"curUser\"");
+            assertThat(addPage)
+                    .contains("<input type=\"hidden\" name=\"curUser\" value=\"${carlos:forHtmlAttribute(panel.curUser())}\"/>");
         }
     }
 
@@ -139,7 +145,7 @@ class DocumentMetadataJspOutputEncodingRegressionTest {
             String page = read("editDocument.jsp");
 
             assertThat(page)
-                    .contains("<option value=\"<carlos:encode value='<%= pd.get(\"providerNo\") %>' context=\"htmlAttribute\"/>\"")
+                    .contains("<option value=\"${carlos:forHtmlAttribute(provider.providerNo())}\"")
                     .doesNotContain("<option value=\"<%=pd.get(\"providerNo\")%>\"");
         }
     }
@@ -160,7 +166,7 @@ class DocumentMetadataJspOutputEncodingRegressionTest {
             String page = read("html5AddDocuments.jsp");
 
             assertThat(page)
-                    .contains("<carlos:encode value='<%= qName %>' context=\"html\"/>")
+                    .contains("<carlos:encode value=\"${queue.name()}\"/>")
                     .doesNotContain("<%= qName%>")
                     .doesNotContain("<%=qName%>");
         }
@@ -171,9 +177,7 @@ class DocumentMetadataJspOutputEncodingRegressionTest {
             String page = read("html5AddDocuments.jsp");
 
             assertThat(page)
-                    .contains("<option value=\"<carlos:encode value='<%= optionProviderNo %>' context=\"htmlAttribute\"/>\"")
-                    .contains("<carlos:encode value='<%= (String) h.get(\"lastName\") %>' context=\"html\"/>")
-                    .contains("<carlos:encode value='<%= (String) h.get(\"firstName\") %>' context=\"html\"/>")
+                    .contains("<option value=\"${carlos:forHtmlAttribute(provider.providerNo())}\"><carlos:encode value=\"${provider.lastName()}\"/>, <carlos:encode value=\"${provider.firstName()}\"/></option>")
                     .doesNotContain("<%= h.get(\"providerNo\")%>")
                     .doesNotContain("<%= h.get(\"lastName\")%>")
                     .doesNotContain("<%= h.get(\"firstName\")%>");
@@ -183,12 +187,18 @@ class DocumentMetadataJspOutputEncodingRegressionTest {
         @DisplayName("should URI-encode the selected queue and provider when building the upload URL")
         void shouldUriEncodeSelection_inUploadUrl() throws IOException {
             String page = read("html5AddDocuments.jsp");
+            String script = Files.readString(
+                    Path.of("src/main/webapp/js/documentManager/html5AddDocuments.js"),
+                    StandardCharsets.UTF_8);
 
             assertThat(page)
-                    .contains("encodeURIComponent(document.getElementById('queue').value)")
-                    .contains("encodeURIComponent(document.getElementById('provider').value)")
-                    .contains("&providers=<carlos:encode value='<%= provider %>' context=\"uriComponent\"/>")
+                    .contains("data-provider-no=\"${carlos:forHtmlAttribute(page.defaultProviderNo())}\"")
                     .doesNotContain("&providers=<%=provider%>");
+            assertThat(script)
+                    .contains("encodeURIComponent(queue)")
+                    .contains("encodeURIComponent(provider)")
+                    .contains("encodeURIComponent(initialProvider)")
+                    .contains("encodeURIComponent(initialQueue)");
         }
     }
 }

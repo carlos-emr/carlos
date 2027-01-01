@@ -41,6 +41,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
@@ -54,6 +55,8 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
+import io.github.carlos_emr.carlos.prevention.web.PreventionIndexViewModelAssembler;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -74,9 +77,18 @@ public class PreventionPrintController {
     private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.ISO_8859_1);
 
     private final PreventionPrintLoader printLoader;
+    private final PreventionIndexViewModelAssembler indexAssembler;
 
-    public PreventionPrintController(PreventionPrintLoader printLoader) {
+    /**
+     * Creates the controller with its printout loader and index view-model assembler.
+     *
+     * @param printLoader    PreventionPrintLoader reads chart records to print
+     * @param indexAssembler PreventionIndexViewModelAssembler builds the index page when printing fails
+     */
+    public PreventionPrintController(PreventionPrintLoader printLoader,
+            PreventionIndexViewModelAssembler indexAssembler) {
         this.printLoader = printLoader;
+        this.indexAssembler = indexAssembler;
     }
 
     /** A new composer for every print: it keeps the page it is on. */
@@ -94,7 +106,7 @@ public class PreventionPrintController {
     @RequiresPrivilege("_prevention")
     public String print(@RequestParam String demographicNo, @RequestParam(name = "printHP", required = false) String[] types,
             @RequestParam(name = "immunizationOnly", required = false) String immunizationsOnly,
-            LoggedInInfo user, HttpServletResponse response, Model model) throws IOException {
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
         if (!demographicNo.matches("[1-9]\\d{0,9}")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
@@ -107,15 +119,14 @@ public class PreventionPrintController {
         } catch (PreventionSourceUnavailableException _) {
             // Nothing is printed: the types read so far would go on paper as the patient's whole history.
             PreventionData.logUnreadable("prevention print", null);
-            model.addAttribute("printUnreadable", true);
-            return showError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response, model);
+            return showError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, true, user, demographicNo, request, response, model);
         }
         if (printout.sections().isEmpty()) {
-            return showError(HttpServletResponse.SC_BAD_REQUEST, response, model);
+            return showError(HttpServletResponse.SC_BAD_REQUEST, false, user, demographicNo, request, response, model);
         }
         byte[] pdf = draw(printout);
         if (pdf.length == 0) {
-            return showError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, response, model);
+            return showError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, false, user, demographicNo, request, response, model);
         }
         response.setContentType("application/pdf");
         response.setHeader("Content-Disposition", "attachment; filename=\"Prevention.pdf\"");
@@ -141,8 +152,16 @@ public class PreventionPrintController {
         return pdf;
     }
 
-    private static String showError(int status, HttpServletResponse response, Model model) {
-        model.addAttribute("printError", true);
+    private String showError(int status, boolean printUnreadable, LoggedInInfo user, String demographicNo,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
+        model.addAttribute("page", indexAssembler.assemble(
+                user,
+                demographicNo,
+                request.getSession(false),
+                request.getContextPath(),
+                true,
+                printUnreadable,
+                LocaleUtils.resolveBundleLocale(request)));
         response.setStatus(status);
         return "prevention/index";
     }

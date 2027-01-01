@@ -91,6 +91,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(OscarCommLocationsDao.class);
         messaging = createAndRegisterMock(MessagingManager.class);
         demographics = createAndRegisterMock(MessengerDemographicManager.class);
+        var groups = createAndRegisterMock(io.github.carlos_emr.carlos.managers.MessengerGroupManager.class);
+        when(groups.getAllGroupsWithMembers(eq(login))).thenReturn(java.util.Map.of());
 
         message = new MessageTbl();
         message.setId(100);
@@ -128,11 +130,18 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute(operation)).isEqualTo(pageOf(operation));
 
-        assertThat((String) model.getAttribute("view".equals(operation) ? "viewMessageMessage" : "ReText"))
-                .contains("FAKE confidential body");
-        // Only a window that writes a message gets a key to the attachments that were saved with this one.
-        assertThat(MsgAttachmentStaging.isKey((String) model.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)))
-                .isEqualTo(!"view".equals(operation));
+        if ("view".equals(operation)) {
+            MessageViewModel vm = (MessageViewModel) model.getAttribute("page");
+            assertThat(vm).isNotNull();
+            assertThat(vm.body()).contains("FAKE confidential body");
+            assertThat(model.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isNull();
+        } else {
+            MessageComposeViewModel vm = (MessageComposeViewModel) model.getAttribute("page");
+            assertThat(vm).isNotNull();
+            assertThat(vm.body()).contains("FAKE confidential body");
+            // Only a window that writes a message gets a key to the attachments that were saved with this one.
+            assertThat(MsgAttachmentStaging.isKey(vm.attachmentKey())).isTrue();
+        }
     }
 
     @ParameterizedTest
@@ -147,16 +156,22 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute(operation)).isEqualTo(pageOf(operation));
 
-        assertThat(model.getAttribute("chartPatientNo")).isEqualTo("42");
-        assertThat(model.getAttribute("demographic_no")).isEqualTo("42");
         verifyNoInteractions(demographics);
         if (operation.startsWith("view")) {
-            assertThat(model.getAttribute("from")).isEqualTo("encounter");
-            assertThat(model.getAttribute("attachedDemographics"))
-                    .isEqualTo(java.util.Map.of(42, "FAKE selected patient"));
+            MessageViewModel vm = (MessageViewModel) model.getAttribute("page");
+            assertThat(vm).isNotNull();
+            assertThat(vm.chartPatientNo()).isEqualTo("42");
+            assertThat(vm.demographicNo()).isEqualTo("42");
+            assertThat(vm.fromEncounter()).isTrue();
+            assertThat(vm.attachedDemographics())
+                    .extracting(MessageViewModel.LinkedPatient::demographicNo, MessageViewModel.LinkedPatient::name)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("42", "FAKE selected patient"));
             verifyNoInteractions(messaging);
         } else {
-            assertThat((String) model.getAttribute("ReText")).contains("FAKE confidential body");
+            MessageComposeViewModel vm = (MessageComposeViewModel) model.getAttribute("page");
+            assertThat(vm).isNotNull();
+            assertThat(vm.demographicNo()).isEqualTo("42");
+            assertThat(vm.body()).contains("FAKE confidential body");
         }
     }
 
@@ -270,7 +285,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
             case "markUnread" -> controller.markUnread(List.of(100L), request, login);
             case "restore" -> controller.restore(List.of(100L), request, login);
             case "delete" -> controller.archiveOpened(100, request, login);
-            case "patientList" -> controller.showForPatient("42", request, login);
+            case "patientList" -> controller.showForPatient("42", request, login, model);
             case "unlink" -> controller.unlinkFromPatient("42", List.of(100), request, login);
             default -> throw new AssertionError(operation);
         };

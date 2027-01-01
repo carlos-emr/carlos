@@ -16,8 +16,13 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController;
+import io.github.carlos_emr.carlos.appointment.gate.ViewEditAppointmentWriteController;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentCardSaveService;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetService;
 import io.github.carlos_emr.carlos.appointment.service.DaySheetLoader;
+import io.github.carlos_emr.carlos.appointment.web.AddAppointmentViewModelAssembler;
+import io.github.carlos_emr.carlos.appointment.web.EditAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentDaySheetRow;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
@@ -32,7 +37,9 @@ import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.RScheduleDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -44,6 +51,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldP
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.report.gate.ReportDaySheetController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -51,6 +59,7 @@ import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -91,6 +100,7 @@ class RecordedProviderNamesJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static PatientSearchViewModelAssembler labSearchAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -109,8 +119,10 @@ class RecordedProviderNamesJspIntegrationTest {
                 .thenReturn(patients.stream().map(patient -> new DemographicDao.LabPatientChoice(
                         patient.getDemographicNo().toString(), "Sam", "FAKE-Patient", "", "", "", "",
                         "1980", "01", "01", patient.getProviderNo())).toList());
+        labSearchAssembler = new PatientSearchViewModelAssembler(demographics, providers);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
 
         List<AppointmentDaySheetRow> rows = List.of(row(NEW), row(GONE));
         DaySheetLoader daySheets = mock(DaySheetLoader.class);
@@ -139,6 +151,31 @@ class RecordedProviderNamesJspIntegrationTest {
         when(patientsByNumber.getDemographic(any(), anyString())).thenAnswer(call -> patients.stream()
                 .filter(patient -> patient.getDemographicNo().toString().equals(call.getArgument(1))).findFirst().orElse(null));
 
+        AddAppointmentViewModelAssembler addAssembler = new AddAppointmentViewModelAssembler(
+                mock(DemographicCustDao.class),
+                providers,
+                demographics,
+                mock(EncounterFormDao.class),
+                appointments,
+                mock(SiteDao.class),
+                mock(AppointmentTypeDao.class),
+                statuses,
+                mock(LookupListManager.class),
+                mock(ScheduleDateDao.class),
+                mock(RScheduleDao.class));
+        EditAppointmentViewModelAssembler editAssembler = new EditAppointmentViewModelAssembler(
+                mock(DemographicCustDao.class),
+                mock(EncounterFormDao.class),
+                patientsByNumber,
+                appointments,
+                mock(ProviderDataDao.class),
+                mock(SiteDao.class),
+                providers,
+                mock(BillingONCHeader1Dao.class),
+                mock(BillingONExtDao.class),
+                mock(LookupListManager.class),
+                mock(AppointmentTypeDao.class),
+                statuses);
         server = JspRenderServer.builder(directory)
                 .jsp(SEARCH, APPOINTMENT_SEARCH, REPORT_SEARCH, LAB_SEARCH, DAY_SHEET, ADD, EDIT)
                 .grantRole("doctor", "x", security)
@@ -154,6 +191,10 @@ class RecordedProviderNamesJspIntegrationTest {
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .controller(ReportDaySheetController.class, () -> new ReportDaySheetController(daySheets,
                         mock(AppointmentDaySheetService.class), security))
+                .controller(ViewAppointmentWriteController.class, () -> new ViewAppointmentWriteController(
+                        addAssembler, mock(AppointmentCardSaveService.class)))
+                .controller(ViewEditAppointmentWriteController.class, () -> new ViewEditAppointmentWriteController(
+                        appointments, security, editAssembler))
                 .bean(OscarAppointmentDao.class, appointments)
                 .bean(AppointmentStatusDao.class, statuses)
                 .bean(AppointmentTypeDao.class, mock(AppointmentTypeDao.class))
@@ -195,8 +236,15 @@ class RecordedProviderNamesJspIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {REPORT_SEARCH, LAB_SEARCH})
     void shouldResolveDoctorsMissingFromTheSession_onLabAndStatementSearches(String search) throws Exception {
-        Document page = open(server.request(search).parameter("keyword", "FAKE")
-                .parameter("search_mode", "search_name").parameter("provider_no", USER));
+        Document page = server.request(search).parameter("keyword", "FAKE")
+                .parameter("search_mode", "search_name").parameter("provider_no", USER)
+                .render(request -> {
+                    signIn(request);
+                    if (LAB_SEARCH.equals(search)) {
+                        request.setAttribute("page", labSearchAssembler.assemble(
+                                "", "", "", "FAKE", "search_name", "", "0", "500", Locale.ENGLISH));
+                    }
+                }).assertOk().document();
 
         assertThat(page.select("td").eachText()).contains("FAKE-New, Dana", "FAKE-Gone, Dana (Inactive)", UNKNOWN);
     }
@@ -213,7 +261,7 @@ class RecordedProviderNamesJspIntegrationTest {
     @ParameterizedTest
     @CsvSource({"1, 'FAKE-New, Dana'", "2, 'FAKE-Gone, Dana (Inactive)'", "3, 999", "4, ''"})
     void shouldNameThePatientsDoctor_onTheEditAppointmentForm(int patient, String doctor) throws Exception {
-        Document edit = open(server.request(EDIT).parameter("appointment_no", String.valueOf(patient))
+        Document edit = open(server.open("/appointment/editappointment").parameter("appointment_no", String.valueOf(patient))
                 .parameter("provider_no", USER));
         assertThat(edit.getElementById("mrp").val()).isEqualTo(doctor);
     }
@@ -221,7 +269,7 @@ class RecordedProviderNamesJspIntegrationTest {
     @ParameterizedTest
     @CsvSource({NEW + ", 'FAKE-New, Dana'", GONE + ", 'FAKE-Gone, Dana (Inactive)'", UNKNOWN + ", 999", "'', ''"})
     void shouldNameThePatientsDoctor_onTheAddAppointmentForm(String doctorNo, String doctor) throws Exception {
-        Document add = open(server.request(ADD).parameter("bFirstDisp", "false").parameter("doctor_no", doctorNo)
+        Document add = open(server.open("/appointment/addappointment").parameter("bFirstDisp", "false").parameter("doctor_no", doctorNo)
                 .parameter("provider_no", USER).parameter("year", "2026").parameter("month", "12").parameter("day", "24")
                 .parameter("appointment_date", "2026-12-24").parameter("start_time", "09:00").parameter("duration", "15"));
         assertThat(add.getElementById("mrp").val()).isEqualTo(doctor);

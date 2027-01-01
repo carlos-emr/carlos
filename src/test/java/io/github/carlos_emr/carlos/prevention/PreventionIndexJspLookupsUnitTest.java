@@ -36,15 +36,16 @@ import org.junit.jupiter.api.Test;
 @DisplayName("prevention/index.jsp patient lookups")
 class PreventionIndexJspLookupsUnitTest {
 
-    private static final Path INDEX_JSP = Path.of("src/main/webapp/WEB-INF/jsp/prevention/index.jsp");
+    private static final Path INDEX_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prevention/web/PreventionIndexViewModelAssembler.java");
 
     @Test
     @DisplayName("should read every prevention type through the page's one per-request patient lookup")
     void shouldUsePageData_forEveryPreventionType() throws Exception {
-        String jsp = Files.readString(INDEX_JSP);
+        String source = Files.readString(INDEX_ASSEMBLER);
 
-        assertThat(jsp)
-                .contains("new PreventionPageData(loggedInInfo, demographic_no)")
+        assertThat(source)
+                .contains("new PreventionPageData(loggedInInfo, demographicNo)")
                 .contains("Demographic demo = pageData.getDemographic();")
                 .contains("pageData.getPreventionData(prevName)")
                 .contains("pageData.getPreventionData(prevType)")

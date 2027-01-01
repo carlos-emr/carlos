@@ -312,12 +312,6 @@
             var removeAnchor = document.createElement('a');
             removeAnchor.href = '#';
             (function (mappingId) {
-                if (isSafeToken(mappingId) && isSafeToken(idStr)) {
-                    removeAnchor.setAttribute(
-                        'onclick',
-                        "removeProvFromHrm('" + String(mappingId) + "', '" + idStr + "'); return false;"
-                    );
-                }
                 removeAnchor.onclick = function (event) {
                     if (event && typeof event.preventDefault === 'function') {
                         event.preventDefault();

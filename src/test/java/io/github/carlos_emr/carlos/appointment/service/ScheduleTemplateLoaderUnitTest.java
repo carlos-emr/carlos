@@ -59,15 +59,16 @@ class ScheduleTemplateLoaderUnitTest {
 
     @Test
     void shouldCountAndRenderTheSameAppointmentRows_inTheDayAndWeekJsp() throws Exception {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
-        assertThat(jsp.indexOf("preloadedSchedule.visibleColumns().get(column.key())")).isPositive()
-                .isLessThan(jsp.indexOf("if (columnTemplate == null) continue;"));
-        assertThat(jsp.indexOf("if (columnTemplate == null) continue;")).isPositive()
-                .isLessThan(jsp.indexOf("preloadedSchedule.appointments("));
-        assertThat(jsp).containsOnlyOnce("legacyScheduleDayPreloader.preload(")
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java"));
+        assertThat(assembler.indexOf("preloadedSchedule.visibleColumns().get(column.key())")).isPositive()
+                .isLessThan(assembler.indexOf("if (columnTemplate == null) {"));
+        assertThat(assembler.indexOf("if (columnTemplate == null) {")).isPositive()
+                .isLessThan(assembler.indexOf("preloadedSchedule.appointments("));
+        assertThat(assembler).containsOnlyOnce("legacyScheduleDayPreloader.preload(")
                 .containsOnlyOnce("preloadedSchedule.appointments(")
                 .containsOnlyOnce("scheduleTemplateCodeDao.findAll()")
-                .contains("for (Appointment appointment : appointments)", "Iterator<Appointment> it = appointments.iterator()")
+                .contains("for (Appointment appointment : appointments)", "Iterator<Appointment> iterator = appointments.iterator()")
                 .doesNotContain("appointmentDao.findByProvidersAndDateRange(")
                 .contains("int depth = columnTemplate.depth()", "columnTemplate.codeAt(ih)")
                 .doesNotContain("scheduleDateDao.search_appttimecode(", "scheduleTemplates.forColumn(");

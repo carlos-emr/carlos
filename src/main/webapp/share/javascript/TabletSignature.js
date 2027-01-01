@@ -326,7 +326,26 @@ function saveCanvas() {
 
 
 //function that runs once the document has loaded
+var padInitialized = false;
+
+function readPadConfig() {
+    var root = document.getElementById("signaturePad");
+    if (!root || !root.dataset) {
+        return;
+    }
+    window._in_window = root.dataset.inWindow === "true";
+    window.contextPath = root.dataset.contextPath || "";
+    window.previewImageUrl = root.dataset.previewImageUrl || "";
+    window.requestIdKey = root.dataset.requestIdKey || "";
+    window.storedImageUrl = root.dataset.storedImageUrl || "";
+}
+
 function loaded() {
+    if (padInitialized) {
+        return;
+    }
+    padInitialized = true;
+    readPadConfig();
 
     //prevent default scrolling on document window
     document.addEventListener('touchmove', function (e) {
@@ -348,8 +367,10 @@ function loaded() {
     }
 
     if (_in_window) {
-        if (parent.signatureHandler) {
-            addSignatureListener(parent, parent.signatureHandler);
+        var host = window.carlosPage && typeof window.carlosPage.opener === 'function'
+            ? window.carlosPage.opener() : parent;
+        if (host && host.signatureHandler) {
+            addSignatureListener(host, host.signatureHandler);
         }
     }
 }
@@ -377,6 +398,10 @@ function OnSignEvent(save, dirty, savedId) {
             storedImageUrl: storedImageUrl + savedId
         });
     }
+}
+
+if (window.carlosPage && typeof window.carlosPage.start === 'function') {
+    window.carlosPage.start('signature.pad', loaded);
 }
 
 window.addEventListener("load", loaded, true);

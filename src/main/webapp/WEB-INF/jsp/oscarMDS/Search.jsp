@@ -28,176 +28,155 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Search Lab Reports popup form. Submits to /documentManager/InboxManageIndex.
+    Model attribute `page` (LabSearchViewModel) is provided by InboxReportController#showSearch.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="oscarMDS.search.title"/></title>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/checkDate.js"></script>
-
-    <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%= request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript"
-            src="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css"/>
-
-    <script type="text/javascript">
-        var readOnly = false;
-
-        function onSubmitCheck() {
-            if (!check_date('startDate')) {
-                return false;
-            }
-            if (!check_date('endDate')) {
-                return false;
-            }
-
-            if ($("#provfind").val().trim() == "") {
-                $("#provfind").val("-1");
-            }
-            return true;
-        }
-
-        $(function () {
-
-            $("#autocompleteprov").autocomplete({
-                source: "<%= request.getContextPath() %>/provider/SearchProviderForLab",
-                minLength: 2,
-                focus: function (event, ui) {
-                    $("#autocompleteprov").val(ui.item.label);
-                    return false;
-                },
-                select: function (event, ui) {
-                    $("#autocompleteprov").val(ui.item.label);
-                    $("#provfind").val(ui.item.value);
-                    return false;
-                }
-            })
-        });
-
-    </script>
-
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/checkDate.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/mds/search.js" defer="defer"/>
     <style>
-
-        body *:not(h2) {
-            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-            font-size: 12px;
+        .autocomplete-prov {
+            width: 300px;
         }
-
-        #content-wrapper {
-            margin: auto 15px;
-        }
-
     </style>
-
-
 </head>
-
 <body>
-<div id="content-wrapper">
-    <form id="searchFrm" method="POST" action="<%=request.getContextPath()%>/documentManager/InboxManageIndex" onSubmit="return onSubmitCheck();">
-        <table style="width: 100%;height: 100vh;">
-            <tr class="MainTableTopRow">
-                <td class="MainTableTopRow">
-                    <table style="width:100%;">
-                        <tr>
-                            <td>
-                                <h2>Search All Inboxes</h2>
-                            </td>
-                            <td style="text-align: right;"><input type="button"
-                                                                  value=" <fmt:message key="global.btnClose"/> "
-                                                                  onClick="window.close()"></td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-            <tr>
-                <td style="text-align: center; text-align: -moz-center;vertical-align: middle;height: 100%;">
-                    <table style="width:400px; text-align: left;">
-                        <tr>
-                            <td><label for="lname"><fmt:message key="oscarMDS.search.formPatientLastName"/>:</label>
-                            </td>
-                            <td><input type="text" id="lname" name="lname"></td>
-                        </tr>
-                        <tr>
-                            <td><label for="fname"><fmt:message key="oscarMDS.search.formPatientFirstName"/>:</label>
-                            </td>
-                            <td><input type="text" id="fname" name="fname"></td>
-                        </tr>
-                        <tr>
-                            <td><label for="hnum"><fmt:message key="oscarMDS.search.formPatientHealthNumber"/>:</label>
-                            </td>
-                            <td><input type="text" id="hnum" name="hnum"></td>
-                        </tr>
-
-                        <tr>
-                            <td><label for="startDate">Start Date:</label>
-                            </td>
-                            <td><input type="date" id="startDate" name="startDate"></td>
-                        </tr>
-                        <tr>
-                            <td><label for="endDate">End Date:</label>
-                            </td>
-                            <td><input type="date" id="endDate" name="endDate"></td>
-                        </tr>
-
-
-                        <tr>
-                            <td><fmt:message key="oscarMDS.search.formPhysician"/>:
-                            </td>
-                            <td><input type="radio" name="searchProviderAll" id="searchProviderAll-physician" value="-1"
-                                       ondblclick="this.checked = false;">
-                                <label for="searchProviderAll-physician"><fmt:message key="oscarMDS.search.formPhysicianAll"/></label>
-                                <input type="radio" name="searchProviderAll" id="searchProviderAll-unclaimed" value="0"
-                                       ondblclick="this.checked = false;">
-                                <label for="searchProviderAll-unclaimed"><fmt:message key="oscarMDS.search.formPhysicianUnclaimed"/></label>
-                                <input type="hidden" name="providerNo"
-                                       value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("providerNo")) %>' context="htmlAttribute"/>">
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>&nbsp;</td>
-                            <td>
-                                <input type="hidden" name="searchProviderNo" id="provfind"/>
-                                <input type="text" id="autocompleteprov" name="demographicKeyword"/>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td colspan="2">
-                                <label><fmt:message key="oscarMDS.search.formReportStatus"/>: </label>
-                                <input type="radio"
-                                       name="status" id="status-all" value="">
-                                <label for="status-all"><fmt:message key="oscarMDS.search.formReportStatusAll"/></label>
-                                <input type="radio"
-                                       name="status" id="status-new" value="N" checked>
-                                <label for="status-new"><fmt:message key="oscarMDS.search.formReportStatusNew"/></label>
-                                <input type="radio"
-                                       name="status" id="status-ack" value="A">
-                                <label for="status-ack"><fmt:message key="oscarMDS.search.formReportStatusAcknowledged"/></label>
-                                <input
-                                        type="radio" name="status" id="status-filed" value="F">
-                                <label for="status-filed">Filed</label>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td colspan="2" style="text-align: right;">
-                                <input type="submit"
-                                       value=" <fmt:message key="oscarMDS.search.btnSearch"/> ">
-
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </form>
-</div>
+<form id="searchFrm" method="POST" action="${pageContext.request.contextPath}/documentManager/InboxManageIndex"
+      data-start="mds.search"
+      data-on-submit="mds.search.check"
+      data-provider-search-url="${pageContext.request.contextPath}/provider/SearchProviderForLab">
+    <input type="hidden" name="providerNo" value="${carlos:forHtmlAttribute(page.providerNo)}">
+    <table style="width: 100%; height: 100%;" class="MainTable" role="presentation">
+        <tr class="MainTableTopRow">
+            <td class="MainTableTopRow">
+                <table style="width: 100%;" role="presentation">
+                    <tr>
+                        <td class="MainTableTopRowLeftColumn" style="text-align: left; width: 20%;">
+                            <fmt:message key="oscarMDS.search.title"/>
+                        </td>
+                        <td class="MainTableTopRowRightColumn">
+                            <table style="width: 100%;" role="presentation">
+                                <tr>
+                                    <td style="text-align: left;">&nbsp;</td>
+                                    <td style="text-align: center;">&nbsp;</td>
+                                    <td style="text-align: right;">&nbsp;</td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        <tr>
+            <td style="text-align: center; vertical-align: top;">
+                <table class="MainTable" style="border-collapse: collapse;" role="presentation">
+                    <tr>
+                        <td class="Cell">
+                            <div class="Field2">
+                                <label for="lname"><fmt:message key="oscarMDS.search.formPatientLastName"/>:</label>
+                            </div>
+                        </td>
+                        <td class="Cell">
+                            <input type="text" id="lname" name="lname" size="40">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="Cell">
+                            <div class="Field2">
+                                <label for="fname"><fmt:message key="oscarMDS.search.formPatientFirstName"/>:</label>
+                            </div>
+                        </td>
+                        <td class="Cell">
+                            <input type="text" id="fname" name="fname" size="40">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="Cell">
+                            <div class="Field2">
+                                <label for="hnum"><fmt:message key="oscarMDS.search.formPatientHealthNumber"/>:</label>
+                            </div>
+                        </td>
+                        <td class="Cell">
+                            <input type="text" id="hnum" name="hnum" size="40">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="Cell">
+                            <div class="Field2">
+                                <label for="startDate">Start Date:</label>
+                            </div>
+                        </td>
+                        <td class="Cell">
+                            <input type="date" name="startDate" id="startDate" size="40">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="Cell">
+                            <div class="Field2">
+                                <label for="endDate">End Date:</label>
+                            </div>
+                        </td>
+                        <td class="Cell">
+                            <input type="date" name="endDate" id="endDate" size="40">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="Cell">
+                            <div class="Field2">
+                                <label for="autocompleteprov"><fmt:message key="oscarMDS.search.formPhysician"/>:</label>
+                            </div>
+                        </td>
+                        <td class="Cell">
+                            <input type="radio" name="searchProviderAll" id="searchProviderAll" value="-1" data-on-dblclick="mds.search.clearRadio">
+                            <label for="searchProviderAll"><fmt:message key="oscarMDS.search.formPhysicianAll"/></label>
+                            <input type="radio" name="searchProviderAll" id="searchProviderUnclaimed" value="0" data-on-dblclick="mds.search.clearRadio">
+                            <label for="searchProviderUnclaimed"><fmt:message key="oscarMDS.search.formPhysicianUnclaimed"/></label>
+                            <input type="hidden" name="searchProviderNo" id="provfind"/>
+                            <input type="text" id="autocompleteprov" class="autocomplete-prov" name="demographicKeyword"/>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="Cell">
+                            <div class="Field2">
+                                <fmt:message key="oscarMDS.search.formReportStatus"/>:
+                            </div>
+                        </td>
+                        <td class="Cell">
+                            <input type="radio" name="status" id="statusAll" value="">
+                            <label for="statusAll"><fmt:message key="oscarMDS.search.formReportStatusAll"/></label>
+                            <input type="radio" name="status" id="statusNew" value="N" checked>
+                            <label for="statusNew"><fmt:message key="oscarMDS.search.formReportStatusNew"/></label>
+                            <input type="radio" name="status" id="statusAck" value="A">
+                            <label for="statusAck"><fmt:message key="oscarMDS.search.formReportStatusAcknowledged"/></label>
+                            <input type="radio" name="status" id="statusFiled" value="F">Filed
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" style="text-align: center;">
+                            <input type="submit" value="<fmt:message key='oscarMDS.search.btnSearch'/>">
+                            <input type="button" value="<fmt:message key='global.btnClose'/>" data-on-click="close-window">
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</form>
 </body>
 </html>

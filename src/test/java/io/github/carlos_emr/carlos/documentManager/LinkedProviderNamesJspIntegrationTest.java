@@ -68,6 +68,8 @@ class LinkedProviderNamesJspIntegrationTest {
     static Path directory;
     private static String formerDocumentDirectory;
     private static JspRenderServer server;
+    private static ShowDocumentViewModelAssembler showAssembler;
+    private static MultiPageDocDisplayViewModelAssembler multiPageAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -85,6 +87,17 @@ class LinkedProviderNamesJspIntegrationTest {
         when(routes.getProvidersWithRoutingForDocument("DOC", 42)).thenReturn(links);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+        QueueDao queues = mock(QueueDao.class);
+        DemographicDao demographics = mock(DemographicDao.class);
+        TicklerManager ticklers = mock(TicklerManager.class);
+        io.github.carlos_emr.carlos.managers.AppointmentManager appointmentManager =
+                mock(io.github.carlos_emr.carlos.managers.AppointmentManager.class);
+        showAssembler = new ShowDocumentViewModelAssembler(routes, userProperties, appointments, providers,
+                queues, demographics, security, ticklers, appointmentManager);
+        multiPageAssembler = new MultiPageDocDisplayViewModelAssembler(routes, providers, demographics,
+                security, appointmentManager);
 
         server = JspRenderServer.builder(directory)
                 .jsp(SHOW, MULTI_PAGE)
@@ -94,14 +107,14 @@ class LinkedProviderNamesJspIntegrationTest {
                 .bean(ProviderInboxRoutingDao.class, routes)
                 .bean(CtlDocTypeDao.class, mock(CtlDocTypeDao.class))
                 .bean(CtlDocumentDao.class, mock(CtlDocumentDao.class))
-                .bean(DemographicDao.class, mock(DemographicDao.class))
+                .bean(DemographicDao.class, demographics)
                 .bean(FaxConfigDao.class, mock(FaxConfigDao.class))
-                .bean(OscarAppointmentDao.class, mock(OscarAppointmentDao.class))
+                .bean(OscarAppointmentDao.class, appointments)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
-                .bean(QueueDao.class, mock(QueueDao.class))
+                .bean(QueueDao.class, queues)
                 .bean(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class))
-                .bean(TicklerManager.class, mock(TicklerManager.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .bean(TicklerManager.class, ticklers)
+                .bean(UserPropertyDAO.class, userProperties)
                 .start();
     }
 
@@ -117,7 +130,19 @@ class LinkedProviderNamesJspIntegrationTest {
     void shouldNameTheLinkedProviders_whenTheScheduleWasNotOpened(String page) throws Exception {
         List<Element> linked = server.request(page).parameter("segmentID", "42").parameter("providerNo", USER)
                 .parameter("searchProviderNo", USER).parameter("status", "N")
-                .render(LinkedProviderNamesJspIntegrationTest::signIn).assertOk()
+                .render(request -> {
+                    signIn(request);
+                    LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+                    if (SHOW.equals(page)) {
+                        request.setAttribute("page", showAssembler.assemble(
+                                login, java.util.Locale.ENGLISH, request.getContextPath(),
+                                request.getRemoteAddr(), "42", null, false));
+                    } else {
+                        request.setAttribute("page", multiPageAssembler.assemble(
+                                login, java.util.Locale.ENGLISH, request.getContextPath(),
+                                "42", "", USER, USER, "N"));
+                    }
+                }).assertOk()
                 .document().select("td:contains(Linked Providers) > ul > li");
 
         assertThat(linked).extracting(Element::ownText)

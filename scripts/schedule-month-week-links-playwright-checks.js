@@ -117,7 +117,7 @@ async function verifyNativeCalendar(page) {
     page.locator('a.clickable-date').click(),
   ]);
   try {
-    await calendar.locator('a[onclick^="typeInDate("]').first().waitFor();
+    await calendar.locator('a[data-on-click="share.calendarPopup.pick"]').first().waitFor();
     h.assert(new URL(calendar.url()).pathname.endsWith('/share/CalendarPopup'),
       'Clicking the schedule date must open the native calendar');
   } finally {

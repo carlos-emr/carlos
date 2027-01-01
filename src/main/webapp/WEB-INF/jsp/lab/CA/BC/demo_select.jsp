@@ -28,174 +28,112 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@page import="java.util.List" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.Misc" %>
-
-<%@ page import="java.net.URLEncoder" %>
-<%@ page import="java.nio.charset.StandardCharsets" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-
-    String pid = request.getParameter("pid");
-    if (pid == null || !pid.matches("[1-9][0-9]*")) {
-        response.sendError(400);
-        return;
-    }
-
-    String startLimit = Misc.check(request.getParameter("startLimit"), "0");
-    String orderby = Misc.check(request.getParameter("orderby"), "LastName");
-    String column = Misc.check(request.getParameter("column"), null, orderby);
-
-    // Allowlist valid column names to prevent HQL injection in DemographicDao.findByField()
-    List<String> validColumns = List.of(
-        "DemographicNo", "LastName", "FirstName", "ChartNo", "Sex", "YearOfBirth", "PatientStatus"
-    );
-    if (!validColumns.contains(orderby)) {
-        orderby = "LastName";
-    }
-    if (column != null && !column.isEmpty() && !validColumns.contains(column)) {
-        column = orderby;
-    }
-
-    Object keyword = Misc.check(request.getParameter("keyword"), "");
-    if (column != null && column.equals("DemographicNo")) {
-        keyword = ConversionUtils.fromIntString(keyword);
-    }
-
-    String url = request.getContextPath() + "/lab/CA/BC/ViewDemoSelect?keyword=" + URLEncoder.encode(String.valueOf(keyword), StandardCharsets.UTF_8) + "&pid=" + pid + (column.equals("") ? "" : "&column=" + URLEncoder.encode(column, StandardCharsets.UTF_8));
-
-    DemographicDao dao = SpringUtils.getBean(DemographicDao.class);
-
-    Object keywordForSearch = (keyword == null || "".equals(keyword)) ? ""
-            : ("DemographicNo".equals(column) ? keyword : keyword + "%");
-    List<Demographic> demographics = dao.findByField(column, keywordForSearch, orderby, ConversionUtils.fromIntString(startLimit).intValue()); // deepcode ignore SqlInjection: column and orderby validated against validColumns allowlist above; keywordForSearch bound via named parameter in DAO
-%>
-
-<html>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
     <title><fmt:message key="demographic.search.msgSearchPatient"/></title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/oscar.css">
-    <script language="JavaScript">
-        function PopupReturn(index) {
-            window.opener.selectPathnetPatient(<%=pid%>, index);
-            window.opener.focus();
-            window.close();
-        };
-    </SCRIPT>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/share/css/oscar.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/lab/pathNetDemoSelect.js" defer="defer"/>
 </head>
 <body>
-<form method="post" action="<%= request.getContextPath() %>/lab/CA/BC/ViewDemoSelect">
-    <table width="100%" class="DarkBG">
+<form method="post" action="${ctx}/lab/CA/BC/ViewDemoSelect">
+    <table class="DarkBG" style="width:100%;" role="presentation">
         <tr>
-            <td height="40" width="25"></td>
-            <td width="90%" align="left"><font color="#4D4D4D"><b><font
-                    size="4">oscar<font size="3"><fmt:message key="demographic.search.msgSearchPatient"/></font></font></b></font></td>
+            <td style="height:40px; width:25px;"></td>
+            <td class="align-left" style="width:90%; color:#4D4D4D;">
+                <strong><span style="font-size:large;">CARLOS</span><span style="font-size:medium;"><fmt:message key="demographic.search.msgSearchPatient"/></span></strong>
+            </td>
         </tr>
     </table>
-    <table>
+    <table role="presentation">
         <tr>
-            <td><input type="hidden" name="pid" value="<%=pid%>"/>
-                <label for="patientKeyword"><fmt:message key="demographic.search.msgSearchPatient"/></label> <input
-                    type="text" id="patientKeyword" name="keyword" value="<carlos:encode value='<%= String.valueOf(keyword) %>' context="htmlAttribute"/>"/> <input
-                    type="submit" value="<fmt:message key='demographic.search.btnSearch'/>"/></td>
+            <td>
+                <input type="hidden" name="pid" value="${carlos:forHtmlAttribute(page.pid)}"/>
+                <label for="patientKeyword"><fmt:message key="demographic.search.msgSearchPatient"/></label>
+                <input type="text" id="patientKeyword" name="keyword" value="${carlos:forHtmlAttribute(page.keyword)}"/>
+                <fmt:message key="demographic.search.btnSearch" var="searchBtnLabel"/>
+                <input type="submit" value="${carlos:forHtmlAttribute(searchBtnLabel)}"/>
+            </td>
         </tr>
     </table>
-    <table width="100%" border="0" bgcolor="#ffffff" cellspacing="2"
-           cellpadding="2">
+    <table class="cell-spacing-2 cell-padding-2" style="width:100%; background-color:#ffffff;">
+        <thead>
         <tr>
-            <td width="10%" class="Text"><input type="radio" name="column"
-                                                value="DemographicNo"
-                    <%=(column.equals("DemographicNo") ? "checked" : "")%> /><a
-                    href="<carlos:encode value='<%= url + "&orderby=DemographicNo" %>' context="htmlAttribute"/>"><fmt:message key="demographic.demographicsearch2apptresults.demographicId"/></a></td>
-            <td width="20%" class="Text"><input type="radio" name="column"
-                                                value="LastName" <%=(column.equals("LastName") ? "checked" : "")%> /><a
-                    href="<carlos:encode value='<%= url %>' context="htmlAttribute"/>"><fmt:message key="demographic.search.formName"/></a></td>
-            <td width="15%" class="Text"><input type="radio" name="column"
-                                                value="FirstName" <%=(column.equals("FirstName") ? "checked" : "")%> /><a
-                    href="<carlos:encode value='<%= url + "&orderby=FirstName" %>' context="htmlAttribute"/>"><fmt:message key="demographic.demographicsearch2apptresults.firstName"/></a></td>
-            <td width="10%" class="Text" align="center"><input type="radio"
-                                                               name="column" value="ChartNo"
-                    <%=(column.equals("ChartNo") ? "checked" : "")%> /><a
-                    href="<carlos:encode value='<%= url + "&orderby=ChartNo" %>' context="htmlAttribute"/>"><fmt:message key="demographic.demographicsearch2apptresults.optChart"/></a></td>
-            <td width="2%" class="Text" align="center"><input type="radio"
-                                                              name="column"
-                                                              value="Sex" <%=(column.equals("Sex") ? "checked" : "")%> /><a
-                    href="<carlos:encode value='<%= url + "&orderby=Sex" %>' context="htmlAttribute"/>"><fmt:message key="demographic.demographicsearch2apptresults.sex"/></a></td>
-            <td width="15%" class="Text" align="center"><input type="radio"
-                                                               name="column" value="YearOfBirth"
-                    <%=(column.equals("YearOfBirth") ? "checked" : "")%> /><a
-                    href="<carlos:encode value='<%= url + "&orderby=YearOfBirth" %>' context="htmlAttribute"/>"><fmt:message key="demographic.demographicsearch2apptresults.DOB"/></a></td>
-            <td width="2%" class="Text" align="center"><input type="radio"
-                                                              name="column" value="PatientStatus"
-                    <%=(column.equals("PatientStatus") ? "checked" : "")%> /><a
-                    href="<carlos:encode value='<%= url + "&orderby=PatientStatus" %>' context="htmlAttribute"/>"><fmt:message key="demographic.demographicsearch2apptresults.rosterStatus"/></a></td>
+            <th scope="col" class="Text" style="width:10%;">
+                <fmt:message key="demographic.demographicsearch2apptresults.demographicId" var="colDemoId"/>
+                <input type="radio" name="column" value="DemographicNo" aria-label="${carlos:forHtmlAttribute(colDemoId)}"${page.column eq 'DemographicNo' ? ' checked' : ''}/>
+                <a href="${carlos:forHtmlAttribute(page.sortDemographicNoUrl)}"><carlos:encode value="${colDemoId}"/></a>
+            </th>
+            <th scope="col" class="Text" style="width:20%;">
+                <fmt:message key="demographic.search.formName" var="colLastName"/>
+                <input type="radio" name="column" value="LastName" aria-label="${carlos:forHtmlAttribute(colLastName)}"${page.column eq 'LastName' ? ' checked' : ''}/>
+                <a href="${carlos:forHtmlAttribute(page.sortLastNameUrl)}"><carlos:encode value="${colLastName}"/></a>
+            </th>
+            <th scope="col" class="Text" style="width:15%;">
+                <fmt:message key="demographic.demographicsearch2apptresults.firstName" var="colFirstName"/>
+                <input type="radio" name="column" value="FirstName" aria-label="${carlos:forHtmlAttribute(colFirstName)}"${page.column eq 'FirstName' ? ' checked' : ''}/>
+                <a href="${carlos:forHtmlAttribute(page.sortFirstNameUrl)}"><carlos:encode value="${colFirstName}"/></a>
+            </th>
+            <th scope="col" class="Text align-center" style="width:10%;">
+                <fmt:message key="demographic.demographicsearch2apptresults.optChart" var="colChart"/>
+                <input type="radio" name="column" value="ChartNo" aria-label="${carlos:forHtmlAttribute(colChart)}"${page.column eq 'ChartNo' ? ' checked' : ''}/>
+                <a href="${carlos:forHtmlAttribute(page.sortChartNoUrl)}"><carlos:encode value="${colChart}"/></a>
+            </th>
+            <th scope="col" class="Text align-center" style="width:2%;">
+                <fmt:message key="demographic.demographicsearch2apptresults.sex" var="colSex"/>
+                <input type="radio" name="column" value="Sex" aria-label="${carlos:forHtmlAttribute(colSex)}"${page.column eq 'Sex' ? ' checked' : ''}/>
+                <a href="${carlos:forHtmlAttribute(page.sortSexUrl)}"><carlos:encode value="${colSex}"/></a>
+            </th>
+            <th scope="col" class="Text align-center" style="width:15%;">
+                <fmt:message key="demographic.demographicsearch2apptresults.DOB" var="colDob"/>
+                <input type="radio" name="column" value="YearOfBirth" aria-label="${carlos:forHtmlAttribute(colDob)}"${page.column eq 'YearOfBirth' ? ' checked' : ''}/>
+                <a href="${carlos:forHtmlAttribute(page.sortYearOfBirthUrl)}"><carlos:encode value="${colDob}"/></a>
+            </th>
+            <th scope="col" class="Text align-center" style="width:2%;">
+                <fmt:message key="demographic.demographicsearch2apptresults.rosterStatus" var="colStatus"/>
+                <input type="radio" name="column" value="PatientStatus" aria-label="${carlos:forHtmlAttribute(colStatus)}"${page.column eq 'PatientStatus' ? ' checked' : ''}/>
+                <a href="${carlos:forHtmlAttribute(page.sortPatientStatusUrl)}"><carlos:encode value="${colStatus}"/></a>
+            </th>
         </tr>
-        <%
-            boolean other = true;
-            int count = 0;
-            for (Demographic d : demographics) {
-        %>
-        <tr class="<%=(other? "LightBG" : "WhiteBG")%>">
-            <td class="Text" style="text-align:center"><a
-                    href="javascript:PopupReturn('<carlos:encode value='<%= String.valueOf(d.getDemographicNo()) %>' context="javaScript"/>')">
-                <carlos:encode value='<%= String.valueOf(d.getDemographicNo()) %>' context="html"/>
-            </a></td>
-            <td class="Text"><carlos:encode value='<%= Misc.toUpperLowerCase(d.getLastName()) %>' context="html"/>
-            </td>
-            <td class="Text"><carlos:encode value='<%= Misc.toUpperLowerCase(d.getFirstName()) %>' context="html"/>
-            </td>
-            <td class="Text" align="center"><carlos:encode value='<%= Misc.check(d.getChartNo(), "") %>' context="html"/>
-            </td>
-            <td class="Text" align="center"><carlos:encode value='<%= Misc.check(d.getSex(), "") %>' context="html"/>
-            </td>
-            <td class="Text" align="center" nowrap><carlos:encode value='<%= d.getBirthDayAsString() %>' context="html"/>
-            </td>
-            <td class="Text" align="center"><carlos:encode value='<%= Misc.check(d.getPatientStatus(), "") %>' context="html"/>
-            </td>
-        </tr>
-        <%
-                count++;
-                other = !(other);
-            }
-
-            int start = Integer.parseInt(startLimit);
-            String next = url + "&orderby=" + URLEncoder.encode(orderby, StandardCharsets.UTF_8) + "&startLimit=" + (start + 10),
-                    previous = url + "&orderby=" + URLEncoder.encode(orderby, StandardCharsets.UTF_8) + "&startLimit=" + (start - 10);
-        %>
+        </thead>
+        <tbody>
+        <c:forEach items="${page.rows}" var="row">
+            <tr class="${row.odd ? 'LightBG' : 'WhiteBG'}">
+                <td class="Text align-center">
+                    <button type="button" class="link-button"
+                            data-on-click="lab.pathNetDemoSelect.choose"
+                            data-pid="${carlos:forHtmlAttribute(page.pid)}"
+                            data-demographic-no="${carlos:forHtmlAttribute(row.demographicNo)}">
+                        <carlos:encode value="${row.demographicNo}"/>
+                    </button>
+                </td>
+                <td class="Text"><carlos:encode value="${row.lastName}"/></td>
+                <td class="Text"><carlos:encode value="${row.firstName}"/></td>
+                <td class="Text align-center"><carlos:encode value="${row.chartNo}"/></td>
+                <td class="Text align-center"><carlos:encode value="${row.sex}"/></td>
+                <td class="Text align-center no-wrap"><carlos:encode value="${row.birthDate}"/></td>
+                <td class="Text align-center"><carlos:encode value="${row.patientStatus}"/></td>
+            </tr>
+        </c:forEach>
         <tr>
-            <td width="50%" colspan="3" align="right" class="SmallerText">
-                &nbsp;<%=(start > 0 ? "<a href=\"" + SafeEncode.forHtmlAttribute(previous) + "\">previous</a>" : "")%>
+            <td colspan="3" class="SmallerText align-right" style="width:50%;">
+                &nbsp;<c:if test="${not empty page.previousUrl}"><a href="${carlos:forHtmlAttribute(page.previousUrl)}">previous</a></c:if>
             </td>
-            <td width="50%" colspan="4" align="left" class="SmallerText">
-                | <%=(count == 10 ? "<a href=\"" + SafeEncode.forHtmlAttribute(next) + "\">next</a>" : "")%>&nbsp;
+            <td colspan="4" class="SmallerText align-left" style="width:50%;">
+                | <c:if test="${not empty page.nextUrl}"><a href="${carlos:forHtmlAttribute(page.nextUrl)}">next</a></c:if>&nbsp;
             </td>
         </tr>
+        </tbody>
     </table>
 </form>
 </body>

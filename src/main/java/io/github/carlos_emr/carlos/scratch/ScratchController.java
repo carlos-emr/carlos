@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao;
 import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao.ScratchPadHistoryPage;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
+import io.github.carlos_emr.carlos.scratch.ScratchIndexViewModel.Version;
 import io.github.carlos_emr.carlos.utility.DateUtils;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -72,10 +73,24 @@ public class ScratchController {
         String provider = user.getLoggedInProviderNo();
         ScratchPadHistoryPage history = scratchPadDao.findDateSummaryPageByProviderNo(provider, 0,
                 ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE);
-        model.addAttribute("scratchPad", scratchPadDao.findByProviderNo(provider));
-        model.addAttribute("versions", versions(history, language));
+        ScratchPad current = scratchPadDao.findByProviderNo(provider);
+        List<Version> versionList = versions(history, language);
+        model.addAttribute("scratchPad", current);
+        model.addAttribute("versions", versionList);
         model.addAttribute("hasMoreVersions", history.hasMore());
         model.addAttribute("historyDay", history.historyDay());
+        model.addAttribute("page", new ScratchIndexViewModel(
+                current == null || current.getId() == null ? 0 : current.getId(),
+                current == null ? "" : current.getText(),
+                versionList,
+                versionList.size(),
+                history.hasMore(),
+                history.historyDay(),
+                ScratchPad.MAX_TEXT_UTF8_BYTES,
+                ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE,
+                String.valueOf(System.nanoTime()),
+                firstNameOf(user),
+                lastNameOf(user)));
         return "scratch/index";
     }
 
@@ -120,9 +135,24 @@ public class ScratchController {
     @GetMapping("/ScratchShowVersion")
     public String showVersion(@RequestParam int id, LoggedInInfo user, Locale language, Model model) {
         ScratchPad version = ownVersion(id, user);
+        String written = DateUtils.formatDateTime(version.getDateTime(), language);
         model.addAttribute("version", version);
-        model.addAttribute("written", DateUtils.formatDateTime(version.getDateTime(), language));
+        model.addAttribute("written", written);
+        model.addAttribute("page", new ScratchVersionViewModel(
+                version.getId(),
+                version.getText(),
+                written,
+                firstNameOf(user),
+                lastNameOf(user)));
         return "scratch/version";
+    }
+
+    private static String firstNameOf(LoggedInInfo user) {
+        return user != null && user.getLoggedInProvider() != null ? user.getLoggedInProvider().getFirstName() : "";
+    }
+
+    private static String lastNameOf(LoggedInInfo user) {
+        return user != null && user.getLoggedInProvider() != null ? user.getLoggedInProvider().getLastName() : "";
     }
 
     /**
@@ -176,10 +206,6 @@ public class ScratchController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return version;
-    }
-
-    /** A version in the list, as the page and its script show it. */
-    public record Version(String id, String label) {
     }
 
     private record SavedText(boolean success, String id, String text) {

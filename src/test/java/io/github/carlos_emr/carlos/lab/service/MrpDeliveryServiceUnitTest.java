@@ -113,7 +113,8 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("docLabId", "77");
         request.setParameter("docLabType", "DOC");
         delivery = new MrpDeliveryService(demographics, providers, security, reportLinks, routing);
-        controller = new InboxReportController(security, mock(SplitViewerViewModelAssembler.class), delivery);
+        controller = new InboxReportController(security, mock(SplitViewerViewModelAssembler.class), delivery,
+                mock(io.github.carlos_emr.carlos.mds.web.SelectProviderAltViewModelAssembler.class));
     }
 
     private void send() throws Exception {

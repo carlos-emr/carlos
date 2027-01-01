@@ -34,7 +34,7 @@ async function workflow(s) {
   };
   const ext = (prevention, key) => sql.value(`SELECT IFNULL((SELECT GROUP_CONCAT(val ORDER BY id SEPARATOR '|')
     FROM preventionsExt WHERE prevention_id=${prevention} AND keyval=${sqlString(key)}),'(none)')`);
-  const record = () => index.locator(`.preventionProcedure[onclick*="id=${id}"]`).first();
+  const record = () => index.locator(`.preventionProcedure:has(button[data-url*="id=${id}"]), .preventionProcedure[onclick*="id=${id}"]`).first();
   async function open() { editor = await s.popup(index, record(), 'prevention-editor'); }
   async function save() {
     await editor.locator('#savePrevention').click();
@@ -55,7 +55,7 @@ async function workflow(s) {
   const neverReason = `${marker} hysterectomy`;
 
   await s.step('a new PAP opens with Result Pending; Completed with Result Abnormal and a reason is stored', async () => {
-    const link = index.locator(`a[onclick*="ViewAddPreventionData"][onclick*="prevention=${TYPE}&"]`).first();
+    const link = index.locator(`a[href*="ViewAddPreventionData"][href*="prevention=${TYPE}&"], a[onclick*="ViewAddPreventionData"][onclick*="prevention=${TYPE}&"]`).first();
     editor = await s.popup(index, link, 'prevention-editor');
     assert(await editor.locator('[name="prevention"]').inputValue() === TYPE, `The list opened a form for another type than ${TYPE}`);
     assert(await editor.locator('[name="result"][value="pending"]').isChecked(), 'A new screening did not open with Result Pending');

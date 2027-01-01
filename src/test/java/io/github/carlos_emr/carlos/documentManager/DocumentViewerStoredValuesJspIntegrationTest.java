@@ -70,6 +70,8 @@ class DocumentViewerStoredValuesJspIntegrationTest {
     static Path directory;
     private static String formerDocumentDirectory;
     private static JspRenderServer server;
+    private static ShowDocumentViewModelAssembler showAssembler;
+    private static MultiPageDocDisplayViewModelAssembler multiPageAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -98,24 +100,35 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         when(types.findByStatusAndModule(eq(new String[] {"A"}), eq("demographic"))).thenReturn(offered);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        ProviderInboxRoutingDao routes = mock(ProviderInboxRoutingDao.class);
+        OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+        QueueDao queues = mock(QueueDao.class);
+        TicklerManager ticklers = mock(TicklerManager.class);
+        UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        io.github.carlos_emr.carlos.managers.AppointmentManager appointmentManager =
+                mock(io.github.carlos_emr.carlos.managers.AppointmentManager.class);
+        showAssembler = new ShowDocumentViewModelAssembler(routes, userProperties, appointments, providers,
+                queues, demographics, security, ticklers, appointmentManager);
+        multiPageAssembler = new MultiPageDocDisplayViewModelAssembler(routes, providers, demographics,
+                security, appointmentManager);
 
         server = JspRenderServer.builder(directory)
                 .jsp(SHOW, MULTI_PAGE)
                 .grantRole("doctor", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(DocumentDao.class, documents)
-                .bean(ProviderInboxRoutingDao.class, mock(ProviderInboxRoutingDao.class))
+                .bean(ProviderInboxRoutingDao.class, routes)
                 .bean(CtlDocTypeDao.class, types)
                 .bean(CtlDocumentDao.class, mock(CtlDocumentDao.class))
                 .bean(DemographicDao.class, demographics)
                 .bean(FaxConfigDao.class, mock(FaxConfigDao.class))
-                .bean(OscarAppointmentDao.class, mock(OscarAppointmentDao.class))
+                .bean(OscarAppointmentDao.class, appointments)
                 .bean(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class))
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
-                .bean(QueueDao.class, mock(QueueDao.class))
+                .bean(QueueDao.class, queues)
                 .bean(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class))
-                .bean(TicklerManager.class, mock(TicklerManager.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .bean(TicklerManager.class, ticklers)
+                .bean(UserPropertyDAO.class, userProperties)
                 .start();
     }
 
@@ -132,7 +145,10 @@ class DocumentViewerStoredValuesJspIntegrationTest {
 
         assertThat(page.getElementById("assignedPId_42").text()).isEqualTo("Not assigned");
         assertThat(page.getElementById("demofindName42").val()).isEmpty();
-        assertThat(page.select("input[onclick^=split]").attr("onclick")).isEqualTo("split('42','')");
+        Element split = page.selectFirst("input[data-on-click=documentManager.showDocument.split]");
+        assertThat(split).isNotNull();
+        assertThat(split.attr("data-doc-id")).isEqualTo("42");
+        assertThat(split.attr("data-demo-name")).isEmpty();
     }
 
     @Test
@@ -165,7 +181,19 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         // The inbox adds a name to the address of some documents.
         return server.request(jsp).parameter("segmentID", documentNo).parameter("providerNo", USER)
                 .parameter("searchProviderNo", USER).parameter("status", "N").parameter("demoName", "Not, Assigned")
-                .render(DocumentViewerStoredValuesJspIntegrationTest::signIn).assertOk().document();
+                .render(request -> {
+                    signIn(request);
+                    LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+                    if (SHOW.equals(jsp)) {
+                        request.setAttribute("page", showAssembler.assemble(
+                                login, java.util.Locale.ENGLISH, request.getContextPath(),
+                                request.getRemoteAddr(), documentNo, null, false));
+                    } else {
+                        request.setAttribute("page", multiPageAssembler.assemble(
+                                login, java.util.Locale.ENGLISH, request.getContextPath(),
+                                documentNo, "", USER, USER, "N"));
+                    }
+                }).assertOk().document();
     }
 
     private static void signIn(HttpServletRequest request) {

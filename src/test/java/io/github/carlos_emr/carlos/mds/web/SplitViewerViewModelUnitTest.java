@@ -134,7 +134,8 @@ class SplitViewerViewModelUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoName", "FAKE, Patient");
 
         InboxReportController action = new InboxReportController(securityInfoManager,
-                new SplitViewerViewModelAssembler(documentDao), mock(MrpDeliveryService.class));
+                new SplitViewerViewModelAssembler(documentDao), mock(MrpDeliveryService.class),
+                mock(SelectProviderAltViewModelAssembler.class));
         assertThat(PageRequests.answer(action, "showSplit", securityInfoManager, request, response))
                 .isEqualTo("oscarMDS/Split");
 

@@ -20,7 +20,7 @@ async function workflow(s) {
   const index = await s.popup(chart, chart.locator('a[onclick*="ViewPreventionIndex"]').first(), 'prevention-index');
   let editor;
   let id;
-  const link = () => index.locator(`[onclick*="ViewAddPreventionData"][onclick*="id=${id}"]`).first();
+  const link = () => index.locator(`button[data-url*="ViewAddPreventionData"][data-url*="id=${id}"], [onclick*="ViewAddPreventionData"][onclick*="id=${id}"]`).first();
   const status = () => `SELECT CONCAT(refused,'|',deleted,'|',DATE(prevention_date)) FROM preventions WHERE id=${id} AND demographic_no=${patient}`;
   async function save() {
     await editor.locator('#savePrevention').click();

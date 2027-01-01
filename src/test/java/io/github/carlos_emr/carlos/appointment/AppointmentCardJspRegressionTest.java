@@ -71,22 +71,25 @@ class AppointmentCardJspRegressionTest {
     @DisplayName("should show the values the card prints on the Preferences page")
     void shouldShowTheCardLines_onThePreferencesPage() throws IOException {
         String preferences = read("WEB-INF/jsp/provider/providerpreference.jsp");
+        String assembler = Files.readString(
+                projectRoot().resolve("src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(preferences)
+        assertThat(assembler)
                 .contains("AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.NAME)")
                 .contains("AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.PHONE)")
                 .contains("AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.FAX)");
         // Each box shows its resolved value, so the next save keeps what the card prints.
-        assertBoxShows(preferences, "appointmentCardName", "apptCardName");
-        assertBoxShows(preferences, "appointmentCardPhone", "apptCardPhone");
-        assertBoxShows(preferences, "appointmentCardFax", "apptCardFax");
+        assertBoxShows(preferences, "appointmentCardName", "page.settings.apptCardName");
+        assertBoxShows(preferences, "appointmentCardPhone", "page.settings.apptCardPhone");
+        assertBoxShows(preferences, "appointmentCardFax", "page.settings.apptCardFax");
     }
 
-    private static void assertBoxShows(String page, String boxName, String variable) {
+    private static void assertBoxShows(String page, String boxName, String expression) {
         assertThat(page)
-                .as("the %s box shows %s", boxName, variable)
-                .containsPattern(Pattern.compile("name=\"" + boxName + "\"[^>]*value=\"<carlos:encode value='<%= "
-                        + variable + " %>' context=\"htmlAttribute\"/>\">"));
+                .as("the %s box shows %s", boxName, expression)
+                .containsPattern(Pattern.compile("name=\"" + boxName + "\"[^>]*value=\"\\$\\{carlos:forHtmlAttribute\\("
+                        + Pattern.quote(expression) + "\\)\\}\">"));
     }
 
     private static String read(String webappPath) throws IOException {

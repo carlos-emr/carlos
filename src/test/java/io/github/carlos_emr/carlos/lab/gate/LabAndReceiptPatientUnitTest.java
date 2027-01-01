@@ -41,7 +41,13 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_lab", "r", "42")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true, false);
         var response = new MockHttpServletResponse();
-        Object action = new LabValuesController(security);
+        Object action = new LabValuesController(security,
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.DemographicLabViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabValuesViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabValuesGraphViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CumulativeLabValuesViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.DisplayLabValueViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CumulativeLabValuesGridViewModelAssembler.class));
         boolean allValues = "demographic_no".equals(parameter);
         String handler = allValues ? "showCumulative" : "showCumulativeRow";
         assertThat(PageRequests.call(action, handler, request, response))

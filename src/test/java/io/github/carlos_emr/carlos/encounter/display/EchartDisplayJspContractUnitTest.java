@@ -63,6 +63,8 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     private static final Path LEFT_NAV_JSP = WEBAPP.resolve("WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp");
     private static final Path PREFERENCE_SERVICE = Path.of("src", "main", "java", "io", "github", "carlos_emr",
             "carlos", "provider", "service", "ProviderPreferenceService.java");
+    private static final Path PREFERENCES_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "provider", "web", "ProviderPreferenceViewModelAssembler.java");
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pt_BR", "pl");
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
 
@@ -71,12 +73,15 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should offer each setting on the Preferences page as a labelled Yes/No pair")
     void shouldOfferEachSetting_asLabelledYesNoPair(EchartDisplayPreference preference) throws IOException {
         String page = source(PREFERENCES_JSP);
+        String assembler = Files.readString(PREFERENCES_ASSEMBLER, StandardCharsets.UTF_8);
 
+        assertThat(assembler)
+                .contains("toggle(EchartDisplayPreference." + preference.name() + ", current");
         assertThat(page)
-                .contains("echartYesNo(EchartDisplayPreference." + preference.name() + ", echartPrefs")
-                .contains("<fmt:message key=\"" + preference.labelKey() + "\"/>")
-                .contains("id=\"" + preference.propertyName() + "-label\"")
-                .contains("aria-labelledby=\"" + preference.propertyName() + "-label\"");
+                .contains("<c:forEach var=\"toggle\" items=\"${page.options.echartToggles}\">")
+                .contains("<fmt:message key=\"${toggle.labelKey}\"/>")
+                .contains("id=\"${carlos:forHtmlAttribute(toggle.propertyName)}-label\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(toggle.propertyName)}-label\"");
     }
 
     @ParameterizedTest
@@ -94,15 +99,17 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should render the radio pair with OSCAR 19's true/false values and ids")
     void shouldRenderRadioPair_withOscarValuesAndIds() throws IOException {
         String page = source(PREFERENCES_JSP);
+        String assembler = Files.readString(PREFERENCES_ASSEMBLER, StandardCharsets.UTF_8);
 
+        assertThat(assembler)
+                .contains("EchartDisplayPreferences echartPrefs = echartResolver.resolve(providerNo);");
         assertThat(page)
                 .contains("id=\"secEchart\"")
                 .contains("<fmt:message key=\"provider.providerpreference.section.echart\"/>")
-                .contains("EchartDisplayPreferences echartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class).resolve(providerNo);")
-                .contains("\"-true\\\" name=\\\"\" + name + \"\\\" value=\\\"true\\\"\"")
-                .contains("\"-false\\\" name=\\\"\" + name + \"\\\" value=\\\"false\\\"\"")
-                .contains("SafeEncode.forHtmlContent(yes)")
-                .contains("SafeEncode.forHtmlContent(no)");
+                .contains("id=\"${carlos:forHtmlAttribute(toggle.propertyName)}-true\" name=\"${carlos:forHtmlAttribute(toggle.propertyName)}\" value=\"true\"")
+                .contains("id=\"${carlos:forHtmlAttribute(toggle.propertyName)}-false\" name=\"${carlos:forHtmlAttribute(toggle.propertyName)}\" value=\"false\"")
+                .contains("<carlos:encode value=\"${echartYesLabel}\"/>")
+                .contains("<carlos:encode value=\"${echartNoLabel}\"/>");
     }
 
     @Test
@@ -230,12 +237,12 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should format notes and offer the formatting bar only behind OSCAR 19's opt-in")
     void shouldGateNoteFormatting_behindClinicAndProviderOptIn() throws IOException {
-        String preferences = source(PREFERENCES_JSP);
-        int gate = preferences.indexOf("<% if (NoteMarkdown.isClinicEnabled()) { %>");
-        int row = preferences.indexOf("echartYesNo(EchartDisplayPreference.FORMAT_NOTES");
+        String assembler = Files.readString(PREFERENCES_ASSEMBLER, StandardCharsets.UTF_8);
+        int gate = assembler.indexOf("if (NoteMarkdown.isClinicEnabled()) {");
+        int row = assembler.indexOf("toggle(EchartDisplayPreference.FORMAT_NOTES");
         assertThat(gate).as("the Format notes row is offered only when the clinic has formatting on").isPositive();
         assertThat(row).isGreaterThan(gate);
-        assertThat(preferences.indexOf("<% } %>", gate)).isGreaterThan(row);
+        assertThat(assembler.indexOf("}", gate)).isGreaterThan(row);
 
         String layout = source(LAYOUT_JSP);
         int bar = layout.indexOf("<c:if test=\"${noteFormattingShown}\">");

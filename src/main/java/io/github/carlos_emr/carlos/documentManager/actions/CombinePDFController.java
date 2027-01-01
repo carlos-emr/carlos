@@ -47,12 +47,16 @@ import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.ScheduleNav;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
@@ -67,12 +71,16 @@ public class CombinePDFController {
     private final transient SecurityInfoManager securityInfoManager;
     private final PlatformTransactionManager platformTransactionManager;
     private final DocumentDao documentDao;
+    private final DocumentReportViewModelAssembler documentReportAssembler;
 
     public CombinePDFController(SecurityInfoManager securityInfoManager,
-            PlatformTransactionManager platformTransactionManager, @Qualifier("documentDao") DocumentDao documentDao) {
+            PlatformTransactionManager platformTransactionManager,
+            @Qualifier("documentDao") DocumentDao documentDao,
+            DocumentReportViewModelAssembler documentReportAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.platformTransactionManager = platformTransactionManager;
         this.documentDao = documentDao;
+        this.documentReportAssembler = documentReportAssembler;
     }
 
     @GetOrPostMapping("/documentManager/combinePDFs")
@@ -83,7 +91,26 @@ public class CombinePDFController {
 
         String[] files = request.getParameterValues("docNo");
         String contentDisposition = request.getParameter("ContentDisposition");
-        if (files == null || files.length == 0) return "documentManager/documentReport";
+        if (files == null || files.length == 0) {
+            DocumentReportViewModelAssembler.Criteria criteria = new DocumentReportViewModelAssembler.Criteria(
+                    request.getContextPath(),
+                    request.getParameter("function"),
+                    request.getParameter("demoId"),
+                    request.getParameter("view"),
+                    request.getParameter("viewstatus"),
+                    request.getParameter("appointmentNo"),
+                    null,
+                    null,
+                    null,
+                    null,
+                    ScheduleNav.isActive(request),
+                    null,
+                    null,
+                    null);
+            request.setAttribute("page", documentReportAssembler.assemble(
+                    actor, LocaleUtils.resolveBundleLocale(request), criteria));
+            return "documentManager/documentReport";
+        }
         for (String id : files) {
             if (!IncomingDocumentCapacityResponse.positiveId(id)) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -137,7 +164,7 @@ public class CombinePDFController {
                     response.reset();
                     response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the combined PDF");
                 } catch (IOException sendErr) {
-                    MiscUtils.getLogger().error("Failed to send combine-PDF error response", sendErr);
+                    MiscUtils.getLogger().error("Failed to send combine-PDF error response{}", LogSafe.exceptionTrace(sendErr));
                 }
             }
         } finally {

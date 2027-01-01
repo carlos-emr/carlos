@@ -175,7 +175,7 @@
         </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-nvRf3zWn109quQjToIyEU/HpAS96CI3dmmo4guOIhd8mpt0eIpPs98bM3WkXQO2n"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-v81FyBA/7l9xgcWA7+1iGuDXPvNlSd9J9JwMsKwXZCw7L5bP2YVB4qfSKJkCAEb0"></script>
 
         <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>

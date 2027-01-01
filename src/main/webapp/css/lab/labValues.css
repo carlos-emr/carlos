@@ -1,0 +1,26 @@
+/* Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Now maintained by the CARLOS EMR Project (2026+). SPDX-License-Identifier: GPL-3.0-or-later */
+.AbnormalRes {
+    color: red;
+}
+
+.LoRes {
+    color: blue;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+.lab-values-footer {
+    background-color: #003399;
+}
+
+@media print {
+    .DoNotPrint {
+        display: none;
+    }
+}

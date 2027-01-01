@@ -742,7 +742,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 });
             }
             assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/programs/programWaitlist.jsp")))
-                    .contains("DemographicEdit?demographic_no=${carlos:forHtmlAttribute(row.displayDemographicNo)}",
+                    .contains("DemographicEdit?demographic_no=${carlos:forUriComponent(row.displayDemographicNo)}",
                             "#${carlos:forHtml(row.displayDemographicNo)}")
                     .doesNotContain("row.referral.demographicNo");
         }

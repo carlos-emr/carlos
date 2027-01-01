@@ -1,0 +1,281 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+body {
+    font-size: 100%;
+}
+
+div.ImmSet {
+    background-color: #ffffff;
+    clear: left;
+    margin-top: 10px;
+}
+
+div.ImmSet h2 span {
+    font-size: smaller;
+}
+
+div.ImmSet li a,
+div.ImmSet li a:visited {
+    text-decoration: none;
+    color: blue;
+}
+
+div.ImmSet li a:hover {
+    text-decoration: none;
+    color: red;
+}
+
+div.onPrint {
+    display: none;
+}
+
+span.footnote {
+    background-color: #ccccee;
+    border: 1px solid #000;
+    width: 4px;
+}
+
+.autocomplete .ac-item.active {
+    background-color: #e8f0fe;
+}
+
+div.leftBox {
+    width: 90%;
+    margin: 2px 3px 0 3px;
+    float: left;
+}
+
+div.leftBox h3 {
+    background-color: #ccccff;
+    font-size: 8pt;
+    font-variant: small-caps;
+    font-weight: bold;
+    margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+div.leftBox ul {
+    font-size: 1.0em;
+    list-style: none outside;
+    padding-left: 1px;
+    margin: 0;
+    padding-top: 1px;
+    padding-bottom: 0;
+}
+
+div.leftBox li {
+    padding-right: 15px;
+    white-space: nowrap;
+}
+
+div.headPrevention {
+    position: relative;
+    float: left;
+    width: 8.4em;
+    min-height: 2.5em;
+    overflow-wrap: anywhere;
+}
+
+div.headPrevention p {
+    background: #eef;
+    font-family: sans-serif;
+    margin: 0;
+    padding: 4px 5px;
+    line-height: 1.3;
+    text-align: left;
+    min-height: 2em;
+    border-left: 0;
+}
+
+div.headPrevention a,
+div.headPrevention a:active,
+div.headPrevention a:hover,
+div.headPrevention a:link,
+div.headPrevention a:visited {
+    text-decoration: none;
+    color: blue;
+}
+
+div.preventionProcedure {
+    width: 10em;
+    float: left;
+    margin-left: 3px;
+    margin-bottom: 3px;
+}
+
+div.preventionProcedure p {
+    font-size: 0.7em;
+    font-family: verdana, tahoma, sans-serif;
+    background: #f0f0e7;
+    margin: 0;
+    padding: 1px 2px;
+}
+
+div.preventionSection {
+    width: 100%;
+    position: relative;
+    margin-top: 5px;
+    float: left;
+    clear: left;
+}
+
+div.preventionSet {
+    border: thin solid grey;
+    clear: left;
+}
+
+div.recommendations {
+    font-family: verdana, tahoma, sans-serif;
+    font-size: 1.2em;
+}
+
+div.recommendations ul {
+    padding-left: 15px;
+    margin: 0 0 0 1px;
+    padding-top: 1px;
+    padding-bottom: 0;
+}
+
+table.legend {
+    border: 0;
+    border-spacing: 0;
+    padding-top: 10px;
+    width: 420px;
+}
+
+table.legend td {
+    font-size: 8pt;
+    text-align: left;
+    white-space: nowrap;
+}
+
+table.colour_codes {
+    width: 8px;
+    height: 10px;
+    white-space: nowrap;
+}
+
+.prevention-legend-completed {
+    background-color: #f0f0e7;
+}
+
+.prevention-legend-refused,
+.prevention-status-refused {
+    background: #ffdddd !important;
+}
+
+.prevention-legend-ineligible,
+.prevention-status-ineligible {
+    background: #ffcc24 !important;
+}
+
+.prevention-legend-pending,
+.prevention-status-pending {
+    background: #ff00ff !important;
+}
+
+.prevention-legend-abnormal,
+.prevention-status-abnormal {
+    background: #ee5f5b !important;
+}
+
+.prevention-legend-other,
+.prevention-status-other {
+    background: #bdfcc9 !important;
+}
+
+.prevention-legend-ispa {
+    background-color: #ffffff;
+    border: none;
+}
+
+.prevention-sidebar-col {
+    width: 190px;
+}
+
+.prevention-sidebar-panel {
+    background-color: lightgray;
+}
+
+.prevention-recommendations-title {
+    font-size: larger;
+}
+
+.prevention-search-input {
+    width: 300px;
+}
+
+.prevention-print-check-wrap {
+    position: relative;
+    float: left;
+    padding-right: 10px;
+}
+
+.prevention-print-space-wrap {
+    position: relative;
+    float: left;
+    padding-right: 25px;
+}
+
+.prevention-classic-print-check-wrap {
+    float: left;
+    padding-right: 10px;
+}
+
+.prevention-dhir-status {
+    background-color: black;
+    color: white;
+}
+
+.prevention-dhir-not-submitted {
+    background-color: orange;
+    color: black;
+    white-space: nowrap;
+}
+
+.prevention-toggle-link {
+    font-size: xx-small;
+}
+
+.prevention-initially-hidden {
+    display: none;
+}
+
+.prevention-set-heading {
+    display: block;
+}
+
+.prevention-section-name {
+    font-weight: bold;
+}
+
+.prevention-procedure-trigger {
+    width: 100%;
+    text-align: left;
+}

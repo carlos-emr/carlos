@@ -118,9 +118,15 @@ class MessageComposeControllerUnitTest extends CarlosUnitTestBase {
     /** Archives; apart from the one for the deliveries, so that a test can tell them apart. */
     private final MessageListDao messageListDao = mock(MessageListDao.class);
     private final MessagingManagerImpl inbox = new MessagingManagerImpl();
+    private final MessageComposeViewModelAssembler composeAssembler = mock(MessageComposeViewModelAssembler.class);
+    private final MessengerScheduleNavService scheduleNavService = mock(MessengerScheduleNavService.class);
     private final MessageComposeController controller = new MessageComposeController(
             new ComposedMessageService(new MessageDeliveryService(contacts, mock(OscarCommLocationsDao.class), messageTblDao,
-                    deliveryDao), patientLinks, inbox), new MsgSessionBeanResolver(providers()));
+                    deliveryDao), patientLinks, inbox),
+            new MsgSessionBeanResolver(providers()),
+            composeAssembler,
+            scheduleNavService);
+    private Map<String, Object> lastCompose;
 
     private final AtomicReference<String> sentItems = new AtomicReference<>();
     private final AtomicReference<String> sentPdfs = new AtomicReference<>();
@@ -153,7 +159,32 @@ class MessageComposeControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void openTwoComposeWindows() {
+        lastCompose = new LinkedHashMap<>();
         when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(scheduleNavService.resolve(any(), any())).thenReturn(MessengerScheduleNav.POPUP);
+        when(composeAssembler.assemble(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    lastCompose = new LinkedHashMap<>();
+                    lastCompose.put(MsgAttachmentStaging.KEY_ATTRIBUTE, call.getArgument(3));
+                    lastCompose.put("ReSubject", call.getArgument(4));
+                    lastCompose.put("ReText", call.getArgument(5));
+                    lastCompose.put("replyList", call.getArgument(6));
+                    lastCompose.put("archiveMessageId", call.getArgument(7));
+                    lastCompose.put("demographic_no", call.getArgument(8));
+                    lastCompose.put("chartPatientNo", call.getArgument(9));
+                    lastCompose.put("createMessageError", call.getArgument(10));
+                    String key = call.getArgument(3);
+                    return new MessageComposeViewModel(
+                            MessengerScheduleNav.POPUP,
+                            key == null ? "" : key,
+                            FormSubmissionGuard.PARAMETER, "", "",
+                            call.getArgument(4), call.getArgument(5), call.getArgument(8),
+                            "none", false, "", "", false, "", "", null, List.of(), List.of(),
+                            new MessageComposeViewModel.Settings(
+                                    key == null ? "" : key, 0, call.getArgument(9), call.getArgument(8),
+                                    "", call.getArgument(10), "", "", "",
+                                    MessageTbl.SUBJECT_MAX_LENGTH, "en", "", "", "", "", ""));
+                });
         injectDependency(inbox, "securityInfoManager", rights);
         injectDependency(inbox, "messageListDao", messageListDao);
         injectDependency(inbox, "oscarCommLocationsDao", mock(OscarCommLocationsDao.class));
@@ -222,7 +253,18 @@ class MessageComposeControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private Object shown(String attribute) {
-        return request.getAttribute(attribute);
+        Object page = request.getAttribute("page");
+        if (page instanceof SentMessageViewModel sent) {
+            return switch (attribute) {
+                case "SentMessageProvs" -> sent.sentTo();
+                case NOT_LINKED -> sent.patientLinkAfterSendFailed() ? Boolean.TRUE : null;
+                case NOT_RELEASED -> sent.attachmentsAfterSendFailed() ? Boolean.TRUE : null;
+                case NOT_ARCHIVED -> sent.archiveAfterSendFailed() ? Boolean.TRUE : null;
+                case NOT_REACHED -> sent.recipientsNotReached() ? Boolean.TRUE : null;
+                default -> null;
+            };
+        }
+        return lastCompose.get(attribute);
     }
 
     private String issueToken() {

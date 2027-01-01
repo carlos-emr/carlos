@@ -29,7 +29,12 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, 'lab-acknowledge-playwright-checks.js'), 'utf8');
 const functionSource = source.slice(source.indexOf('async function checkCumulativeValues(context) {'), source.indexOf("\nrequire('./lib/legacy-check').runLegacyCheck("));
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/lab/CumulativeLabValues.jsp'), 'utf8');
-const jspParameter = jsp.match(/String demographic_no = request\.getParameter\("([^"]+)"\)/)[1];
+assert.match(jsp, /<carlos:encode value="\$\{page\.patientNameAge\}"\/>/);
+const controller = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/LabValuesController.java'), 'utf8');
+const showCumulative = controller.slice(
+  controller.indexOf('@GetMapping("/lab/ViewCumulativeLabValues")'),
+  controller.indexOf('@GetOrPostMapping("/lab/ViewDisplayLabValue")'));
+const jspParameter = showCumulative.match(/@RequestParam\(name = "([^"]+)"/)[1];
 
 async function check({header = "O'Brien & Example, Jane F 45", names = [["O'Brien & Example", 'Jane']], status = 200} = {}) {
   let closed = false;

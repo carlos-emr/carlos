@@ -80,6 +80,7 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
     private MessageAttachmentController controller;
     private SecurityInfoManager securityInfoManager;
     private MessageTblDao messageTblDao;
+    private PreviewPdfViewModelAssembler previewPdfAssembler;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo loggedInInfo;
@@ -91,11 +92,14 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
         MessageListDao messageListDao = createAndRegisterMock(MessageListDao.class);
         OscarCommLocationsDao oscarCommLocationsDao = createAndRegisterMock(OscarCommLocationsDao.class);
         MsgDemoMapDao msgDemoMapDao = createAndRegisterMock(MsgDemoMapDao.class);
-        controller = new MessageAttachmentController(new MsgAttachmentAccess(
-                messageTblDao, oscarCommLocationsDao, messageListDao, msgDemoMapDao, securityInfoManager));
+        previewPdfAssembler = mock(PreviewPdfViewModelAssembler.class);
+        controller = new MessageAttachmentController(
+                new MsgAttachmentAccess(messageTblDao, oscarCommLocationsDao, messageListDao, msgDemoMapDao, securityInfoManager),
+                previewPdfAssembler);
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("101");
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_msg"), eq("r"), isNull())).thenReturn(true);
+        when(previewPdfAssembler.canAccessPatient(any(), eq(101))).thenReturn(true);
 
         request = new MockHttpServletRequest("POST", "/carlos/messenger/ViewPDFFile");
         response = new MockHttpServletResponse();
@@ -148,7 +152,7 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
 
         assertNotFound(() -> download(400, 0));
         assertNotFound(() -> controller.showPdfList(400, null, loggedInInfo, new ExtendedModelMap()));
-        assertNotFound(() -> controller.showChartItems(400, null, null, loggedInInfo, new ExtendedModelMap()));
+        assertNotFound(() -> controller.showChartItems(400, null, null, request, loggedInInfo, new ExtendedModelMap()));
     }
 
     @Test
@@ -159,13 +163,21 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
         String key = MsgAttachmentStaging.newKey();
 
         ExtendedModelMap items = new ExtendedModelMap();
-        assertThat(controller.showChartItems(500, null, key, loggedInInfo, items)).isEqualTo("messenger/ViewAttachment");
-        assertThat(items).containsEntry("Attachment", "<FAKE/>").containsEntry("attId", "500")
-                .containsEntry(MsgAttachmentStaging.KEY_ATTRIBUTE, key);
+        assertThat(controller.showChartItems(500, null, key, request, loggedInInfo, items))
+                .isEqualTo("messenger/ViewAttachment");
+        assertThat(items.get("page")).isInstanceOfSatisfying(MessageAttachmentViewModel.class, page -> {
+            assertThat(page.attId()).isEqualTo("500");
+            assertThat(page.attachmentKey()).isEqualTo(key);
+            assertThat(page.xmlDocEncoded()).isNotBlank();
+            assertThat(page.tables()).isEmpty();
+        });
 
         ExtendedModelMap pdfs = new ExtendedModelMap();
         assertThat(controller.showPdfList(500, null, loggedInInfo, pdfs)).isEqualTo("messenger/ViewPDFAttachment");
-        assertThat(pdfs).containsEntry("PDFAttachment", pdfList(pdf("FAKEPATIENTAFIRST"))).containsEntry("attId", "500");
+        assertThat(pdfs.get("page")).isInstanceOfSatisfying(MessagePdfAttachmentViewModel.class, page -> {
+            assertThat(page.attId()).isEqualTo("500");
+            assertThat(page.titles()).containsExactly("FAKE title");
+        });
     }
 
     @Test
@@ -175,9 +187,10 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
         when(messageTblDao.find(500)).thenReturn(own);
         ExtendedModelMap items = new ExtendedModelMap();
 
-        controller.showChartItems(500, null, "not a key", loggedInInfo, items);
+        controller.showChartItems(500, null, "not a key", request, loggedInInfo, items);
 
-        assertThat(items).doesNotContainKey(MsgAttachmentStaging.KEY_ATTRIBUTE);
+        assertThat(items.get("page")).isInstanceOfSatisfying(MessageAttachmentViewModel.class,
+                page -> assertThat(page.attachmentKey()).isEmpty());
     }
 
     /**
@@ -317,8 +330,21 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
         @CsvSource({"GET, /messenger/attachmentFrameset, attachmentFrameset", "GET, /messenger/PreviewPDF, generatePreviewPDF",
                 "POST, /messenger/PreviewPDF, generatePreviewPDF"})
         void shouldShowTheChooser_forEachAddress(String method, String address, String page) throws Exception {
-            assertThat(pages.send(pages.signedIn(method, address)).getForwardedUrl())
+            MockHttpServletRequest req = pages.signedIn(method, address);
+            if ("/messenger/PreviewPDF".equals(address)) {
+                req.setParameter("demographic_no", "101");
+            }
+            assertThat(pages.send(req).getForwardedUrl())
                     .isEqualTo("/WEB-INF/jsp/messenger/" + page + ".jsp");
+        }
+
+        @Test
+        void shouldRedirectToSecurityError_whenPreviewPdfHasNoValidPatient() throws Exception {
+            assertThat(pages.send(pages.signedIn("GET", "/messenger/PreviewPDF")).getRedirectedUrl())
+                    .isEqualTo("/carlos/securityError?type=_msg");
+            MockHttpServletRequest bad = pages.signedIn("GET", "/messenger/PreviewPDF");
+            bad.setParameter("demographic_no", "abc");
+            assertThat(pages.send(bad).getRedirectedUrl()).isEqualTo("/carlos/securityError?type=_msg");
         }
     }
 

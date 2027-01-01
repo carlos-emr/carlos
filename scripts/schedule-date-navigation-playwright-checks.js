@@ -111,7 +111,7 @@ async function jumpToDay(context, schedulePage, day, recorder, timeout) {
   // (CalendarPopup.jsp:187), so there are no duplicate day numbers to pick the
   // wrong one of. Selecting the typeInDate handler holds whether or not that
   // stays true.
-  const DAY_CELL = 'td a[onclick*="typeInDate"]';
+  const DAY_CELL = 'td a[data-on-click="share.calendarPopup.pick"]';
   const days = await popup.$$eval(DAY_CELL, (cells) => cells.map((cell) => (cell.textContent || '').trim()));
   const index = days.indexOf(String(Number(day)));
   assert(index >= 0,

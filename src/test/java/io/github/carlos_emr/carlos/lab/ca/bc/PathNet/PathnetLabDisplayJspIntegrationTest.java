@@ -136,6 +136,11 @@ class PathnetLabDisplayJspIntegrationTest {
                 .render(request -> {
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", "999998");
+                    var assembler = new io.github.carlos_emr.carlos.lab.pageUtil.PathNetLabDisplayViewModelAssembler(
+                            mock(io.github.carlos_emr.carlos.managers.AppointmentManager.class));
+                    request.setAttribute("page", assembler.assemble(
+                            Integer.toString(labNo), "999998", request.getParameter("searchProviderNo"),
+                            request.getContextPath()));
                 }).assertOk().document();
     }
 
@@ -159,13 +164,18 @@ class PathnetLabDisplayJspIntegrationTest {
         Document page = request.render(prepared -> {
             prepared.getSession().setAttribute("userrole", "doctor");
             prepared.getSession().setAttribute("user", "999998");
+            var assembler = new io.github.carlos_emr.carlos.lab.pageUtil.PathNetLabDisplayViewModelAssembler(
+                    mock(io.github.carlos_emr.carlos.managers.AppointmentManager.class));
+            prepared.setAttribute("page", assembler.assemble(
+                    Integer.toString(LAB), "999998", prepared.getParameter("searchProviderNo"),
+                    prepared.getContextPath()));
         }).assertOk().document();
 
         Elements versions = page.select("a:matchesOwn(^\\s*v\\d+\\s*$)");
         assertThat(versions.eachText()).containsExactly("v1");
         // PathNet and HL7 labs are numbered separately: number 45 on the HL7 page is another lab.
         assertThat(versions.attr("href"))
-                .startsWith("/carlos/lab/CA/BC/ViewLabDisplay?segmentID=45&multiID=45,46&providerNo=999998");
+                .startsWith("/carlos/lab/CA/BC/ViewLabDisplay?segmentID=45&multiID=45%2C46&providerNo=999998");
     }
 
     @Test

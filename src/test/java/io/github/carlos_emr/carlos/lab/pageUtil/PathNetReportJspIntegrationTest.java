@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
@@ -38,15 +39,20 @@ class PathNetReportJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static Hl7PidDao reports;
+    private static Hl7ObrDao orders;
+    private static ProviderDao providers;
 
     @BeforeAll
     static void start() throws Exception {
         Hl7Message message = new Hl7Message();
         message.setNotes("FAKE note");
-        Hl7PidDao reports = mock(Hl7PidDao.class);
+        reports = mock(Hl7PidDao.class);
+        orders = mock(Hl7ObrDao.class);
+        providers = mock(ProviderDao.class);
         when(reports.findDocNotes(16)).thenReturn(List.<Object[]>of(new Object[]{null, message}));
         server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x")
-                .bean(Hl7PidDao.class, reports).bean(Hl7ObrDao.class, mock(Hl7ObrDao.class)).start();
+                .bean(Hl7PidDao.class, reports).bean(Hl7ObrDao.class, orders).start();
     }
 
     @AfterAll
@@ -62,11 +68,14 @@ class PathNetReportJspIntegrationTest {
         link.setStatus(status);
         link.setProviderNo(signer == null ? null : signer.getProviderNo());
         link.setSignedOn(Timestamp.valueOf("2026-03-04 05:06:07"));
+        if (signer != null) {
+            when(providers.getProvider(signer.getProviderNo())).thenReturn(signer);
+        }
+        PathNetReportViewModel model = new PathNetReportViewModelAssembler(reports, orders, providers).assemble(link);
         return server.render(PAGE, request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            request.setAttribute("link", link);
-            request.setAttribute("signer", signer);
+            request.setAttribute("page", model);
         }).assertOk().document();
     }
 

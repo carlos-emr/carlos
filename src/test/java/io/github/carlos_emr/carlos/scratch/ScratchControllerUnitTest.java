@@ -91,7 +91,7 @@ class ScratchControllerUnitTest {
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/scratch/index.jsp");
         assertThat(request.getAttribute("scratchPad")).isSameAs(current);
         assertThat(request.getAttribute("versions")).asList().containsExactly(
-                new ScratchController.Version("7", "2026-08-01 10:00:00"), new ScratchController.Version("3", ""));
+                new ScratchIndexViewModel.Version("7", "2026-08-01 10:00:00"), new ScratchIndexViewModel.Version("3", ""));
         assertThat(request.getAttribute("hasMoreVersions")).isEqualTo(true);
         assertThat(request.getAttribute("historyDay")).isEqualTo("2026-08-01");
     }

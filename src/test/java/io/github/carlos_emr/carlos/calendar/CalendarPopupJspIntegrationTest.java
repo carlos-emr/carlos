@@ -54,16 +54,28 @@ class CalendarPopupJspIntegrationTest {
         assertThat(january.select("table[border=1] tr").get(1).children()).extracting(Element::text).as("Sunday to Saturday")
                 .containsExactly("", "", "", "", "", "1", "2");
         assertThat(january.select("table[border=1] a")).hasSize(31);
-        assertThat(january.select("table[border=1] a").last().attr("onclick"))
-                .isEqualTo("typeCaisiDate('fakeForm','fake.day',2027,1,31)");
+        Element root = january.expectFirst("[data-start=calendar.popup]");
+        assertThat(root.attr("data-type")).isEqualTo("caisi");
+        assertThat(root.attr("data-opener-form")).isEqualTo("fakeForm");
+        assertThat(root.attr("data-opener-element")).isEqualTo("fake.day");
+        assertThat(root.attr("data-year")).isEqualTo("2027");
+        assertThat(root.attr("data-month")).isEqualTo("1");
+        Element lastDay = january.select("table[border=1] a").last();
+        assertThat(lastDay.attr("data-on-click")).isEqualTo("calendar.popup.pick");
+        assertThat(lastDay.attr("data-day")).isEqualTo("31");
+        assertThat(lastDay.attr("onclick")).isEmpty();
     }
 
     /** The type says which field gets the day. One that is unknown or missing means the service date. */
     @ParameterizedTest
-    @CsvSource({"'&type=admission',typeInDate", "'&type=other',typeSrvDate", "'',typeSrvDate"})
-    void shouldPutTheDay_intoTheFieldOfItsType(String type, String function) throws Exception {
-        assertThat(open("?year=2026&month=2" + type).select("table[border=1] a").first().attr("onclick"))
-                .isEqualTo(function + "(2026,2,1)");
+    @CsvSource({"'&type=admission',admission", "'&type=other',other", "'',''"})
+    void shouldPutTheDay_intoTheFieldOfItsType(String query, String expectedType) throws Exception {
+        Document page = open("?year=2026&month=2" + query);
+        Element root = page.expectFirst("[data-start=calendar.popup]");
+        assertThat(root.attr("data-type")).isEqualTo(expectedType);
+        Element firstDay = page.select("table[border=1] a").first();
+        assertThat(firstDay.attr("data-on-click")).isEqualTo("calendar.popup.pick");
+        assertThat(firstDay.attr("data-day")).isEqualTo("1");
     }
 
     @ParameterizedTest

@@ -95,14 +95,14 @@ test('reload context refuses changed date, named site, actor, visibility or mult
   }
 });
 
-// Execute the exact native JSP condition. The only Java-to-JS adjustment is
+// Execute the exact native assembler condition. The only Java-to-JS adjustment is
 // String.equals; no independent approximation of appointment visibility is used.
-const jsp = fs.readFileSync(path.join(repo, 'src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp'), 'utf8');
-const expression = jsp.match(/if \((!bMultisites \|\| \(selectedSite == null && CurrentSiteMap\.get\(sitename\) != null\) \|\| sitename\.equals\(selectedSite\))\)/)?.[1];
+const dayAssembler = fs.readFileSync(path.join(repo, 'src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java'), 'utf8');
+const expression = dayAssembler.match(/boolean isSiteShown = (!bMultisites\s*\|\|\s*\(selectedSite == null && currentSiteMap\.get\(sitename\) != null\)\s*\|\|\s*sitename\.equals\(selectedSite\));/)?.[1];
 assert(expression, 'Actual native schedule site predicate must be found');
-assert(jsp.includes('String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";'),
+assert(dayAssembler.includes('String sitename = currentAppt.getLocation() == null ? "" : currentAppt.getLocation().trim();'),
   'Actual native schedule must trim the appointment location before its predicate');
-const predicate = new Function('bMultisites', 'selectedSite', 'CurrentSiteMap', 'sitename',
+const predicate = new Function('bMultisites', 'selectedSite', 'currentSiteMap', 'sitename',
   `return ${expression.replace('sitename.equals(selectedSite)', '(sitename === selectedSite)')};`);
 const nativeVisible = (multisites, selected, offered, location) => predicate(multisites, selected, offered, location == null ? '' : location.trim());
 test('actual native predicate hides legacy blank appointment rows and admits the exact offered named location', () => {

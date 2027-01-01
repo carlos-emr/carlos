@@ -27,13 +27,13 @@
   Client interactions are handled exclusively by external script js/billing-on-moh-files.js.
   @since 2026-12-19
 --%>
-<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(not empty pageLang ? pageLang : pageContext.request.locale.language)}">
 <head>
@@ -41,28 +41,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.viewMOHFiles"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing-on-moh-files.js" defer="defer"/>
 </head>
 <body class="bg-light">
-<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-
 <main class="container-fluid py-4" id="mohFilesApp"
+      data-start="billing.mohFiles"
       data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}">
     <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
         <h1 class="h4 mb-0"><fmt:message key="admin.admin.viewMOHFiles"/></h1>
         <div class="d-flex align-items-center gap-2">
             <label for="mohFolderSelect" class="form-label mb-0 fw-semibold">Folder</label>
             <select id="mohFolderSelect" name="folder" class="form-select form-select-sm w-auto"
+                    data-on-change="billing.mohFiles.changeFolder"
                     data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}">
-                <option value="inbox" <c:if test="${mohFilesViewModel.inboxSelected}">selected</c:if>>Inbox</option>
-                <option value="outbox" <c:if test="${mohFilesViewModel.outboxSelected}">selected</c:if>>Outbox</option>
-                <option value="sent" <c:if test="${mohFilesViewModel.sentSelected}">selected</c:if>>Sent</option>
-                <option value="archive" <c:if test="${mohFilesViewModel.archiveSelected}">selected</c:if>>Archive</option>
+                <option value="inbox" ${mohFilesViewModel.inboxSelected ? 'selected' : ''}>Inbox</option>
+                <option value="outbox" ${mohFilesViewModel.outboxSelected ? 'selected' : ''}>Outbox</option>
+                <option value="sent" ${mohFilesViewModel.sentSelected ? 'selected' : ''}>Sent</option>
+                <option value="archive" ${mohFilesViewModel.archiveSelected ? 'selected' : ''}>Archive</option>
             </select>
         </div>
     </header>
 
-    <div id="mohClientNotice" class="alert alert-warning d-none" role="alert"></div>
+    <output id="mohClientNotice" class="alert alert-warning d-none" role="alert"></output>
 
     <c:if test="${not empty mohFilesViewModel.errorMessages}">
         <div class="alert alert-danger" role="alert">
@@ -102,7 +106,8 @@
     <c:choose>
         <c:when test="${mohFilesViewModel.inboxSelected}">
             <form id="mohArchiveForm" method="post"
-                  action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/MOHFilesArchive">
+                  action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/MOHFilesArchive"
+                  data-on-submit="billing.mohFiles.archive">
                 <input type="hidden" name="folder"
                        value="${carlos:forHtmlAttribute(mohFilesViewModel.selectedFolder)}">
                 <div class="mb-3">
@@ -114,6 +119,7 @@
                             <tr>
                                 <th scope="col" class="w-auto">
                                     <input type="checkbox" id="mohSelectAll" class="form-check-input"
+                                           data-on-change="billing.mohFiles.selectAll"
                                            aria-label="Select all MOH files">
                                 </th>
                                 <th scope="col">File Name</th>
@@ -126,11 +132,13 @@
                                 <tr>
                                     <td>
                                         <input type="checkbox" class="form-check-input" name="mohFile"
+                                               aria-label="${carlos:forHtmlAttribute(file.displayName)}"
                                                value="${carlos:forHtmlAttribute(file.displayName)}">
                                     </td>
                                     <td>
-                                        <a href="#" class="moh-file-view-link"
-                                           data-filename="${carlos:forHtmlAttribute(file.urlEncodedName)}"><carlos:encode value="${file.displayName}" context="html"/></a>
+                                        <button type="button" class="link-button moh-file-view-link"
+                                                data-on-click="billing.mohFiles.view"
+                                                data-filename="${carlos:forHtmlAttribute(file.urlEncodedName)}"><carlos:encode value="${file.displayName}" context="html"/></button>
                                     </td>
                                     <td><carlos:encode value="${file.lastModifiedDate}" context="html"/></td>
                                     <td>
@@ -167,8 +175,9 @@
                                 <td>
                                     <c:choose>
                                         <c:when test="${mohFilesViewModel.directAccessPermitted}">
-                                            <a href="#" class="moh-file-view-link"
-                                               data-filename="${carlos:forHtmlAttribute(file.urlEncodedName)}"><carlos:encode value="${file.displayName}" context="html"/></a>
+                                            <button type="button" class="link-button moh-file-view-link"
+                                                    data-on-click="billing.mohFiles.view"
+                                                    data-filename="${carlos:forHtmlAttribute(file.urlEncodedName)}"><carlos:encode value="${file.displayName}" context="html"/></button>
                                         </c:when>
                                         <c:otherwise>
                                             <carlos:encode value="${file.displayName}" context="html"/>
@@ -196,7 +205,5 @@
         </c:otherwise>
     </c:choose>
 </main>
-
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/billing-on-moh-files.js" defer></script>
 </body>
 </html>

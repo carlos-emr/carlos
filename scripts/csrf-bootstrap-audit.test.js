@@ -41,13 +41,28 @@ test('the rule this enforces is the one CLAUDE.md states', () => {
   assert.match(CLAUDE_MD, /empty placeholder form/i);
 });
 
+function webappJsFiles(root = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js')) {
+  const found = [];
+  const walk = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.js')) found.push(full);
+    }
+  };
+  walk(root);
+  return found.sort();
+}
+
 test('the audit is not vacuous: it finds the pages the rule applies to', () => {
   // If a pattern breaks, this is what catches it. The count is a floor, not a
   // pin: new AJAX pages should raise it, and a drop to zero means the scanner
-  // stopped working rather than the webapp getting simpler.
-  const { applicable } = auditWebapp();
+  // stopped working rather than the webapp getting simpler. Include external
+  // js/**/*.js modules alongside JSPs because inline scripts were migrated out
+  // of JSPs into external files.
+  const { applicable } = auditWebapp({ files: [...jspFiles(), ...webappJsFiles()] });
   assert.ok(applicable.length >= 20,
-    `only ${applicable.length} page(s) matched "reads the CSRF token AND posts over AJAX"; `
+    `only ${applicable.length} page(s)/script(s) matched "reads the CSRF token AND posts over AJAX"; `
     + 'the detector is probably broken rather than the webapp having changed that much');
 });
 
@@ -264,10 +279,15 @@ test('the reference implementation CLAUDE.md cites passes', () => {
   // If this ever fails, either the reference changed or the detector did; both
   // are worth stopping for.
   assert.match(CLAUDE_MD, /labDisplay\.jsp/);
+  const webapp = path.join(__dirname, '..', 'src', 'main', 'webapp');
   const labDisplay = fs.readFileSync(path.join(
-    __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'lab', 'CA', 'ALL', 'labDisplay.jsp',
+    webapp, 'WEB-INF', 'jsp', 'lab', 'CA', 'ALL', 'labDisplay.jsp',
   ), 'utf8');
-  const verdict = auditSource('labDisplay.jsp', labDisplay);
+  const labDisplayJs = fs.readFileSync(path.join(webapp, 'js', 'lab', 'labDisplay.js'), 'utf8');
+  const labFilingJs = fs.readFileSync(path.join(webapp, 'share', 'javascript', 'labFiling.js'), 'utf8');
+  assert.match(labDisplay, /\/js\/lab\/labDisplay\.js/, 'labDisplay.jsp must load labDisplay.js');
+  assert.match(labDisplay, /\/share\/javascript\/labFiling\.js/, 'labDisplay.jsp must load labFiling.js');
+  const verdict = auditSource('labDisplay.jsp', `${labDisplay}\n${labDisplayJs}\n${labFilingJs}`);
   assert.ok(verdict, 'the reference implementation must be a page the rule applies to');
   assert.equal(verdict.satisfied, true, verdict.reason);
 });

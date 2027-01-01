@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReport;
@@ -61,6 +62,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
     private DemographicReportFavouriteService patientSets;
     private DemographicReportLoader patients;
     private DemographicManager demographics;
+    private AppointmentManager appointments;
 
     @BeforeEach
     void setUp() {
@@ -68,6 +70,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         when(patientSets.load(1)).thenReturn(Optional.of(new RptDemographicReport2Form()));
         patients = mock(DemographicReportLoader.class);
         demographics = mock(DemographicManager.class);
+        appointments = mock(AppointmentManager.class);
         request = new MockHttpServletRequest("GET", "/prevention/PreventionReport");
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
@@ -77,11 +80,21 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null))
+                .thenReturn(true);
+    }
+
+    private PreventionReportController controller() {
+        return new PreventionReportController(
+                patientSets,
+                patients,
+                demographics,
+                securityInfoManager,
+                new PreventionReportViewModelAssembler(patientSets, appointments));
     }
 
     private String show() throws Exception {
-        return PageRequests.call(new PreventionReportController(patientSets, patients, demographics), "show", request,
-                response);
+        return PageRequests.call(controller(), "show", request, response);
     }
 
     @Test
@@ -166,9 +179,11 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
             assertThat(show()).isEqualTo(PAGE);
         }
 
-        // The page reads this to say, above the totals, that the report is incomplete.
-        assertThat(request.getAttribute("unreadablePatients")).isEqualTo("1");
-        assertThat(request.getAttribute("returnReport")).isSameAs(rows);
+        PreventionReportViewModel page = (PreventionReportViewModel) request.getAttribute("page");
+        assertThat(page.unreadablePatients()).isEqualTo(1);
+        assertThat(page.rows()).hasSize(1);
+        assertThat(page.rows().getFirst().demographicNo()).isEqualTo("102");
+        assertThat(page.rows().getFirst().unreadablePatient()).isTrue();
     }
 
     @Test
@@ -197,7 +212,9 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
                 java.time.ZoneId.systemDefault());
         assertThat(asOf.toLocalTime()).isEqualTo(java.time.LocalTime.MIDNIGHT);
         assertThat(asOf.toLocalDate()).isBetween(before, java.time.LocalDate.now());
-        assertThat(request.getAttribute("asDate")).isEqualTo(asOfSeen.get());
+        PreventionReportViewModel page = (PreventionReportViewModel) request.getAttribute("page");
+        assertThat(page.asofDate()).isEqualTo(asOf.toLocalDate().toString());
+        assertThat(page.asDateDisplay()).isEqualTo(asOf.toLocalDate().toString());
     }
 
     @Test
@@ -240,12 +257,14 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         }
 
         // One from the report (103) and one whose patient record was not found (102).
-        assertThat(request.getAttribute("unreadablePatients")).isEqualTo("2");
+        PreventionReportViewModel page = (PreventionReportViewModel) request.getAttribute("page");
+        assertThat(page.unreadablePatients()).isEqualTo(2);
         // No row is dropped: the page lists 102 as "could not be read" for want of its record.
-        assertThat(request.getAttribute("returnReport")).isSameAs(rows);
-        @SuppressWarnings("unchecked")
-        java.util.Map<Integer, Object> records = (java.util.Map<Integer, Object>) request.getAttribute("reportDemographics");
-        assertThat(records).containsOnlyKeys(101).containsEntry(101, patient);
+        assertThat(page.rows()).extracting(PreventionReportViewModel.ReportRow::demographicNo)
+                .containsExactly("101", "102", "103");
+        assertThat(page.rows().get(0).unreadablePatient()).isFalse();
+        assertThat(page.rows().get(1).unreadablePatient()).isTrue();
+        assertThat(page.rows().get(2).unreadablePatient()).isTrue();
     }
 
     @Test
@@ -254,11 +273,22 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null))
                 .thenReturn(false);
 
-        PreventionReportController action = new PreventionReportController(patientSets, patients, demographics);
+        PreventionReportController action = controller();
 
         assertThatThrownBy(() -> DeclaredRights.check(action, "show", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_report");
+    }
+
+    @Test
+    @DisplayName("should reject request when prevention read privilege is missing")
+    void shouldRejectRequest_whenPreventionReadPrivilegeMissing() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null))
+                .thenReturn(false);
+
+        assertThatThrownBy(this::show)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_prevention");
     }
 
     @ParameterizedTest
@@ -286,7 +316,8 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         LocalDateTime asOf = LocalDateTime.ofInstant(asOfSeen.get().toInstant(), ZoneId.systemDefault());
         assertThat(asOf.toLocalTime()).isEqualTo(LocalTime.MIDNIGHT);
         assertThat(asOf.toLocalDate()).isBetween(before, LocalDate.now(ZoneId.systemDefault()));
-        assertThat(request.getAttribute("asDate")).isEqualTo(asOfSeen.get());
+        assertThat(((PreventionReportViewModel) request.getAttribute("page")).asofDate())
+                .isEqualTo(asOf.toLocalDate().toString());
         ArgumentCaptor<RptDemographicReport2Form> queryCaptor = ArgumentCaptor.forClass(RptDemographicReport2Form.class);
         verify(patients).rows(queryCaptor.capture());
         assertThat(queryCaptor.getValue().getAsofDate()).isEqualTo(asOf.toLocalDate().toString());
@@ -359,6 +390,6 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
             assertThat(show()).isEqualTo(PAGE);
         }
 
-        assertThat(request.getAttribute("patientSet")).isEqualTo("1");
+        assertThat(((PreventionReportViewModel) request.getAttribute("page")).patientSet()).isEqualTo("1");
     }
 }

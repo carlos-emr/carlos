@@ -27,7 +27,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -61,6 +60,7 @@ class LabDisplayControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final PatientLabRoutingDao routings = mock(PatientLabRoutingDao.class);
     private final LabPrintoutComposer printouts = mock(LabPrintoutComposer.class);
+    private final LabDisplayViewModelAssembler viewModelAssembler = mock(LabDisplayViewModelAssembler.class);
     private final LabDisplayController controller = new LabDisplayController(rights, routings, printouts,
             mock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
             mock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
@@ -68,7 +68,12 @@ class LabDisplayControllerUnitTest extends CarlosUnitTestBase {
             mock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
             mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
             mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
-            mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+            mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class),
+            viewModelAssembler,
+            mock(LabDisplayAjaxViewModelAssembler.class),
+            mock(CmlLabDisplayViewModelAssembler.class),
+            mock(PathNetLabDisplayViewModelAssembler.class),
+            mock(io.github.carlos_emr.carlos.mds.web.MdsSegmentDisplayViewModelAssembler.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"show", "showInInbox", "print", "showCml", "showPathNet", "showMds"})
@@ -109,14 +114,24 @@ class LabDisplayControllerUnitTest extends CarlosUnitTestBase {
     /** Without this, a failure would reach the user as a file that no program can open. */
     @Test
     void shouldShowTheReportAgain_whenItCannotBePrinted() throws Exception {
-        doThrow(new IOException("FAKE failure")).when(printouts).write(eq(77), any());
+        LabDisplayViewModel fallback = LabDisplayViewModel.unreadable(java.util.Locale.ENGLISH, "/", true, true);
+        when(viewModelAssembler.assemble(any(), any(), any(), any(), eq(true), eq(false))).thenReturn(fallback);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            jakarta.servlet.http.HttpServletResponse resp = invocation.getArgument(1);
+            resp.setContentType("application/pdf");
+            resp.setHeader("Content-Disposition", "attachment; filename=\"FAKE_LabReport.pdf\"");
+            throw new IOException("FAKE failure");
+        }).when(printouts).write(eq(77), any());
         IntegrationPages pages = signedIn();
 
         var response = pages.get("/lab/CA/ALL/PrintPDF", "segmentID", "77");
 
         assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isNull();
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(pages.page()).isEqualTo("lab/CA/ALL/labDisplay");
+        assertThat(pages.attribute("printError")).isEqualTo(true);
+        assertThat(pages.attribute("page")).isEqualTo(fallback);
     }
 
     private IntegrationPages signedIn() {

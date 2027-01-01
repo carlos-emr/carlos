@@ -39,12 +39,17 @@ class IncomingDocumentAssetRegressionTest {
     @Test
     @DisplayName("should disable refile for every queue that already contains the document")
     void shouldTrackEveryAlreadyRefiledQueue() throws IOException {
+        String assembler = read(Path.of(
+                "src", "main", "java", "io", "github", "carlos_emr", "carlos",
+                "documentManager", "ShowDocumentViewModelAssembler.java"));
         String jsp = read(SHOW_DOCUMENT_JSP);
         String javascript = read(DOCUMENT_JS);
 
-        assertThat(jsp)
+        assertThat(assembler)
                 .contains("Set<Integer> docFiledQueues")
                 .contains("docFiledQueues.add(id)")
+                .doesNotContain("docCurrentFiledQueue");
+        assertThat(jsp)
                 .contains("data-already-refiled=")
                 .doesNotContain("docCurrentFiledQueue");
         assertThat(javascript)

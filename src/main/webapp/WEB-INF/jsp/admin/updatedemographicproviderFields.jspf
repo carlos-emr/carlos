@@ -28,34 +28,35 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%-- The fields of one form of updatedemographicprovider.jsp. Model: providers. --%>
+<%-- The fields of one form of updatedemographicprovider.jsp. Model: page.providers. --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <tr>
     <td>
         <fmt:message key="admin.updatedemographicprovider.formReplace"/>
-        <select name="oldcust">
+        <select name="oldcust" aria-label="<fmt:message key='admin.updatedemographicprovider.formReplace'/>">
             <option value=""><fmt:message key="admin.updatedemographicprovider.msgNoProvider"/></option>
-            <c:forEach var="provider" items="${providers}">
-            <option value="<carlos:encode value='${provider.providerNo}' context="htmlAttribute"/>"><carlos:encode value='${provider.formattedName}'/></option>
+            <c:forEach var="provider" items="${page.providers}">
+            <option value="${carlos:forHtmlAttribute(provider.providerNo)}"><carlos:encode value="${provider.formattedName}"/></option>
             </c:forEach>
         </select>
         <fmt:message key="admin.updatedemographicprovider.formWith"/>
-        <select name="newcust">
+        <select name="newcust" aria-label="<fmt:message key='admin.updatedemographicprovider.formWith'/>">
             <option value=""><fmt:message key="admin.updatedemographicprovider.msgNoProvider"/></option>
-            <c:forEach var="provider" items="${providers}">
-            <option value="<carlos:encode value='${provider.providerNo}' context="htmlAttribute"/>"><carlos:encode value='${provider.formattedName}'/></option>
+            <c:forEach var="provider" items="${page.providers}">
+            <option value="${carlos:forHtmlAttribute(provider.providerNo)}"><carlos:encode value="${provider.formattedName}"/></option>
             </c:forEach>
         </select>
         <br>
         <fmt:message key="admin.updatedemographicprovider.formCondition"/>
-        <select name="last_name_from">
+        <select name="last_name_from" aria-label="<fmt:message key='admin.updatedemographicprovider.formCondition'/>">
             <c:forTokens var="letter" items="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z" delims=",">
             <option value="${carlos:forHtmlAttribute(letter)}">${carlos:forHtmlContent(letter)}</option>
             </c:forTokens>
         </select>
         <fmt:message key="admin.updatedemographicprovider.formTo"/>
-        <select name="last_name_to">
+        <select name="last_name_to" aria-label="<fmt:message key='admin.updatedemographicprovider.formTo'/>">
             <c:forTokens var="letter" items="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z" delims=",">
             <option value="${carlos:forHtmlAttribute(letter)}">${carlos:forHtmlContent(letter)}</option>
             </c:forTokens>

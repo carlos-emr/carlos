@@ -146,7 +146,7 @@ async function workflow(s) {
         closed.catch(()=>{});
         await h.withExpectedDialogs(opened.report,async()=>{
           const [response]=await Promise.all([opened.report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/oscarMDS/UpdateStatus')),
-            opened.report.locator('input[onclick*="ackLab"],button[onclick*="ackLab"]').first().click()]);h.assert(response.status()===200,'Native acknowledgment failed');
+            opened.report.locator('[data-on-click="lab.acknowledge"],input[onclick*="ackLab"],button[onclick*="ackLab"]').first().click()]);h.assert(response.status()===200,'Native acknowledgment failed');
         });
         await closed;
         h.assert(sql.value(`SELECT COUNT(*) FROM providerLabRouting WHERE lab_type='HL7' AND lab_no=${original} AND provider_no=${q(provider)} AND status='A'`)==='1','Original acknowledgment was not stored');
@@ -295,8 +295,8 @@ async function workflow(s) {
           const warning=probe.report.locator('[data-carlos-hl7-chain-warning="unavailable"]');
           h.assert(await warning.isVisible()&&(await warning.innerText()).length>60,'Incomplete history has no visible explanation');
           h.assert(await probe.report.locator('.macro-dropdown').count()===0,'Incomplete history still exposes configured macro anchors');
-          h.assert(await probe.report.locator('input[onclick*="ackLab"],button[onclick*="ackLab"],input[onclick*="ForwardSelectedRows"],input[onclick*="unlinkDemographic"],a[href*="SearchPatient"],input[onclick*="SearchPatient"]').count()===0,'Incomplete history still offers a chain-dependent mutation');
-          h.assert(await probe.report.locator('input[onclick*="printPDF"]:enabled').count()===0,'Unverified version headers are still printable');
+          h.assert(await probe.report.locator('[data-on-click="lab.acknowledge"],[data-on-click="lab.forward"],[data-on-click="lab.unlink"],input[onclick*="ackLab"],button[onclick*="ackLab"],input[onclick*="ForwardSelectedRows"],input[onclick*="unlinkDemographic"],a[href*="SearchPatient"],input[onclick*="SearchPatient"]').count()===0,'Incomplete history still offers a chain-dependent mutation');
+          h.assert(await probe.report.locator('[data-on-click="lab.print-pdf"]:enabled,input[onclick*="printPDF"]:enabled').count()===0,'Unverified version headers are still printable');
           const chart=await s.chart();await chart.reload({waitUntil:'domcontentloaded'});await waitForNavbars(chart,30000);
           const hrefs=await chart.locator('#leftNavBar a,#rightNavBar a').evaluateAll(nodes=>nodes.map(node=>(node.getAttribute('onclick')||'')+' '+(node.getAttribute('href')||'')));
           const visible=new Set(hrefs.flatMap(text=>[...text.matchAll(/[?&]segmentID=([1-9]\d*)(?=&|['"]|$)/g)].map(match=>match[1])).filter(id=>known.has(id)));

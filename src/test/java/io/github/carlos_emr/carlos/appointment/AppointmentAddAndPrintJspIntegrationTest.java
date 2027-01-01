@@ -14,6 +14,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentCardSaveService;
+import io.github.carlos_emr.carlos.appointment.web.AddAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
@@ -21,8 +24,10 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.OtherId;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.event.EventService;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -77,13 +82,16 @@ class AppointmentAddAndPrintJspIntegrationTest {
         OtherIdDAO numbers = mock(OtherIdDAO.class);
         doAnswer(call -> NUMBERS.add(call.getArgument(0))).when(numbers).save(any());
 
+        AppointmentCardSaveService cardSaveService = new AppointmentCardSaveService(
+                SCHEDULE, SECURITY, appointments, mock(DemographicManager.class),
+                mock(DemographicMergeResolver.class), events);
         server = JspRenderServer.builder(directory)
                 .jsp(CARD, "/WEB-INF/jsp/appointment/appointmentEditConflict.jsp")
                 .isolateClass(OtherIdManager.class)
                 .grantRole("doctor", "x", SECURITY)
-                .bean(OscarAppointmentDao.class, appointments)
-                .bean(ScheduleManager.class, SCHEDULE)
-                .bean(EventService.class, events)
+                .controller(ViewAppointmentWriteController.class,
+                        () -> new ViewAppointmentWriteController(
+                                mock(AddAppointmentViewModelAssembler.class), cardSaveService))
                 .bean(OtherIdDAO.class, numbers)
                 .start();
     }
@@ -180,7 +188,7 @@ class AppointmentAddAndPrintJspIntegrationTest {
     }
 
     private static JspRenderServer.Request book(String name, String patient) {
-        return server.request(CARD).post().parameter("provider_no", USER).parameter("demographic_no", patient)
+        return server.open("/appointment/appointmentaddrecordcard").post().parameter("provider_no", USER).parameter("demographic_no", patient)
                 .parameter("keyword", name).parameter("appointment_date", DAY)
                 .parameter("start_time", "10:00").parameter("end_time", "10:14").parameter("status", "t")
                 .parameter("reasonCode", "17").parameter("createdatetime", DAY);

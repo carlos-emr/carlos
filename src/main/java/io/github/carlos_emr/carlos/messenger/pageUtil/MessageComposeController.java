@@ -70,30 +70,41 @@ public class MessageComposeController {
 
     private final ComposedMessageService messages;
     private final MsgSessionBeanResolver sessionBeans;
+    private final MessageComposeViewModelAssembler composeAssembler;
+    private final MessengerScheduleNavService scheduleNavService;
 
-    public MessageComposeController(ComposedMessageService messages, MsgSessionBeanResolver sessionBeans) {
+    public MessageComposeController(
+            ComposedMessageService messages,
+            MsgSessionBeanResolver sessionBeans,
+            MessageComposeViewModelAssembler composeAssembler,
+            MessengerScheduleNavService scheduleNavService) {
         this.messages = messages;
         this.sessionBeans = sessionBeans;
+        this.composeAssembler = composeAssembler;
+        this.scheduleNavService = scheduleNavService;
     }
 
     /**
      * An empty message.
      *
-     * @param attachmentKey the key under which something was attached already
+     * @param attachmentKey  the key under which something was attached already
      * @param forwardMessage the message whose page has the link; the window starts with the chart items saved for it
      */
     @GetOrPostMapping("/messenger/ViewCreateMessage")
     @RequiresPrivilege("_msg")
     public String show(@RequestParam(name = MsgAttachmentStaging.KEY_PARAMETER, required = false) String attachmentKey,
             @RequestParam(required = false) String forwardMessage, HttpServletRequest request, LoggedInInfo user, Model model) {
+        String resolvedKey = null;
         if (MsgAttachmentStaging.isKey(attachmentKey)) {
-            model.addAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE, attachmentKey);
+            resolvedKey = attachmentKey;
         } else if (forwardMessage != null && forwardMessage.matches("[1-9]\\d*")
                 && ConversionUtils.fromIntString(forwardMessage) > 0) {
-            model.addAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE,
-                    MsgAttachmentStaging.composeKey(request.getSession(), ConversionUtils.fromIntString(forwardMessage)));
+            resolvedKey = MsgAttachmentStaging.composeKey(request.getSession(), ConversionUtils.fromIntString(forwardMessage));
         }
         sessionBeans.resolve(request.getSession(), user);
+        model.addAttribute("page", composeAssembler.assemble(
+                request, user, LocaleUtils.resolveBundleLocale(request), resolvedKey,
+                null, null, null, null, null, null, null));
         return COMPOSE_PAGE;
     }
 
@@ -102,8 +113,10 @@ public class MessageComposeController {
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     public String showForPatient(@RequestParam(name = "demographic_no", required = false) String demographicNo,
             HttpServletRequest request, LoggedInInfo user, Model model) {
-        model.addAttribute("demographic_no", demographicNo);
         sessionBeans.resolve(request.getSession(), user);
+        model.addAttribute("page", composeAssembler.assemble(
+                request, user, LocaleUtils.resolveBundleLocale(request), null,
+                null, null, null, null, demographicNo, null, null));
         return COMPOSE_PAGE;
     }
 
@@ -111,9 +124,12 @@ public class MessageComposeController {
     @GetOrPostMapping("/messenger/ClearMessage")
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     public String clear(@RequestParam(name = MsgAttachmentStaging.KEY_PARAMETER, required = false) String attachmentKey,
-            HttpServletRequest request, LoggedInInfo user) {
+            HttpServletRequest request, LoggedInInfo user, Model model) {
         MsgAttachmentStaging.discard(request.getSession(), attachmentKey);
         sessionBeans.resolve(request.getSession(), user);
+        model.addAttribute("page", composeAssembler.assemble(
+                request, user, LocaleUtils.resolveBundleLocale(request), null,
+                null, null, null, null, null, null, null));
         return COMPOSE_PAGE;
     }
 
@@ -133,7 +149,7 @@ public class MessageComposeController {
                 }
             }
             case ALREADY_SAVED -> {
-                return answerUsedForm(form, SentMessageReceipt.read(attempt.result()), request, response, model);
+                return answerUsedForm(form, SentMessageReceipt.read(attempt.result()), request, response, user, model);
             }
             default -> {
                 FormSubmissionGuard.refuse(request, response, attempt.verdict());
@@ -153,7 +169,7 @@ public class MessageComposeController {
             MiscUtils.getLogger().warn("Refused a message whose attachments were released before it was sent");
             return composeAgain(form, "This message was not sent: its attachments were released because"
                     + " attachments were being prepared in too many other windows at once. Attach them again,"
-                    + " or send the message again without them.", model);
+                    + " or send the message again without them.", request, user, model);
         }
         Recipients recipients;
         int messageId;
@@ -164,7 +180,7 @@ public class MessageComposeController {
         } catch (RefusedMessageException refused) {
             MiscUtils.getLogger().info("Refused a message: {}", refused.getRefusal());
             MsgAttachmentStaging.restore(session, form.attachmentKey(), attachments);
-            return composeAgain(form, reason(refused.getRefusal(), request), model);
+            return composeAgain(form, reason(refused.getRefusal(), request), request, user, model);
         } catch (RuntimeException failure) {
             MsgAttachmentStaging.restore(session, form.attachmentKey(), attachments);
             throw failure;
@@ -176,7 +192,7 @@ public class MessageComposeController {
         // At once, so that nothing that happens from here on lets the same form send again.
         receipt(claim, form, messageId, form.isArchiveRequested() ? with(warnings, AfterSendWarning.NOT_ARCHIVED) : warnings, recipients);
         finish(form, messageId, attachments, warnings, session, user);
-        return showSent(receipt(claim, form, messageId, warnings, recipients), warnings, model);
+        return showSent(receipt(claim, form, messageId, warnings, recipients), warnings, request, user, model);
     }
 
     private static Draft draft(MessageComposeForm form, MsgAttachmentStaging.Staged attachments) {
@@ -222,9 +238,22 @@ public class MessageComposeController {
         }
     }
 
-    private static String showSent(SentMessageReceipt receipt, Set<AfterSendWarning> warnings, Model model) {
-        warnings.forEach(warning -> model.addAttribute(warning.attribute(), true));
-        model.addAttribute("SentMessageProvs", receipt.recipients());
+    private String showSent(SentMessageReceipt receipt, Set<AfterSendWarning> warnings, HttpServletRequest request,
+            LoggedInInfo user, Model model) {
+        MessengerScheduleNav scheduleNav = scheduleNavService.resolve(
+                request.getParameter(MessengerScheduleNavService.PARAM), user);
+        String ctx = request.getContextPath() == null ? "" : request.getContextPath();
+        String composeUrl = ctx + "/messenger/ViewCreateMessage" + scheduleNav.firstQuerySuffix();
+        String inboxUrl = ctx + "/messenger/DisplayMessages" + scheduleNav.firstQuerySuffix();
+        model.addAttribute("page", new SentMessageViewModel(
+                scheduleNav,
+                receipt.recipients(),
+                warnings.contains(AfterSendWarning.RECIPIENTS_MISSED),
+                warnings.contains(AfterSendWarning.NOT_LINKED_TO_PATIENT),
+                warnings.contains(AfterSendWarning.ATTACHMENTS_NOT_RELEASED),
+                warnings.contains(AfterSendWarning.NOT_ARCHIVED),
+                composeUrl,
+                inboxUrl));
         return SENT_PAGE;
     }
 
@@ -234,17 +263,19 @@ public class MessageComposeController {
      *
      * @param sent {@code null} if the first answer was not recorded
      */
-    private static String answerUsedForm(MessageComposeForm form, SentMessageReceipt sent, HttpServletRequest request,
-            HttpServletResponse response, Model model) {
+    private String answerUsedForm(MessageComposeForm form, SentMessageReceipt sent, HttpServletRequest request,
+            HttpServletResponse response, LoggedInInfo user, Model model) {
         // What this window has attached since then is not part of what was sent.
         if (sent != null && sent.isFor(form) && MsgAttachmentStaging.peek(request.getSession(), form.attachmentKey()) == null) {
             boolean archivingIsNew = form.isArchiveRequested() && !sent.asksForTheSameAfterwards(form);
-            return showSent(sent, archivingIsNew ? with(sent.warnings(), AfterSendWarning.NOT_ARCHIVED) : sent.warnings(), model);
+            return showSent(sent, archivingIsNew ? with(sent.warnings(), AfterSendWarning.NOT_ARCHIVED) : sent.warnings(),
+                    request, user, model);
         }
         MiscUtils.getLogger().info("Refused a changed message submitted from a compose form that had already sent");
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setHeader("Cache-Control", "no-store");
-        return composeAgain(form, LocaleUtils.getMessage(request, "messenger.CreateMessage.msgChangedAfterSend"), model);
+        return composeAgain(form, LocaleUtils.getMessage(request, "messenger.CreateMessage.msgChangedAfterSend"),
+                request, user, model);
     }
 
     private static String reason(ComposedMessageService.Refusal refusal, HttpServletRequest request) {
@@ -260,16 +291,22 @@ public class MessageComposeController {
     }
 
     /** The compose page with everything that was sent, so that nothing has to be written again. */
-    private static String composeAgain(MessageComposeForm form, String error, Model model) {
-        if (MsgAttachmentStaging.isKey(form.attachmentKey())) {
-            model.addAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE, form.attachmentKey());
-        }
-        model.addAttribute("createMessageError", error);
-        model.addAttribute("ReSubject", form.subject());
-        model.addAttribute("ReText", form.message());
-        model.addAttribute("replyList", form.readableRecipients());
-        model.addAttribute("archiveMessageId", form.answeredMessage());
-        model.addAttribute("demographic_no", form.patientNo() > 0 ? Integer.toString(form.patientNo()) : form.patient());
+    private String composeAgain(MessageComposeForm form, String error, HttpServletRequest request,
+            LoggedInInfo user, Model model) {
+        String key = MsgAttachmentStaging.isKey(form.attachmentKey()) ? form.attachmentKey() : null;
+        String demographicNo = form.patientNo() > 0 ? Integer.toString(form.patientNo()) : form.patient();
+        model.addAttribute("page", composeAssembler.assemble(
+                request,
+                user,
+                LocaleUtils.resolveBundleLocale(request),
+                key,
+                form.subject(),
+                form.message(),
+                form.readableRecipients(),
+                form.answeredMessage(),
+                demographicNo,
+                null,
+                error));
         return COMPOSE_PAGE;
     }
 }

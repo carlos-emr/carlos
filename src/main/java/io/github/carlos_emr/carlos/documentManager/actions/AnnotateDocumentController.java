@@ -174,6 +174,9 @@ public class AnnotateDocumentController {
                 String.valueOf(docId), request.getRemoteAddr(),
                 demographicNo > 0 ? String.valueOf(demographicNo) : null);
 
+        response.setHeader("Content-Security-Policy",
+                "default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; "
+                        + "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
         model.addAttribute("docId", docId);
         model.addAttribute("pageCount", pageCount);
         model.addAttribute("sourceDigest", sourceDigest);

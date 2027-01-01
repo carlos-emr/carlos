@@ -325,7 +325,7 @@ async function workflow(s) {
           await page.locator('input[name="xml_appointment_date"]').fill('2031-01-31');
           await page.locator('select[name="priority"]').selectOption('Low');
           const clinic=page.locator('select#site'),assignee=page.locator('select[name="task_assigned_to"]');
-          if(!await clinic.isVisible())await page.locator('#nameWrapper a[onclick*="toggleWrappers"]').click();
+          if(!await clinic.isVisible())await page.locator('#nameWrapper button[data-on-click="tickler.toggleWrappers"], #nameWrapper a[onclick*="toggleWrappers"]').click();
           await clinic.selectOption(clinicNames[0]);await assignee.selectOption(control.fixture.providerNo);
           if(clear)await clinic.selectOption(clinicNames[1]);
           const expected=clear?'':control.fixture.providerNo;

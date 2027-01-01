@@ -12,9 +12,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { pageRoutes } = require('./lib/page-routes');
 
-const PAGES = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp');
+const WEBAPP = path.join(__dirname, '..', 'src', 'main', 'webapp');
+const PAGES = path.join(WEBAPP, 'WEB-INF', 'jsp');
 const DIRECTORIES = ['carlosrx', 'messenger', 'prevention', 'rx', 'tickler'];
 
 /** Forms that may be sent without a button, with the reason. */
@@ -26,6 +28,7 @@ const ALLOWED = {
 const EXPRESSION = '<%[\\s\\S]*?%>';
 const QUOTED = `"((?:${EXPRESSION}|[^"])*)"|'((?:${EXPRESSION}|[^'])*)'`;
 const TAG = new RegExp(`<(/?form|input|button|select|textarea)\\b((?:${EXPRESSION}|${QUOTED}|[^<>"'])*)>`, 'gi');
+const SCRIPT_TAG = /<(?:carlos:)?script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
 
 function attribute(tag, name) {
   const found = new RegExp(`(?<![\\w-])${name}\\s*=\\s*(?:${QUOTED}|([^\\s"'<>]+))`, 'i').exec(tag);
@@ -38,18 +41,65 @@ function withoutComments(jsp) {
   return jsp.replace(/<%--[\s\S]*?--%>/g, ' ').replace(/<!-{2}[\s\S]*?-->/g, ' ');
 }
 
-/** The forms of a page: what the browser would do without a script. */
+function loadedScripts(jsp) {
+  return [...withoutComments(jsp).matchAll(SCRIPT_TAG)].map((match) => match[1]);
+}
+
+function submitHandlerPreventsDefault(scripts, actionName) {
+  if (!actionName || !scripts.some((src) => src.endsWith('/js/carlosPage.js'))) {
+    return false;
+  }
+  for (const src of scripts) {
+    if (!src.startsWith('/js/') || src.endsWith('/js/carlosPage.js')) continue;
+    const scriptPath = path.join(WEBAPP, src.slice(1));
+    if (!fs.existsSync(scriptPath)) continue;
+    const source = fs.readFileSync(scriptPath, 'utf8');
+    let handler;
+    try {
+      vm.runInNewContext(source, {
+        carlosPage: {
+          start() {},
+          on(type, handlers) {
+            if (type === 'submit' && handlers && Object.hasOwn(handlers, actionName)) {
+              handler = handlers[actionName];
+            }
+          },
+        },
+        window: {},
+        document: {},
+        jQuery: {},
+      });
+    } catch {
+      continue;
+    }
+    if (typeof handler === 'function') {
+      let prevented = false;
+      try {
+        handler({}, { preventDefault() { prevented = true; } });
+        return prevented;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+/** The forms of a page: what the browser would do without a script (or with its delegated submit guard). */
 function forms(jsp) {
   const found = [];
+  const scripts = loadedScripts(jsp);
   let form = null;
   for (const [, name, attributes] of withoutComments(jsp).matchAll(TAG)) {
     const tag = name.toLowerCase();
     if (tag === 'form') {
+      const inlineStopped = /^\s*return false;?\s*$/.test(attribute(attributes, 'onsubmit') || '');
+      const delegatedAction = attribute(attributes, 'data-on-submit');
       form = {
         name: attribute(attributes, 'name') || attribute(attributes, 'id') || '',
         post: (attribute(attributes, 'method') || '').toLowerCase() === 'post',
         action: attribute(attributes, 'action') || '',
-        stopped: /^\s*return false;?\s*$/.test(attribute(attributes, 'onsubmit') || ''),
+        stopped: inlineStopped || submitHandlerPreventsDefault(scripts, delegatedAction),
         submitButton: false,
         control: false,
       };
@@ -109,6 +159,14 @@ test('the search finds a write that no button asks for', () => {
   assert.deepEqual(form('name="f" method="post" action="<%= request.getContextPath() %>/tickler/CompleteTicklers?a=b"', send),
     ['tickler/page.jsp f']);
   assert.deepEqual(form('method="post" action="CompleteTicklers" onsubmit="return false"', box + send), []);
+  assert.deepEqual(form('method="post" action="CompleteTicklers" data-on-submit="tickler.blockImplicitSubmit"', box + send),
+    ['tickler/page.jsp']);
+  assert.deepEqual(
+    unguarded('tickler', 'page.jsp',
+      '<carlos:script src="/js/carlosPage.js"/><carlos:script src="/js/tickler/ticklerMain.js"/>'
+      + `<form method="post" action="CompleteTicklers" data-on-submit="tickler.blockImplicitSubmit">${box}${send}</form>`),
+    [],
+  );
   assert.deepEqual(form('method="post" action="CompleteTicklers"', `${box}<button>Complete</button>`), []);
   assert.deepEqual(form('method="post" action="CompleteTicklers"', `${box}<input type=submit>`), []);
   assert.deepEqual(form('method="post" action="CompleteTicklers"', '<input type="hidden" name="a">'), []);

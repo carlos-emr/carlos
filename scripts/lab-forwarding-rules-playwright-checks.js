@@ -343,7 +343,7 @@ async function workflow(s) {
 
   await s.step('Forwarding Rules ▸ Remove archives the rule for the target', async () => {
     const rules = await openForwardingRules(inbox, recorder);
-    const remove = rules.locator('ul li').filter({ hasText: marker }).getByRole('link', { name: 'Remove' });
+    const remove = rules.locator('ul li').filter({ hasText: marker }).locator('button:has-text("Remove"), a:has-text("Remove")');
     await confirmAndReload(rules, remove, 'Remove forward target');
     // Remove's link is href="#" and submits the form from its handler, so the hash change can
     // be observed before the POST's reply replaces the page: wait for the reply's content.

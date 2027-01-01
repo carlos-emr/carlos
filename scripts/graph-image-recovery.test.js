@@ -8,8 +8,33 @@ const vm = require('node:vm');
 
 for (const page of ['rx/chartDrugProfile.jsp', 'carlosrx/chartDrugProfile.jsp', 'lab/CA/ON/labValuesGraph.jsp']) {
     const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', page), 'utf8');
-    const script = source.match(/<script data-carlos-graph-recovery>([\s\S]*?)<\/script>/)?.[1];
-    assert.ok(script, `${page} must register its image failure recovery`);
+    const inlineScript = source.match(/<script data-carlos-graph-recovery>([\s\S]*?)<\/script>/)?.[1];
+    let runRecovery;
+    if (inlineScript) {
+        runRecovery = (document) => vm.runInNewContext(inlineScript, {document});
+    } else if (page === 'lab/CA/ON/labValuesGraph.jsp') {
+        assert.match(source, /data-start="lab\.graphRecovery"/, `${page} must register its image failure recovery`);
+        assert.match(source, /<carlos:script src="\/js\/lab\/labValuesGraph\.js"/,
+            `${page} must load its graph recovery script`);
+        const externalScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/lab/labValuesGraph.js'), 'utf8');
+        runRecovery = (document) => {
+            let starter;
+            vm.runInNewContext(externalScript, {
+                document,
+                window: {location: {reload() {}}},
+                carlosPage: {
+                    start(name, fn) {
+                        if (name === 'lab.graphRecovery') starter = fn;
+                    },
+                    on() {}
+                }
+            });
+            assert.equal(typeof starter, 'function', `${page} must register the lab.graphRecovery starter`);
+            starter();
+        };
+    } else {
+        assert.fail(`${page} must register its image failure recovery`);
+    }
     for (const [name, complete, naturalWidth, initiallyHidden] of [
         ['pending image', false, 0, true],
         ['cached failure', true, 0, false],
@@ -22,9 +47,9 @@ for (const page of ['rx/chartDrugProfile.jsp', 'carlosrx/chartDrugProfile.jsp', 
                 assert.equal(event, 'error');
                 onError = listener;
             }};
-            vm.runInNewContext(script, {document: {getElementById(id) {
+            runRecovery({getElementById(id) {
                 return id === 'measurementGraph' ? image : id === 'graphUnavailable' ? warning : null;
-            }}});
+            }});
             assert.equal(warning.hidden, initiallyHidden);
             assert.equal(typeof onError, 'function');
             onError();
@@ -32,7 +57,7 @@ for (const page of ['rx/chartDrugProfile.jsp', 'carlosrx/chartDrugProfile.jsp', 
         });
     }
     test(`${page}: missing recovery markup raises an explicit error`, () => {
-        assert.throws(() => vm.runInNewContext(script, {document: {getElementById() {return null;}}}),
+        assert.throws(() => runRecovery({getElementById() {return null;}}),
             /Graph recovery markup is missing/);
     });
 }

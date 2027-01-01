@@ -56,6 +56,7 @@ import java.net.URLConnection;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentCardSaveService;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -63,6 +64,7 @@ import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FileUtils;
 import org.springframework.http.HttpStatus;
@@ -84,10 +86,14 @@ public class AppointmentCardController {
 
     private final OscarAppointmentDao appointments;
     private final AppointmentCardViewModelAssembler cardAssembler;
+    private final AppointmentCardSaveService cardSaveService;
 
-    public AppointmentCardController(OscarAppointmentDao appointments, AppointmentCardViewModelAssembler cardAssembler) {
+    public AppointmentCardController(OscarAppointmentDao appointments,
+                                     AppointmentCardViewModelAssembler cardAssembler,
+                                     AppointmentCardSaveService cardSaveService) {
         this.appointments = appointments;
         this.cardAssembler = cardAssembler;
+        this.cardSaveService = cardSaveService;
     }
 
     @GetMapping("/appointment/appointmentviewrecordcard")
@@ -133,11 +139,13 @@ public class AppointmentCardController {
         return "appointment/printappointment";
     }
 
-    /** The page stores the appointment itself, then opens the day sheet. */
+    /** Stores the appointment through {@link AppointmentCardSaveService}, then opens the day sheet. */
     @PostMapping("/appointment/appointmentaddrecordprint")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
-    public String addAndPrint(@RequestParam(name = "demographic_no", required = false) String patientNo) {
+    public String addAndPrint(@RequestParam(name = "demographic_no", required = false) String patientNo,
+                              LoggedInInfo user, HttpServletRequest request, Model model) {
         AppointmentPatientNumber.require(patientNo);
+        model.addAttribute("page", cardSaveService.addAndPrint(user, request));
         return "appointment/appointmentaddrecordprint";
     }
 }

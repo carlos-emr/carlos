@@ -71,16 +71,27 @@ class AcceptableUseAgreementJspRegressionTest {
                 .isGreaterThan(beforeDiv.lastIndexOf("</c:if>"));
     }
 
+    private static final Path UPLOAD_JS =
+            Path.of("src/main/webapp/js/admin/uploadEntryText.js");
+    private static final Path AGREEMENT_SERVICE =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/login/LoginAgreementService.java");
+
     @Test
     @DisplayName("upload page should preview the sanitized agreement and encode the stored date")
     void shouldPreviewSanitizedAgreement_withEncodedValidityDate() throws IOException {
+        String service = Files.readString(AGREEMENT_SERVICE, StandardCharsets.UTF_8);
         String uploadJsp = Files.readString(UPLOAD_JSP, StandardCharsets.UTF_8);
+        String uploadJs = Files.readString(UPLOAD_JS, StandardCharsets.UTF_8);
 
-        assertThat(uploadJsp)
+        assertThat(service)
                 .contains("AcceptableUseAgreementManager.getAUAHtml()")
-                .doesNotContain("getAUAText()%>")
-                .doesNotContain("<%=AcceptableUseAgreementManager.getAUAText()")
-                .contains("value=\"<%=SafeEncode.forHtmlAttribute(fromDate)%>\"")
-                .doesNotContain("value=\"<%=fromDate%>\"");
+                .doesNotContain("getAUAText()");
+        assertThat(uploadJsp)
+                .contains("value=\"${carlos:forHtmlAttribute(page.fromDate)}\"")
+                .contains("data-agreement-html=\"${carlos:forHtmlAttribute(page.agreementHtml)}\"")
+                .doesNotContain("getAUAText()")
+                .doesNotContain("<%=");
+        assertThat(uploadJs)
+                .contains("carlosPage.clean(preview.dataset.agreementHtml)");
     }
 }

@@ -88,11 +88,15 @@ class RxDoseTextJspRegressionUnitTest {
     @Test
     @DisplayName("should print the immunization dose as dose text on the submission review page")
     void shouldPrintDoseText_inPreventionReview() throws IOException {
+        String assembler = Files.readString(Path.of(
+                        "src/main/java/io/github/carlos_emr/carlos/prevention/web/DhirReviewViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         String jsp = page(PREVENTION_REVIEW);
 
-        assertThat(jsp)
+        assertThat(assembler)
                 .doesNotContain("getDoseQuantity().getValue().toString()")
                 .contains("return DoseText.of(i.getDoseQuantity().getValue());");
+        assertThat(jsp).contains("<carlos:encode value=\"${imm.doseQty}\"/>");
     }
 
     @Test

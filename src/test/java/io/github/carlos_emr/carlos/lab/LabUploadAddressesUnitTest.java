@@ -117,7 +117,8 @@ class LabUploadAddressesUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse answer = send(PATHNET, report("importFile", "FAKE report"));
 
         assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp");
-        assertThat(request.getAttribute("outcome")).isEqualTo("success");
+        assertThat(((io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadViewModel) request.getAttribute("page")).outcome())
+                .isEqualTo("success");
     }
 
     /** Nothing is read from an address: only a posted form brings a file. */
@@ -130,7 +131,12 @@ class LabUploadAddressesUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + page + ".jsp");
 
-        assertThat(request.getAttribute("outcome")).isEqualTo(outcome);
+        if (PATHNET.equals(address)) {
+            assertThat(((io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadViewModel) request.getAttribute("page")).outcome())
+                    .isEmpty();
+        } else {
+            assertThat(request.getAttribute("outcome")).isEqualTo(outcome);
+        }
         verifyNoInteractions(signed, cml, pathNet);
     }
 
@@ -143,7 +149,12 @@ class LabUploadAddressesUnitTest extends CarlosUnitTestBase {
         assertThat(answer.getStatus()).isEqualTo(200);
         assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + page + ".jsp");
         assertThat((Collection<?>) request.getAttribute("actionErrors")).hasSize(1);
-        assertThat(request.getAttribute("outcome")).isNull();
+        if (PATHNET.equals(address)) {
+            assertThat(((io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadViewModel) request.getAttribute("page")).outcome())
+                    .isEmpty();
+        } else {
+            assertThat(request.getAttribute("outcome")).isNull();
+        }
         verifyNoInteractions(signed, cml, pathNet);
     }
 
@@ -151,7 +162,8 @@ class LabUploadAddressesUnitTest extends CarlosUnitTestBase {
     void shouldSayThatThereWasAProblem_whenThePageOfPathNetSendsNoFile() throws Exception {
         send(PATHNET, PostedForm.text("Submit", "Import"));
 
-        assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+        assertThat(((io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadViewModel) request.getAttribute("page")).outcome())
+                .isEqualTo("exception");
         verifyNoInteractions(pathNet);
     }
 
@@ -161,7 +173,8 @@ class LabUploadAddressesUnitTest extends CarlosUnitTestBase {
 
         send(PATHNET, report("importFile", "FAKE report"));
 
-        assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+        assertThat(((io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadViewModel) request.getAttribute("page")).outcome())
+                .isEqualTo("exception");
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(PathValidationUtils.INVALID_FILENAME_MESSAGE));
     }
 

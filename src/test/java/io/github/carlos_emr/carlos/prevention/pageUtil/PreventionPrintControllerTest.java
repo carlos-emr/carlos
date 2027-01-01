@@ -22,6 +22,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoader.Entry;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoader.Printout;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoader.Section;
+import io.github.carlos_emr.carlos.prevention.web.PreventionIndexViewModel;
+import io.github.carlos_emr.carlos.prevention.web.PreventionIndexViewModelAssembler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -82,6 +84,9 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
     private PreventionPrintLoader printLoader;
 
     @Mock
+    private PreventionIndexViewModelAssembler indexAssembler;
+
+    @Mock
     private PreventionPrintPdf pdf;
 
     private final AtomicInteger pdfsCreated = new AtomicInteger();
@@ -106,7 +111,9 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
                 .thenReturn(loggedInInfo);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null)).thenReturn(true);
-        action = new PreventionPrintController(printLoader) {
+        when(indexAssembler.assemble(any(), anyString(), any(), anyString(), anyBoolean(), anyBoolean(), any()))
+                .thenAnswer(invocation -> mock(PreventionIndexViewModel.class));
+        action = new PreventionPrintController(printLoader, indexAssembler) {
             @Override
             PreventionPrintPdf newPdf() {
                 pdfsCreated.incrementAndGet();
@@ -181,7 +188,8 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo("prevention/index");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("page")).isInstanceOf(PreventionIndexViewModel.class);
+        verify(indexAssembler).assemble(eq(loggedInInfo), eq("42"), any(), anyString(), eq(true), eq(false), any());
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentType()).isNull();
         assertThat(pdfsCreated).hasValue(0);
@@ -201,7 +209,8 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo("prevention/index");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("page")).isInstanceOf(PreventionIndexViewModel.class);
+        verify(indexAssembler).assemble(eq(loggedInInfo), eq("42"), any(), anyString(), eq(true), eq(false), any());
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -289,8 +298,8 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
 
         // The Preventions page is shown with its own reason, not a download and not a stack trace.
         assertThat(result).isEqualTo("prevention/index");
-        assertThat(request.getAttribute("printUnreadable")).isEqualTo(Boolean.TRUE);
-        assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("page")).isInstanceOf(PreventionIndexViewModel.class);
+        verify(indexAssembler).assemble(eq(loggedInInfo), eq("42"), any(), anyString(), eq(true), eq(true), any());
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         assertThat(response.getContentType()).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();

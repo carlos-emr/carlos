@@ -119,7 +119,7 @@ async function workflow(s) {
   await s.step('day sheet "B" opens the Ontario bill form whose history popup lists both owned bills', async () => {
     await s.schedule.reload({ waitUntil: 'domcontentloaded' }); // shows the appointment seeded after login
     await assertScheduleContext(s, scheduleContext);
-    const link = s.schedule.locator(`a[onclick*="appointment_no=${appointment}&"][onclick*="/billing?"]`).first();
+    const link = s.schedule.locator(`a[onclick*="appointment_no=${appointment}&"][onclick*="/billing?"], a[data-url*="appointment_no=${appointment}&"][data-url*="/billing?"]`).first();
     h.assert(await link.count() === 1, 'The day sheet does not offer the B link for the owned appointment');
     const form = await s.popup(s.schedule, link, 'bill-form');
     await form.locator('select[name="xml_billtype"]').waitFor({ state: 'visible', timeout: 30000 });

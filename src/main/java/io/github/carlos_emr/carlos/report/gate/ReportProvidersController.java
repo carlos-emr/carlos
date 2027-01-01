@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.report.gate;
 
+import java.util.Locale;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.HttpStatus;
@@ -25,32 +27,38 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class ReportProvidersController {
 
     private final ReportProviderRoleService roles;
+    private final ReportProviderRolesViewModelAssembler viewModelAssembler;
 
-    public ReportProvidersController(ReportProviderRoleService roles) {
+    public ReportProvidersController(ReportProviderRoleService roles,
+            ReportProviderRolesViewModelAssembler viewModelAssembler) {
         this.roles = roles;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     @GetMapping(path = "/report/ViewReportonbilledvisitprovider", params = {"!buttonUpdate", "!submit"})
     @RequiresPrivilege("_report")
-    public String showRoles(LoggedInInfo user, Model model) {
-        model.addAttribute("canManageProviderRoles", roles.canManage(user));
+    public String showRoles(LoggedInInfo user, Locale locale, Model model) {
+        boolean canManage = roles.canManage(user);
+        model.addAttribute("canManageProviderRoles", canManage);
+        model.addAttribute("page", viewModelAssembler.assemble(user, canManage, locale));
         return "report/reportonbilledvisitprovider";
     }
 
     @PostMapping("/report/ProviderRoleUpdate")
     @RequiresPrivilege("_report")
-    public String updateRole(@RequestParam String providerId, @RequestParam String role, LoggedInInfo user, Model model) {
-        return changeRoles(user, model, () -> roles.update(user, providerId, role));
+    public String updateRole(@RequestParam String providerId, @RequestParam String role, LoggedInInfo user,
+            Locale locale, Model model) {
+        return changeRoles(user, locale, model, () -> roles.update(user, providerId, role));
     }
 
     /** Gives each provider of the list the role that is ticked in its row. */
     @PostMapping("/report/ProviderRoleAdd")
     @RequiresPrivilege("_report")
-    public String addRoles(HttpServletRequest request, LoggedInInfo user, Model model) {
-        return changeRoles(user, model, () -> roles.add(user, ProviderRolesForm.read(request).byProvider()));
+    public String addRoles(HttpServletRequest request, LoggedInInfo user, Locale locale, Model model) {
+        return changeRoles(user, locale, model, () -> roles.add(user, ProviderRolesForm.read(request).byProvider()));
     }
 
-    private String changeRoles(LoggedInInfo user, Model model, Runnable change) {
+    private String changeRoles(LoggedInInfo user, Locale locale, Model model, Runnable change) {
         if (!roles.canManage(user)) {
             throw new SecurityException("missing required sec object (_admin.userAdmin)");
         }
@@ -59,7 +67,7 @@ public class ReportProvidersController {
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid provider role selection", invalid);
         }
-        return showRoles(user, model);
+        return showRoles(user, locale, model);
     }
 
     /** The page reads the name of the report from the address. */

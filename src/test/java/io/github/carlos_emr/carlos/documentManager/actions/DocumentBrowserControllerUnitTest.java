@@ -40,6 +40,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.documentManager.DocumentBrowserViewModelAssembler;
+import io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler;
+import io.github.carlos_emr.carlos.documentManager.MultiPageDocDisplayViewModelAssembler;
+import io.github.carlos_emr.carlos.documentManager.ShowDocumentViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /** What a request for a list of documents must say, and whose documents it may ask for. */
@@ -52,7 +55,12 @@ class DocumentBrowserControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final DocumentBrowserViewModelAssembler browser = mock(DocumentBrowserViewModelAssembler.class);
-    private final DocumentBrowserController controller = new DocumentBrowserController(rights, browser);
+    private final DocumentReportViewModelAssembler reportAssembler = mock(DocumentReportViewModelAssembler.class);
+    private final ShowDocumentViewModelAssembler showAssembler = mock(ShowDocumentViewModelAssembler.class);
+    private final MultiPageDocDisplayViewModelAssembler multiPageAssembler =
+            mock(MultiPageDocDisplayViewModelAssembler.class);
+    private final DocumentBrowserController controller = new DocumentBrowserController(
+            rights, browser, reportAssembler, showAssembler, multiPageAssembler);
     private MockHttpServletRequest sent;
 
     @BeforeEach
@@ -225,7 +233,10 @@ class DocumentBrowserControllerUnitTest {
     void shouldRefuseEveryPage_withoutTheRight() throws Exception {
         SecurityInfoManager none = mock(SecurityInfoManager.class);
         DocumentBrowserController untouched = new DocumentBrowserController(mock(SecurityInfoManager.class),
-                mock(DocumentBrowserViewModelAssembler.class));
+                mock(DocumentBrowserViewModelAssembler.class),
+                mock(DocumentReportViewModelAssembler.class),
+                mock(ShowDocumentViewModelAssembler.class),
+                mock(MultiPageDocDisplayViewModelAssembler.class));
         try (PageServletFixture pages =
                 PageServletFixture.with(none, DocumentBrowserController.class, () -> untouched)) {
             for (String page : new String[] {"ViewDocumentBrowser", "ViewDocumentReport", "ViewShowDocument",

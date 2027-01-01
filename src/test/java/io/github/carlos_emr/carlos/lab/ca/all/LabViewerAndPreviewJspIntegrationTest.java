@@ -18,7 +18,6 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -100,7 +99,14 @@ class LabViewerAndPreviewJspIntegrationTest {
     private static void assertRequisition(Document page, int lab, String rowId, String number) {
         Element button = page.expectFirst("input[title='Link to Requisition']");
         assertThat(button.val()).isEqualTo("Req# " + number);
-        assertThat(button.attr("onclick")).isEqualTo("linkreq('" + lab + "','" + rowId + "');");
+        if (button.hasAttr("data-segment-id")) {
+            assertThat(button.attr("data-on-click")).isEqualTo("lab.link-req");
+            assertThat(button.attr("data-segment-id")).isEqualTo(Integer.toString(lab));
+            assertThat(button.attr("data-req-id")).isEqualTo(rowId);
+        } else {
+            assertThat(button.attr("data-on-click")).isIn("labAjax.linkReq", "lab.legacyDisplay.linkReq");
+            assertThat(button.attr("data-url")).contains("rptid=" + lab + "&reqid=" + rowId + "&");
+        }
     }
 
     @Test
@@ -121,9 +127,8 @@ class LabViewerAndPreviewJspIntegrationTest {
     void shouldLookForTheSignedInProvidersComment_whenAnotherProvidersListIsOpen() throws Exception {
         int lab = pages.store("HL7", PLAIN);
 
-        String script = pages.preview(lab, "101").select("script").stream()
-                .flatMap(element -> element.dataNodes().stream()).map(DataNode::getWholeData).collect(joining());
-        assertThat(script.contains("labCommentProviderNo = '" + LabReportPages.PROVIDER + "';")).isTrue();
+        String settings = pages.preview(lab, "101").expectFirst("#labdoc_" + lab).attr("data-lab-ajax-settings");
+        assertThat(settings).contains("\"labCommentProviderNo\":\"" + LabReportPages.PROVIDER + "\"");
     }
 
     @Test
@@ -202,7 +207,7 @@ class LabViewerAndPreviewJspIntegrationTest {
 
         for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
             assertThat(cell(page, "Viral load", 2)).isEqualTo("5120 (BLOCKED)");
-            assertThat(page.select("a[title='Do Not Disclose Without Explicit Patient Consent']")).hasSize(1);
+            assertThat(page.select("[title='Do Not Disclose Without Explicit Patient Consent']")).hasSize(1);
             if (!"MDS".equals(type)) {
                 assertThat(cell(page, "Potassium", 2)).isEqualTo("4.1");
             }
@@ -217,7 +222,7 @@ class LabViewerAndPreviewJspIntegrationTest {
         int lab = pages.store("MEDITECH", message.replace("\rOBR|", "\rZPD|||Y\rOBR|"));
 
         for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
-            var marks = page.select("a[title='Do Not Disclose Without Explicit Patient Consent']");
+            var marks = page.select("[title='Do Not Disclose Without Explicit Patient Consent']");
             assertThat(marks.eachText()).containsExactly("(BLOCKED)");
             assertThat(marks.first().parent().text()).contains(value);
         }

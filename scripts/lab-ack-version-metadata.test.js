@@ -3,11 +3,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const index=fs.readFileSync('src/main/webapp/share/javascript/oscarMDSIndex.js','utf8');
 const jsp=fs.readFileSync('src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp','utf8');
+const labDisplayJs=fs.readFileSync('src/main/webapp/js/lab/labDisplay.js','utf8');
+assert.match(jsp,/<carlos:script src="\/js\/lab\/labDisplay\.js"/);
 function source(text,name,indent='') {const start=text.indexOf(indent+'function '+name+'(');assert.ok(start>=0);const end=text.indexOf('\n'+indent+'}\n',start);assert.ok(end>start);return text.slice(start,end+indent.length+3);}
 for (const macro of [false, true]) test((macro ? 'macro' : 'acknowledgment') + ' sends one in-place update and an empty cached-client marker', () => {
  const messages=[];
  const context=vm.createContext({document:{getElementById:()=>({elements:{segmentID:{value:'12'},labType:{value:'HL7'}}})},BroadcastChannel:class {postMessage(message){messages.push(message);}close(){}},self:{},window:{}});
- vm.runInContext(macro?source(jsp,'notifyInboxhubAfterMacro','    '):source(index,'notifyInboxhubAcknowledged'),context);
+ vm.runInContext(macro?source(labDisplayJs,'notifyInboxhubAfterMacro','    '):source(index,'notifyInboxhubAcknowledged'),context);
  const chain={affectedVersionIds:[10,11,12]};
  if(macro)context.notifyInboxhubAfterMacro('acknowledgeForm_12',3,chain);else context.notifyInboxhubAcknowledged('12','HL7',3,chain);
  assert.equal(messages.length,1);assert.deepEqual(Array.from(messages[0].retainedVersionIds),[]);

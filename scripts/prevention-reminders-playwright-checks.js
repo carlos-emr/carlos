@@ -26,12 +26,12 @@ async function workflow(s) {
   const reminders = async () => (await index.locator('.recommendations').innerText().catch(() => '')).replace(/\s+/g, ' ');
   /** The reminders once the reopened list shows the given record, so a page that did not render can't pass. */
   async function remindersListing(id) {
-    await index.locator(`.preventionProcedure[onclick*="id=${id}"]`).first().waitFor({ state: 'visible' });
+    await index.locator(`.preventionProcedure:has(button[data-url*="id=${id}"]), .preventionProcedure[onclick*="id=${id}"]`).first().waitFor({ state: 'visible' });
     return reminders();
   }
   /** Records a given vaccine of the type on the date through its form and returns the new record's id. */
   async function record(type, date) {
-    const link = index.locator(`a[onclick*="ViewAddPreventionData"][onclick*="prevention=${type}&"]`).first();
+    const link = index.locator(`a[href*="ViewAddPreventionData"][href*="prevention=${type}&"], a[onclick*="ViewAddPreventionData"][onclick*="prevention=${type}&"]`).first();
     const editor = await s.popup(index, link, 'prevention-editor');
     assert(await editor.locator('[name="prevention"]').inputValue() === type, `The list opened a form for another type than ${type}`);
     await editor.locator('[name="given"][value="given"]').check();

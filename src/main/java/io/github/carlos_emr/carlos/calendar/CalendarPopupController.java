@@ -47,8 +47,10 @@
  */
 package io.github.carlos_emr.carlos.calendar;
 
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.List;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -70,14 +72,21 @@ public class CalendarPopupController {
     @GetMapping("/calendar/oscarCalendarPopup")
     @RequiresSignIn("a calendar to pick a date from")
     public String showMonth(@RequestParam int year, @RequestParam int month,
-                            @RequestParam(defaultValue = "0") int delta, Model model) {
+                            @RequestParam(defaultValue = "0") int delta,
+                            @RequestParam(required = false) String type,
+                            @RequestParam(required = false) String openerForm,
+                            @RequestParam(required = false) String openerElement,
+                            Model model) {
         Calendar shown = new GregorianCalendar(year, month - 1, 1);
         shown.add(Calendar.MONTH, delta);
         int shownYear = shown.get(Calendar.YEAR);
         int shownMonth = shown.get(Calendar.MONTH);
-        model.addAttribute("year", shownYear);
-        model.addAttribute("month", shownMonth + 1);
-        model.addAttribute("weeks", new DateInMonthTable(shownYear, shownMonth, 1).getMonthDateGrid());
+        int[][] grid = new DateInMonthTable(shownYear, shownMonth, 1).getMonthDateGrid();
+        List<List<Integer>> weeks = grid == null ? List.of() : Arrays.stream(grid)
+                .map(row -> row == null ? List.<Integer>of() : Arrays.stream(row).boxed().toList())
+                .toList();
+        model.addAttribute("page", new CalendarPopupViewModel(
+                shownYear, shownMonth + 1, type, openerForm, openerElement, weeks));
         return "calendar/oscarCalendarPopup";
     }
 }

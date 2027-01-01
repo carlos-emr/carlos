@@ -29,17 +29,8 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canWriteProgramAdmin" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
-<c:if test="${not canWriteProgramAdmin}">
-    <c:redirect url="/securityError?type=_admin.programs"/>
-</c:if>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -47,7 +38,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Clinical Program Details</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <div class="container py-3" style="max-width: 860px;">
@@ -198,9 +189,9 @@
                 <table class="table table-sm table-striped align-middle mb-0">
                     <thead>
                     <tr>
-                        <th>Provider</th>
-                        <th style="width: 110px;">Role</th>
-                        <th style="width: 120px;" class="text-end">Action</th>
+                        <th scope="col">Provider</th>
+                        <th scope="col" style="width: 110px;">Role</th>
+                        <th scope="col" style="width: 120px;" class="text-end">Action</th>
                     </tr>
                     </thead>
                     <tbody>

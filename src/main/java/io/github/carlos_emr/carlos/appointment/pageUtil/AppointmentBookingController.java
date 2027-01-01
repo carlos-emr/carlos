@@ -40,6 +40,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentRecordService;
+import io.github.carlos_emr.carlos.appointment.web.AddAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.appointment.web.OpenProgram;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -70,14 +71,17 @@ public class AppointmentBookingController {
     private final DemographicMergeResolver merges;
     private final EventService events;
     private final WaitingListPromptLoader waitingLists;
+    private final AddAppointmentViewModelAssembler addAssembler;
 
     public AppointmentBookingController(AppointmentRecordService records, DemographicManager patients,
-            DemographicMergeResolver merges, EventService events, WaitingListPromptLoader waitingLists) {
+            DemographicMergeResolver merges, EventService events, WaitingListPromptLoader waitingLists,
+            AddAppointmentViewModelAssembler addAssembler) {
         this.records = records;
         this.patients = patients;
         this.merges = merges;
         this.events = events;
         this.waitingLists = waitingLists;
+        this.addAssembler = addAssembler;
     }
 
     @PostMapping("/appointment/AddRecord")
@@ -89,7 +93,11 @@ public class AppointmentBookingController {
         AppointmentTextBounds.Values texts = form.texts(nameOf(user, form, patient), null);
         AppointmentTextBounds.Violation refused = AppointmentTextBounds.validate(texts, null);
         if (refused != null) {
-            return AppointmentTextBounds.refuse(request, response, refused) ? "appointment/addappointment" : null;
+            if (!AppointmentTextBounds.refuse(request, response, refused)) {
+                return null;
+            }
+            model.addAttribute("page", addAssembler.assemble(user, request));
+            return "appointment/addappointment";
         }
 
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),

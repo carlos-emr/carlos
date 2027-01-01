@@ -8,14 +8,58 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp', 'utf8');
-const script = jsp.slice(jsp.indexOf('function sendAndArchive()'), jsp.indexOf('// Opens demographic attachment popup'));
+const js = fs.readFileSync('src/main/webapp/js/messenger/createMessage.js', 'utf8');
+
+function loadHandlers(form) {
+  const requests = [];
+  const clickHandlers = {};
+  let startCallback = null;
+  const context = {
+    URL,
+    window: {
+      location: { href: 'https://clinic.test/carlos/messenger/ViewCreateMessage' },
+      history: { state: null, replaceState() {} },
+    },
+    document: {
+      forms: [form],
+      getElementById: () => null,
+      getElementsByName: () => [form.message],
+      querySelectorAll: () => [],
+      createElement: () => ({ style: {}, className: '', setAttribute() {}, appendChild() {} }),
+    },
+    carlosPage: {
+      start(_name, cb) { startCallback = cb; },
+      on(event, map) {
+        if (event === 'click') Object.assign(clickHandlers, map);
+      },
+    },
+    XMLHttpRequest: function () { requests.push(this); },
+    CSS: { escape: value => value },
+  };
+  vm.createContext(context);
+  vm.runInContext(js, context);
+  assert.ok(startCallback, 'createMessage.js registers a start callback');
+  startCallback({
+    dataset: {
+      settings: JSON.stringify({
+        attachmentKey: 'FAKE-KEY',
+        answeredMessageId: 0,
+        msgEmptyMessage: 'Message is empty',
+        msgNoProvider: 'Select a recipient',
+        msgSubjectTooLong: 'Subject too long',
+        subjectMaxLength: 255,
+      }),
+    },
+  });
+  return { clickHandlers, requests };
+}
 
 test('the rendered form template carries the same encoded optional ID as the archive button, and an empty archive flag', () => {
   const field = jsp.match(/<input\b[^>]*name="archiveMessageId"[^>]*>/g);
   assert.equal(field?.length, 1);
   assert.match(field[0], /type="hidden"/);
-  assert.match(field[0], /value="\$\{carlos:forHtmlAttribute\(archiveMessageId\)\}"/);
-  assert.match(jsp, /data-message-id="\$\{carlos:forHtmlAttribute\(archiveMessageId\)\}"/);
+  assert.match(field[0], /value="\$\{carlos:forHtmlAttribute\(page\.archiveMessageId\)\}"/);
+  assert.match(jsp, /data-message-id="\$\{carlos:forHtmlAttribute\(page\.archiveMessageId\)\}"/);
   const flag = jsp.match(/<input\b[^>]*name="archiveAfterSend"[^>]*>/g);
   assert.equal(flag?.length, 1);
   assert.match(flag[0], /type="hidden"/);
@@ -23,35 +67,40 @@ test('the rendered form template carries the same encoded optional ID as the arc
 });
 
 test('the actual recipient validator permits the disabled checked control used by the server-refusal probe', () => {
-  const source = jsp.slice(jsp.indexOf('function validateCheckBoxes('), jsp.indexOf('// Send and Archive (#6042)'));
+  const source = js.slice(js.indexOf('function validateCheckBoxes('), js.indexOf('function validateFields('));
   const context = vm.createContext({});
   vm.runInContext(source, context);
-  assert.equal(context.validateCheckBoxes({ provider: { checked: true, disabled: true } }), '1');
-  assert.equal(context.validateCheckBoxes({ provider: { checked: false, disabled: true } }), '0');
+  assert.equal(context.validateCheckBoxes({ provider: { checked: true, disabled: true } }), true);
+  assert.equal(context.validateCheckBoxes({ provider: { checked: false, disabled: true } }), false);
 });
 
 test('the page no longer archives in the background before the reply is accepted', () => {
   assert.doesNotMatch(jsp, /btnDelete=archive|messenger\/(ArchiveMessages|DeleteMessage)/);
+  assert.doesNotMatch(js, /btnDelete=archive|messenger\/(ArchiveMessages|DeleteMessage)/);
   assert.doesNotMatch(jsp, /XMLHttpRequestSendnArch/);
-  assert.match(jsp, /id="sendArchive"[^>]*onclick="writeToMessage\(\); sendAndArchive\(\);"/);
+  assert.doesNotMatch(js, /XMLHttpRequestSendnArch/);
+  assert.match(jsp, /<carlos:script\s+src="\/js\/messenger\/createMessage\.js"/);
+  assert.match(jsp, /id="sendArchive"[^>]*data-on-click="messenger\.sendAndArchive"/);
 });
 
 test('the plain Send clears the archive flag, so a page restored after Send and Archive never archives on Send', () => {
-  assert.match(jsp, /<button type="submit"[^>]*onclick="writeToMessage\(\); this\.form\.archiveAfterSend\.value = '';"/);
+  assert.match(jsp, /<button type="submit"[^>]*data-on-click="messenger\.prepareSend"/);
+  const form = { archiveAfterSend: { value: '1' }, message: { value: 'FAKE reply' } };
+  const { clickHandlers } = loadHandlers(form);
+  clickHandlers['messenger.prepareSend']({ form });
+  assert.equal(form.archiveAfterSend.value, '');
 });
 
 function compose(messageId, valid = true) {
   let sent = 0;
-  const requests = [];
-  const form = { submit: () => sent++, archiveAfterSend: { value: '' } };
-  const context = {
-    document: { forms: [form], getElementById: () => ({ dataset: { messageId } }) },
-    validateFields: () => valid,
-    XMLHttpRequest: function () { requests.push(this); },
+  const form = {
+    submit: () => sent++,
+    archiveAfterSend: { value: '' },
+    message: { value: valid ? 'FAKE reply body' : '' },
+    provider: { checked: valid, disabled: true },
   };
-  vm.createContext(context);
-  vm.runInContext(script, context);
-  context.sendAndArchive();
+  const { clickHandlers, requests } = loadHandlers(form);
+  clickHandlers['messenger.sendAndArchive']({ form, dataset: { messageId } });
   return { requests, sent: () => sent, flag: () => form.archiveAfterSend.value };
 }
 

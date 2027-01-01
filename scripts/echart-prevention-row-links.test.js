@@ -42,8 +42,9 @@ function inlineSource(name) {
   return scripts[0];
 }
 
-const closeSource = inlineSource('close.jsp');
-const completionSource = inlineSource('flowsheetCompletion.jspf');
+const jsFile = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/prevention', name), 'utf8');
+const closeSource = jsFile('close.js');
+const completionSource = jsFile('flowsheetCompletion.js');
 
 test('inline scripts follow HTML tag boundaries and exclude external scripts', () => {
   const source = '<script src="global.js"></script><div><script data-title="a > b">first();</script >'
@@ -53,14 +54,20 @@ test('inline scripts follow HTML tag boundaries and exclude external scripts', (
 
 function showResult(opener, name = 'prevention42', dataset = {}, register = () => {}, result = 'close.jsp') {
   const calls = [];
+  const starters = {};
   const self = { opener, name, close: () => calls.push('close'),
     setTimeout: (fn, delay) => { calls.push(delay); fn(); } };
+  const carlosPage = { start: (starterName, fn) => { starters[starterName] = fn; } };
   register(self);
   assert.match(page(result), /<%@ include file="flowsheetCompletion.jspf" %>/);
   if (dataset.patient) {
     vm.runInNewContext(completionSource, { self, document: { currentScript: { dataset } } });
   }
-  if (result === 'close.jsp') vm.runInNewContext(closeSource + '\ncloseWin();', { self });
+  if (result === 'close.jsp') {
+    vm.runInNewContext(closeSource, { self, carlosPage });
+    assert.equal(typeof starters['prevention.close'], 'function');
+    starters['prevention.close']();
+  }
   return calls;
 }
 

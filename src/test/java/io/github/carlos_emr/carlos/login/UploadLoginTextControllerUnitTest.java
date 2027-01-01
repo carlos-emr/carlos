@@ -434,7 +434,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
         assertThat(pages.page()).isEqualTo(PAGE);
         assertThat(pages.attribute("error")).isNull();
-        verifyNoInteractions(properties);
+        verify(properties, never()).persist(any());
     }
 
     @Test
@@ -460,7 +460,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
         assertThat(pages.page()).isEqualTo(PAGE);
         assertThat(pages.attribute("actionErrors")).asInstanceOf(LIST).hasSize(1);
-        verifyNoInteractions(properties);
+        verify(properties, never()).persist(any());
     }
 
     @ParameterizedTest
@@ -498,7 +498,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         assertThat(messages.errors()).singleElement().asString().startsWith("Choose a valid agreement duration");
         assertThat(model.get("error")).isEqualTo(true);
         assertThat(documentDir.resolve("login")).doesNotExist();
-        verifyNoInteractions(properties);
+        verify(properties, never()).persist(any());
     }
 
     @Test

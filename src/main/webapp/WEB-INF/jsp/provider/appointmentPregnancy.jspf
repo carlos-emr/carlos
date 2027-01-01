@@ -28,34 +28,8 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-
-<%@page import="io.github.carlos_emr.carlos.commn.dao.PregnancyFormsDao" %>
-<%
-//do they have an enhanced form started?
-String demographicNoStr = request.getParameter("demographicNo");
-if(demographicNoStr == null || demographicNoStr.length()==0)
-	return;
-
-int demographicNo = Integer.parseInt(demographicNoStr);
-
-int enhancedFormId = PregnancyFormsDao.getLatestFormIdByDemographicNo(demographicNo);
-
-if(enhancedFormId>0) {
-	%>|<a href="#" onClick="popupPage2('<%=request.getContextPath()%>/form/forwardshortcutname?formname=ON AR Enhanced&demographic_no=<%=demographicNo%>')">AR1</a>
-   	  |<a href="#" onClick="popupPage2('<%=request.getContextPath()%>/form/forwardshortcutname?formname=ON AR Enhanced&demographic_no=<%=demographicNo%>&pg=2')">AR2</a>
-	<%
-	return;
-}
-
-int nonEnhancedFormId = PregnancyFormsDao.getLatestAR2005FormIdByDemographicNo(demographicNo);
-if(nonEnhancedFormId > 0) {
-	%>|<a href="#" onClick="popupPage2('<%=request.getContextPath()%>/form/forwardshortcutname?formname=AR2005&demographic_no=<%=demographicNo%>')">AR1</a>
-	|<a href="#" onClick="popupPage2('<%=request.getContextPath()%>/form/forwardshortcutname?formname=AR2005&demographic_no=<%=demographicNo%>&pg=2')">AR2</a>
-	
-	<%
-	return;
-}
-
-%>
+<%-- Renders AR1/AR2 links prepared by ScheduleDayViewModelAssembler for the current appointment row. --%>
+<c:forEach items="${appt.pregnancyLinks}" var="pLink">
+    |<a href="#" data-on-click="schedule.popupPage2"
+        data-url="${carlos:forHtmlAttribute(pLink.url)}"><carlos:encode value="${pLink.label}"/></a>
+</c:forEach>

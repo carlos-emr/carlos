@@ -247,7 +247,7 @@ async function selectProviderFromLastNameSearch(context, schedulePage) {
   if (!providerRequest) {
     const resultLoaded = await resultLoadedPromise;
     if (resultLoaded) {
-      await resultPage.locator('a[onclick*="selectProvider("]').first()
+      await resultPage.locator('a[onclick*="selectProvider("], a[data-on-click="provider.selectFound"]').first()
         .click({ timeout: 5000 })
         .catch(() => {});
     }

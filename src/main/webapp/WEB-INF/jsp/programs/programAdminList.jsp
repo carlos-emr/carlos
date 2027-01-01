@@ -29,20 +29,8 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canReadProgramAdmin" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="r"><c:set var="canReadProgramAdmin" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="r"><c:set var="canReadProgramAdmin" value="${true}"/></security:oscarSec>
-<c:if test="${not canReadProgramAdmin}">
-    <c:redirect url="/securityError?type=_admin.programs"/>
-</c:if>
-<c:set var="canWriteProgramAdmin" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.programs" rights="w"><c:set var="canWriteProgramAdmin" value="${true}"/></security:oscarSec>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -50,7 +38,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Clinical Programs</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -91,16 +79,16 @@
             <table class="table table-striped table-hover align-middle mb-0">
                 <thead class="table-light">
                 <tr>
-                    <th>Program</th>
+                    <th scope="col">Program</th>
                     <c:if test="${multisiteEnabled}">
-                        <th>Site</th>
+                        <th scope="col">Site</th>
                     </c:if>
-                    <th style="width: 120px;">Enrolled / Cap</th>
-                    <th style="width: 100px;">Waitlist</th>
-                    <th style="width: 115px;">Privacy</th>
-                    <th style="width: 95px;">Status</th>
+                    <th scope="col" style="width: 120px;">Enrolled / Cap</th>
+                    <th scope="col" style="width: 100px;">Waitlist</th>
+                    <th scope="col" style="width: 115px;">Privacy</th>
+                    <th scope="col" style="width: 95px;">Status</th>
                     <c:if test="${canWriteProgramAdmin}">
-                        <th style="width: 210px;" class="text-end">Actions</th>
+                        <th scope="col" style="width: 210px;" class="text-end">Actions</th>
                     </c:if>
                 </tr>
                 </thead>
@@ -138,7 +126,7 @@
                                 <td>
                                     ${carlos:forHtml(enrolledDisplay[prog.id] != null ? enrolledDisplay[prog.id] : '0')}
                                     <c:choose>
-                                        <c:when test="${not empty prog.capacity}"> / ${prog.capacity}</c:when>
+                                        <c:when test="${not empty prog.capacity}"> / <carlos:encode value="${prog.capacity}"/></c:when>
                                         <c:otherwise> / &infin;</c:otherwise>
                                     </c:choose>
                                 </td>
@@ -175,7 +163,7 @@
                                 <c:if test="${canWriteProgramAdmin}">
                                     <td class="text-end text-nowrap">
                                         <a class="btn btn-outline-primary btn-sm"
-                                           href="${pageContext.request.contextPath}/programs/ProgramAdminEdit?id=${carlos:forHtmlAttribute(prog.id)}">
+                                           href="${pageContext.request.contextPath}/programs/ProgramAdminEdit?id=${carlos:forUriComponent(prog.id)}">
                                             Edit &amp; Staff
                                         </a>
                                         <c:choose>

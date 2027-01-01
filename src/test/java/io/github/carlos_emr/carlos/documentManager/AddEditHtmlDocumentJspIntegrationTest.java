@@ -62,6 +62,7 @@ class AddEditHtmlDocumentJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static final DocumentReviewService REVIEWS = mock(DocumentReviewService.class);
+    private static AddEditHtmlViewModelAssembler ASSEMBLER;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -73,6 +74,8 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 .thenReturn(new DocumentReviewService.Baseline("FAKE-html-content-rev-52", "FAKE-html-metadata-rev-52"));
         when(REVIEWS.baseline(any(), eq(SOURCE_UNAVAILABLE)))
                 .thenReturn(new DocumentReviewService.Baseline("", "FAKE-html-metadata-rev-53"));
+        CtlDocClassDao docClasses = mock(CtlDocClassDao.class);
+        ASSEMBLER = new AddEditHtmlViewModelAssembler(docClasses, REVIEWS);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x")
@@ -80,7 +83,7 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 .bean(DocumentDao.class, documents)
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(CtlDocTypeDao.class, mock(CtlDocTypeDao.class))
-                .bean(CtlDocClassDao.class, mock(CtlDocClassDao.class))
+                .bean(CtlDocClassDao.class, docClasses)
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .start();
     }
@@ -96,7 +99,12 @@ class AddEditHtmlDocumentJspIntegrationTest {
     void shouldPostTheStoredRevisions_whenTheEditorOpensAnHtmlDocument() throws Exception {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .parameter("editDocumentNo", String.valueOf(READABLE))
-                .render(AddEditHtmlDocumentJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(READABLE), "", "", null, null, null, null, null));
+                })
                 .assertOk();
 
         Element form = editorForm(page, "updateHtmlDocument");
@@ -105,10 +113,10 @@ class AddEditHtmlDocumentJspIntegrationTest {
         assertThat(form.selectFirst("input[name=documentNo]").val()).isEqualTo(String.valueOf(READABLE));
         assertThat(form.selectFirst("textarea[name=html]").text()).isEqualTo("<p>FAKE html 52</p>");
         assertThat(reviewedButton(form).hasAttr("disabled")).isFalse();
-        // reviewed() sets review intent only for a submit that validates, and clears it otherwise.
-        assertThat(page.body())
-                .contains("if (submitUpload(thisForm) && thisForm.reportValidity()) {")
-                .contains("thisForm.reviewDoc.value = false;");
+        String script = java.nio.file.Files.readString(Path.of("src/main/webapp/js/documentManager/addedithtmldocument.js"));
+        assertThat(script)
+                .contains("if (submitUpload(form) && form.reportValidity()) {")
+                .contains("form.reviewDoc.value = false;");
         verify(REVIEWS).baseline(any(), eq(READABLE));
     }
 
@@ -116,7 +124,12 @@ class AddEditHtmlDocumentJspIntegrationTest {
     void shouldDisableReviewed_whenTheStoredSourceCannotBeRead() throws Exception {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .parameter("editDocumentNo", String.valueOf(SOURCE_UNAVAILABLE))
-                .render(AddEditHtmlDocumentJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(SOURCE_UNAVAILABLE), "", "", null, null, null, null, null));
+                })
                 .assertOk();
 
         Element form = editorForm(page, "updateHtmlDocument");
@@ -142,9 +155,13 @@ class AddEditHtmlDocumentJspIntegrationTest {
                     // What AddEditHtmlController sets when the description is missing.
                     Hashtable<String, String> errors = new Hashtable<>();
                     errors.put("descmissing", "dms.error.descriptionInvalid");
+                    AddEditDocument2Form retry = submittedForm();
                     request.setAttribute("linkhtmlerrors", errors);
-                    request.setAttribute("completedForm", submittedForm());
+                    request.setAttribute("completedForm", retry);
                     request.setAttribute("editDocumentNo", String.valueOf(RETRIED));
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(RETRIED), "", "", retry, null, errors, postedContent, postedMetadata));
                 })
                 .assertOk();
 
@@ -166,7 +183,12 @@ class AddEditHtmlDocumentJspIntegrationTest {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .parameter("function", "demographic")
                 .parameter("functionid", "1001")
-                .render(AddEditHtmlDocumentJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            "", "demographic", "1001", null, null, null, null, null));
+                })
                 .assertOk();
 
         // No document number, so no baseline: the page would fail parsing one if it asked.
@@ -195,12 +217,16 @@ class AddEditHtmlDocumentJspIntegrationTest {
                     request.setAttribute("linkhtmlerrors", errors);
                     request.setAttribute("completedForm", completed);
                     request.setAttribute("editDocumentNo", "");
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            "", "demographic", "1001", completed, null, errors, "", ""));
                 })
                 .assertOk();
 
-        assertThat(page.body())
+        String script = java.nio.file.Files.readString(Path.of("src/main/webapp/js/documentManager/addedithtmldocument.js"));
+        assertThat(script)
                 .contains("if (newOpt === null) {")
-                .contains("if (newOpt !== \"\") {");
+                .contains("if (newOpt !== '') {");
         Element form = editorForm(page, "addHtmlDocument");
         assertThat(form.select("input[type=button][value=Reviewed]")).isEmpty();
         assertThat(only(form, "#docType option[selected]").val()).isEqualTo("FAKE Unsaved Type");

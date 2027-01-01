@@ -1,6 +1,10 @@
 <%--
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
 
     What the addresses of the classic Edit Appointment form that write
     (appointment/UpdateRecord, DeleteRecord, CutRecord) and the group page
@@ -20,20 +24,23 @@
     The page echoes nothing else the refused form posted.
 
     @since 2026-11-12
---%><%@ page contentType="text/html;charset=UTF-8" %>
+--%><%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/appointment/appointmentEditConflict.js" defer="defer"/>
     <title><fmt:message key="appointment.editConflict.title"/></title>
 </head>
 <body class="p-4">
-<div class="alert alert-danger" role="alert" id="appointmentEditConflict">
+<div class="alert alert-danger" role="alert" id="appointmentEditConflict" data-start="appointment.editConflict">
     <h5 class="alert-heading"><fmt:message key="appointment.editConflict.title"/></h5>
     <p><fmt:message key="appointment.editConflict.message"/></p>
     <p class="mb-0"><fmt:message key="appointment.editConflict.instructions"/></p>
@@ -48,12 +55,8 @@
         <fmt:message key="appointment.editConflict.btnReopen"/>
     </a>
 </c:if>
-<button type="button" class="btn btn-secondary" onclick="if (window.opener) { window.close(); } else { history.back(); }">
+<button type="button" class="btn btn-secondary" data-on-click="appointment.closeOrBack">
     <fmt:message key="global.btnClose"/>
 </button>
-<script>
-    // Show the current appointment on the day sheet behind this popup; the popup stays open so the refusal is read.
-    try { if (window.opener && typeof window.opener.refresh === 'function') { window.opener.refresh(); } } catch (e) { /* opener closed or cross-origin */ }
-</script>
 </body>
 </html>

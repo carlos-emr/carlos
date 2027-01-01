@@ -303,6 +303,10 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
                     return new io.github.carlos_emr.carlos.documentManager.DocumentReviewService(documentBean,
                         extraReviewers, links, security, transactionManager);
                 }
+                if (type == io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class
+                        || type == io.github.carlos_emr.carlos.documentManager.EditDocumentViewModelAssembler.class) {
+                    return mock(type);
+                }
                 return applicationContext.getBean(type);
             });
             AddEditDocumentController action = newController(AddEditDocumentController.class);

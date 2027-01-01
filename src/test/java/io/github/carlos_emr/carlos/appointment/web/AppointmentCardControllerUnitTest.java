@@ -35,6 +35,7 @@ import javax.imageio.ImageIO;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentCardSaveService;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -61,12 +62,14 @@ class AppointmentCardControllerUnitTest {
 
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final AppointmentCardViewModelAssembler cardAssembler = mock(AppointmentCardViewModelAssembler.class);
+    private final AppointmentCardSaveService cardSaveService = mock(AppointmentCardSaveService.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final Appointment appointment = new Appointment();
     private final AppointmentCardViewModel cardPage = new AppointmentCardViewModel(
             false, "Dr. FAKE Name", "Family", "1 Example St", "Toronto", "ON", "M5V 1A1",
             "416-555-0100", "416-555-0101", "FAKE Patient", "Mon, 15 Mar 2027", "10:00 AM");
     private final AppointmentReceiptViewModel receiptPage = new AppointmentReceiptViewModel("FAKE Printer", true, "11");
+    private final AppointmentAddPrintViewModel printPage = new AppointmentAddPrintViewModel(true, "999998", "2027-03-15");
     private PageServletFixture pages;
 
     @BeforeEach
@@ -75,8 +78,9 @@ class AppointmentCardControllerUnitTest {
         when(appointments.find(11)).thenReturn(appointment);
         when(cardAssembler.assemble(appointment)).thenReturn(cardPage);
         when(cardAssembler.assembleReceipt("999998", "11")).thenReturn(receiptPage);
+        when(cardSaveService.addAndPrint(any(), any())).thenReturn(printPage);
         pages = PageServletFixture.with(rights, AppointmentCardController.class,
-                () -> new AppointmentCardController(appointments, cardAssembler));
+                () -> new AppointmentCardController(appointments, cardAssembler, cardSaveService));
     }
 
     @AfterEach

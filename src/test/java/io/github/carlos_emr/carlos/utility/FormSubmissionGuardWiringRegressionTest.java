@@ -54,8 +54,6 @@ class FormSubmissionGuardWiringRegressionTest {
 
     @ParameterizedTest(name = "{0} renders a {1} token")
     @CsvSource({
-            "appointment/addappointment.jsp, APPOINTMENT_ADD",
-            "appointment/appointmentgrouprecords.jsp, APPOINTMENT_GROUP",
             "demographic/add.jsp, DEMOGRAPHIC_ADD",
             "admin/provideraddarecordhtm.jsp, PROVIDER_ADD",
             "encounter/oscarConsultationRequest/config/AddService.jsp, CONSULTATION_SERVICE_ADD",
@@ -68,6 +66,23 @@ class FormSubmissionGuardWiringRegressionTest {
 
         assertThat(page).contains("name=\"<%= FormSubmissionGuard.PARAMETER %>\"");
         assertThat(page).contains("FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope." + scope);
+    }
+
+    @ParameterizedTest(name = "{0} renders a {1} token from {2}")
+    @CsvSource({
+            "appointment/addappointment.jsp, APPOINTMENT_ADD, src/main/java/io/github/carlos_emr/carlos/appointment/web/AddAppointmentViewModelAssembler.java",
+            "appointment/appointmentgrouprecords.jsp, APPOINTMENT_GROUP, src/main/java/io/github/carlos_emr/carlos/appointment/web/AppointmentGroupController.java"
+    })
+    void shouldRenderTheSubmissionToken_inEachGuardedAppointmentForm(String jsp, String scope, String source)
+            throws IOException {
+        String page = read(JSP.resolve(jsp));
+        String java = read(Path.of(source));
+
+        assertThat(page).contains("name=\"${carlos:forHtmlAttribute(page.submissionParameter)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(page.submissionToken)}\"");
+        assertThat(java).contains("FormSubmissionGuard.PARAMETER")
+                .contains("FormSubmissionGuard.Scope." + scope)
+                .contains("FormSubmissionGuard.issue(");
     }
 
     /** Only a new request carries the token: an update is guarded by its record version instead. */
@@ -114,15 +129,16 @@ class FormSubmissionGuardWiringRegressionTest {
     /** The page sends the fields of the form of an appointment again; the token of that form is not one of them. */
     @Test
     void shouldCarryNoTokenOfAnotherForm_onTheGroupAppointmentPage() throws IOException {
-        assertThat(read(JSP.resolve(Path.of("appointment", "appointmentgrouprecords.jsp"))))
+        assertThat(read(Path.of("src/main/java/io/github/carlos_emr/carlos/appointment/web/AppointmentGroupController.java")))
                 .contains("temp.equals(FormSubmissionGuard.PARAMETER)");
     }
 
     @Test
     void shouldRefreshTheScheduleOnceAndClose_afterAnAppointmentIsStored() throws IOException {
-        assertThat(read(JSP.resolve(Path.of("appointment", "refreshScheduleAndClose.jspf"))))
-                .containsSubsequence("document.addEventListener('DOMContentLoaded'", "self.opener.refresh();",
-                        "self.close();", "once: true");
+        assertThat(read(WEBAPP.resolve(Path.of("js", "appointment", "refreshScheduleAndClose.js"))))
+                .contains("self.opener.refresh();")
+                .contains("self.close();")
+                .containsSubsequence("document.addEventListener('DOMContentLoaded'", "once: true");
     }
 
     @Test

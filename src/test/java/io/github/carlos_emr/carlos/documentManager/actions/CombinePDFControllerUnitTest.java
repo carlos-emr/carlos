@@ -104,6 +104,8 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
         registerMock(org.springframework.transaction.PlatformTransactionManager.class,
                 new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
         registerMock(DocumentDao.class, documents);
+        registerMock(io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class,
+                mock(io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class));
         when(documents.findForPageMutation(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new Document());
         access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class);
         access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(

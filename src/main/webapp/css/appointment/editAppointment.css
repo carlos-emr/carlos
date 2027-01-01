@@ -1,0 +1,72 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * Modifications by CARLOS Contributors, 2026: derived from WEB-INF/jsp/appointment/editappointment.jsp.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+html {
+    overscroll-behavior: none;
+}
+
+:root *:not(h2):not(h4):not(.input-group > .btn) {
+    font-size: 12px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    line-height: 1 !important;
+}
+
+.form-wrapper {
+    display: flex;
+}
+
+* table tr td, * table {
+    border: none !important;
+}
+
+.card {
+    margin: 0 !important;
+}
+
+.card-body {
+    padding: 10px !important;
+}
+
+.ui-selectmenu-button.ui-button {
+    width: 100% !important;
+}
+
+.ui-button {
+    padding: 10px !important;
+}
+
+.ui-icon {
+    width: 12px !important;
+    height: 12px !important;
+}
+
+textarea {
+    width: 100%;
+}
+
+body, html {
+    --color: #945;
+    --size: 2rem;
+    --border: calc(var(--size) * 0.125);
+    --borderRadius: calc(var(--size) * 0.5);
+    --labelSize: calc(var(--size) * 0.75);
+    --margin: calc(var(--size) * 0.25);
+    --marginLeft: calc(var(--size) + calc(var(--size) * 0.5));
+}
+
+.time {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><circle cx='20' cy='20' r='18.5' fill='none' stroke='%23222' stroke-width='3' /><path d='M20,4 20,8 M4,20 8,20 M36,20 32,20 M20,36 20,32' stroke='%23bbb' stroke-width='1' /><circle cx='20' cy='20' r='2' fill='%23222' stroke='%23222' stroke-width='2' /></svg>");
+    background-position: var(--margin) 50%;
+    background-repeat: no-repeat;
+    background-size: var(--size) var(--size);
+    border: var(--border);
+    border-radius: var(--borderRadius);
+    color: #222;
+    font-size: var(--size);
+    padding: var(--margin) var(--margin) var(--margin) var(--marginLeft);
+    transition: backgroundImage 0.25s;
+}

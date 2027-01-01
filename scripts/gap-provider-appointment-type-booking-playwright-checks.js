@@ -131,7 +131,7 @@ async function workflow(s) {
     h.assert(await edit.locator('[name="type"]').first().inputValue() === types[0].name, 'The edit popup does not show the saved type');
     h.assert(await edit.locator('#duration').inputValue() === String(types[0].duration), 'The edit popup does not show the saved duration');
     const copied = edit.waitForEvent('close', { timeout: 20000 });
-    await edit.locator('a[onclick*="appointmentcopyrecord"]').click();
+    await edit.locator('button[data-on-click="appointmentEdit.copy"], a[onclick*="appointmentcopyrecord"]').click();
     await copied;
   });
 

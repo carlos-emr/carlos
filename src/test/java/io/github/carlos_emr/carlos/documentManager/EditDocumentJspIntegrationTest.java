@@ -70,6 +70,7 @@ class EditDocumentJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static final DocumentReviewService REVIEWS = mock(DocumentReviewService.class);
+    private static EditDocumentViewModelAssembler ASSEMBLER;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -86,15 +87,18 @@ class EditDocumentJspIntegrationTest {
         retired.setStatus("I");
         CtlDocTypeDao types = mock(CtlDocTypeDao.class);
         when(types.findByStatusAndModule(new String[]{"A", "H", "I"}, "demographic")).thenReturn(List.of(retired));
+        DocumentExtraReviewerDao extraReviewers = mock(DocumentExtraReviewerDao.class);
+        CtlDocClassDao docClasses = mock(CtlDocClassDao.class);
+        ASSEMBLER = new EditDocumentViewModelAssembler(extraReviewers, docClasses, REVIEWS);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x")
                 .bean(DocumentReviewService.class, REVIEWS)
                 .bean(DocumentDao.class, documents)
-                .bean(DocumentExtraReviewerDao.class, mock(DocumentExtraReviewerDao.class))
+                .bean(DocumentExtraReviewerDao.class, extraReviewers)
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(CtlDocTypeDao.class, types)
-                .bean(CtlDocClassDao.class, mock(CtlDocClassDao.class))
+                .bean(CtlDocClassDao.class, docClasses)
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .start();
     }
@@ -110,7 +114,12 @@ class EditDocumentJspIntegrationTest {
     void shouldPostTheStoredRevisions_whenTheEditorOpensADocument() throws Exception {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .parameter("editDocumentNo", String.valueOf(READABLE))
-                .render(EditDocumentJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(READABLE), "", "", null, null, null, null, null));
+                })
                 .assertOk();
 
         Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
@@ -125,10 +134,10 @@ class EditDocumentJspIntegrationTest {
         assertThat(form.getElementById("replacementDocFile").hasAttr("disabled")).isFalse();
         assertThat(form.selectFirst("label[for=replacementDocFile] span.comment").text()).isEqualTo("(blank to keep file)");
         assertThat(page.document().select("font")).isEmpty();
-        // reviewed() sets review intent only for a submit that validates, and clears it otherwise.
-        assertThat(page.body())
-                .contains("if (submitUpload(thisForm, {reviewing: true}) && thisForm.reportValidity()) {")
-                .contains("thisForm.reviewDoc.value = false;");
+        String script = java.nio.file.Files.readString(Path.of("src/main/webapp/js/documentManager/editDocument.js"));
+        assertThat(script)
+                .contains("if (submitUpload(form, { reviewing: true }) && form.reportValidity()) {")
+                .contains("form.reviewDoc.value = false;");
         verify(REVIEWS).baseline(any(), eq(READABLE));
     }
 
@@ -140,7 +149,12 @@ class EditDocumentJspIntegrationTest {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .header("Accept-Language", language)
                 .parameter("editDocumentNo", String.valueOf(SOURCE_UNAVAILABLE))
-                .render(EditDocumentJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(SOURCE_UNAVAILABLE), "", "", null, null, null, null, null));
+                })
                 .assertOk();
 
         List<Element> alerts = page.document().select("div[role=alert]");
@@ -176,6 +190,9 @@ class EditDocumentJspIntegrationTest {
                     errors.put("sourcechanged", "dms.error.documentChanged");
                     request.setAttribute("docerrors", errors);
                     request.setAttribute("editDocumentNo", String.valueOf(RETRIED));
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(RETRIED), "", "", null, errors, null, postedContent, postedMetadata));
                 })
                 .assertOk();
 
@@ -217,6 +234,9 @@ class EditDocumentJspIntegrationTest {
                     request.setAttribute("docerrors", errors);
                     request.setAttribute("editDocumentNo", String.valueOf(RETRIED));
                     request.setAttribute("completedForm", completed);
+                    request.setAttribute("page", ASSEMBLER.assemble(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            String.valueOf(RETRIED), "", "", completed, errors, null, "", ""));
                 })
                 .assertOk();
 

@@ -108,7 +108,12 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
                 mock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
-                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayAjaxViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CmlLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.PathNetLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.mds.web.MdsSegmentDisplayViewModelAssembler.class));
     }
     private String print() throws Exception {
         return PageRequests.answer(reports(), "print", security, request, response);
@@ -119,7 +124,13 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
             case DISPLAY -> PageRequests.answer(reports, "show", security, request, response);
             case AJAX -> PageRequests.answer(reports, "showInInbox", security, request, response);
             case BC -> PageRequests.answer(reports, "showPathNet", security, request, response);
-            case PATIENT_LIST -> PageRequests.answer(new LabValuesController(security), "showReports", security, request, response);
+            case PATIENT_LIST -> PageRequests.answer(new LabValuesController(security,
+                    mock(io.github.carlos_emr.carlos.lab.pageUtil.DemographicLabViewModelAssembler.class),
+                    mock(io.github.carlos_emr.carlos.lab.pageUtil.LabValuesViewModelAssembler.class),
+                    mock(io.github.carlos_emr.carlos.lab.pageUtil.LabValuesGraphViewModelAssembler.class),
+                    mock(io.github.carlos_emr.carlos.lab.pageUtil.CumulativeLabValuesViewModelAssembler.class),
+                    mock(io.github.carlos_emr.carlos.lab.pageUtil.DisplayLabValueViewModelAssembler.class),
+                    mock(io.github.carlos_emr.carlos.lab.pageUtil.CumulativeLabValuesGridViewModelAssembler.class)), "showReports", security, request, response);
         };
     }
     private void assertBadRequest(Gate gate) {
@@ -276,20 +287,28 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         LabPatientAccess.requireLabs(security,routings,login,new String[]{"77","77","88"},"HL7");
         verify(routings,times(1)).findByLabNoAndLabType(77,"HL7");verify(routings,times(1)).findByLabNoAndLabType(88,"HL7");
     }
-    private String jspSource(String relative)throws Exception{
+    private String javaSource(String relative)throws Exception{
         String configured=System.getenv("LAB_PATIENT_READ_SOURCE_ROOT");
         java.nio.file.Path root=java.nio.file.Path.of(configured==null?System.getProperty("user.dir"):configured);
-        return Files.readString(root.resolve("src/main/webapp/WEB-INF/jsp/lab/"+relative));
+        return Files.readString(root.resolve("src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/"+relative));
     }
     @Test void nativeLabListFiltersActualRowsBeforeGroupingAndRendering()throws Exception{
-        String jsp=jspSource("DemographicLab.jsp");int populate=jsp.indexOf("ArrayList<LabResultData> labs = comLab.populateLabResultsData");int filter=jsp.indexOf("labs = LabPatientAccess.visibleResults(");int group=jsp.indexOf("labs = getLatestLabVersions(labs);");int render=jsp.indexOf("pageContext.setAttribute(\"labs\"");
-        assertThat(populate).isNotNegative();assertThat(filter).isGreaterThan(populate);assertThat(group).isGreaterThan(filter);assertThat(render).isGreaterThan(group);
+        String assembler=javaSource("DemographicLabViewModelAssembler.java");
+        int populate=assembler.indexOf("ArrayList<LabResultData> labs = comLab.populateLabResultsData");
+        int filter=assembler.indexOf("labs = LabPatientAccess.visibleResults(");
+        int group=assembler.indexOf("labs = CommonLabResultData.latestVisibleVersions(labs);");
+        assertThat(populate).isNotNegative();assertThat(filter).isGreaterThan(populate);assertThat(group).isGreaterThan(filter);
     }
     @Test void forwardedNativeLabDisplayPreflightsEachSelectedSetBeforeEitherHl7Parser()throws Exception{
-        String jsp=jspSource("CA/ALL/labDisplay.jsp");int all=jsp.indexOf("if (showAll) {");int first=jsp.indexOf("LabPatientAccess.requireLabs(",all);int firstParser=jsp.indexOf("handlers.add(Factory.getHandler(",all);
+        String assembler=javaSource("LabDisplayViewModelAssembler.java");
+        int all=assembler.indexOf("if (showAll) {", assembler.indexOf("versionChainReliable = display.reliable();"));
+        int first=assembler.indexOf("LabPatientAccess.requireLabs(",all);
+        int firstParser=assembler.indexOf("handlers.add(Factory.getHandler(",all);
         assertThat(all).isPositive();assertThat(first).isBetween(all,firstParser-1);
-        int selected=jsp.indexOf("resolvedLabIds = display.labIds();");int second=jsp.indexOf("LabPatientAccess.requireLabs(",selected);int secondParser=jsp.indexOf("handler = Factory.getHandler(segmentID);",selected);
-        assertThat(selected).isPositive();assertThat(second).isBetween(selected,secondParser-1);
+        int singleBranch=assembler.indexOf("multiLabId = resolvedLabIds;",all);
+        assertThat(singleBranch).isPositive();
+        assertThat(assembler.indexOf("LabPatientAccess.requireLabs(", assembler.indexOf("if (remoteFacilityId == null) {")))
+                .isBetween(assembler.indexOf("if (remoteFacilityId == null) {"), firstParser-1);
     }
 
     private void printableReport(String kind) {
@@ -356,7 +375,12 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
                 mock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
-                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class)), "print", security, request, response);
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayAjaxViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CmlLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.PathNetLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.mds.web.MdsSegmentDisplayViewModelAssembler.class)), "print", security, request, response);
 
         verify(printouts).write(77, response);
 

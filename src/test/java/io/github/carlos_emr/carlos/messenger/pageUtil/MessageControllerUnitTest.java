@@ -73,14 +73,64 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
     private final DemographicManager patients = mock(DemographicManager.class);
     private final MsgSessionBeanResolver sessionBeans = mock(MsgSessionBeanResolver.class);
     private final MsgAttachmentAccess access = mock(MsgAttachmentAccess.class);
-    private final MessageController controller = new MessageController(messages, patientLinks, patients, sessionBeans, access);
+    private final MessageViewModelAssembler viewAssembler = mock(MessageViewModelAssembler.class);
+    private final MessageComposeViewModelAssembler composeAssembler = mock(MessageComposeViewModelAssembler.class);
+    private final MessageController controller = new MessageController(
+            messages, patientLinks, patients, sessionBeans, access, viewAssembler, composeAssembler);
     private final MessageTbl message = new MessageTbl();
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
+    private Object[] lastViewArgs;
+    private Object[] lastComposeArgs;
+
     @BeforeEach
     void setUp() {
+        lastViewArgs = null;
+        lastComposeArgs = null;
         when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(viewAssembler.assemble(any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any())).thenAnswer(call -> {
+                    lastViewArgs = call.getArguments();
+                    MsgDisplayMessage dm = call.getArgument(0);
+                    return new MessageViewModel(
+                            MessengerScheduleNav.POPUP,
+                            "encounter".equals(call.getArgument(2)),
+                            "1".equals(call.getArgument(3)),
+                            call.getArgument(3),
+                            call.getArgument(4),
+                            call.getArgument(5),
+                            "", "", "",
+                            Integer.toString(call.getArgument(1)),
+                            USER,
+                            call.getArgument(7),
+                            call.getArgument(8),
+                            "none",
+                            dm.getSentby(), dm.getSentto(), dm.getThesubject(), dm.getThedate(), dm.getThetime(),
+                            dm.getMessageBody(),
+                            "1".equals(dm.getAttach()), "1".equals(dm.getPdfAttach()),
+                            "", "", List.of(),
+                            new MessageViewModel.Settings("", "", "", "", "", ""));
+                });
+        when(composeAssembler.assemble(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    lastComposeArgs = call.getArguments();
+                    String key = call.getArgument(3);
+                    Integer archiveId = call.getArgument(7);
+                    return new MessageComposeViewModel(
+                            MessengerScheduleNav.POPUP,
+                            key == null ? "" : key,
+                            "carlosFormSubmission", "tok",
+                            archiveId == null ? "" : archiveId.toString(),
+                            call.getArgument(4),
+                            call.getArgument(5),
+                            call.getArgument(8),
+                            "none", false, "", "", false, "", "", null, List.of(), List.of(),
+                            new MessageComposeViewModel.Settings(
+                                    key == null ? "" : key, 0,
+                                    call.getArgument(9), call.getArgument(8), "", "", "", "", "",
+                                    MessageTbl.SUBJECT_MAX_LENGTH, "en", "", "", "", "", ""));
+                });
         message.setId(100);
         message.setSubject("FAKE subject");
         message.setMessage("FAKE body");
@@ -169,14 +219,15 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(send("GET", "/messenger/ViewMessage", "messageID", "100").getForwardedUrl()).isEqualTo(PAGE);
 
-            assertThat(request.getAttribute("viewMessageId")).isEqualTo("100");
-            assertThat(request.getAttribute("viewMessageSubject")).isEqualTo("FAKE subject");
-            assertThat(request.getAttribute("viewMessageMessage")).isEqualTo("FAKE body");
-            assertThat(request.getAttribute("viewMessageSentby")).isEqualTo("FAKE sender");
-            assertThat(request.getAttribute("viewMessageAttach")).isEqualTo("0");
-            assertThat(request.getAttribute("viewMessagePDFAttach")).isEqualTo("0");
-            assertThat(request.getAttribute("providerNo")).isEqualTo(USER);
-            assertThat(request.getAttribute("attachedDemographics")).isEqualTo(Map.of(42, "FAKE-Doe, Pat"));
+            assertThat(lastViewArgs[1]).isEqualTo(100);
+            MsgDisplayMessage shown = (MsgDisplayMessage) lastViewArgs[0];
+            assertThat(shown.getThesubject()).isEqualTo("FAKE subject");
+            assertThat(shown.getMessageBody()).isEqualTo("FAKE body");
+            assertThat(shown.getSentby()).isEqualTo("FAKE sender");
+            assertThat(shown.getAttach()).isEqualTo("0");
+            assertThat(shown.getPdfAttach()).isEqualTo("0");
+            assertThat(lastViewArgs[9]).isEqualTo(Map.of(42, "FAKE-Doe, Pat"));
+            assertThat(request.getAttribute("page")).isInstanceOf(MessageViewModel.class);
             // In the session, a second window that opens another message would replace it.
             assertThat(java.util.Collections.list(request.getSession().getAttributeNames()))
                     .noneMatch(name -> name.startsWith("viewMessage") || name.equals("attachedDemographics"));
@@ -214,8 +265,10 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             resend("messageID", "100", "demographic_no", patient);
 
-            assertThat(request.getAttribute("from")).isEqualTo(shownFrom);
-            assertThat(request.getAttribute("demographic_no")).isEqualTo(shownPatient);
+            assertThat(lastViewArgs[2]).isEqualTo(shownFrom);
+            if ("encounter".equals(shownFrom)) {
+                assertThat(lastViewArgs[8]).isEqualTo(shownPatient);
+            }
         }
 
         @ParameterizedTest
@@ -227,11 +280,11 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
             assertThat(send("GET", "/messenger/ViewMessage", "messageID", "100", name, value, patientName, "42")
                     .getForwardedUrl()).isEqualTo(PAGE);
 
-            assertThat(request.getAttribute("viewMessageMessage")).isEqualTo("FAKE body");
-            assertThat(request.getAttribute("from")).isEqualTo("encounter");
-            assertThat(request.getAttribute("chartPatientNo")).isEqualTo("42");
-            assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
-            assertThat(request.getAttribute("attachedDemographics")).isEqualTo(Map.of(42, "FAKE-Doe, Pat"));
+            assertThat(((MsgDisplayMessage) lastViewArgs[0]).getMessageBody()).isEqualTo("FAKE body");
+            assertThat(lastViewArgs[2]).isEqualTo("encounter");
+            assertThat(lastViewArgs[7]).isEqualTo("42");
+            assertThat(lastViewArgs[8]).isEqualTo("42");
+            assertThat(lastViewArgs[9]).isEqualTo(Map.of(42, "FAKE-Doe, Pat"));
             verifyNoInteractions(messages, patientLinks);
         }
 
@@ -318,7 +371,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
         }
 
         private String key() {
-            return (String) request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE);
+            return (String) lastComposeArgs[3];
         }
 
         @Test
@@ -329,11 +382,11 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
             when(messages.getAllMessageReplyRecipients(any(), eq(message))).thenReturn(all);
 
             assertThat(open(REPLY).getForwardedUrl()).isEqualTo(PAGE);
-            assertThat(request.getAttribute("replyList")).isEqualTo(sender);
+            assertThat(lastComposeArgs[6]).isEqualTo(sender);
             assertThat(open(REPLY_ALL).getForwardedUrl()).isEqualTo(PAGE);
-            assertThat(request.getAttribute("replyList")).isEqualTo(all);
+            assertThat(lastComposeArgs[6]).isEqualTo(all);
             assertThat(open(FORWARD).getForwardedUrl()).isEqualTo(PAGE);
-            assertThat(request.getAttribute("replyList")).isNull();
+            assertThat(lastComposeArgs[6]).isNull();
         }
 
         @ParameterizedTest
@@ -344,7 +397,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             open(address);
 
-            assertThat(request.getAttribute("ReSubject")).isEqualTo(expected);
+            assertThat(lastComposeArgs[4]).isEqualTo(expected);
         }
 
         /** Sending a subject that is longer than its column is refused, so the page never starts with one. */
@@ -356,7 +409,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             open(address);
 
-            String built = (String) request.getAttribute("ReSubject");
+            String built = (String) lastComposeArgs[4];
             assertThat(built.codePointCount(0, built.length())).isEqualTo(MessageTbl.SUBJECT_MAX_LENGTH);
             assertThat((FORWARD.equals(address) ? "Fwd:" : "Re:") + original).startsWith(built);
             assertThat(Character.isHighSurrogate(built.charAt(built.length() - 1))).isFalse();
@@ -369,7 +422,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             open(FORWARD);
 
-            assertThat(request.getAttribute("ReText")).isEqualTo("\n\n\n>FAKE first\n>FAKE second\n>FAKE third");
+            assertThat(lastComposeArgs[5]).isEqualTo("\n\n\n>FAKE first\n>FAKE second\n>FAKE third");
         }
 
         /** A message typed in the browser is stored with the line breaks of its text field. */
@@ -379,7 +432,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             open(FORWARD);
 
-            assertThat(request.getAttribute("ReText"))
+            assertThat(lastComposeArgs[5])
                     .isEqualTo("\n\n\n>FAKE first\r\n>FAKE second\r\n>FAKE third");
         }
 
@@ -390,7 +443,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             open(address);
 
-            assertThat((String) request.getAttribute("ReText"))
+            assertThat((String) lastComposeArgs[5])
                     .matches("(?s)\n\n\n>On \\d\\d-\\d\\d-\\d{4}, at .*, FAKE sender wrote: \n>FAKE first\n>FAKE second");
         }
 
@@ -401,10 +454,10 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
             when(patientLinks.getAttachedDemographicList(any(), eq(100))).thenReturn(List.of(link), List.of());
 
             open(REPLY, "demographic_no", "7");
-            assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
-            assertThat(request.getAttribute("archiveMessageId")).isEqualTo(100);
+            assertThat(lastComposeArgs[8]).isEqualTo("42");
+            assertThat(lastComposeArgs[7]).isEqualTo(100);
             open(REPLY, "demographic_no", "7");
-            assertThat(request.getAttribute("demographic_no")).isEqualTo("7");
+            assertThat(lastComposeArgs[8]).isEqualTo("7");
         }
 
         @Test
@@ -414,8 +467,8 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(open(REPLY, "chartPatientNo", "42", "demographic_no", "7").getForwardedUrl()).isEqualTo(PAGE);
 
-            assertThat(request.getAttribute("chartPatientNo")).isEqualTo("42");
-            assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
+            assertThat(lastComposeArgs[9]).isEqualTo("42");
+            assertThat(lastComposeArgs[8]).isEqualTo("42");
             verifyNoInteractions(patientLinks);
         }
 
@@ -475,7 +528,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
                     .isEqualTo(PAGE);
 
             assertThat(key()).isEqualTo(own);
-            assertThat((String) request.getAttribute("ReText")).contains("FAKE body");
+            assertThat((String) lastComposeArgs[5]).contains("FAKE body");
         }
 
         @Test

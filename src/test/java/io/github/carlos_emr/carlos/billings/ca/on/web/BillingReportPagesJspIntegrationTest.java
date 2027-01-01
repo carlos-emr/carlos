@@ -173,7 +173,7 @@ class BillingReportPagesJspIntegrationTest {
                 .parameter("type", "end").render(request -> { }).assertOk().document();
 
         assertThat(december.selectFirst("span.title").text()).isEqualTo("2026-12");
-        assertThat(december.select("a[onclick^=typeSrvDate(2026,12,]")).hasSize(31);
+        assertThat(december.select("a[data-on-click=billing.calendarPopup.pick][data-year=2026][data-month=12]")).hasSize(31);
         assertThat(december.select("a[href]").eachAttr("href"))
                 .contains(JspRenderServer.CONTEXT_PATH + calendar + "?year=2026&month=12&delta=1&type=end");
     }

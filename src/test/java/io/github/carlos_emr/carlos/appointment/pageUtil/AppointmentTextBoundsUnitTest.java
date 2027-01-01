@@ -6,6 +6,8 @@ import java.util.Map;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.appointment.web.AddAppointmentViewModelAssembler;
+import io.github.carlos_emr.carlos.appointment.web.EditAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import java.util.HashMap;
@@ -97,8 +99,8 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
   return Stream.of(false,true).flatMap(update->Stream.of(new Object[]{"keyword",255},new Object[]{"reason",80},new Object[]{"notes",32768},new Object[]{"resources",255})
    .map(field->Arguments.of(update,field[0],field[1])));
  }
- private String execute(boolean update)throws Exception{return update?change("update"):PageRequests.answer(newController(AppointmentBookingController.class),"add",security,request,response);}
- private String change(String handler)throws Exception{return PageRequests.answer(newController(AppointmentChangeController.class),handler,security,request,response);}
+ private String execute(boolean update)throws Exception{return update?change("update"):PageRequests.answer(newController(AppointmentBookingController.class,mock(AddAppointmentViewModelAssembler.class)),"add",security,request,response);}
+ private String change(String handler)throws Exception{return PageRequests.answer(newController(AppointmentChangeController.class,mock(EditAppointmentViewModelAssembler.class)),handler,security,request,response);}
  private String unicodeValue(int codepoints){String prefix="O'Bé中文😀&amp;\"\\%41+;";return prefix+"x".repeat(codepoints-prefix.codePointCount(0,prefix.length())-1)+"Z";}
  private String stored(String field){return switch(field){case "keyword"->written.get().getName();case "reason"->written.get().getReason();case "notes"->written.get().getNotes();default->written.get().getResources();};}
  @ParameterizedTest @MethodSource("fields")

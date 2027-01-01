@@ -27,113 +27,130 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page contentType="text/html; charset=UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%--
+    Month calendar popup for picking a date into an opener window field.
+    Model: page (CalendarPopupViewModel).
+    Script: /js/calendar/carlosCalendarPopup.js.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="billing.billingCalendarPopup.title"/></title>
-        <script language="JavaScript">
-            <!--
-
-            function typeInDate(year1, month1, day1) {
-                self.close();
-                opener.document.serviceform.xml_vdate.value = year1 + "-" + month1 + "-" + day1;
-
-
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/calendar/carlosCalendarPopup.js" defer="defer"/>
+        <style>
+            body.carlos-calendar-popup {
+                background-color: ivory;
             }
-
-            function typeSrvDate(year1, month1, day1) {
-                self.close();
-                opener.document.serviceform.xml_appointment_date.value = year1 + "-" + month1 + "-" + day1;
-
+            .carlos-calendar-bar {
+                background-color: #ffd7c4;
+                text-align: center;
             }
-
-            // Writes the picked day into the opener's field: the named form's element, or else the first field with
-            // that name.
-            function typeCaisiDate(form_name, element_name, year1, month1, day1) {
-                var doc = opener && !opener.closed ? opener.document : null;
-                var form = doc ? doc.forms.namedItem(form_name) : null;
-                var field = form ? form.elements.namedItem(element_name) : null;
-                if (!field && doc) {
-                    field = doc.getElementsByName(element_name)[0] || null;
-                }
-                if (field) {
-                    field.value = year1 + "-" + month1 + "-" + day1;
-                }
-                self.close();
+            .carlos-calendar-grid {
+                width: 100%;
+                background-color: silver;
+                border-collapse: separate;
+                border-spacing: 0;
             }
-
-            //-->
-        </script>
+            .carlos-calendar-grid th {
+                width: 12.5%;
+                background-color: #f0f0f0;
+                font-family: Verdana, Arial, Helvetica, sans-serif;
+                font-size: 0.85em;
+                text-align: center;
+                padding: 2px;
+            }
+            .carlos-calendar-grid th.carlos-calendar-sun {
+                color: red;
+            }
+            .carlos-calendar-grid th.carlos-calendar-sat {
+                color: green;
+            }
+            .carlos-calendar-grid td {
+                padding: 2px;
+                text-align: center;
+            }
+            .carlos-calendar-day {
+                background-color: #fbecf3;
+            }
+            .carlos-calendar-arrow {
+                width: 10px;
+                height: 9px;
+                border: 0;
+                vertical-align: middle;
+            }
+        </style>
     </head>
-    <body bgcolor="ivory" onLoad="setfocus()">
-    <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
-        <tr>
-            <td BGCOLOR="#FFD7C4" width="50%" align="center"><a
-                    href="${pageContext.request.contextPath}/calendar/oscarCalendarPopup?year=${year}&month=${month}&delta=-1&type=${carlos:forUriComponent(param.type)}&openerForm=${carlos:forUriComponent(param.openerForm)}&openerElement=${carlos:forUriComponent(param.openerElement)}">
-                &nbsp;&nbsp;<img src="${pageContext.request.contextPath}/images/previous.gif" WIDTH="10" HEIGHT="9"
-                                 BORDER="0" ALT="View Last Month" vspace="2"> <fmt:message key="billing.billingCalendarPopup.btnLast"/>&nbsp;&nbsp; </a> <b><span
-                    CLASS=title>${year}-${month}</span></b> <a
-                    href="${pageContext.request.contextPath}/calendar/oscarCalendarPopup?year=${year}&month=${month}&delta=1&type=${carlos:forUriComponent(param.type)}&openerForm=${carlos:forUriComponent(param.openerForm)}&openerElement=${carlos:forUriComponent(param.openerElement)}">
-                &nbsp;&nbsp;<fmt:message key="billing.billingCalendarPopup.btnNext"/>
-                <img src="${pageContext.request.contextPath}/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
-                     ALT="View Next Month" vspace="2">&nbsp;&nbsp;</a></td>
-        </TR>
-    </table>
-    <p>
-    <table width="100%" border="1" cellspacing="0" cellpadding="2"
-           bgcolor="silver">
-        <tr bgcolor="#FOFOFO" align="center">
-            <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"
-                                    color="red"><fmt:message key="billing.billingCalendarPopup.msgSun"/></font></td>
-            <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"><fmt:message key="billing.billingCalendarPopup.msgMon"/></font></td>
-            <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"><fmt:message key="billing.billingCalendarPopup.msgTue"/></font></td>
-            <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"><fmt:message key="billing.billingCalendarPopup.msgWed"/></font></td>
-            <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"><fmt:message key="billing.billingCalendarPopup.msgThu"/></font></td>
-            <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"><fmt:message key="billing.billingCalendarPopup.msgFri"/></font></td>
-            <td width="12.5%"><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"
-                                    color="green"><fmt:message key="billing.billingCalendarPopup.msgSat"/></font></td>
-        </tr>
-
-        <c:forEach var="week" items="${weeks}">
+    <body class="carlos-calendar-popup">
+    <div data-start="calendar.popup"
+         data-type="${carlos:forHtmlAttribute(page.type)}"
+         data-opener-form="${carlos:forHtmlAttribute(page.openerForm)}"
+         data-opener-element="${carlos:forHtmlAttribute(page.openerElement)}"
+         data-year="${carlos:forHtmlAttribute(page.year)}"
+         data-month="${carlos:forHtmlAttribute(page.month)}">
+        <table class="cell-spacing-0 cell-padding-0" style="border:0; width:100%" role="presentation">
             <tr>
-                <c:forEach var="day" items="${week}">
-                    <c:choose>
-                        <c:when test="${day == 0}"><td></td></c:when>
-                        <c:when test="${param.type eq 'admission'}">
-                            <td align="center" bgcolor='#FBECF3'><a href="#"
-                                    onClick="typeInDate(${year},${month},${day})">${day}</a></td>
-                        </c:when>
-                        <c:when test="${param.type eq 'caisi'}">
-                            <td align="center" bgcolor='#FBECF3'><a href="#"
-                                    onClick="typeCaisiDate('${carlos:forJavaScriptAttribute(param.openerForm)}','${carlos:forJavaScriptAttribute(param.openerElement)}',${year},${month},${day})">${day}</a></td>
-                        </c:when>
-                        <c:otherwise>
-                            <td align="center" bgcolor='#FBECF3'><a href="#"
-                                    onClick="typeSrvDate(${year},${month},${day})">${day}</a></td>
-                        </c:otherwise>
-                    </c:choose>
-                </c:forEach>
+                <td class="carlos-calendar-bar"><a
+                        href="${pageContext.request.contextPath}/calendar/oscarCalendarPopup?year=${carlos:forUriComponent(page.year)}&amp;month=${carlos:forUriComponent(page.month)}&amp;delta=-1&amp;type=${carlos:forUriComponent(page.type)}&amp;openerForm=${carlos:forUriComponent(page.openerForm)}&amp;openerElement=${carlos:forUriComponent(page.openerElement)}">
+                    &nbsp;&nbsp;<img src="${pageContext.request.contextPath}/images/previous.gif" class="carlos-calendar-arrow"
+                                     alt="View Last Month"> <fmt:message key="billing.billingCalendarPopup.btnLast"/>&nbsp;&nbsp; </a> <b><span
+                        class="title"><carlos:encode value="${page.year}"/>-<carlos:encode value="${page.month}"/></span></b> <a
+                        href="${pageContext.request.contextPath}/calendar/oscarCalendarPopup?year=${carlos:forUriComponent(page.year)}&amp;month=${carlos:forUriComponent(page.month)}&amp;delta=1&amp;type=${carlos:forUriComponent(page.type)}&amp;openerForm=${carlos:forUriComponent(page.openerForm)}&amp;openerElement=${carlos:forUriComponent(page.openerElement)}">
+                    &nbsp;&nbsp;<fmt:message key="billing.billingCalendarPopup.btnNext"/>
+                    <img src="${pageContext.request.contextPath}/images/next.gif" class="carlos-calendar-arrow"
+                         alt="View Next Month">&nbsp;&nbsp;</a></td>
             </tr>
-        </c:forEach>
-    </table>
-    <table width="100%" border="0" cellspacing="0" cellpadding="0">
-        <tr>
-            <td>&nbsp;</td>
-        </tr>
-        <tr>
-            <td bgcolor="#FFD7C4">
-                <div align="center"><input type="button" name="Cancel"
-                                           value=" <fmt:message key="billing.billingCalendarPopup.btnExit"/> "
-                                           onClick="window.close()"></div>
-            </td>
-        </tr>
-    </table>
-
+        </table>
+        <p></p>
+        <table class="carlos-calendar-grid" border="1">
+            <thead>
+            <tr>
+                <th scope="col" class="carlos-calendar-sun"><fmt:message key="billing.billingCalendarPopup.msgSun"/></th>
+                <th scope="col"><fmt:message key="billing.billingCalendarPopup.msgMon"/></th>
+                <th scope="col"><fmt:message key="billing.billingCalendarPopup.msgTue"/></th>
+                <th scope="col"><fmt:message key="billing.billingCalendarPopup.msgWed"/></th>
+                <th scope="col"><fmt:message key="billing.billingCalendarPopup.msgThu"/></th>
+                <th scope="col"><fmt:message key="billing.billingCalendarPopup.msgFri"/></th>
+                <th scope="col" class="carlos-calendar-sat"><fmt:message key="billing.billingCalendarPopup.msgSat"/></th>
+            </tr>
+            </thead>
+            <tbody>
+            <c:forEach var="week" items="${page.weeks}">
+                <tr>
+                    <c:forEach var="day" items="${week}">
+                        <c:choose>
+                            <c:when test="${day == 0}"><td></td></c:when>
+                            <c:otherwise>
+                                <td class="carlos-calendar-day"><a href="#"
+                                        data-on-click="calendar.popup.pick"
+                                        data-day="${carlos:forHtmlAttribute(day)}"><carlos:encode value="${day}"/></a></td>
+                            </c:otherwise>
+                        </c:choose>
+                    </c:forEach>
+                </tr>
+            </c:forEach>
+            </tbody>
+        </table>
+        <table class="cell-spacing-0 cell-padding-0" style="border:0; width:100%" role="presentation">
+            <tr>
+                <td>&nbsp;</td>
+            </tr>
+            <tr>
+                <td class="carlos-calendar-bar">
+                    <div class="align-center"><button type="button" name="Cancel"
+                                                      data-on-click="close-window"> <fmt:message key="billing.billingCalendarPopup.btnExit"/> </button></div>
+                </td>
+            </tr>
+        </table>
+    </div>
     </body>
 </html>

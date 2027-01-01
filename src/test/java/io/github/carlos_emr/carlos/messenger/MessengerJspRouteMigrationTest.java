@@ -47,10 +47,18 @@ class MessengerJspRouteMigrationTest {
             Path.of("src/main/webapp/WEB-INF/jsp/messenger/attachmentFrameset.jsp");
     private static final Path GENERATE_PREVIEW =
             Path.of("src/main/webapp/WEB-INF/jsp/messenger/generatePreviewPDF.jsp");
+    private static final Path GENERATE_PREVIEW_JS =
+            Path.of("src/main/webapp/js/messenger/generatePreviewPdf.js");
+    private static final Path PREVIEW_ASSEMBLER =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/PreviewPdfViewModelAssembler.java");
     private static final Path SELF_CLOSE_AND_REFRESH_OPENER =
             Path.of("src/main/webapp/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp");
+    private static final Path SELF_CLOSE_JS =
+            Path.of("src/main/webapp/js/messenger/selfCloseAndRefreshOpener.js");
     private static final Path MESSENGER_SCHEDULE_NAV =
             Path.of("src/main/webapp/WEB-INF/jsp/messenger/messengerScheduleNav.jspf");
+    private static final Path MESSENGER_SCHEDULE_NAV_SERVICE =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MessengerScheduleNavService.java");
     private static final Path LEGACY_ADJUST_ATTACHMENTS =
             Path.of("src/main/webapp/messenger/AdjustAttachments.jsp");
     private static final List<Path> MESSENGER_EXIT_PAGES = List.of(
@@ -74,49 +82,41 @@ class MessengerJspRouteMigrationTest {
     @DisplayName("generate preview JSP should post item keys to Doc2PDF and never captured page HTML")
     void shouldPostItemKeysNotHtml_forGeneratePreviewJsp() throws Exception {
         String jsp = Files.readString(GENERATE_PREVIEW);
+        String js = Files.readString(GENERATE_PREVIEW_JS);
+        String assembler = Files.readString(PREVIEW_ASSEMBLER);
 
-        // #4133: the chooser used to load each item into a hidden frame and post its HTML as
-        // srcText. It now names items; MsgPdfAttachmentResolver owns the routes.
         assertThat(jsp)
                 .doesNotContain("<<<<<<<", "=======", ">>>>>>>")
-                .contains("<form id=\"attachForm\" action=\"${pageContext.request.contextPath}/messenger/Doc2PDF\" method=\"post\""
-                        + " onsubmit=\"return false;\">")
+                .contains("<carlos:scriptPolicy/>")
+                .contains("<form id=\"attachForm\" action=\"${pageContext.request.contextPath}/messenger/Doc2PDF\" method=\"post\" data-on-submit=\"messenger.preventSubmit\">")
                 .contains("name=\"item\" value=\"demographic\"")
                 .contains("name=\"item\" value=\"encounter\"")
-                // #5856: the current notes and CPP, offered only with every read the chart print needs.
                 .contains("name=\"item\" value=\"currentEncounter\"")
-                .contains("MsgPdfAttachmentResolver.Item.CURRENT_ENCOUNTER, demographicNoInt);")
-                .contains("<c:if test=\"${canCurrentEncounter}\">")
                 .contains("name=\"item\" value=\"prescriptions\"")
                 .contains("name=\"previewItem\"")
-                .contains("form.action = '${pageContext.request.contextPath}/messenger/PreviewChartItem';")
-                .contains("form.action = '${pageContext.request.contextPath}/messenger/Doc2PDF';")
-                // Items are offered only with the read Doc2PDF enforces, and the encounter is not
-                // even looked up without _eChart read (its existence and timestamp are chart data).
-                .contains("MsgPdfAttachmentResolver.canReadItem(")
-                .contains("isAllowedAccessToPatientRecord(loggedInInfo, demographicNoInt)")
-                .contains("encounter = canEncounter")
-                .contains("? new MsgPdfAttachmentResolver(eChartDao).resolve(MsgPdfAttachmentResolver.Item.ENCOUNTER,")
-                .contains(": java.util.Optional.empty();")
-                .contains("<c:if test=\"${canDemographic}\">")
-                .contains("<c:if test=\"${canPrescriptions}\">")
-                .contains("/securityError?type=_msg")
+                .contains("<c:if test=\"${page.canDemographic}\">")
+                .contains("<c:if test=\"${page.canCurrentEncounter}\">")
+                .contains("<c:if test=\"${page.hasEncounter}\">")
+                .contains("<c:if test=\"${page.canPrescriptions}\">")
                 .contains("errorPage=\"/WEB-INF/jsp/error/errorpage.jsp\"")
                 .doesNotContain("srcText")
                 .doesNotContain("srcFrame.document")
                 .doesNotContain("uriArray")
                 .doesNotContain("titleArray")
                 .doesNotContain("/messenger/Doc2PDF.do")
-                .doesNotContain("/securityError.jsp?type=_msg");
-        // The patient gate runs before any patient data is loaded.
-        assertThat(jsp.indexOf("isAllowedAccessToPatientRecord("))
-                .isLessThan(jsp.indexOf("new DemographicData()"));
-        // Issue #4673: the chooser no longer replaces the login-wide encounter bean with a bare
-        // one naming this patient. The encounter item's print now loads its own requested
-        // patient, and the bare bean discarded the entry of the chart opened last in this login.
-        assertThat(jsp)
+                .doesNotContain("/securityError.jsp?type=_msg")
                 .doesNotContain("setAttribute(\"EctSessionBean\"")
                 .doesNotContain("new EctSessionBean()");
+        assertThat(js)
+                .contains("form.action = settings.previewUrl;")
+                .contains("form.action = settings.attachUrl;");
+        assertThat(assembler)
+                .contains("MsgPdfAttachmentResolver.Item.CURRENT_ENCOUNTER, demographicNo")
+                .contains("MsgPdfAttachmentResolver.canReadItem(")
+                .contains("isAllowedAccessToPatientRecord(user, demographicNo)")
+                .contains("new MsgPdfAttachmentResolver(eChartDao).resolve(")
+                .contains("ctx + \"/messenger/PreviewChartItem\"")
+                .contains("ctx + \"/messenger/Doc2PDF\"");
     }
 
     @Test
@@ -151,73 +151,71 @@ class MessengerJspRouteMigrationTest {
                 .contains("<fmt:message key=\"messenger.generatePreviewPDF.information\" var=\"informationLabel\"/>")
                 .contains("<fmt:message key=\"messenger.generatePreviewPDF.currentEncounter\" var=\"currentEncounterTitle\"/>")
                 .contains("<fmt:message key=\"messenger.generatePreviewPDF.secEncounters\"/>")
-                .contains("<html lang=\"<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.utility"
-                        + ".LocaleUtils.resolveBundleLocale(request).getLanguage()) %>\">")
+                .contains("<html lang=\"${carlos:forHtmlAttribute(page.language)}\">")
                 .doesNotContain("<%@ taglib uri=\"owasp.encoder.jakarta\" prefix=\"e\" %>")
                 .doesNotContain("pageContext.request.locale.language");
-        // The labels use the locale MsgAttachPDFController titles the stored PDFs in, set before the
-        // bundle is loaded so the fallback is English rather than the server locale.
-        assertThat(jsp.indexOf("<fmt:setLocale value=\"<%= io.github.carlos_emr.carlos.utility.LocaleUtils"
-                + ".resolveBundleLocale(request) %>\"/>"))
+        assertThat(jsp.indexOf("<fmt:setLocale value=\"${page.locale}\"/>"))
                 .as("the negotiated locale is set before the bundle")
                 .isGreaterThan(0)
                 .isLessThan(jsp.indexOf("<fmt:setBundle basename=\"oscarResources\"/>"));
     }
 
     @Test
-    @DisplayName("generate preview JSP should look the patient up only when the demographic item is offered")
+    @DisplayName("preview PDF assembler should look the patient up only when the demographic item is offered")
     void shouldGateDemographicLookup_onDemographicItem() throws Exception {
-        // getDemographic enforces _demographic read; an earlier lookup would refuse the whole page
-        // to a user allowed to attach only the encounter or prescriptions.
-        String jsp = Files.readString(GENERATE_PREVIEW);
+        String assembler = Files.readString(PREVIEW_ASSEMBLER);
 
-        assertThat(jsp).containsOnlyOnce("getDemographic(loggedInInfo, demographic_no)");
-        int gate = jsp.indexOf("if (canDemographic) {");
+        assertThat(assembler).containsOnlyOnce("getDemographic(user, canonicalNo)");
+        int gate = assembler.indexOf("if (canDemographic) {");
         assertThat(gate).as("the gate follows the privilege check")
-                .isGreaterThan(jsp.indexOf("boolean canDemographic ="));
-        // The block the gate opens, up to its closing brace at the same indentation.
-        int blockEnd = jsp.indexOf("\n    }\n", gate);
+                .isGreaterThan(assembler.indexOf("boolean canDemographic ="));
+        int blockEnd = assembler.indexOf("\n        }\n", gate);
         assertThat(blockEnd).as("the demographic gate is closed").isGreaterThan(gate);
-        assertThat(jsp.substring(gate, blockEnd))
+        assertThat(assembler.substring(gate, blockEnd))
                 .as("the lookup sits inside the demographic item's gate")
-                .contains("getDemographic(loggedInInfo, demographic_no)");
+                .contains("getDemographic(user, canonicalNo)");
     }
 
     @Test
     @DisplayName("self-close helper should always close the popup in finally")
     void selfCloseHelperShouldAlwaysClosePopup() throws Exception {
         String jsp = Files.readString(SELF_CLOSE_AND_REFRESH_OPENER);
+        String js = Files.readString(SELF_CLOSE_JS);
 
         assertThat(jsp)
+                .contains("<carlos:scriptPolicy/>")
+                .contains("<carlos:script src=\"/js/messenger/selfCloseAndRefreshOpener.js\" defer=\"defer\"/>");
+        assertThat(js)
                 .contains("try {")
-                .contains("} catch (e) {")
+                .contains("} catch {")
                 .contains("} finally {")
-                .contains("!top.opener.closed")
-                .contains("top.window.close();");
+                .contains("!popupOpener.closed")
+                .contains("(window.top || window).close();");
     }
 
     @Test
     @DisplayName("messenger exit controls should be hidden only in same-tab schedule navigation")
     void shouldHideExitControls_whenSameTabScheduleNavigation() throws Exception {
         String helper = Files.readString(MESSENGER_SCHEDULE_NAV);
+        String service = Files.readString(MESSENGER_SCHEDULE_NAV_SERVICE);
 
         assertThat(helper)
-                .contains("boolean showScheduleNav = \"1\".equals(request.getParameter(\"scheduleNav\"));")
-                .contains("Object messengerProvider = session.getAttribute(\"user\");")
-                .contains("if (messengerProvider instanceof String)")
+                .contains("page.scheduleNav.showScheduleNav")
+                .contains("/WEB-INF/jsp/provider/mainMenu.jsp");
+        assertThat(service)
                 .contains("UserProperty.resolveScheduleNavigationMode")
                 .contains("UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED")
-                .contains("boolean showMessengerExitButton = !showScheduleNav")
-                .doesNotContain("(String) session.getAttribute(\"user\")")
-                .doesNotContain("UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(messengerScheduleNavigationMode)");
+                .contains("boolean showExitButton = !UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED.equals(mode);")
+                .doesNotContain("UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(");
 
         for (Path page : MESSENGER_EXIT_PAGES) {
             String jsp = Files.readString(page);
 
             assertThat(jsp)
+                    .contains("<carlos:scriptPolicy/>")
                     .contains("<%@ include file=\"messengerScheduleNav.jspf\" %>")
-                    .contains("showMessengerExitButton")
-                    .contains("BackToCarlos()");
+                    .contains("page.scheduleNav.showExitButton")
+                    .contains("data-on-click=\"messenger.exit\"");
         }
     }
 

@@ -241,17 +241,20 @@ test('merge-record search uses the shared DOB grammar and rejects malformed inpu
   }
 });
 
-for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointment.jsp', 'EDITAPPT']]) {
+for (const [jsp, scriptName, formName] of [
+  ['addappointment.jsp', 'addAppointment.js', 'ADDAPPT'],
+  ['editappointment.jsp', 'editAppointment.js', 'EDITAPPT']
+]) {
   test(`${jsp} hands DOB searches to the picker without logging terms`, () => {
-    const source = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/appointment', jsp), 'utf8');
+    const source = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/appointment', scriptName), 'utf8');
     const start = source.indexOf('function parseSearch() {');
-    const end = source.indexOf('\n            }', start) + '\n            }'.length;
+    const end = source.indexOf('\n    }', start) + '\n    }'.length;
     assert.ok(start >= 0 && end > start);
     function parse(typed, helper) {
       const form = { keyword: { value: typed } };
       const searchMode = { value: '' };
       const logs = [], alerts = [];
-      const context = { window: {}, CarlosDobSearch: dob,
+      const context = { window: {}, CarlosDobSearch: dob, message: () => 'dob format',
         console: { log: (...args) => logs.push(args) }, alert: message => alerts.push(message),
         document: { forms: { [formName]: form }, getElementById: () => searchMode } };
       if (helper) context.window.carlosPhoneInput = context.carlosPhoneInput = helper;
@@ -290,7 +293,10 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
       assert.equal(result.mode, 'search_phone');
       assert.equal(result.keyword, typed);
     }
-    assert.match(source, /onclick="return parseSearch\(\);"/);
+    const markup = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/appointment', jsp), 'utf8');
+    const action = formName === 'ADDAPPT' ? 'appointment.parseSearch' : 'appointmentEdit.parseSearch';
+    assert.match(markup, new RegExp(`data-on-click="${action.replace('.', '\\.')}"`));
+    assert.match(source, new RegExp(`'${action.replace('.', '\\.')}':`));
   });
 }
 

@@ -349,12 +349,7 @@ function load(file, deps, extra={}) {
   return module.exports;
 }
 const helpers = load(path.join(APP,'scripts/lib/popup-opener-helpers.js'),{'./playwright-harness':h});
-const jsp = fs.readFileSync(path.join(APP,'src/main/webapp/WEB-INF/jsp/billing/CA/ON/searchRefDoc.jsp'),'utf8');
-const callback = jsp.match(/function typeInData2\(data1, data2\) \{[\s\S]*?\n            \}/)?.[0];
-assert(callback,'Native two-field referral callback missing');
-const nativeCallback = callback.replace(/<carlos:encode value='\$\{refDocModel\.(fld[12])\.(formIdx|fieldId)\}' context='[^']+'\/>/g,
-  (_,field,key)=>key==='formIdx'?'0':field==='fld1'?'referralCode':'referralDocName');
-assert(!nativeCallback.includes('<carlos:'),'Control must substitute every native field expression');
+const refDocScript = fs.readFileSync(path.join(APP,'src/main/webapp/js/billing/CA/ON/searchRefDoc.js'),'utf8');
 
 async function run(options={}) {
   const marker='FAKE-PW0123456789abcdef',referralNo='100000';
@@ -364,8 +359,20 @@ async function run(options={}) {
   const closed=new Promise(resolve=>{closeResolve=resolve;});
   const response={status:()=>options.httpStatus||200,request:()=>({method:()=> 'POST'}),url:()=> 'https://example.invalid/carlos/billing/CA/ON/BillingONSave'};
   const close=()=>{events.push('native-close');popupClosed=true;closeResolve();if(options.closeOpener)openerClosed=true;};
-  const native={opener:{document:{forms:[{elements:fields}]}},self:{close}};
-  vm.createContext(native);vm.runInContext(nativeCallback,native);
+  const actions={};let starter=null;
+  const opener={closed:false,document:{forms:[{elements:fields}]}};
+  const carlosPage={
+    opener:()=>opener.closed?null:opener,
+    start(name,fn){if(name==='billing.searchRefDoc')starter=fn;},
+    on(type,map){actions[type]=Object.assign(actions[type]||{},map);},
+  };
+  const native={carlosPage,window:{close,location:{href:'https://example.invalid/carlos/billing/CA/ON/ViewSearchRefDoc'},alert(){}},URL};
+  vm.createContext(native);vm.runInContext(refDocScript,native);
+  assert(starter,'billing.searchRefDoc starter missing');
+  starter({dataset:{settings:JSON.stringify({
+    showTypeInData2:true,showTypeInData2Param2Only:false,
+    fld1:{formIdx:'0',fieldId:'referralCode'},fld2:{formIdx:'0',fieldId:'referralDocName'},
+  })}});
   const row={
     first(){return this;},
     async waitFor(){if(popupClosed)throw Error('Popup was already closed');events.push('row-visible');},
@@ -379,7 +386,7 @@ async function run(options={}) {
         const number=options.wrongNumber?'999999':referralNo;
         const name=options.wrongName?marker+',Foreign':marker+',Referral';
         if(options.staysOpen){fields.referralCode.value=number;fields.referralDocName.value=name;}
-        else native.typeInData2(number,name);
+        else actions.click['billing.searchRefDoc.pick']({dataset:{referralNo:number,twoFieldName:name}});
       }
       if(options.closeRace)throw Error('locator.click: Target page, context or browser has been closed');
       if(clickOptions)assert.equal(clickOptions.noWaitAfter,true);

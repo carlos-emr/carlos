@@ -50,7 +50,7 @@ async function main() {
     await lab.waitForLoadState('domcontentloaded');
     const [download] = await Promise.all([
       lab.waitForEvent('download', { timeout: 45000 }),
-      lab.locator('input[onclick^="printPDF"]').first().click(),
+      lab.locator('[data-on-click="lab.print-pdf"], input[onclick^="printPDF"]').first().click(),
     ]);
     assert(await download.failure() === null, 'lab PDF download failed');
     const stream = await download.createReadStream();

@@ -287,7 +287,7 @@ async function workflow(s) {
     await assertScheduleContext(s, scheduleContext);
     excuseStoreAppointmentAborts(s.recorder);
   }
-  const statusLink = id => schedule.locator(`a.apptStatus[onclick*="appointment_no=${id}&"]`);
+  const statusLink = id => schedule.locator(`a.apptStatus[onclick*="appointment_no=${id}&"], a.apptStatus[data-url*="appointment_no=${id}&"]`);
   /** The status letter's link, icon and titles the day sheet shows for an appointment. */
   async function daySheetStatus(id) {
     await reloadDaySheet();

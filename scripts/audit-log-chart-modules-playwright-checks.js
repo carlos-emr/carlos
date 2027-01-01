@@ -122,7 +122,7 @@ async function workflow(s) {
     const added = await judge('Recording the prevention', before);
     noText(added, [`${marker} declined`], 'Recording the prevention');
     const mid = probe.mark();
-    const link = index.locator(`[onclick*="ViewAddPreventionData"][onclick*="id=${preventionId}"]`).first();
+    const link = index.locator(`button[data-url*="ViewAddPreventionData"][data-url*="id=${preventionId}"], [onclick*="ViewAddPreventionData"][onclick*="id=${preventionId}"]`).first();
     await link.waitFor({ state: 'visible' });
     editor = await s.popup(index, link, 'prevention-editor');
     await editor.locator('#deletePrevention').click();

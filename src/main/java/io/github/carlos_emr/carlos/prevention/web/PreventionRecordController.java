@@ -86,11 +86,29 @@ public class PreventionRecordController {
     private final PreventionRecordService records;
     private final DhirReviewService dhirReviews;
     private final PreventionManager warnings;
+    private final AddPreventionViewModelAssembler addAssembler;
+    private final DhirReviewViewModelAssembler reviewAssembler;
 
-    public PreventionRecordController(PreventionRecordService records, DhirReviewService dhirReviews, PreventionManager warnings) {
+    /**
+     * Creates the prevention record controller with its services and view-model assemblers.
+     *
+     * @param records         PreventionRecordService saves and deletes prevention records
+     * @param dhirReviews     DhirReviewService prepares DHIR review bundles
+     * @param warnings        PreventionManager clears cached prevention warnings
+     * @param addAssembler    AddPreventionViewModelAssembler builds the redisplayed form view model
+     * @param reviewAssembler DhirReviewViewModelAssembler builds the DHIR review view model
+     */
+    public PreventionRecordController(
+            PreventionRecordService records,
+            DhirReviewService dhirReviews,
+            PreventionManager warnings,
+            AddPreventionViewModelAssembler addAssembler,
+            DhirReviewViewModelAssembler reviewAssembler) {
         this.records = records;
         this.dhirReviews = dhirReviews;
         this.warnings = warnings;
+        this.addAssembler = addAssembler;
+        this.reviewAssembler = reviewAssembler;
     }
 
     /** What an entry stores, and whether it is reviewed for the DHIR or deleted. */
@@ -176,11 +194,11 @@ public class PreventionRecordController {
             throw denied;
         } catch (IllegalArgumentException unreadable) {
             return formAgain(HttpServletResponse.SC_BAD_REQUEST,
-                    "Check the prevention date, next date, and patient record before saving.", response, model);
+                    "Check the prevention date, next date, and patient record before saving.", user, request, response, model);
         } catch (RuntimeException failure) {
             logger.error("Unable to save prevention: {}", LogSafe.exceptionTrace(failure));
             return formAgain(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Unable to save the prevention. No changes were saved. Please try again.", response, model);
+                    "Unable to save the prevention. No changes were saved. Please try again.", user, request, response, model);
         }
 
         audit(operation, command, number, user);
@@ -222,10 +240,10 @@ public class PreventionRecordController {
         if (bundle.isEmpty()) {
             return CLOSE;
         }
+        HttpSession session = request.getSession(false);
         remember(request.getSession(), bundle.get());
-        model.addAttribute("bundle", bundle.get());
-        model.addAttribute("preventionId", number);
-        model.addAttribute("demographicNo", command.patient());
+        boolean hasOneId = session != null && session.getAttribute("oneIdEmail") != null;
+        model.addAttribute("page", reviewAssembler.assemble(user, bundle.get(), number, command.patient(), hasOneId));
         return "prevention/review";
     }
 
@@ -246,9 +264,10 @@ public class PreventionRecordController {
         return null;
     }
 
-    private static String formAgain(int status, String error, HttpServletResponse response, Model model) {
+    private String formAgain(int status, String error, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
         response.setStatus(status);
-        model.addAttribute("errors", List.of(error));
+        model.addAttribute("page", addAssembler.assemble(user, request, List.of(error)));
         return FORM;
     }
 

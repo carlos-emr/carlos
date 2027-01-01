@@ -28,127 +28,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.web.AppointmentProviderAdminDayUIBean"%>
-<%@page import="java.util.Collection, java.util.Collections, java.util.List, java.util.ArrayList"%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference"%>
-<%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils"%>
-<%@page import="io.github.carlos_emr.carlos.utility.AppointmentQuickLinks"%>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.EForm"%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic"%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider"%>
-
-<%@page import="java.net.URLEncoder"%>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-	LoggedInInfo loggedInInfo3=LoggedInInfo.getLoggedInInfoFromSession(request);
-	ProviderPreference providerPreference = (ProviderPreference)request.getAttribute("providerPreference");
-	String demographic_no = request.getParameter("demographic_no");
-	String appointment_no = request.getParameter("appointment_no");
-	// When true, caller already renders forms/eforms inline — skip them here to avoid duplication
-	boolean skipFormsAndEforms = "true".equals(request.getParameter("skipFormsAndEforms"));
-	if (providerPreference!=null)
-	{
-		Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();
-		// The day sheet supplies the authorized row. A missing or mismatched row must
-		// leave the patient placeholders blank, without a new lookup by request parameter.
-		Demographic demographic = null;
-		Object preloadedAttr = request.getAttribute("preloadedDemographic");
-		if (preloadedAttr instanceof Demographic) {
-			Demographic preloadedDemo = (Demographic) preloadedAttr;
-			if (preloadedDemo.getDemographicNo() != null && preloadedDemo.getDemographicNo().toString().equals(demographic_no)) {
-				demographic = preloadedDemo;
-			}
-		}
-
-		Provider provider = (Provider) request.getAttribute("scheduleQuickLinkProvider");
-		if (providerPreference.getProviderNo() == null || provider == null
-				|| !providerPreference.getProviderNo().equals(provider.getProviderNo())) {
-			provider = null;
-		}
-
-		if (!skipFormsAndEforms) {
-			Collection<String> formNames=providerPreference.getAppointmentScreenForms();
-			List<String>formNamesList = new ArrayList<String>(formNames);
-			Collections.sort(formNamesList);
-
-			for (String formNameTemp : formNamesList)
-			{
-				String trimmedLinkName = AppointmentProviderAdminDayUIBean.getLengthLimitedLinkName(loggedInInfo3, formNameTemp);
-				String url = request.getContextPath()
-						+ "/form/forwardshortcutname?formname=" + URLEncoder.encode(formNameTemp, "UTF-8")
-						+ "&demographic_no=" + (demographic_no != null ? URLEncoder.encode(demographic_no, "UTF-8") : "")
-						+ "&appointmentNo=" + (appointment_no != null ? URLEncoder.encode(appointment_no, "UTF-8") : "");
-				%>
-					|<a href=# onClick='popupPage2("<carlos:encode value='<%= url %>' context="javaScriptAttribute"/>")' title='<carlos:encode value='<%= formNameTemp %>' context="htmlAttribute"/>'><carlos:encode value='<%= trimmedLinkName %>' context="html"/></a>
-				<%
-			}
-
-			Collection<ProviderPreference.EformLink> eFormLinks = providerPreference.getAppointmentScreenEForms();
-			for (ProviderPreference.EformLink eFormLink : eFormLinks)
-			{
-				Integer eFormIdTemp = eFormLink.getAppointmentScreenEForm();
-				EForm eForm=AppointmentProviderAdminDayUIBean.getEForms(eFormIdTemp);
-				if (eForm == null) {
-					org.apache.commons.logging.LogFactory.getLog("appointmentFormsLinks").debug("EForm not found for ID: " + eFormIdTemp);
-					continue;
-				}
-				String trimmedLinkName = AppointmentProviderAdminDayUIBean.getLengthLimitedLinkName(loggedInInfo3, eForm.getFormName());
-				String url = request.getContextPath() + "/eform/efmformadd_data?fid=" + eFormIdTemp
-						+ "&demographic_no=" + (demographic_no != null ? URLEncoder.encode(demographic_no, "UTF-8") : "")
-						+ "&appointment=" + (appointment_no != null ? URLEncoder.encode(appointment_no, "UTF-8") : "");
-				%>
-					|<a href=# onClick='popupPage2("<carlos:encode value='<%= url %>' context="javaScriptAttribute"/>")' title='<carlos:encode value='<%= eForm.getFormName() %>' context="htmlAttribute"/>'><carlos:encode value='<%= trimmedLinkName %>' context="html"/></a>
-				<%
-			}
-		}
-
-		int nameLimit = Math.max(1, providerPreference.getAppointmentScreenLinkNameDisplayLength());
-		if (quickLinks == null) quickLinks = Collections.emptyList();
-		for (ProviderPreference.QuickLink quickLink : quickLinks)
-		{
-			// Keep the legacy trailing dot without re-reading the preference for every link.
-			String linkName = quickLink.getName() == null ? "" : quickLink.getName();
-			String trimmedLinkName = linkName.length() <= nameLimit ? linkName : linkName.substring(0, nameLimit - 1) + ".";
-
-			String url = quickLink.getUrl();
-			boolean hinExposed = AppointmentQuickLinks.exposesHealthNumber(url);
-			AppointmentQuickLinks.Validation validation = AppointmentQuickLinks.validate(url);
-			if (validation == AppointmentQuickLinks.Validation.VALID) {
-				url = url.replace("${contextPath}", request.getContextPath());
-				url = url.replace("${demographicId}", demographic_no != null ? SafeEncode.forUriComponent(demographic_no) : "");
-				url = url.replace("${appointmentId}", appointment_no != null ? SafeEncode.forUriComponent(appointment_no) : "");
-				url = url.replace("${providerId}", providerPreference.getProviderNo() != null ? SafeEncode.forUriComponent(providerPreference.getProviderNo()) : "");
-				url = url.replace("${providerOhip}", provider != null && provider.getOhipNo() != null ? URLEncoder.encode(provider.getOhipNo().trim(), "UTF-8") : "");
-				url = url.replace("${demographicHin}", demographic != null && demographic.getHin() != null ? URLEncoder.encode(demographic.getHin().trim(), "UTF-8") : "");
-				url = url.replace("${demographicVer}", demographic != null && demographic.getVer() != null ? URLEncoder.encode(demographic.getVer().trim(), "UTF-8") : "");
-				validation = AppointmentQuickLinks.validate(url, hinExposed);
-			}
-			if (validation == AppointmentQuickLinks.Validation.HTTPS_REQUIRED) {
-				String explanation = LocaleUtils.getMessage(request, "provider.providerpreference.js.quickLinkHttpsRequired");
-				%>
-				|<span class="blocked-quick-link" role="link" aria-disabled="true" tabindex="0"
-				       title='<carlos:encode value='<%= explanation %>' context="htmlAttribute"/>'
-				       onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); }"><carlos:encode value='<%= trimmedLinkName %>' context="html"/></span>
-				<span class="blocked-quick-link-reason" aria-hidden="true"><carlos:encode value='<%= explanation %>' context="html"/></span>
-				<%
-			}
-			if (validation != AppointmentQuickLinks.Validation.VALID) {
-				continue;
-			}
-			if (hinExposed) {
-				String warningTitle = "WARNING-The health number is exposed in " + quickLink.getName();
-				%>
-				|<a href=# onClick='popupPage2("<carlos:encode value='<%= url %>' context="javaScriptAttribute"/>")' title='<carlos:encode value='<%= warningTitle %>' context="htmlAttribute"/>' style='background-color:red;color:white;'><carlos:encode value='<%= trimmedLinkName %>' context="html"/></a>
-				<%
-			} else {
-				%>
-				|<a href=# onClick='popupPage2("<carlos:encode value='<%= url %>' context="javaScriptAttribute"/>")' title='<carlos:encode value='<%= quickLink.getName() %>' context="htmlAttribute"/>'><carlos:encode value='<%= trimmedLinkName %>' context="html"/></a>
-				<%
-			}
-		}
-	}
-%>
+<%-- Renders pre-validated quick links prepared by ScheduleDayViewModelAssembler for the current appointment row. --%>
+<c:forEach items="${appt.quickLinks}" var="qLink">
+    <c:choose>
+        <c:when test="${qLink.blocked}">
+            |<span class="blocked-quick-link" role="link" aria-disabled="true" tabindex="0"
+                   title="${carlos:forHtmlAttribute(qLink.title)}"
+                   data-on-keydown="schedule.blockedQuickLinkKey"><carlos:encode value="${qLink.label}"/></span>
+            <span class="blocked-quick-link-reason" aria-hidden="true"><carlos:encode value="${qLink.title}"/></span>
+        </c:when>
+        <c:when test="${qLink.hinExposed}">
+            |<a href="#" data-on-click="schedule.popupPage2"
+                data-url="${carlos:forHtmlAttribute(qLink.url)}"
+                title="${carlos:forHtmlAttribute(qLink.title)}"
+                style="background-color:red;color:white;"><carlos:encode value="${qLink.label}"/></a>
+        </c:when>
+        <c:otherwise>
+            |<a href="#" data-on-click="schedule.popupPage2"
+                data-url="${carlos:forHtmlAttribute(qLink.url)}"
+                title="${carlos:forHtmlAttribute(qLink.title)}"><carlos:encode value="${qLink.label}"/></a>
+        </c:otherwise>
+    </c:choose>
+</c:forEach>

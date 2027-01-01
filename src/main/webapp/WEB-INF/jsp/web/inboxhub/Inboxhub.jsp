@@ -73,7 +73,10 @@
     <carlos:script src="/js/documentImageLoader.js"/>
     <carlos:script src="/js/inboxhubPatients.js"/>
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js"/>
     <carlos:script src="/js/carlosPage.js"/>
+    <carlos:script src="/js/documentManager/showDocumentViewer.js" defer="defer"/>
+    <carlos:script src="/js/lab/labDisplayAjax.js" defer="defer"/>
     <%-- LinkedFileTag HTML-attribute-encodes every dynamic attribute value itself; pass raw EL values. --%>
     <carlos:script src="/js/inboxhub/inboxhubBootstrap.js"
                    data-context-path="${pageContext.request.contextPath}"

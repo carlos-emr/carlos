@@ -180,7 +180,8 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         verify(repeats).apply(any(), eq(operation), eq(form()), eq(new RecurrenceForm(1, "day", "14/06/2031")), eq(0));
         assertThat(done.expectFirst("#recurrence-result[role=status]").text()).startsWith("3 appointment(s) ");
         assertThat(done.select("form, [type=submit]")).isEmpty();
-        assertThat(done.select("script").html()).contains("window.opener.refresh();");
+        assertThat(done.select("[data-start=appointmentRepeat.applied]")).hasSize(1);
+        assertThat(done.select("script[src*='/js/appointment/appointmenteditrepeatbooking.js']")).hasSize(1);
     }
 
     private static AppointmentForm form() {
@@ -202,7 +203,8 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         assertThat(refused.select("input[name=dateUnit][checked]").eachAttr("value")).containsExactly("week");
         assertThat(refused.select("input[name=notes]").eachAttr("value")).containsExactly(TEXT);
         assertThat(refused.select("[type=submit]")).hasSize(4);
-        assertThat(refused.select("[formaction$=Delete]").attr("onclick")).startsWith("return confirm('");
+        assertThat(refused.select("[formaction$=Delete]").attr("data-on-click")).isEqualTo("appointmentRepeat.confirmDelete");
+        assertThat(refused.select("[formaction$=Delete]").attr("data-confirm-text")).isNotBlank();
     }
 
     @Test
@@ -223,7 +225,8 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
     void shouldSendTheTickedRows_toTheAddressOfTheButton(String button) throws Exception {
         Document page = open(GROUP, "77");
         assertThat(page.select("[type=submit]")).hasSize(3);
-        assertThat(page.select("[formaction$=Delete]").attr("onclick")).startsWith("return confirm('");
+        assertThat(page.select("[formaction$=Delete]").attr("data-on-click")).isEqualTo("appointmentGroup.confirmDelete");
+        assertThat(page.select("[formaction$=Delete]").attr("data-confirm-text")).isNotBlank();
 
         Document result = press(page, "appointmentgrouprecords" + button);
 

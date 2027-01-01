@@ -20,14 +20,11 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
@@ -60,12 +57,14 @@ public class PathNetLabUploadController {
     }
 
     @GetMapping("/lab/labUpload")
-    public String show() {
+    public String show(Model model) {
+        model.addAttribute("page", new LabUploadViewModel(""));
         return PAGE;
     }
 
     @PostMapping("/lab/labUpload")
-    public String receive(@RequestParam(required = false) MultipartFile importFile, LoggedInInfo user, PageMessages messages, Model model) {
+    public String receive(@RequestParam(required = false) MultipartFile importFile, LoggedInInfo user,
+            PageMessages messages, Model model) {
         String outcome = PathNetLabImportService.EXCEPTION;
         if (importFile != null) {
             try {
@@ -74,14 +73,15 @@ public class PathNetLabUploadController {
                 messages.addErrorText(PathValidationUtils.INVALID_FILENAME_MESSAGE);
             }
         }
-        model.addAttribute("outcome", outcome);
+        model.addAttribute("page", new LabUploadViewModel(outcome));
         return PAGE;
     }
 
     /** An empty or oversized file: the page says why it was not read. */
     @ExceptionHandler
-    public String refused(UploadRefusedException refused, PageMessages messages) {
+    public String refused(UploadRefusedException refused, PageMessages messages, Model model) {
         messages.addErrors(refused);
+        model.addAttribute("page", new LabUploadViewModel(""));
         return PAGE;
     }
 }

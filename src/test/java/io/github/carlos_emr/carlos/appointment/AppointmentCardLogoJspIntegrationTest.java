@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentCardSaveService;
 import io.github.carlos_emr.carlos.appointment.web.AppointmentCardController;
 import io.github.carlos_emr.carlos.appointment.web.AppointmentCardViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -61,7 +62,8 @@ class AppointmentCardLogoJspIntegrationTest {
         AppointmentCardViewModelAssembler assembler = new AppointmentCardViewModelAssembler(
                 mock(ProviderDao.class), clinics, mock(UserPropertyDAO.class));
         try (var server = JspRenderServer.builder(directory).jsp(CARD).grantRole("doctor", "r", rights)
-                .controller(AppointmentCardController.class, () -> new AppointmentCardController(appointments, assembler))
+                .controller(AppointmentCardController.class, () -> new AppointmentCardController(
+                        appointments, assembler, mock(AppointmentCardSaveService.class)))
                 .start()) {
             Element plain = contactRow(server, account);
             assertThat(plain.select("img")).isEmpty();

@@ -29,10 +29,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
@@ -118,27 +114,10 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
     }
 
     @AfterEach
-    void tearDown() throws ReflectiveOperationException {
+    void tearDown() {
         try {
             if (otherIds != null) {
                 otherIds.close();
-            }
-            Field daoField = OtherIdManager.class.getDeclaredField("otherIdDao");
-            daoField.setAccessible(true);
-            if (daoField.get(null) == otherIdDao) {
-                daoField.set(
-                        null,
-                        Proxy.newProxyInstance(
-                                OtherIdDAO.class.getClassLoader(),
-                                new Class<?>[] {OtherIdDAO.class},
-                                (proxy, method, args) -> {
-                                    try {
-                                        return method.invoke(
-                                                SpringUtils.getBean(OtherIdDAO.class), args);
-                                    } catch (InvocationTargetException e) {
-                                        throw e.getCause();
-                                    }
-                                }));
             }
         } finally {
             if (originalProperty == null) {

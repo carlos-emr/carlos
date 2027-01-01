@@ -28,23 +28,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ page
-        import="io.github.carlos_emr.carlos.appt.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.appt.ApptUtil" %>
+<%--
+    View for ViewAppointmentWriteController#copy.
+    Renders the result of copying an appointment into the session clipboard.
 
+    Request attributes (set by the controller):
+        copied (Boolean) - true when appointment passed validation and was copied
+
+    @since 2026-04-05
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/appointment/appointmentResult.js" defer="defer"/>
+        <c:if test="${copied}">
+            <carlos:script src="/js/appointment/refreshScheduleAndClose.js" defer="defer"/>
+        </c:if>
     </head>
-
     <body>
     <center>
         <table border="0" cellspacing="0" cellpadding="0" width="90%">
@@ -53,36 +62,22 @@
                     <fmt:message key="appointment.appointmentupdatearecord.msgMainLabel"/></font></th>
             </tr>
         </table>
-        <%
-            boolean copied = true;
-            try {
-                ApptUtil.copyAppointmentIntoSession(request);
-            } catch (io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException invalid) {
-                response.setStatus(409);
-                copied = false;
-            }
-            if (copied) {
-        %>
-        <p>
-        <h1><fmt:message key="appointment.appointmentupdatearecord.msgUpdateSuccess"/></h1>
-        </p>
-        <script LANGUAGE="JavaScript">
-            localStorage.setItem('copyPaste', '1');
-            <%@ include file="refreshScheduleAndClose.jspf" %>
-        </script>
-        <%
-        } else {
-        %>
-        <p>
-        <h1><fmt:message key="appointment.appointmentupdatearecord.msgUpdateFailure"/></h1>
-        </p>
-        <%
-            }
-        %>
+        <c:choose>
+            <c:when test="${copied}">
+                <p>
+                <h1 data-start="appointment.markCopyPaste"><fmt:message key="appointment.appointmentupdatearecord.msgUpdateSuccess"/></h1>
+                </p>
+            </c:when>
+            <c:otherwise>
+                <p>
+                <h1><fmt:message key="appointment.appointmentupdatearecord.msgUpdateFailure"/></h1>
+                </p>
+            </c:otherwise>
+        </c:choose>
         <p></p>
         <hr width="90%"/>
         <form>
-            <input type="button" value="<fmt:message key="global.btnClose"/>" onClick="closeit()">
+            <input type="button" value="<fmt:message key="global.btnClose"/>" data-on-click="appointment.refreshAndClose">
         </form>
     </center>
     </body>

@@ -130,8 +130,12 @@ class MessengerGroupControllerUnitTest {
 
             assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp");
 
-            assertThat(request.getAttribute("groups")).isSameAs(members);
-            assertThat(request.getAttribute("localContacts")).isSameAs(contacts);
+            assertThat(request.getAttribute("page"))
+                    .isInstanceOfSatisfying(MessengerGroupAdminViewModel.class, page -> {
+                        assertThat(page.groups()).isEmpty();
+                        assertThat(page.localContacts()).hasSize(1);
+                        assertThat(page.settings().addMemberUrl()).isEqualTo("/carlos/messenger/AddMember");
+                    });
         }
 
         @Test

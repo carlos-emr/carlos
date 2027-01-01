@@ -370,7 +370,11 @@
                                     rpe.interval = 0;
                                     rpe.loaded = rpe.total;
                                     upload.onprogress(rpe);
-                                    upload[199 < xhr.status && xhr.status < 400 ? "onload" : "onerror"]({});
+                                    if (199 < xhr.status && xhr.status < 400) {
+                                        upload.onload({});
+                                    } else {
+                                        upload.onerror({});
+                                    }
                                     break;
                             }
                         };

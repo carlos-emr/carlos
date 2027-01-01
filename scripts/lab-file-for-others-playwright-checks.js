@@ -130,7 +130,7 @@ async function workflow(s) {
     // actual acknowledgement must still belong to the authenticated reviewer.
     await popup.locator(`#acknowledgeForm_${labNo} input[name="providerNo"]`)
       .evaluate((input, otherProvider) => { input.value = otherProvider; }, allowed.providerNo);
-    await popup.locator('input[onclick*="openLabFilingDialog"][onclick*="true"]').first().click();
+    await popup.locator('[data-on-click="lab.file-for-others"], input[onclick*="openLabFilingDialog"][onclick*="true"]').first().click();
     await dialog.waitFor({state: 'visible'});
     h.assert(await dialog.locator('[data-filing-comment]').isVisible(), 'Combined dialog hides the acknowledgement comment');
     h.assert(await dialog.locator('details').getAttribute('open') !== null, 'Combined dialog filing section is collapsed');

@@ -7,7 +7,7 @@ async function selectTicklerAssignee(page, providerNo) {
   const clinic = page.locator('select#site');
   if (await clinic.count()) {
     if (!await clinic.isVisible()) {
-      const change = page.locator('#nameWrapper a[onclick*="toggleWrappers"]');
+      const change = page.locator('#nameWrapper button[data-on-click="tickler.toggleWrappers"], #nameWrapper a[onclick*="toggleWrappers"]');
       if (await change.count() !== 1) throw new Error('Hidden Tickler clinic has no unique Change control');
       await change.click();
       await clinic.waitFor({state: 'visible'});

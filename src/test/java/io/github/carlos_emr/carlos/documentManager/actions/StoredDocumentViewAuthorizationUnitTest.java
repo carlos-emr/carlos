@@ -60,11 +60,16 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     String open(String view) throws Exception {
         if ("split".equals(view)) {
             var windows = new InboxReportController(security, new SplitViewerViewModelAssembler(documents),
-                    mock(MrpDeliveryService.class));
+                    mock(MrpDeliveryService.class),
+                    mock(io.github.carlos_emr.carlos.mds.web.SelectProviderAltViewModelAssembler.class));
             return PageRequests.call(windows, "showSplit", request, response);
         }
         return PageRequests.answer(
-                new DocumentBrowserController(security, mock(DocumentBrowserViewModelAssembler.class)),
+                new DocumentBrowserController(security,
+                        mock(DocumentBrowserViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.documentManager.ShowDocumentViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.documentManager.MultiPageDocDisplayViewModelAssembler.class)),
                 view, security, request, response);
     }
     void assertOpened(String view) throws Exception {

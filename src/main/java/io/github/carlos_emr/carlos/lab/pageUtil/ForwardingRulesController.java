@@ -62,32 +62,36 @@ public class ForwardingRulesController {
     }
 
     @GetMapping(path = "/oscarMDS/ForwardingRules", params = "!operation")
-    public String show(@RequestParam String providerNo, LoggedInInfo user) {
+    public String show(@RequestParam String providerNo, LoggedInInfo user, Model model) {
         requireRulesOf(providerNo, user);
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return PAGE;
     }
 
     @PostMapping("/oscarMDS/ForwardingRulesUpdate")
     public String update(@RequestParam String providerNo,
             @RequestParam(name = "providerNums", required = false) List<String> recipients,
-            @RequestParam String status, LoggedInInfo user) {
+            @RequestParam String status, LoggedInInfo user, Model model) {
         requireRulesOf(providerNo, user);
         rules.update(providerNo, recipients == null ? List.of() : recipients, "F".equals(status));
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return PAGE;
     }
 
     @PostMapping("/oscarMDS/ForwardingRulesRemoveProvider")
     public String removeRecipient(@RequestParam String providerNo, @RequestParam("remProviderNum") String recipient,
-            LoggedInInfo user) {
+            LoggedInInfo user, Model model) {
         requireRulesOf(providerNo, user);
         rules.removeRecipient(providerNo, recipient);
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return PAGE;
     }
 
     @PostMapping("/oscarMDS/ForwardingRulesClear")
-    public String clear(@RequestParam String providerNo, LoggedInInfo user) {
+    public String clear(@RequestParam String providerNo, LoggedInInfo user, Model model) {
         requireRulesOf(providerNo, user);
         rules.clear(providerNo);
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return PAGE;
     }
 
@@ -103,23 +107,20 @@ public class ForwardingRulesController {
     public String updateForAdministrator(@RequestParam String providerNo,
             @RequestParam(name = "providerNums", required = false) List<String> recipients,
             @RequestParam String status, LoggedInInfo user, Model model) {
-        update(providerNo, recipients, status, user);
-        model.addAttribute("page", rules.loadAdminPage(providerNo));
+        update(providerNo, recipients, status, user, model);
         return ADMINISTRATOR_PAGE;
     }
 
     @PostMapping("/admin/ForwardingRulesRemoveProvider")
     public String removeRecipientForAdministrator(@RequestParam String providerNo,
             @RequestParam("remProviderNum") String recipient, LoggedInInfo user, Model model) {
-        removeRecipient(providerNo, recipient, user);
-        model.addAttribute("page", rules.loadAdminPage(providerNo));
+        removeRecipient(providerNo, recipient, user, model);
         return ADMINISTRATOR_PAGE;
     }
 
     @PostMapping("/admin/ForwardingRulesClear")
     public String clearForAdministrator(@RequestParam String providerNo, LoggedInInfo user, Model model) {
-        clear(providerNo, user);
-        model.addAttribute("page", rules.loadAdminPage(providerNo));
+        clear(providerNo, user, model);
         return ADMINISTRATOR_PAGE;
     }
 

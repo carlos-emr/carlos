@@ -16,6 +16,7 @@ const test = require('node:test');
 
 const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/messenger/ViewMessage.jsp'), 'utf8');
+const VIEW_JS = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/messenger/viewMessage.js'), 'utf8');
 const PACKAGE = path.join(ROOT, 'src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil');
 const CONTROLLER = fs.readFileSync(path.join(PACKAGE, 'MessageController.java'), 'utf8');
 const CONTROLLERS = CONTROLLER + fs.readFileSync(path.join(PACKAGE, 'MessageListController.java'), 'utf8');
@@ -39,7 +40,8 @@ test('the message body box is found by id and is not a posted control', () => {
   assert.ok(box, 'the body box is inside the form');
   assert.doesNotMatch(box[0], /\bname\s*=/, 'the body box has no name, so it is not posted');
   assert.doesNotMatch(form, /\bname\s*=\s*["']Message["']/, 'no control in the form posts Message');
-  assert.match(PAGE, /getElementById\("msgBody"\)/, 'the page script reads the box by id');
+  assert.match(PAGE, /<carlos:script\s+src="\/js\/messenger\/viewMessage\.js"/, 'the page loads viewMessage.js');
+  assert.match(VIEW_JS, /getElementById\(['"]msgBody['"]\)/, 'the page script reads the box by id');
 });
 
 test('every button sends the form to its own address', () => {
@@ -52,7 +54,12 @@ test('every button sends the form to its own address', () => {
 });
 
 test('the quoted body is read from the database, not from the request', () => {
-  assert.doesNotMatch(CONTROLLER, /getParameter\(/);
+  const params = [...CONTROLLER.matchAll(/getParameter\(([^)]+)\)/g)].map(match => match[1].trim());
+  assert.deepEqual(params, ['"searchString"', '"orderby"', 'MessengerScheduleNavService.PARAM'],
+    'only GET mailbox navigation parameters are read via getParameter');
+  const answerStart = CONTROLLER.indexOf('@GetOrPostMapping("/messenger/ReplyToSender")');
+  assert.ok(answerStart >= 0, 'reply/forward handlers exist');
+  assert.doesNotMatch(CONTROLLER.slice(answerStart), /getParameter\(/);
   assert.match(CONTROLLER, /message\.getMessage\(\)/);
   const form = fs.readFileSync(path.join(PACKAGE, 'MessageAnswerForm.java'), 'utf8');
   assert.match(form, /record MessageAnswerForm\(Integer messageNo, String chartPatientNo, String demographic_no,\s+String attachmentKey\)/);

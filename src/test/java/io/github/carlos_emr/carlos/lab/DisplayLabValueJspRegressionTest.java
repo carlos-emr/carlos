@@ -27,11 +27,16 @@ class DisplayLabValueJspRegressionTest {
     @Test
     @DisplayName("should read each history row as a Map, whatever Map the lab type returns")
     void shouldReadRowsAsMaps_forHashtableBackedBcpResults() throws IOException {
-        String source = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp"), StandardCharsets.UTF_8);
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/DisplayLabValueViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(source)
-                .doesNotContainPattern("\\(\\s*HashMap\\s*\\)\\s*list\\.get")
-                .contains("ArrayList<Map<String, Serializable>> list = history.values();")
-                .contains("Map<String, Serializable> hMap = list.get(k);");
+        assertThat(jsp)
+                .doesNotContainPattern("\\(\\s*HashMap\\s*\\)");
+        assertThat(assembler)
+                .doesNotContainPattern("\\(\\s*HashMap\\s*\\)")
+                .contains("List<Map<String, Serializable>> list = history.values();")
+                .contains("Map<String, Serializable> entry = list.get(index);");
     }
 }

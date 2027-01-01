@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -98,12 +99,18 @@ public class ProviderScheduleController {
     private final SecurityInfoManager rights;
     private final ScheduleWorkspacePreferenceResolver workspacePreferences;
     private final AppointmentStatusTransitionService statuses;
+    private final ScheduleDayViewModelAssembler dayAssembler;
+    private final ScheduleMonthViewModelAssembler monthAssembler;
 
     public ProviderScheduleController(SecurityInfoManager rights, ScheduleWorkspacePreferenceResolver workspacePreferences,
-                                      AppointmentStatusTransitionService statuses) {
+                                      AppointmentStatusTransitionService statuses,
+                                      ScheduleDayViewModelAssembler dayAssembler,
+                                      ScheduleMonthViewModelAssembler monthAssembler) {
         this.rights = rights;
         this.workspacePreferences = workspacePreferences;
         this.statuses = statuses;
+        this.dayAssembler = dayAssembler;
+        this.monthAssembler = monthAssembler;
     }
 
     /**
@@ -136,8 +143,14 @@ public class ProviderScheduleController {
             return "redirect:" + today();
         }
         return switch (sheet) {
-            case "day" -> "provider/appointmentprovideradminday";
-            case "month" -> "provider/appointmentprovideradminmonth";
+            case "day" -> {
+                model.addAttribute("page", dayAssembler.assemble(request, user, LocaleUtils.resolveBundleLocale(request)));
+                yield "provider/appointmentprovideradminday";
+            }
+            case "month" -> {
+                model.addAttribute("page", monthAssembler.assemble(request, user, LocaleUtils.resolveBundleLocale(request)));
+                yield "provider/appointmentprovideradminmonth";
+            }
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         };
     }

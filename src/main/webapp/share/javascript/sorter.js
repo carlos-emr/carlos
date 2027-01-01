@@ -423,7 +423,7 @@ window.popup = function (height, width, url, name) {
                         && liveCsrf.value === pinnedCsrf.value;
                 },
                 send: function (body) {
-                    var base = typeof ctx === "string" ? ctx : "";
+                    var base = typeof ctx === "string" ? ctx : (workspace.dataset.contextPath || "");
                     var headers = {
                         "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
                     };
@@ -475,7 +475,7 @@ window.popup = function (height, width, url, name) {
                         builder.removeChild(builder.firstChild);
                     }
                     clearSelection();
-                    var base = typeof ctx === "string" ? ctx : "";
+                    var base = typeof ctx === "string" ? ctx : (workspace.dataset.contextPath || "");
                     var targetUrl = base + "/documentManager/ViewShowDocument?segmentID="
                         + encodeURIComponent(String(data.newDocNum))
                         + "&demoName=" + encodeURIComponent(patientName)

@@ -252,7 +252,7 @@ async function workflow(s) {
     h.assert((await main.locator('body').innerText()).toLowerCase().includes(s.marker.toLowerCase()), 'The attachment page did not name the patient');
     // Close asks for confirmation and closes the whole frameset window.
     const dialogs = await h.withExpectedDialogs(attach, async () => {
-      await Promise.all([attach.waitForEvent('close', { timeout: TIMEOUT }), main.locator('button[onclick*="MSGS.exitConfirm"]').click()]);
+      await Promise.all([attach.waitForEvent('close', { timeout: TIMEOUT }), main.locator('button[data-on-click="messenger.closePreview"], button[onclick*="MSGS.exitConfirm"]').click()]);
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Close did not ask once for confirmation');
     h.assert(sent(pdfSubject).length === 0, 'Opening the attachment page wrote a message');

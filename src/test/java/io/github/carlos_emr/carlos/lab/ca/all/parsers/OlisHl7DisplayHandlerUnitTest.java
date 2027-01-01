@@ -39,8 +39,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.TimeZone;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.DisplayName;
@@ -147,17 +145,14 @@ class OlisHl7DisplayHandlerUnitTest {
     /** Prints the notes with the encoder that the page names for its "Remarks" field. */
     @Test
     void shouldStartANewLineForEachReportNote_onTheLabPage() throws Exception {
-        Matcher remarks = Pattern.compile(
-                        "comment = handler\\.getNteForPID\\(\\);.*?<carlos:encode value='<%= comment %>' context=\"(\\w+)\"/>",
-                        Pattern.DOTALL)
-                .matcher(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")));
-        assertThat(remarks.find()).isTrue();
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp"));
+        assertThat(jsp).contains("${carlos:forHtmlContentWithBreakMarkers(report.remarks)}");
         MessageHandler handler = Factory.getHandler("OLIS_HL7", FAKE_OLIS_HL7_REPORT.replace(
                 "Second line", "Second line\rNTE|2|L|Repeat if < 5 & fasting"));
         MockHttpServletResponse page = new MockHttpServletResponse();
         CarlosEncodeTag encode = new CarlosEncodeTag();
         encode.setPageContext(new MockPageContext(null, null, page));
-        encode.setContext(remarks.group(1));
+        encode.setContext("htmlWithBreakMarkers");
         encode.setValue(handler.getNteForPID());
 
         encode.doStartTag();

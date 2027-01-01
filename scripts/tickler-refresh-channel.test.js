@@ -8,29 +8,50 @@ const vm = require('node:vm');
 // The task list's shipped refresh listener: a popup save is broadcast and the list reloads once
 // (#4993). Chromium refuses unload listeners, so the list closes its channel on pagehide, and a page
 // restored from the back/forward cache reopens it and catches up on a save it missed (#6346).
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/tickler/ticklerMain.jsp'), 'utf8');
-const start = jsp.indexOf('var ticklerChannel = null;');
-const end = jsp.indexOf('</script>', start);
-assert.ok(start >= 0 && end > start, 'The task-list refresh channel must be exercised');
-// Render the channel name as the provider-wide list does.
-const block = jsp.slice(start, end).replace(/<carlos:encode\b[^\n]*?\/>/, 'all');
-assert.ok(!block.includes('<carlos:'), 'The channel name tag must be rendered');
+const ROOT = path.join(__dirname, '..');
+const jsp = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/tickler/ticklerMain.jsp'), 'utf8');
+const script = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/tickler/ticklerMain.js'), 'utf8');
+const assembler = fs.readFileSync(
+  path.join(ROOT, 'src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerMainViewModelAssembler.java'), 'utf8',
+);
 
 function taskList() {
   const channels = [];
   const listeners = {};
   const list = { reloads: 0, pageReloads: 0 };
+  const starters = new Map();
+  const noop = () => {};
+  const chain = { dialog: noop, off: () => chain, on: () => chain, prepend: noop };
+  const jQuery = selector => selector === '#ticklerResults'
+    ? { DataTable: () => ({ ajax: { reload: () => { list.reloads++; } } }) }
+    : chain;
   class Channel {
     constructor(name) { this.name = name; this.closed = false; channels.push(this); }
     close() { this.closed = true; }
   }
-  vm.runInNewContext(block, {
+  vm.runInNewContext(script, {
     BroadcastChannel: Channel,
-    ticklerResultsTable: { ajax: { reload: () => { list.reloads++; } } },
-    location: { reload: () => { list.pageReloads++; } },
-    window: { addEventListener: (type, listener) => { (listeners[type] ||= []).push(listener); } },
-    console: { error() {}, warn() {} },
+    jQuery,
+    document: {
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+    localStorage: { getItem: () => null, setItem: noop },
+    window: {
+      location: { reload: () => { list.pageReloads++; } },
+      addEventListener: (type, listener) => { (listeners[type] ||= []).push(listener); },
+    },
+    carlosPage: {
+      opener: () => null,
+      start(name, fn) { starters.set(name, fn); },
+      on: noop,
+    },
+    console: { error: noop, warn: noop },
+  });
+  assert.ok(starters.has('tickler.main'), 'ticklerMain.js must register tickler.main');
+  starters.get('tickler.main')({
+    dataset: { settings: JSON.stringify({ refreshChannelScope: 'all', messages: {} }) },
   });
   const open = () => channels.filter(channel => !channel.closed);
   return {
@@ -40,6 +61,12 @@ function taskList() {
     save: () => open().forEach(channel => channel.onmessage({ data: { action: 'refresh' } })),
   };
 }
+
+test('ticklerMain.jsp wires refreshChannelScope from the assembler into ticklerMain.js', () => {
+  assert.ok(jsp.includes('/js/tickler/ticklerMain.js'));
+  assert.match(jsp, /data-settings="\$\{carlos:forJsonAttribute\(page\.settings\)\}"/);
+  assert.ok(assembler.includes('String refreshChannelScope = hasDemoView ? demographicNo : "all";'));
+});
 
 test('the task list registers no unload listener and reloads once per save on its one channel', () => {
   const page = taskList();

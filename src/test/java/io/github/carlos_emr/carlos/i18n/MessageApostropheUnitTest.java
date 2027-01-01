@@ -66,7 +66,8 @@ class MessageApostropheUnitTest {
             "admin.manageFlowsheets.msgPending", "admin.manageFlowsheets.msgUploadFailed", "admin.manageFlowsheets.msgChangeFailed");
     private static final Set<String> SHOWN_AS_TYPED_THROUGH_A_VARIABLE = Set.of(
             "oscarMDS.patientSearch.errorInvalidDate", "oscarMDS.patientSearch.errorDatabase",
-            "oscarMDS.patientSearch.errorInvalidParams");
+            "oscarMDS.patientSearch.errorInvalidParams",
+            "provider.appointmentProviderAdminDay.confirmOnCall");
 
     private static final Set<String> SHOWN_AS_TYPED = new TreeSet<>(SHOWN_AS_TYPED_THROUGH_A_VARIABLE);
     private static final Set<String> FORMATTED = new TreeSet<>(FORMATTED_THROUGH_A_VARIABLE);

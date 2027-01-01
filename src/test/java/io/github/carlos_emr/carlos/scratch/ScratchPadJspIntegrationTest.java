@@ -104,7 +104,9 @@ class ScratchPadJspIntegrationTest {
 
         assertThat(page.title()).endsWith("Version from 2026-08-01 10:00:00");
         assertThat(page.getElementById("scratchpad-version").text()).isEqualTo("FAKE <b>note</b>");
-        assertThat(page.selectFirst("button[name=deleteVersion]").attr("onclick")).isEqualTo("deleteVersion(7)");
+        assertThat(page.selectFirst("button[name=deleteVersion]").attr("data-on-click"))
+                .isEqualTo("scratch.deleteVersion");
+        assertThat(page.selectFirst("button[name=deleteVersion]").attr("data-version-id")).isEqualTo("7");
     }
 
     private static Document open(String address) throws Exception {

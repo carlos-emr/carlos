@@ -27,30 +27,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AppointmentTypeNullNameJspRegressionTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"addappointment.jsp", "editappointment.jsp"})
+    @ValueSource(strings = {"AddAppointmentViewModelAssembler.java", "EditAppointmentViewModelAssembler.java"})
     @DisplayName("should never call a method on an appointment type's name when matching it")
-    void shouldCompareFromThePagesOwnValue_forATypeWithNoName(String page) throws IOException {
-        String source = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/appointment", page),
+    void shouldCompareFromThePagesOwnValue_forATypeWithNoName(String assembler) throws IOException {
+        String source = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/appointment/web", assembler),
                 StandardCharsets.UTF_8);
 
         assertThat(source).doesNotContainPattern("(listed|type|types\\.get\\(j\\))\\.getName\\(\\)\\.equals");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"addappointment.jsp", "editappointment.jsp"})
+    @ValueSource(strings = {"AddAppointmentViewModelAssembler.java", "EditAppointmentViewModelAssembler.java"})
     @DisplayName("should match the posted or stored type ignoring case, from a value that is never null")
-    void shouldMatchTheTypeIgnoringCase_fromANonNullValue(String page) throws IOException {
-        String source = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/appointment", page),
+    void shouldMatchTheTypeIgnoringCase_fromANonNullValue(String assembler) throws IOException {
+        String source = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/appointment/web", assembler),
                 StandardCharsets.UTF_8);
 
-        if ("addappointment.jsp".equals(page)) {
+        if ("AddAppointmentViewModelAssembler.java".equals(assembler)) {
             assertThat(source).contains("String postedType = StringUtils.trimToEmpty(request.getParameter(\"type\"));")
                     .contains("postedTypeListed |= postedType.equalsIgnoreCase(listed.getName());")
-                    .contains("postedType.equalsIgnoreCase(types.get(j).getName())");
+                    .contains("postedType.equalsIgnoreCase(type.getName())");
         } else {
             assertThat(source).contains("String currentType = StringUtils.defaultString(")
                     .contains("currentTypeListed |= currentType.equalsIgnoreCase(type.getName());")
-                    .contains("currentType.equalsIgnoreCase(type.getName()) ? \"selected\" : \"\"");
+                    .contains("currentType.equalsIgnoreCase(type.getName())");
         }
     }
 }

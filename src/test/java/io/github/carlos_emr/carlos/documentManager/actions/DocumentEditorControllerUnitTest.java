@@ -30,7 +30,11 @@ class DocumentEditorControllerUnitTest extends CarlosUnitTestBase {
     private final DocumentDao documents = mock(DocumentDao.class);
     private final CtlDocumentDao links = mock(CtlDocumentDao.class);
     private final Document document = new Document();
-    private final DocumentEditorController controller = new DocumentEditorController(security);
+    private final DocumentEditorController controller = new DocumentEditorController(
+            security,
+            mock(io.github.carlos_emr.carlos.documentManager.EditDocumentViewModelAssembler.class),
+            mock(io.github.carlos_emr.carlos.documentManager.AddEditHtmlViewModelAssembler.class),
+            mock(io.github.carlos_emr.carlos.documentManager.Html5AddDocumentsViewModelAssembler.class));
     private MockedStatic<LoggedInInfo> login;
 
     @BeforeEach void setUpView() {
@@ -84,5 +88,14 @@ class DocumentEditorControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("editDocumentNo", "42/other");
         assertThatThrownBy(() -> open(handler)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(documents);
+    }
+
+    @Test void shouldEnforceDocumentAccess_whenEditHtmlReceivesFallbackDocumentNo() {
+        request.setParameter("documentNo", "42");
+        CtlDocument link = new CtlDocument();
+        link.setId(new CtlDocumentPK("demographic", 200, 42));
+        when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
+        assertThatThrownBy(() -> open("editHtml")).isInstanceOf(SecurityException.class);
+        verify(security).isAllowedAccessToPatientRecord(info, 200);
     }
 }

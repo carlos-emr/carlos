@@ -211,11 +211,14 @@ test('late success cannot overwrite a replacement row that already observes a ne
 
 test('documents-in-queues inline functions delegate to the shared guarded mutation controller', async () => {
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp'), 'utf8');
+  const queueScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/mds/documentsInQueues.js'), 'utf8');
+  assert.match(jsp, /<carlos:script\s+src="\/js\/mds\/documentsInQueues\.js"/);
   for (const method of ['rotate90', 'rotate180', 'removeFirstPage']) {
     const f = fixture();
-    const definition = jsp.match(new RegExp('function ' + method + '\\(id\\) \\{[\\s\\S]*?\\n        \\}'));
+    f.context.window.quickDocumentMutation = f.context.quickDocumentMutation;
+    const definition = queueScript.match(new RegExp('function ' + method + '\\(id\\) \\{[\\s\\S]*?\\n    \\}'));
     assert(definition, 'Expected queue host function ' + method);
-    vm.runInContext(definition[0], f.context);
+    vm.runInContext(definition[0], f.context, {filename: 'documentsInQueues.js'});
     f.call(method); await flush(); await f.busy(0);
     assert.equal(f.status().textContent, f.messages.waiting);
     assert.equal(f.requests[0].options.body, mutationBody(method));

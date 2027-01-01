@@ -43,7 +43,10 @@ class PreventionSettingsControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final PreventionManager preventions = mock(PreventionManager.class);
-    private final PreventionSettingsController controller = new PreventionSettingsController(preventions);
+    private final PreventionSettingsController controller = new PreventionSettingsController(
+            preventions,
+            new PreventionManagerViewModelAssembler(preventions),
+            new PreventionListManagerViewModelAssembler(preventions));
     private final ArrayList<HashMap<String, String>> types = new ArrayList<>();
     private PageServletFixture pages;
 
@@ -85,9 +88,12 @@ class PreventionSettingsControllerUnitTest {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/prevention/PreventionManager.jsp");
 
-        assertThat(request.getAttribute("preventions")).isEqualTo(types);
-        assertThat(request.getAttribute("disabledPreventions")).isEqualTo(List.of("FAKE Td"));
-        assertThat(request.getAttribute("revision")).isEqualTo(PreventionManager.selectionRevision(List.of("FAKE Td")));
+        PreventionManagerViewModel page = (PreventionManagerViewModel) request.getAttribute("page");
+        assertThat(page.rows()).extracting(PreventionManagerViewModel.PreventionRow::name)
+                .containsExactly("FAKE Flu", "FAKE Td", "FAKE PAP");
+        assertThat(page.rows()).extracting(PreventionManagerViewModel.PreventionRow::disabled)
+                .containsExactly(false, true, false);
+        assertThat(page.revision()).isEqualTo(PreventionManager.selectionRevision(List.of("FAKE Td")));
     }
 
     @ParameterizedTest
@@ -156,8 +162,10 @@ class PreventionSettingsControllerUnitTest {
         when(preventions.getCustomPreventionItems()).thenReturn("FAKE Flu,FAKE Td");
         MockHttpServletRequest request = pages.signedIn("GET", "/prevention/ViewPreventionListManager");
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/prevention/PreventionListManager.jsp");
-        assertThat(request.getAttribute("hiddenPreventions")).isEqualTo("FAKE Flu,FAKE Td");
-        assertThat(request.getAttribute("preventions")).isEqualTo(types);
+        PreventionListManagerViewModel page = (PreventionListManagerViewModel) request.getAttribute("page");
+        assertThat(page.hiddenPreventions()).isEqualTo("FAKE Flu,FAKE Td");
+        assertThat(page.preventions()).extracting(PreventionListManagerViewModel.PreventionItem::name)
+                .containsExactly("FAKE Flu", "FAKE Td", "FAKE PAP");
     }
 
     @Test

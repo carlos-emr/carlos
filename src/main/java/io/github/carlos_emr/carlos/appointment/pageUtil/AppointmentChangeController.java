@@ -42,6 +42,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentRecordService;
+import io.github.carlos_emr.carlos.appointment.web.EditAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException;
 import io.github.carlos_emr.carlos.appt.ApptData;
 import io.github.carlos_emr.carlos.appt.ApptUtil;
@@ -79,6 +80,7 @@ public class AppointmentChangeController {
     private final OscarAppointmentDao appointments;
     private final ScheduleManager schedule;
     private final EventService events;
+    private final EditAppointmentViewModelAssembler editAssembler;
 
     /** A text that no longer fits the locked row; it takes the change back. */
     private static final class TextRefusedException extends RuntimeException {
@@ -97,11 +99,12 @@ public class AppointmentChangeController {
     }
 
     public AppointmentChangeController(AppointmentRecordService records, OscarAppointmentDao appointments,
-            ScheduleManager schedule, EventService events) {
+            ScheduleManager schedule, EventService events, EditAppointmentViewModelAssembler editAssembler) {
         this.records = records;
         this.appointments = appointments;
         this.schedule = schedule;
         this.events = events;
+        this.editAssembler = editAssembler;
     }
 
     @PostMapping(value = "/appointment/UpdateRecord", params = {"buttoncancel!=Cancel Appt", "buttoncancel!=No Show"})
@@ -123,7 +126,11 @@ public class AppointmentChangeController {
                 stored.setUpdateDateTime(new java.util.Date());
             }, form::areStoredIn, user, request, response, model);
         } catch (TextRefusedException refused) {
-            return AppointmentTextBounds.refuse(request, response, refused.violation) ? "appointment/editappointment" : null;
+            if (!AppointmentTextBounds.refuse(request, response, refused.violation)) {
+                return null;
+            }
+            model.addAttribute("page", editAssembler.assemble(user, request, shown));
+            return "appointment/editappointment";
         }
     }
 

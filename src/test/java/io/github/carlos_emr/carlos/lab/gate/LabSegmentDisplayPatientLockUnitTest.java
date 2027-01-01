@@ -128,7 +128,12 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
                 mock(LabPatientPhysicianInfoDao.class), mock(EFormDocsDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
-                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayAjaxViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CmlLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.PathNetLabDisplayViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.mds.web.MdsSegmentDisplayViewModelAssembler.class));
         return PageRequests.answer(reports, gate.handler, security, request, response);
     }
 
@@ -358,12 +363,18 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     @DisplayName("should pin the JSP version sources the gates authorize")
     void shouldRenderOnlyServerResolvedVersions_forBothSegmentJsps() throws Exception {
         String cml = jspSource("lab/CA/ON/CMLDisplay.jsp");
+        String cmlAssembler = Files.readString(Path.of(System.getProperty("user.dir"),
+                "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/CmlLabDisplayViewModelAssembler.java"));
         String mds = jspSource("oscarMDS/SegmentDisplay.jsp");
+        String mdsAssembler = Files.readString(Path.of(System.getProperty("user.dir"),
+                "src/main/java/io/github/carlos_emr/carlos/mds/web/MdsSegmentDisplayViewModelAssembler.java"));
 
         // CMLLabTest.populateLab takes its chain from MDSResultsData.getCmlVersionChain(segmentID).
-        assertThat(cml).contains("lab.populateLab(segmentID);").contains("lab.multiLabId.split(\",\")");
-        assertThat(mds).contains("clrd.getMatchingLabs(request.getParameter(\"segmentID\"), \"MDS\")");
+        assertThat(cmlAssembler).contains("lab.populateLab(safeSeg);").contains("multiLabId.split(\",\")");
+        assertThat(mdsAssembler).contains("commonLabResultData.getMatchingLabs(safeSegmentId, \"MDS\")");
         assertThat(cml).doesNotContain("getParameter(\"multiID\")");
+        assertThat(cmlAssembler).doesNotContain("getParameter(\"multiID\")");
         assertThat(mds).doesNotContain("getParameter(\"multiID\")");
+        assertThat(mdsAssembler).doesNotContain("getParameter(\"multiID\")");
     }
 }

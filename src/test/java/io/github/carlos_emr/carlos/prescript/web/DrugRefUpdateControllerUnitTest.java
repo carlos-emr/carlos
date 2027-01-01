@@ -103,7 +103,7 @@ class DrugRefUpdateControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = pages.send(request);
 
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/updateDrugref.jsp");
-        assertThat(request.getAttribute("canTriggerUpdate")).isEqualTo(offered);
+        assertThat(request.getAttribute("page")).isEqualTo(new DrugRefUpdateViewModel(offered));
     }
 
     @Test

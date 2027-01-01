@@ -41,7 +41,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
@@ -71,25 +70,51 @@ public class PathNetReportController {
     private final PathnetPatientLinkService patients;
     private final Hl7LinkDao links;
     private final PathNetReportService reports;
-    private final ProviderDao providers;
+    private final PathNetIndexViewModelAssembler indexPages;
+    private final PathNetDemoSelectViewModelAssembler demoSelectPages;
+    private final PathNetReportViewModelAssembler reportPages;
+    private final PathNetSearchReportsViewModelAssembler searchPages;
 
-    public PathNetReportController(SecurityInfoManager rights, PathnetPatientLinkService patients, Hl7LinkDao links,
-            PathNetReportService reports, ProviderDao providers) {
+    public PathNetReportController(
+            SecurityInfoManager rights,
+            PathnetPatientLinkService patients,
+            Hl7LinkDao links,
+            PathNetReportService reports,
+            PathNetIndexViewModelAssembler indexPages,
+            PathNetDemoSelectViewModelAssembler demoSelectPages,
+            PathNetReportViewModelAssembler reportPages,
+            PathNetSearchReportsViewModelAssembler searchPages) {
         this.rights = rights;
         this.patients = patients;
         this.links = links;
         this.reports = reports;
-        this.providers = providers;
+        this.indexPages = indexPages;
+        this.demoSelectPages = demoSelectPages;
+        this.reportPages = reportPages;
+        this.searchPages = searchPages;
     }
 
     @GetMapping("/lab/CA/BC/ViewIndex")
-    public String show() {
+    public String show(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("page", indexPages.assemble(user, request.getContextPath()));
         return LIST;
     }
 
     @GetOrPostMapping("/lab/CA/BC/ViewDemoSelect")
     @RequiresPrivilege("_lab")
-    public String choosePatient() {
+    public String choosePatient(
+            @RequestParam(required = false) String pid,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String column,
+            @RequestParam(required = false) String orderby,
+            @RequestParam(required = false) String startLimit,
+            HttpServletRequest request,
+            Model model) {
+        if (pid == null || !pid.matches("[1-9][0-9]*")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        model.addAttribute("page", demoSelectPages.assemble(
+                pid, keyword, column, orderby, startLimit, request.getContextPath()));
         return "lab/CA/BC/demo_select";
     }
 
@@ -101,7 +126,7 @@ public class PathNetReportController {
     public String linkPatients(@RequestParam(required = false) Integer pid,
             @RequestParam(name = "demo_id", required = false) Integer patient,
             @RequestParam(name = "chk", required = false) List<Integer> confirmed,
-            HttpServletRequest request, LoggedInInfo user) {
+            HttpServletRequest request, LoggedInInfo user, Model model) {
         List<Selection> selections = new ArrayList<>();
         if (pid != null && patient != null) {
             selections.add(new Selection(pid, patient, request.getParameter("revision_" + pid)));
@@ -118,12 +143,22 @@ public class PathNetReportController {
         } catch (IllegalArgumentException _) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
+        model.addAttribute("page", indexPages.assemble(user, request.getContextPath()));
         return LIST;
     }
 
     @GetOrPostMapping("/lab/CA/BC/ViewSearchReports")
     @RequiresPrivilege("_lab")
-    public String search() {
+    public String search(
+            @RequestParam(required = false) String start,
+            @RequestParam(required = false) String end,
+            @RequestParam(name = "provider_no", required = false) String providerNo,
+            @RequestParam(required = false) String orderby,
+            @RequestParam(name = "cmd_search", required = false) String command,
+            HttpServletRequest request,
+            Model model) {
+        model.addAttribute("page", searchPages.assemble(
+                start, end, providerNo, orderby, command, request.getContextPath()));
         return "lab/CA/BC/searchreports";
     }
 
@@ -147,10 +182,7 @@ public class PathNetReportController {
     }
 
     private String report(Hl7Link link, Model model) {
-        model.addAttribute("link", link);
-        if (PathNetReportService.SIGNED.equals(link.getStatus())) {
-            model.addAttribute("signer", providers.getProvider(link.getProviderNo()));
-        }
+        model.addAttribute("page", reportPages.assemble(link));
         return "lab/CA/BC/report";
     }
 

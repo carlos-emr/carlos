@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.prevention.web;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -56,18 +57,28 @@ public class PreventionSettingsController {
     private static final String NONE_OFF = "false";
 
     private final PreventionManager preventions;
+    private final PreventionManagerViewModelAssembler notificationsAssembler;
+    private final PreventionListManagerViewModelAssembler listAssembler;
 
-    public PreventionSettingsController(PreventionManager preventions) {
+    /**
+     * Creates the controller with its manager and view-model assemblers.
+     *
+     * @param preventions            PreventionManager clinic prevention settings manager
+     * @param notificationsAssembler PreventionManagerViewModelAssembler builder for the notification settings page
+     * @param listAssembler          PreventionListManagerViewModelAssembler builder for the prevention list manager page
+     */
+    public PreventionSettingsController(PreventionManager preventions,
+            PreventionManagerViewModelAssembler notificationsAssembler,
+            PreventionListManagerViewModelAssembler listAssembler) {
         this.preventions = preventions;
+        this.notificationsAssembler = notificationsAssembler;
+        this.listAssembler = listAssembler;
     }
 
     @GetMapping(value = "/prevention/ViewPreventionManager", params = "!formAction")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     public String showNotifications(Model model) {
-        List<String> disabled = preventions.getDisabledPreventions();
-        model.addAttribute("preventions", preventions.getPreventionTypeDescList());
-        model.addAttribute("disabledPreventions", disabled);
-        model.addAttribute("revision", PreventionManager.selectionRevision(disabled));
+        model.addAttribute("page", notificationsAssembler.assemble());
         return "prevention/PreventionManager";
     }
 
@@ -109,9 +120,8 @@ public class PreventionSettingsController {
 
     @GetMapping(value = "/prevention/ViewPreventionListManager", params = "!formAction")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String showList(Model model) {
-        model.addAttribute("preventions", preventions.getPreventionTypeDescList());
-        model.addAttribute("hiddenPreventions", preventions.getCustomPreventionItems());
+    public String showList(Locale locale, Model model) {
+        model.addAttribute("page", listAssembler.assemble(locale));
         return "prevention/PreventionListManager";
     }
 

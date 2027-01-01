@@ -422,7 +422,7 @@ async function checkAppointmentLabels(context, daySheet, appointmentNo) {
   });
   const [labels] = await Promise.all([
     context.waitForEvent('page', { timeout: 45000 }),
-    edit.locator('a[onclick*="ViewDemographicLabelPrintSetting"]').click(),
+    edit.locator('a[data-on-click="appointmentEdit.labelPrint"], a[onclick*="ViewDemographicLabelPrintSetting"]').click(),
   ]);
   wireStrictPage(labels, 'appointment-labels', recorder, { baseline: [] });
   await labels.waitForURL(url => String(url) !== 'about:blank', {

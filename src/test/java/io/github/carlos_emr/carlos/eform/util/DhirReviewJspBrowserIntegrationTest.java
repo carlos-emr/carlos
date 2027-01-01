@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
+import io.github.carlos_emr.carlos.prevention.web.DhirReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.test.browser.SmokeDriverService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -54,7 +55,9 @@ class DhirReviewJspBrowserIntegrationTest {
             try {
                 Path web=Files.createDirectories(directory.resolve("web"));
                 for (String file : List.of("WEB-INF/jsp/prevention/review.jsp", "WEB-INF/jsp/prevention/flowsheetCompletion.jspf",
-                        "WEB-INF/security.tld", "WEB-INF/carlos-tag.tld")) {
+                        "WEB-INF/carlos-tag.tld", "share/css/OscarStandardLayout.css", "css/carlosPage.css",
+                        "css/prevention/review.css", "js/carlosPage.js", "js/prevention/review.js",
+                        "js/prevention/flowsheetCompletion.js")) {
                     copy(Path.of("src/main/webapp").resolve(file), web.resolve(file));
                 }
                 Path jstl = Path.of(jakarta.servlet.jsp.jstl.core.Config.class.getProtectionDomain()
@@ -65,15 +68,19 @@ class DhirReviewJspBrowserIntegrationTest {
                 var scanner=new StandardJarScanner();scanner.setScanClassPath(false);context.setJarScanner(scanner);
                 context.addServletContainerInitializer(new JasperInitializer(),null);
                 Tomcat.addServlet(context,"jsp",new JspServlet());context.addServletMappingDecoded("*.jsp","jsp");
+                var reviewAssembler = new DhirReviewViewModelAssembler(
+                        SpringUtils.getBean(CanadianVaccineCatalogueManager.class));
                 Tomcat.addServlet(context,"review",new HttpServlet() {
                     @Override protected void doGet(HttpServletRequest request,HttpServletResponse response) throws java.io.IOException,jakarta.servlet.ServletException {
                         if(request.getRequestURI().endsWith("control")) {
                             response.setContentType("text/html;charset=UTF-8");response.getWriter().write("<script>window.__dhirInjected=1</script>");return;
                         }
                         var session=request.getSession();session.setAttribute("userrole","doctor");session.setAttribute("user","FAKE");
-                        LoggedInInfo.setLoggedInInfoIntoSession(session,mock(LoggedInInfo.class));
-                        request.setAttribute("bundle", bundle(request.getParameter("dates")));
-                        request.setAttribute("demographicNo","42");request.setAttribute("preventionId",7);
+                        LoggedInInfo clinician = mock(LoggedInInfo.class);
+                        LoggedInInfo.setLoggedInInfoIntoSession(session,clinician);
+                        request.setAttribute("page", reviewAssembler.assemble(
+                                clinician, bundle(request.getParameter("dates")), 7, "42",
+                                session.getAttribute("oneIdEmail") != null));
                         if ("true".equals(request.getParameter("completed"))) {
                             request.setAttribute("completedPrevention", Map.of(
                                     "patient", "42", "provider", "99", "type", "Inf", "date", "2026-10-03"));

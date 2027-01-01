@@ -45,43 +45,46 @@ import org.junit.jupiter.api.Test;
 class PreventionUnreadablePagesJspUnitTest {
 
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/prevention");
+    private static final Path REPORT_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionReportViewModelAssembler.java");
+    private static final Path ADD_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prevention/web/AddPreventionViewModelAssembler.java");
 
     @Test
     @DisplayName("report page should list a row whose patient record is not found, marked, before moving on")
     void shouldListTheRowAsCouldNotBeRead_whenItsPatientRecordIsNotFound() throws IOException {
+        String assembler = Files.readString(REPORT_ASSEMBLER, StandardCharsets.UTF_8);
         String jsp = Files.readString(JSP.resolve("PreventionReporting.jsp"), StandardCharsets.UTF_8);
 
-        // The record comes from the controller, which counted the missing ones for the notice.
-        assertThat(jsp).contains("reportDemographics.get(dis.demographicNo)");
-        int missing = jsp.indexOf("if (demo == null) {");
-        int skip = jsp.indexOf("continue;", missing);
+        assertThat(assembler).contains("reportDemographics.get(dis.demographicNo)");
+        int missing = assembler.indexOf("if (demo == null) {");
+        int skip = assembler.indexOf("continue;", missing);
         assertThat(missing).isPositive();
-        String row = jsp.substring(missing, skip);
-        assertThat(row).contains("<tr class=\"prevention-report-unreadable\">",
-                "<carlos:encode value='<%= dis.demographicNo.toString() %>' context=\"html\"/>",
+        String branch = assembler.substring(missing, skip);
+        assertThat(branch).contains("true, \"\", \"\", \"\"").doesNotContain("getNameAgeSexHashtable", "demo.get");
+        assertThat(jsp).contains("<tr class=\"prevention-report-unreadable\">",
+                "<carlos:encode value=\"${row.demographicNo}\"/>",
                 "<fmt:message key=\"prevention.reporting.patientUnreadable\"/>",
                 "<fmt:message key=\"prevention.reporting.unreadable\"/>");
-        // Nothing of the patient is read once the record is known to be missing.
-        assertThat(row).doesNotContain("getNameAgeSexHashtable", "demo.get");
         assertThat(jsp).doesNotContain("demographic not found for demographicNo");
     }
 
     @Test
     @DisplayName("record popup should show a message-only page when the record is not found or cannot be read")
     void shouldShowAMessageOnlyPage_whenTheRecordIsNotFoundOrCannotBeRead() throws IOException {
+        String assembler = Files.readString(ADD_ASSEMBLER, StandardCharsets.UTF_8);
         String jsp = Files.readString(JSP.resolve("AddPreventionData.jsp"), StandardCharsets.UTF_8);
 
-        int read = jsp.indexOf("existingPrevention = PreventionData.getPreventionById(id);");
-        int notFound = jsp.indexOf("recordUnavailableKey = \"prevention.unreadable.recordNotFound\";");
-        int unreadable = jsp.indexOf("recordUnavailableKey = \"prevention.unreadable.record\";");
-        int messagePage = jsp.indexOf("<fmt:message key=\"<%= recordUnavailableKey %>\"/>");
-        int stop = jsp.indexOf("return;", messagePage);
-        int firstUse = jsp.indexOf("existingPrevention.get(");
+        int read = assembler.indexOf("existingPrevention = PreventionData.getPreventionById(id);");
+        int notFound = assembler.indexOf("recordUnavailableKey = \"prevention.unreadable.recordNotFound\";");
+        int unreadable = assembler.indexOf("recordUnavailableKey = \"prevention.unreadable.record\";");
+        int stop = assembler.indexOf("return AddPreventionViewModel.unavailable(recordUnavailableKey);", unreadable);
+        int firstUse = assembler.indexOf("existingPrevention.get(");
         assertThat(read).isPositive();
         assertThat(notFound).isGreaterThan(read);
         assertThat(unreadable).isGreaterThan(notFound);
-        assertThat(messagePage).isGreaterThan(unreadable);
-        // The page ends there: the entry form, and every use of the record, comes after.
-        assertThat(stop).isGreaterThan(messagePage).isLessThan(firstUse);
+        assertThat(stop).isGreaterThan(unreadable).isLessThan(firstUse);
+        assertThat(jsp).contains("<c:when test=\"${page.unavailable}\">",
+                "<fmt:message key=\"${page.unavailableMessageKey}\"/>");
     }
 }

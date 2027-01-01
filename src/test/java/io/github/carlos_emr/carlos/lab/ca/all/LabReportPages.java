@@ -29,6 +29,9 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
+import io.github.carlos_emr.carlos.lab.pageUtil.CmlLabDisplayViewModelAssembler;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayAjaxViewModelAssembler;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
@@ -70,6 +73,9 @@ public final class LabReportPages implements AutoCloseable {
     private final PatientLabRoutingDao patients = mock(PatientLabRoutingDao.class);
     private final TicklerManager ticklers = mock(TicklerManager.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final LabDisplayViewModelAssembler viewerAssembler;
+    private final LabDisplayAjaxViewModelAssembler previewAssembler;
+    private final CmlLabDisplayViewModelAssembler cmlAssembler;
     private final JspRenderServer server;
     private int lastLab = 700;
 
@@ -77,19 +83,32 @@ public final class LabReportPages implements AutoCloseable {
         when(security.hasPrivilege(any(), any(), any(), (String) any())).thenReturn(true);
         LabPdfPreviewSettingsService previews = mock(LabPdfPreviewSettingsService.class);
         when(previews.load()).thenReturn(LabPdfPreviewSettings.DEFAULTS);
+        UserPropertyDAO userProps = mock(UserPropertyDAO.class);
+        PropertyDao props = mock(PropertyDao.class);
+        MeasurementMapDao measurementMap = mock(MeasurementMapDao.class);
+        ProviderManager2 providerManager = mock(ProviderManager2.class);
+        LabAssignmentReviewService assignmentReview = mock(LabAssignmentReviewService.class);
+        OlisPatientResolver olisPatient = mock(OlisPatientResolver.class);
+        AppointmentManager appointments = mock(AppointmentManager.class);
+        viewerAssembler = new LabDisplayViewModelAssembler(
+                security, patients, userProps, measurementMap, previews, messages, infos, ticklers,
+                providerManager, props, assignmentReview, olisPatient, appointments);
+        previewAssembler = new LabDisplayAjaxViewModelAssembler(
+                userProps, patients, infos, ticklers, previews, appointments);
+        cmlAssembler = new CmlLabDisplayViewModelAssembler(patients, appointments);
         server = JspRenderServer.builder(directory).jsp(VIEWER, PREVIEW, CML)
                 .grantRole("doctor", "x", security)
                 // These keep their DAOs in static fields, which must be this fixture's.
                 .isolateClass(Hl7textResultsData.class).isolateClass(LabRequestReportLink.class)
                 .bean(Hl7TextMessageDao.class, messages)
                 .bean(Hl7TextInfoDao.class, infos)
-                .bean(OlisPatientResolver.class, mock(OlisPatientResolver.class))
+                .bean(OlisPatientResolver.class, olisPatient)
                 .bean(ProviderLabRoutingDao.class, routings)
                 .bean(PatientLabRoutingDao.class, patients)
-                .bean(AppointmentManager.class, mock(AppointmentManager.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(PropertyDao.class, mock(PropertyDao.class))
-                .bean(MeasurementMapDao.class, mock(MeasurementMapDao.class))
+                .bean(AppointmentManager.class, appointments)
+                .bean(UserPropertyDAO.class, userProps)
+                .bean(PropertyDao.class, props)
+                .bean(MeasurementMapDao.class, measurementMap)
                 .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
                 .bean(LabRequestReportLinkDao.class, links)
                 .bean(LabPatientPhysicianInfoDao.class, cmlReports)
@@ -100,8 +119,8 @@ public final class LabReportPages implements AutoCloseable {
                 .bean(EFormDocsDao.class, mock(EFormDocsDao.class))
                 .bean(OscarLogDao.class, mock(OscarLogDao.class))
                 .bean(TicklerManager.class, ticklers)
-                .bean(ProviderManager2.class, mock(ProviderManager2.class))
-                .bean(LabAssignmentReviewService.class, mock(LabAssignmentReviewService.class))
+                .bean(ProviderManager2.class, providerManager)
+                .bean(LabAssignmentReviewService.class, assignmentReview)
                 .bean(LabPdfPreviewSettingsService.class, previews)
                 .start();
     }
@@ -284,6 +303,22 @@ public final class LabReportPages implements AutoCloseable {
                     clinician.setProviderNo(PROVIDER);
                     info.setLoggedInProvider(clinician);
                     LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+                    String segId = Integer.toString(lab);
+                    if (VIEWER.equals(page)) {
+                        var req = new LabDisplayViewModelAssembler.DisplayRequest(
+                                segId, providerNo, request.getParameter("searchProviderNo"),
+                                request.getParameter("remoteFacilityId"), request.getParameter("remoteLabKey"),
+                                request.getParameter("demographicId"), versions != null ? "true" : null,
+                                versions, request.getParameter("showLatest"), request.getParameter("inWindow"));
+                        request.setAttribute("page", viewerAssembler.assemble(req, null, info, request, false, false));
+                    } else if (PREVIEW.equals(page)) {
+                        request.setAttribute("page", previewAssembler.assemble(
+                                segId, providerNo, request.getParameter("searchProviderNo"), info, request, false));
+                    } else if (CML.equals(page)) {
+                        request.setAttribute("page", cmlAssembler.assemble(
+                                segId, providerNo, request.getParameter("searchProviderNo"), info,
+                                request.getRemoteAddr(), request.getContextPath()));
+                    }
                 }).assertOk().document();
     }
 

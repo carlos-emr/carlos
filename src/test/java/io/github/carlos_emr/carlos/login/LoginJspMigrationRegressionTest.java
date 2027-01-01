@@ -376,9 +376,10 @@ class LoginJspMigrationRegressionTest {
         String passwordExpiryWarningFunction =
                 functionBlock(providerSchedulePageJs, "showPasswordExpiryWarning");
 
-        assertThat(appointmentProviderAdminDay)
-                .contains("<body")
-                .contains("showPasswordExpiryWarning();");
+        String appointmentDayJs = Files.readString(
+                Path.of("src/main/webapp/js/provider/appointmentDay.js"), StandardCharsets.UTF_8);
+        assertThat(appointmentProviderAdminDay).contains("<body");
+        assertThat(appointmentDayJs).contains("showPasswordExpiryWarning();");
         String schedulePageScriptService = Files.readString(SCHEDULE_PAGE_SCRIPT_SERVICE, StandardCharsets.UTF_8);
         assertThat(schedulePageScriptService)
                 .contains("provider.changePassword.msgAccountExpiringWithDays");

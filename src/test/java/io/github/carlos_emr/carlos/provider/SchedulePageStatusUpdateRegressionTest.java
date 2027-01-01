@@ -98,9 +98,9 @@ class SchedulePageStatusUpdateRegressionTest {
             Pattern.DOTALL);
 
     private static final Pattern DAY_VIEW_USES_HELPER = Pattern.compile(
-            "onclick=\"return\\s+updateApptStatus\\('[^\"]*?/provider/AddStatus\\?", Pattern.DOTALL);
+            "data-on-click=\"schedule\\.updateApptStatus\"", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_SENDS_CURRENT_STATUS = Pattern.compile(
-            "currentstatus=<%=SafeEncode\\.forUriComponent\\(status\\)%>", Pattern.DOTALL);
+            "currentstatus=\"\\s*\\+\\s*SafeEncode\\.forUriComponent\\(status\\)", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_STATUS_NOT_FULL_PAGE_POST = Pattern.compile(
             "onclick=\"postViaForm\\('[^\"]*?/provider/AddStatus\\?", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_STATUS_HAS_DOUBLE_DELIMITER = Pattern.compile(
@@ -138,9 +138,13 @@ class SchedulePageStatusUpdateRegressionTest {
         assertThat(matches(updateApptStatusBody, SKIPS_EMPTY_QUERY_SEGMENTS)).isTrue();
         assertThat(script.split("if \\(!pairs\\[i\\]\\)", -1)).hasSize(3);
 
+        String dayViewAssembler = Files.readString(
+                Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                        "ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         // The day-view status icon must call the in-place helper, not the full-page POST.
         assertThat(matches(dayView, DAY_VIEW_USES_HELPER)).isTrue();
-        assertThat(matches(dayView, DAY_VIEW_SENDS_CURRENT_STATUS)).isTrue();
+        assertThat(matches(dayViewAssembler, DAY_VIEW_SENDS_CURRENT_STATUS)).isTrue();
         assertThat(matches(dayView, DAY_VIEW_STATUS_NOT_FULL_PAGE_POST)).isFalse();
         assertThat(matches(dayView, DAY_VIEW_STATUS_HAS_DOUBLE_DELIMITER)).isFalse();
     }

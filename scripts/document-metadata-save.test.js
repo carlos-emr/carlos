@@ -8,7 +8,8 @@ const vm = require('node:vm');
 const web = path.join(__dirname, '../src/main/webapp');
 const helper = fs.readFileSync(path.join(web, 'js/documentMetadataSave.js'), 'utf8');
 const mds = fs.readFileSync(path.join(web, 'share/javascript/oscarMDSIndex.js'), 'utf8');
-const read = name => fs.readFileSync(path.join(web, 'WEB-INF/jsp', name), 'utf8');
+const readWeb = name => fs.readFileSync(path.join(web, name), 'utf8');
+const read = name => readWeb('WEB-INF/jsp/' + name);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const committed = {success: true, accepted: true, document: 42, patientId: '77'};
 const refused = {success: false, accepted: false, document: 42, retryable: false};
@@ -87,20 +88,36 @@ function fixture(host = 'inbox') {
         context[name] = (...args) => { calls.push([name, ...args]); return true; };
     }
     context.labDocumentRows = (...args) => ({slideUp() { calls.push(['slideUp', ...args]); }});
+    Object.defineProperties(context.window, {
+        alert: {value: (...args) => context.alert(...args), configurable: true},
+        confirm: {value: (...args) => context.confirm(...args), configurable: true},
+        checkObservationDate: {value: (...args) => context.checkObservationDate(...args), configurable: true},
+        providerNo: {get: () => context.providerNo, set: value => { context.providerNo = value; }, configurable: true},
+        searchProviderNo: {get: () => context.searchProviderNo, set: value => { context.searchProviderNo = value; }, configurable: true},
+        patientDocs: {get: () => context.patientDocs, set: value => { context.patientDocs = value; }, configurable: true},
+    });
     function fragment(file, from, to) {
-        const source = read(file), start = source.indexOf(from), end = source.indexOf(to, start);
-        assert(start >= 0 && end > start, 'Actual JSP handler boundaries exist');
+        const source = readWeb(file), start = source.indexOf(from), end = source.indexOf(to, start);
+        assert(start >= 0 && end > start, `Actual JS handler boundaries exist in ${file}: ${from}`);
         vm.runInContext(source.slice(start, end), context, {filename: file});
     }
     if (host === 'queue') {
-        fragment('oscarMDS/documentsInQueues.jsp', '        function redrawDocument(num)', '        function updateStatus(');
-        fragment('oscarMDS/documentsInQueues.jsp', '        function removeLink(', '        function handleDocSave(');
-        fragment('oscarMDS/documentsInQueues.jsp', '        function updateStatus(formid', '        function showPageImg(');
+        fragment('js/mds/documentsInQueues.js', '    function byId(', '    function showEl(');
+        fragment('js/mds/documentsInQueues.js', '    function removeLink(', '    function handleDocSave(');
+        fragment('js/mds/documentsInQueues.js', '    function redrawDocument(', '    function showPageImg(');
     } else if (host === 'multipage') {
-        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateDocument = function', '                                    </script>');
-        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateStatus = function', '                                        function sendMRP');
+        context.window.opener = {closed: false, location: {reload() { calls.push(['refreshParent']); }}};
+        fragment('js/documentManager/multiPageDocDisplay.js', '    function refreshParent(', '    function sendMRP(');
+        fragment('js/documentManager/multiPageDocDisplay.js', '    function checkObservationDate(', '    function openPopup(');
     } else if (host === 'popup') {
-        fragment('documentManager/showDocument.jsp', '        window.removeLink = function', '\n    }\n');
+        let starter;
+        context.window.carlosPage = {
+            start(name, fn) { if (name === 'documentManager.showDocument') starter = fn; },
+            on() {},
+        };
+        vm.runInContext(readWeb('js/documentManager/showDocumentViewer.js'), context, {filename: 'showDocumentViewer.js'});
+        assert.equal(typeof starter, 'function', 'documentManager.showDocument starter exists');
+        starter({dataset: {settings: JSON.stringify({contextPath: '/carlos', docId: '42', inWindow: true})}});
         context.removeLink = context.window.removeLink;
     }
     return {context, form, ackForm, nodes, requests, calls, csrf, messages, createForm,
@@ -416,8 +433,9 @@ for (const [what, filed] of [['filed for the first time', '0'], ['saved for the 
 }
 
 test('queue: the list moves a document once, and only from the patient it was listed under', () => {
-    const source = read('oscarMDS/documentsInQueues.jsp'), context = vm.createContext({added: []});
-    const from = source.indexOf('        function addDocToPatient('), to = source.indexOf('        function updatePatientDocLabNav(', from);
+    const source = readWeb('js/mds/documentsInQueues.js'), context = vm.createContext({added: []});
+    context.window = context;
+    const from = source.indexOf('    function addDocToPatient('), to = source.indexOf('    function normalizePatientNumber(', from);
     assert(from >= 0 && to > from);
     vm.runInContext('function addIdToPatient(id, patient) { added.push([id, patient]); }' + source.slice(from, to), context);
     context.patientDocs = {'-1': ['41'], 55: ['42']};

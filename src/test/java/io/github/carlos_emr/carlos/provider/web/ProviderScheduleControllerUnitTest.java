@@ -96,7 +96,9 @@ class ProviderScheduleControllerUnitTest {
         PageServletFixture.signIn(session);
         session.setAttribute("userrole", "doctor");
         pages = PageServletFixture.with(rights, ProviderScheduleController.class,
-                () -> new ProviderScheduleController(rights, preferences, statuses));
+                () -> new ProviderScheduleController(rights, preferences, statuses,
+                        mock(ScheduleDayViewModelAssembler.class),
+                        mock(ScheduleMonthViewModelAssembler.class)));
     }
 
     @AfterEach

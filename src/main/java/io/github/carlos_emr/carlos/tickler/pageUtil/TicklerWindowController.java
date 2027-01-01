@@ -43,8 +43,11 @@
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
@@ -63,12 +66,13 @@ import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 /**
- * The windows of the ticklers. The pages read what they show themselves; the patient or the tickler that a link names is
- * checked before.
+ * The windows of the ticklers. Prepares each page's immutable view model after checking the user's rights for the
+ * requested patient or tickler.
  */
 @Controller
 public class TicklerWindowController {
@@ -81,6 +85,7 @@ public class TicklerWindowController {
 
     private static final String TICKLER = "_tickler";
     private static final String NEW_TICKLER = "tickler/ticklerAdd";
+    private static final String PAGE = "page";
 
     /** What the list of one patient sends for "no patient": this word, nothing, or the 0 of an appointment without one. */
     private static final String ALL_PATIENTS = "all";
@@ -89,44 +94,91 @@ public class TicklerWindowController {
     private final SecurityInfoManager security;
     private final TicklerManager ticklers;
     private final TicklerAttachmentService attachments;
+    private final TicklerMainViewModelAssembler mainView;
+    private final TicklerDemoMainViewModelAssembler demoMainView;
+    private final TicklerAddViewModelAssembler addView;
+    private final TicklerEditViewModelAssembler editView;
+    private final TicklerSuggestedTextViewModelAssembler suggestedTextView;
 
-    public TicklerWindowController(SecurityInfoManager security, TicklerManager ticklers, TicklerAttachmentService attachments) {
+    public TicklerWindowController(SecurityInfoManager security, TicklerManager ticklers,
+            TicklerAttachmentService attachments, TicklerMainViewModelAssembler mainView,
+            TicklerDemoMainViewModelAssembler demoMainView, TicklerAddViewModelAssembler addView,
+            TicklerEditViewModelAssembler editView, TicklerSuggestedTextViewModelAssembler suggestedTextView) {
         this.security = security;
         this.ticklers = ticklers;
         this.attachments = attachments;
+        this.mainView = mainView;
+        this.demoMainView = demoMainView;
+        this.addView = addView;
+        this.editView = editView;
+        this.suggestedTextView = suggestedTextView;
     }
 
     @GetMapping("/tickler/ViewTicklerMain")
     @RequiresPrivilege(TICKLER)
-    public String list() {
+    public String list(LoggedInInfo user, HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession(false);
+        String userRole = session == null ? "" : Objects.toString(session.getAttribute("userrole"), "");
+        TicklerMainViewModelAssembler.Params params = new TicklerMainViewModelAssembler.Params(
+                request.getParameter("Submit"),
+                request.getParameter("demoview"),
+                request.getParameter("scheduleNav"),
+                request.getParameter("providerview"),
+                request.getParameter("assignedTo"),
+                request.getParameter("mrpview"),
+                request.getParameter("ticklerview"),
+                request.getParameter("xml_vdate"),
+                request.getParameter("xml_appointment_date"),
+                request.getParameter("parentAjaxId"),
+                request.getParameter("site"));
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        model.addAttribute(PAGE, mainView.assemble(user, userRole, params, session, locale, request.getContextPath()));
         return "tickler/ticklerMain";
     }
 
     /** The ticklers of one patient; without a patient the list is empty. */
     @GetMapping("/tickler/ViewTicklerDemoMain")
     @RequiresPrivilege(value = TICKLER, level = SecurityInfoManager.WRITE)
-    public String listOfPatient(@RequestParam(name = "demoview", required = false) List<String> patients, LoggedInInfo user,
-            Model model) {
-        openFor(chosenPatient(patients), SecurityInfoManager.READ, user, model);
+    public String listOfPatient(@RequestParam(name = "demoview", required = false) List<String> patients,
+            LoggedInInfo user, HttpServletRequest request, Model model) {
+        int patient = chosenPatient(patients);
+        openFor(patient, SecurityInfoManager.READ, user, model);
+        Integer authorizedPatient = patient > NO_PATIENT ? patient : null;
+        TicklerDemoMainViewModelAssembler.Params params = new TicklerDemoMainViewModelAssembler.Params(
+                request.getParameter("demoview"),
+                request.getParameter("ticklerview"),
+                request.getParameter("xml_vdate"),
+                request.getParameter("xml_appointment_date"),
+                request.getParameter("parentAjaxId"),
+                request.getParameter("updateParent"));
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        model.addAttribute(PAGE, demoMainView.assemble(user, authorizedPatient, params,
+                request.getSession(false), request.getServletContext(), locale, request.getContextPath()));
         return "tickler/ticklerDemoMain";
     }
 
     /** A tickler that does not exist is answered like one that the user may not open. */
     @GetMapping("/tickler/ViewTicklerEdit")
     @RequiresPrivilege(value = TICKLER, level = SecurityInfoManager.WRITE)
-    public String edit(@RequestParam("tickler_no") int number, LoggedInInfo user, Model model) {
+    public String edit(@RequestParam("tickler_no") int number, LoggedInInfo user, HttpServletRequest request,
+            Model model) {
         Tickler tickler = ticklers.getTickler(user, number);
         if (tickler == null || tickler.getDemographicNo() == null || tickler.getDemographicNo() <= NO_PATIENT) {
             throw new SecurityException("Tickler is not available");
         }
         PatientRecordAccess.require(security, user, tickler.getDemographicNo().toString(), TICKLER, SecurityInfoManager.WRITE);
         model.addAttribute("authorizedTickler", tickler);
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        model.addAttribute(PAGE, editView.assemble(user, tickler, request.getParameter("parentAjaxId"),
+                locale, request.getContextPath()));
         return "tickler/ticklerEdit";
     }
 
     @GetMapping("/tickler/ViewTicklerSuggestedText")
     @RequiresPrivilege(value = TICKLER, level = SecurityInfoManager.WRITE)
-    public String suggestedTexts() {
+    public String suggestedTexts(HttpServletRequest request, Model model) {
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        model.addAttribute(PAGE, suggestedTextView.assemble(locale));
         return "tickler/ticklerSuggestedText";
     }
 
@@ -148,6 +200,8 @@ public class TicklerWindowController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, null, invalid);
         }
         openFor(patient, SecurityInfoManager.WRITE, user, model);
+        String authorizedPatient = patient > NO_PATIENT ? Integer.toString(patient) : null;
+        addPageModel(user, false, authorizedPatient, request, model);
         return NEW_TICKLER;
     }
 
@@ -158,13 +212,46 @@ public class TicklerWindowController {
     @GetMapping("/tickler/ForwardDemographicTickler")
     @RequiresPrivilege(value = TICKLER, level = SecurityInfoManager.UPDATE)
     public String createAbout(@RequestParam(name = "demographic_no", required = false) String patient,
-            @RequestParam(required = false) String docType, @RequestParam(required = false) String docId, LoggedInInfo user,
-            Model model) {
-        if (StringUtils.isNotBlank(patient) && TicklerAttachmentParameters.fromLegacyDocType(docType) == DocumentType.DOC
-                && !isDocumentOf(patient, docId, user)) {
+            @RequestParam(required = false) String docType, @RequestParam(required = false) String docId,
+            LoggedInInfo user, HttpServletRequest request, Model model) {
+        boolean patientDropped = StringUtils.isNotBlank(patient)
+                && TicklerAttachmentParameters.fromLegacyDocType(docType) == DocumentType.DOC
+                && !isDocumentOf(patient, docId, user);
+        String authorizedPatient = null;
+        if (patientDropped) {
             model.addAttribute(PATIENT_DROPPED_FOR_DOCUMENT, true);
+        } else {
+            try {
+                authorizedPatient = PatientReadAccess.authorizedOptionalPatient(request, security, user,
+                        TICKLER, SecurityInfoManager.WRITE);
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, null, invalid);
+            }
         }
+        addPageModel(user, patientDropped, authorizedPatient, request, model);
         return NEW_TICKLER;
+    }
+
+    private void addPageModel(LoggedInInfo user, boolean patientDropped, String authorizedPatient,
+            HttpServletRequest request, Model model) {
+        TicklerAddViewModelAssembler.Params params = new TicklerAddViewModelAssembler.Params(
+                request.getParameter("bFirstDisp"),
+                request.getParameter("name"),
+                request.getParameter("chart_no"),
+                request.getParameter("parentAjaxId"),
+                request.getParameter("updateParent"),
+                request.getParameter("taskTo"),
+                request.getParameter("priority"),
+                request.getParameter("ticklerDraftPriority"),
+                request.getParameter("xml_appointment_date"),
+                request.getParameter("ticklerDraftDate"),
+                request.getParameter("ticklerMessage"),
+                request.getParameter("search_mode"),
+                request.getParameter("docType"),
+                request.getParameter("docId"));
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        model.addAttribute(PAGE, addView.assemble(user, patientDropped, authorizedPatient, params,
+                locale, request.getContextPath()));
     }
 
     private boolean isDocumentOf(String patient, String document, LoggedInInfo user) {

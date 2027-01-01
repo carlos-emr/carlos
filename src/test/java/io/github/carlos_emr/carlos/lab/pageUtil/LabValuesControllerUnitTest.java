@@ -52,7 +52,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 class LabValuesControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
-    private final LabValuesController controller = new LabValuesController(rights);
+    private final LabValuesController controller = new LabValuesController(rights,
+            mock(DemographicLabViewModelAssembler.class),
+            mock(LabValuesViewModelAssembler.class),
+            mock(LabValuesGraphViewModelAssembler.class),
+            mock(CumulativeLabValuesViewModelAssembler.class),
+            mock(DisplayLabValueViewModelAssembler.class),
+            mock(CumulativeLabValuesGridViewModelAssembler.class));
     private final IntegrationPages pages = IntegrationPages.around(controller, rights);
 
     @BeforeEach

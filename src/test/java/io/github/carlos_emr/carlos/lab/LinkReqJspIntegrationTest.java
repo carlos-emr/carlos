@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.lab;
 
 import java.nio.file.Path;
-import java.sql.Timestamp;
 import java.util.List;
 
 import org.jsoup.nodes.Document;
@@ -16,8 +15,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import io.github.carlos_emr.carlos.commn.model.LabRequestReportLink;
-import io.github.carlos_emr.carlos.lab.service.RequisitionLinkService.Requisition;
+import io.github.carlos_emr.carlos.lab.pageUtil.LinkReqViewModel;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,18 +45,17 @@ class LinkReqJspIntegrationTest {
 
     @Test
     void shouldChooseTheRequisition_thatTheReportIsLinkedWith() throws Exception {
-        LabRequestReportLink link = new LabRequestReportLink();
-        link.setRequestTable("eform_data");
-        link.setRequestId(13);
-        link.setRequestDate(Timestamp.valueOf("2026-03-04 00:00:00"));
+        var model = new LinkReqViewModel(
+                "hl7TextMessage",
+                "42",
+                "2026-03-04 00:00:00",
+                false,
+                List.of(
+                        new LinkReqViewModel.Option("formLabReq10:13", "Lab Req 2010 : 2026-01-02 : FAKE, Patient", false),
+                        new LinkReqViewModel.Option("eform_data:13", "FAKE <blood> tests : 2026-03-04 : FAKE, Patient", true)));
 
         Document page = server.request(PAGE).parameter("table", "hl7TextMessage").parameter("rptid", "42")
-                .render(request -> {
-            request.setAttribute("link", link);
-            request.setAttribute("requisitions", List.of(
-                    new Requisition("formLabReq10", 13, "Lab Req 2010", "2026-01-02", "FAKE, Patient"),
-                    new Requisition("eform_data", 13, "FAKE <blood> tests", "2026-03-04", "FAKE, Patient")));
-        }).assertOk().document();
+                .render(request -> request.setAttribute("page", model)).assertOk().document();
 
         assertThat(page.select("option[selected]")).singleElement().satisfies(option -> {
             assertThat(option.val()).isEqualTo("eform_data:13");
@@ -73,7 +70,8 @@ class LinkReqJspIntegrationTest {
 
     @Test
     void shouldOfferNothingToSave_afterTheRequisitionIsGone() throws Exception {
-        Document page = server.render(PAGE, request -> request.setAttribute("requisitionGone", true)).assertOk()
+        var model = new LinkReqViewModel("hl7TextMessage", "42", "", true, List.of());
+        Document page = server.render(PAGE, request -> request.setAttribute("page", model)).assertOk()
                 .document();
 
         assertThat(page.select("[role=alert]").text()).contains("No changes were saved");

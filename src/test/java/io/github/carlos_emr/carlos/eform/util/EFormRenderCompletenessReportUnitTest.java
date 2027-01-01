@@ -327,7 +327,7 @@ class EFormRenderCompletenessReportUnitTest {
         // providerStampMissing was fixed on the producer and stayed missing on the page the
         // clinician actually reads.
         surfaceOutputShapes.put(
-                "src/main/webapp/WEB-INF/jsp/documentManager/attachDocument.jsp", "data.%s");
+                "src/main/webapp/js/documentManager/attachDocument.js", "data.%s");
 
         for (Map.Entry<String, String> surface : surfaceOutputShapes.entrySet()) {
             String source = Files.readString(Path.of(surface.getKey()), StandardCharsets.UTF_8);

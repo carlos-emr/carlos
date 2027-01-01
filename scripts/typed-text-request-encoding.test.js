@@ -93,31 +93,51 @@ test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {
 
 test('shouldPostFormDirectlyToInboxManageIndex_whenTheLabSearchSubmits', () => {
   const page = read('oscarMDS', 'Search.jsp');
-  assert.match(page, /<form id="searchFrm" method="POST" action="<%=request\.getContextPath\(\)%>\/documentManager\/InboxManageIndex"/);
+  assert.match(page, /<form id="searchFrm" method="POST" action="\$\{pageContext\.request\.contextPath\}\/documentManager\/InboxManageIndex"/);
+  assert.match(page, /data-on-submit="mds\.search\.check"/);
+  assert.match(page, /\/js\/mds\/search\.js/);
   assert.ok(!page.includes('name="method"'), 'the lab search form must not send a method parameter');
-  const script = slice(page, 'function onSubmitCheck() {', 'return true;', 'the lab search') + 'return true;\n}';
-  assert.ok(!script.includes('<%'), 'the lab search script has a JSP expression this test does not know');
 
+  const script = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'mds', 'search.js'), 'utf8');
   let provfind = TYPED;
+  let dateValid = true;
+  let submitHandler;
   const context = {
-    check_date: () => true,
-    $: (selector) => ({
-      val: (...args) => {
-        if (selector === '#provfind') {
-          if (args.length) { provfind = args[0]; }
-          return provfind;
-        }
-        return undefined;
+    carlosPage: {
+      start() {},
+      on(type, handlers) {
+        if (type === 'submit') submitHandler = handlers['mds.search.check'];
       },
-    }),
+    },
+    window: {
+      check_date: () => dateValid,
+      jQuery: (selector) => ({
+        val: (...args) => {
+          if (selector === '#provfind') {
+            if (args.length) { provfind = args[0]; }
+            return provfind;
+          }
+          return undefined;
+        },
+      }),
+    },
   };
-  vm.createContext(context);
-  vm.runInContext(script, context);
-  assert.equal(vm.runInContext('onSubmitCheck()', context), true);
+  vm.runInNewContext(script, context);
+  assert.equal(typeof submitHandler, 'function');
+
+  let prevented = false;
+  submitHandler({}, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
   assert.equal(provfind, TYPED);
+
   provfind = '   ';
-  assert.equal(vm.runInContext('onSubmitCheck()', context), true);
+  submitHandler({}, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
   assert.equal(provfind, '-1');
+
+  dateValid = false;
+  submitHandler({}, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
 });
 
 // Clean-room oscarMDS/Index.jsp builds inbox requests via oscarMDSIndex.js (covered by
@@ -149,13 +169,18 @@ test('shouldEncodeThePatientName_whenTheInboxPreviewLoadsAReport', () => {
 
 test('shouldEncodeTheTestName_whenALabPageLinksToItsHistory', () => {
   const page = read('lab', 'CA', 'ON', 'CMLDisplay.jsp');
-  const links = [...page.matchAll(/ViewLabValues\?testName=(<%=[^%]*%>)/g)].map((match) => match[1]);
+  assert.match(page, /<a href="\$\{carlos:forHtmlAttribute\(row\.testHistoryUrl\)\}"><carlos:encode value="\$\{row\.testName\}"\/><\/a>/);
+  assert.doesNotMatch(page, /ViewLabValues\?testName=/);
 
-  assert.ok(links.length >= 1, 'CMLDisplay.jsp no longer links a result to its history');
-  for (const expression of links) {
-    assert.match(expression, /^<%=\s*SafeEncode\.forUriComponent\(/, `${expression} writes the test name unencoded`);
-  }
-  assert.match(page, /<%@ page import="io\.github\.carlos_emr\.carlos\.utility\.SafeEncode" %>/);
+  const assembler = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'lab', 'pageUtil', 'CmlLabDisplayViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /LocalAddress\.of\(ctx \+ "\/lab\/CA\/ON\/ViewLabValues"\)\s*\.with\("testName", result\.testName\)\s*\.with\("demo", demographicNo\)\s*\.with\("labType", "CML"\)/);
+
+  const localAddress = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'app', 'mvc', 'LocalAddress.java'), 'utf8');
+  assert.match(localAddress, /URLEncoder\.encode\(value\.toString\(\), StandardCharsets\.UTF_8\)/);
 });
 
 test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline', () => {
@@ -211,26 +236,32 @@ test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline',
 
 test('shouldEncodeEveryParameter_whenQueuedDocumentPreviewLoads', () => {
   const page = read('oscarMDS', 'documentsInQueues.jsp');
-  const loader = slice(page, 'function showDocLab(', 'function createNewElement(', 'documentsInQueues showDocLab')
-    .replaceAll('<%= request.getContextPath() %>', '/carlos');
-  const body = loader.slice(0, loader.lastIndexOf('function createNewElement('));
+  assert.match(page, /\/js\/mds\/documentsInQueues\.js/);
+  const script = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'mds', 'documentsInQueues.js'), 'utf8');
+  const loader = slice(script, 'function showDocLab(', '\n    function createNewElement(', 'documentsInQueues showDocLab');
+  const body = loader.slice(0, loader.lastIndexOf('\n    function createNewElement('));
 
   const calls = [];
+  const target = { appendChild() {} };
   const context = {
-    $: () => ({}),
+    URLSearchParams,
+    contextpath: '/carlos',
     checkType: () => 'DOC',
-    document: { getElementById: () => null },
+    byId: (id) => (id === 'docViews' ? target : null),
+    document: { createElement: () => ({}) },
     focusFirstDocLab: () => {},
-    CarlosAjax: { updater: (target, url, opts) => calls.push({ target, url, opts }) },
+    carlosPage: { load: (el, url) => { calls.push({ el, url }); return Promise.resolve(); } },
   };
   vm.createContext(context);
   vm.runInContext(body, context);
   vm.runInContext("showDocLab('docViews', '42', '999998', '-1', 'N', 'FAKE-O%Brien & Sons #2 +1', '10')", context);
 
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, '/carlos/documentManager/ViewShowDocument');
-  assertDecodable(calls[0].opts.parameters, 'documentsInQueues showDocLab');
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(calls[0].opts.parameters)), {
+  const [route, query] = calls[0].url.split('?');
+  assert.equal(route, '/carlos/documentManager/ViewShowDocument');
+  assertDecodable(query, 'documentsInQueues showDocLab');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
     segmentID: '42',
     providerNo: '999998',
     searchProviderNo: '-1',
@@ -242,10 +273,39 @@ test('shouldEncodeEveryParameter_whenQueuedDocumentPreviewLoads', () => {
 
 test('shouldIncludeContextPathEncodeParamsAndUseWindowOpen_inBcPathNetSearchReports', () => {
   const page = read('lab', 'CA', 'BC', 'searchreports.jsp');
-  assert.match(page, /String url = request\.getContextPath\(\) \+ "\/lab\/CA\/BC\/ViewSearchReports\?cmd_search=search&provider_no="\s*\+\s*SafeEncode\.forUriComponent\(provider_no\)/);
-  assert.match(page, /url \+= "&start=" \+ SafeEncode\.forUriComponent\(startParam\)/);
-  assert.match(page, /url \+= "&end=" \+ SafeEncode\.forUriComponent\(endParam\)/);
+  assert.match(page, /\/js\/lab\/pathNetSearchReports\.js/);
+  assert.match(page, /href="\$\{carlos:forHtmlAttribute\(page\.reportBaseUrl\)\}\?pid=\$\{carlos:forUriComponent\(row\.pid\)\}"/);
+  assert.match(page, /data-on-click="lab\.pathNetSearch\.openReport"/);
+  assert.match(page, /data-report-url="\$\{carlos:forHtmlAttribute\(page\.reportBaseUrl\)\}\?pid=\$\{carlos:forUriComponent\(row\.pid\)\}"/);
   assert.doesNotMatch(page, /window\.opener\.open/);
-  assert.match(page, /labReport = window\.open\('<%= request\.getContextPath\(\) %>\/lab\/CA\/BC\/ViewReport\?pid=' \+ encodeURIComponent\(pid\)/);
-  assert.match(page, /if \(labReport\) \{\s*labReport\.focus\(\);\s*\}/);
+
+  const assembler = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'lab', 'pageUtil', 'PathNetSearchReportsViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /String base = ctx \+ "\/lab\/CA\/BC\/ViewSearchReports";/);
+  assert.match(assembler, /LocalAddress\.of\(base\)\s*\.with\("cmd_search", "search"\)\s*\.with\("provider_no", providerNo\)\s*\.withOptional\("start", startParam\)\s*\.withOptional\("end", endParam\)/);
+  assert.match(assembler, /ctx \+ "\/lab\/CA\/BC\/ViewReport"/);
+
+  const localAddress = fs.readFileSync(path.join(
+    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+    'app', 'mvc', 'LocalAddress.java'), 'utf8');
+  assert.match(localAddress, /URLEncoder\.encode\(value\.toString\(\), StandardCharsets\.UTF_8\)/);
+
+  const script = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'lab', 'pathNetSearchReports.js'), 'utf8');
+  assert.doesNotMatch(script, /window\.opener\.open/);
+  let openReport;
+  const opened = [];
+  let focused = 0;
+  vm.runInNewContext(script, {
+    carlosPage: { on(type, handlers) { if (type === 'click') openReport = handlers['lab.pathNetSearch.openReport']; } },
+    window: { open: (...args) => { opened.push(args); return { focus() { focused++; } }; } },
+  });
+  let prevented = false;
+  openReport({ dataset: { reportUrl: '/carlos/lab/CA/BC/ViewReport?pid=42%20test' } }, { preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0][0], '/carlos/lab/CA/BC/ViewReport?pid=42%20test');
+  assert.equal(opened[0][1], 'LabSearchReport');
+  assert.equal(focused, 1);
 });

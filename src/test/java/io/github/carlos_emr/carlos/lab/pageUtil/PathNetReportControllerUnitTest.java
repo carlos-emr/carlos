@@ -34,7 +34,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
@@ -73,6 +72,7 @@ class PathNetReportControllerUnitTest {
     private final PathNetReportService reports = mock(PathNetReportService.class);
     private final Hl7Link link = new Hl7Link();
     private ClinicSettings settings;
+    private final PathNetReportViewModelAssembler reportPages = mock(PathNetReportViewModelAssembler.class);
     private PageServletFixture pages;
 
     @BeforeEach
@@ -81,7 +81,11 @@ class PathNetReportControllerUnitTest {
         when(rights.hasPrivilege(any(), eq("_lab"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
         when(links.find((Object) 16)).thenReturn(link);
         pages = PageServletFixture.with(rights, PathNetReportController.class,
-                () -> new PathNetReportController(rights, patients, links, reports, mock(ProviderDao.class)));
+                () -> new PathNetReportController(rights, patients, links, reports,
+                        mock(PathNetIndexViewModelAssembler.class),
+                        mock(PathNetDemoSelectViewModelAssembler.class),
+                        reportPages,
+                        mock(PathNetSearchReportsViewModelAssembler.class)));
     }
 
     @AfterEach
@@ -155,13 +159,16 @@ class PathNetReportControllerUnitTest {
     @Test
     void shouldShowTheSignature_whenTheReportIsSigned() throws Exception {
         Hl7Link signed = new Hl7Link();
+        PathNetReportViewModel model = new PathNetReportViewModel("16", true, "FAKE Signer", "2026-03-04 05:06:07",
+                null, List.of(), List.of(), List.of());
         when(reports.sign(16, "999998")).thenReturn(signed);
+        when(reportPages.assemble(signed)).thenReturn(model);
         MockHttpServletRequest request = pages.signedIn("POST", SIGN);
         request.setParameter("pid", "16");
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/CA/BC/report.jsp");
 
-        assertThat(request.getAttribute("link")).isSameAs(signed);
+        assertThat(request.getAttribute("page")).isSameAs(model);
     }
 
     @Test

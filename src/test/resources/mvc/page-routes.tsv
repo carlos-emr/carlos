@@ -322,7 +322,7 @@
 /appointment/appointmentTypeDelete	POST	io.github.carlos_emr.carlos.appt.web.AppointmentTypeController#deleteType	right:_admin.schedule,_admin:w	redirect:/appointment/appointmentTypeAction view:/WEB-INF/jsp/appointment/appointmentTypeList.jsp
 /appointment/appointmentTypeEdit	GET	io.github.carlos_emr.carlos.appt.web.AppointmentTypeController#editType	right:_admin.schedule,_admin:w	view:/WEB-INF/jsp/appointment/appointmentTypeList.jsp
 /appointment/appointmentTypeSave	POST	io.github.carlos_emr.carlos.appt.web.AppointmentTypeController#saveType	right:_admin.schedule,_admin:w	redirect:/appointment/appointmentTypeAction view:/WEB-INF/jsp/appointment/appointmentTypeList.jsp
-/appointment/appointmentaddrecordcard	POST	io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController#addWithCard	right:_appointment:w	view:/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp
+/appointment/appointmentaddrecordcard	POST	io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController#addWithCard	right:_appointment:w	view:/WEB-INF/jsp/appointment/appointmentEditConflict.jsp view:/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp
 /appointment/appointmentaddrecordprint	POST	io.github.carlos_emr.carlos.appointment.web.AppointmentCardController#addAndPrint	right:_appointment:w	view:/WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp
 /appointment/appointmentcopyrecord	GET,POST	io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController#copy	right:_appointment:w	view:/WEB-INF/jsp/appointment/appointmentcopyrecord.jsp
 /appointment/appointmenteditrepeatbooking	GET,POST	io.github.carlos_emr.carlos.appointment.web.RepeatBookingController#show	right:_appointment:w	view:/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp
@@ -1355,7 +1355,7 @@
 /messenger/MarkMessagesRead	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#markRead	right:_msg:w	redirect:/messenger/DisplayMessages
 /messenger/MarkMessagesUnread	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#markUnread	right:_msg:w	redirect:/messenger/DisplayMessages
 /messenger/PreviewChartItem	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController#preview	right:_msg:w	-
-/messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChoices	right:_msg:r	view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
+/messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChoices	right:_msg:r	redirect:/securityError?type=_demographic redirect:/securityError?type=_msg view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
 /messenger/ReDisplayMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#restore	right:_msg:w	redirect:/messenger/DisplayMessages
 /messenger/RemoveGroupMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeGroupMember	right:_admin:w	-
 /messenger/RemoveMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeMember	right:_admin:w	-
@@ -1364,7 +1364,7 @@
 /messenger/ReplyToSender	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#replyToSender	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/SendDemoMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#showForPatient	right:_msg:w	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/Transfer/PostItems	POST	io.github.carlos_emr.carlos.messenger.pageUtil.DocumentTransferController#sendItems	right:_msg:w	redirect:/messenger/ViewCreateMessage
-/messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.DocumentTransferController#chooseItems	right:_msg:r	view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
+/messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.DocumentTransferController#chooseItems	right:_msg:w	view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
 /messenger/UnlinkDemographicMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#unlinkFromPatient	right:_msg:w	redirect:/messenger/DisplayDemographicMessages
 /messenger/ViewAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChartItems	right:_msg:r	view:/WEB-INF/jsp/messenger/ViewAttachment.jsp
 /messenger/ViewCreateMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#show	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
@@ -1432,7 +1432,7 @@
 /oscarMDS/UpdateStatus	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#updateStatus	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/Close.jsp
 /oscarMDS/ViewCreateLab	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController#show	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
 /oscarMDS/ViewCreateLabTest	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController#showTest	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp
-/oscarMDS/ViewOpenEChart	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#showChart	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/OpenEChart.jsp
+/oscarMDS/ViewOpenEChart	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#showChart	right:_lab:r	redirect:/oscarMDS/ViewPatientSearch?search_mode=search_name&limit1=0&limit2=10 view:/WEB-INF/jsp/oscarMDS/OpenEChart.jsp
 /oscarMDS/ViewPatientSearch	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#showSearch	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/PatientSearch.jsp
 /oscarMDS/ViewSearch	GET	io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController#showSearch	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/Search.jsp
 /oscarMDS/ViewSegmentDisplay	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#showMds	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp

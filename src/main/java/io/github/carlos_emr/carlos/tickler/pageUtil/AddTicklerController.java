@@ -115,6 +115,7 @@ public class AddTicklerController {
         boolean noted = !form.writeToEncounter() || note(user, tickler,
                 ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("global.tickler"));
 
+        model.addAttribute("page", new TicklerAddResultViewModel(true, !attached, !noted));
         model.addAttribute("rowsAffected", true);
         model.addAttribute("ticklerLinkFailed", !attached);
         model.addAttribute("writeToEncounterFailed", !noted);

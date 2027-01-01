@@ -29,16 +29,8 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canWriteProgram" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_program" rights="w"><c:set var="canWriteProgram" value="${true}"/></security:oscarSec>
-<c:if test="${not canWriteProgram}">
-    <c:redirect url="/securityError?type=_program"/>
-</c:if>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -46,10 +38,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Refer Patient to Clinical Program</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/programs/programReferralForm.js" defer="defer"/>
 </head>
 <body class="bg-light">
-<div class="container py-3" style="max-width: 720px;">
+<div class="container py-3" style="max-width: 720px;"
+     data-start="programs.referralForm"
+     data-referral-saved="${referralSaved ? 'true' : 'false'}"
+     data-demographic-no="${carlos:forHtmlAttribute(empty referralForm.demographicNo ? '0' : referralForm.demographicNo)}">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h4 class="mb-0">Refer Patient to Clinical Program</h4>
@@ -82,15 +79,15 @@
 
                 <div class="mb-3">
                     <label for="refProgramId" class="form-label fw-semibold">Clinical Program</label>
-                    <select id="refProgramId" name="programId" class="form-select" required onchange="syncProgramMeta()">
+                    <select id="refProgramId" name="programId" class="form-select" required data-on-change="programs.referralProgram">
                         <option value="">-- Select Program --</option>
                         <c:forEach var="prog" items="${availablePrograms}">
                             <option value="${carlos:forHtmlAttribute(prog.id)}"
-                                    data-confidential="${prog.confidential}"
-                                    data-waitlist="${prog.waitlistEnabled}"
+                                    data-confidential="${prog.confidential ? 'true' : 'false'}"
+                                    data-waitlist="${prog.waitlistEnabled ? 'true' : 'false'}"
                                     data-at-capacity="${atCapacityFlags[prog.id] == true}"
-                                    data-enrolled="${visibleEnrolledCounts[prog.id] != null ? visibleEnrolledCounts[prog.id] : ''}"
-                                    data-capacity="${visibleCapacities[prog.id] != null ? visibleCapacities[prog.id] : ''}"
+                                    data-enrolled="${carlos:forHtmlAttribute(visibleEnrolledCounts[prog.id])}"
+                                    data-capacity="${carlos:forHtmlAttribute(visibleCapacities[prog.id])}"
                                     <c:if test="${referralForm.programId == prog.id}">selected</c:if>>
                                 ${carlos:forHtml(prog.name)}
                                 <c:if test="${prog.confidential}"> [Confidential]</c:if>
@@ -151,57 +148,11 @@
 
                 <div class="d-flex gap-2">
                     <button type="submit" class="btn btn-primary">Submit Referral</button>
-                    <button type="button" class="btn btn-outline-secondary" onclick="window.close();">Close</button>
+                    <button type="button" class="btn btn-outline-secondary" data-on-click="close-window">Close</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
-<script>
-    function syncProgramMeta() {
-        var sel = document.getElementById('refProgramId');
-        var opt = sel && sel.options[sel.selectedIndex];
-        var ticklerWrap = document.getElementById('ticklerToggleWrapper');
-        var ticklerCb = document.getElementById('refCreateTickler');
-        var capWarn = document.getElementById('capacityWarning');
-        var capConfirmWrap = document.getElementById('capacityConfirmWrapper');
-        if (!opt || !opt.value) {
-            capWarn.classList.add('d-none');
-            capConfirmWrap.classList.add('d-none');
-            return;
-        }
-        var isConfidential = opt.getAttribute('data-confidential') === 'true';
-        if (isConfidential) {
-            ticklerCb.checked = false;
-            ticklerWrap.classList.add('d-none');
-        } else {
-            ticklerWrap.classList.remove('d-none');
-        }
-        var atCapacity = opt.getAttribute('data-at-capacity') === 'true';
-        var cap = parseInt(opt.getAttribute('data-capacity') || '', 10);
-        var enrolledAttr = opt.getAttribute('data-enrolled');
-        var enrolled = enrolledAttr !== null && enrolledAttr !== '' ? parseInt(enrolledAttr, 10) : NaN;
-        if (atCapacity) {
-            if (!isNaN(cap) && cap > 0 && !isNaN(enrolled)) {
-                capWarn.textContent = 'Enrolled: ' + enrolled + ' / ' + cap + ' (At Capacity)';
-            } else {
-                capWarn.textContent = 'This program is currently at or above capacity.';
-            }
-            capWarn.classList.remove('d-none');
-            capConfirmWrap.classList.remove('d-none');
-        } else {
-            capWarn.classList.add('d-none');
-            capConfirmWrap.classList.add('d-none');
-        }
-    }
-    syncProgramMeta();
-    <c:if test="${referralSaved}">
-    try {
-        var bc = new BroadcastChannel('carlos-clinical-programs');
-        bc.postMessage({ type: 'referral-updated', demographicNo: ${referralForm.demographicNo != null ? referralForm.demographicNo : 0} });
-        bc.close();
-    } catch (e) { /* BroadcastChannel optional */ }
-    </c:if>
-</script>
 </body>
 </html>

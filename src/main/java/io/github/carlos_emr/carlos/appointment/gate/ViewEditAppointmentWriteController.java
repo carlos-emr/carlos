@@ -15,14 +15,17 @@ package io.github.carlos_emr.carlos.appointment.gate;
 import java.io.IOException;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.web.AppointmentPatientNumber;
+import io.github.carlos_emr.carlos.appointment.web.EditAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
@@ -41,17 +44,22 @@ public class ViewEditAppointmentWriteController {
 
     private final OscarAppointmentDao appointments;
     private final SecurityInfoManager rights;
+    private final EditAppointmentViewModelAssembler editAssembler;
 
-    public ViewEditAppointmentWriteController(OscarAppointmentDao appointments, SecurityInfoManager rights) {
+    public ViewEditAppointmentWriteController(OscarAppointmentDao appointments,
+                                              SecurityInfoManager rights,
+                                              EditAppointmentViewModelAssembler editAssembler) {
         this.appointments = appointments;
         this.rights = rights;
+        this.editAssembler = editAssembler;
     }
 
     @GetOrPostMapping("/appointment/editappointment")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     public String show(@RequestParam(name = "appointment_no", required = false) String appointmentNo,
                        @RequestParam(name = "demographic_no", required = false) String patientNo,
-                       LoggedInInfo user, HttpServletResponse response) throws IOException {
+                       LoggedInInfo user, HttpServletRequest request, HttpServletResponse response,
+                       Model model) throws IOException {
         if (appointmentNo == null || appointmentNo.isBlank()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "missing appointment_no");
             return null;
@@ -73,6 +81,7 @@ public class ViewEditAppointmentWriteController {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
+        model.addAttribute("page", editAssembler.assemble(user, request, appointment));
         return "appointment/editappointment";
     }
 

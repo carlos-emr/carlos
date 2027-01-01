@@ -108,7 +108,13 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Gate gate, MockHttpServletRequest sent) throws Exception {
-        return PageRequests.answer(new LabValuesController(security), gate.handler, security, sent, response);
+        return PageRequests.answer(new LabValuesController(security,
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.DemographicLabViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabValuesViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.LabValuesGraphViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CumulativeLabValuesViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.DisplayLabValueViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.lab.pageUtil.CumulativeLabValuesGridViewModelAssembler.class)), gate.handler, security, sent, response);
     }
 
     @ParameterizedTest
@@ -251,12 +257,15 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @EnumSource(Gate.class)
-    @DisplayName("should gate the same patient parameter its JSP reads")
+    @DisplayName("should gate the same patient parameter its controller binds")
     void shouldGateTheJspPatientParameter_forEachValuesPage(Gate gate) throws Exception {
-        String jsp = Files.readString(Path.of(System.getProperty("user.dir"),
-                "src/main/webapp/WEB-INF/jsp/lab/CA/ON", gate.jsp));
+        String controller = Files.readString(Path.of(System.getProperty("user.dir"),
+                "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/LabValuesController.java"));
+        String expectedBinding = "demo".equals(gate.patientParameter)
+                ? "@RequestParam(required = false) String demo"
+                : "@RequestParam(name = \"demographic_no\", required = false) String demographicNo";
 
-        assertThat(jsp).contains("String demographicNo = request.getParameter(\"" + gate.patientParameter + "\");");
+        assertThat(controller).contains(expectedBinding);
     }
 
     private static Stream<Arguments> cases(String[] values) {

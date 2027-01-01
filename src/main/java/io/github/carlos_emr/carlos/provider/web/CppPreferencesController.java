@@ -62,7 +62,7 @@ public class CppPreferencesController {
     public String show(LoggedInInfo user, Model model) {
         CppPreferencesUIBean preferences = new CppPreferencesUIBean(user.getLoggedInProviderNo(), properties);
         preferences.loadValues();
-        model.addAttribute("bean", preferences);
+        model.addAttribute("page", CppPreferencesViewModel.from(preferences));
         return "provider/cpp_preferences";
     }
 

@@ -42,7 +42,8 @@ class LabPatientSearchUnitTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LabAssignmentReviewService review = mock(LabAssignmentReviewService.class);
     private final LabPatientController controller = new LabPatientController(mock(PatientLabRoutingDao.class), review,
-            mock(MrpRoutingService.class), mock(LabPatientUnlinkService.class));
+            mock(MrpRoutingService.class), mock(LabPatientUnlinkService.class),
+            mock(io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler.class));
 
     @BeforeEach
     void prepare() {

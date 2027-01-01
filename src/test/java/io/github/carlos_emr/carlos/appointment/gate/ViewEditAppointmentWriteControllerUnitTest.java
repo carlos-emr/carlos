@@ -20,10 +20,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.appointment.web.EditAppointmentViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,11 +46,14 @@ class ViewEditAppointmentWriteControllerUnitTest {
 
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final EditAppointmentViewModelAssembler editAssembler = mock(EditAppointmentViewModelAssembler.class);
     private final ViewEditAppointmentWriteController controller =
-            new ViewEditAppointmentWriteController(appointments, rights);
+            new ViewEditAppointmentWriteController(appointments, rights, editAssembler);
     private final LoggedInInfo user = new LoggedInInfo();
     private final Appointment appointment = new Appointment();
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final ExtendedModelMap model = new ExtendedModelMap();
 
     @BeforeEach
     void setUp() {
@@ -61,7 +67,7 @@ class ViewEditAppointmentWriteControllerUnitTest {
     }
 
     private String open(String appointmentNo, String patientNo) throws Exception {
-        return controller.show(appointmentNo, patientNo, user, response);
+        return controller.show(appointmentNo, patientNo, user, request, response, model);
     }
 
     @Test

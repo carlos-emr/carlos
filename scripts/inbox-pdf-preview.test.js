@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const inboxScript = read('src/main/webapp/share/javascript/oscarMDSIndex.js');
-const queuePage = read('src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp');
+const queueScript = read('src/main/webapp/js/mds/documentsInQueues.js');
 const DISPLAY = /^\/carlos\/documentManager\/ManageDocumentDisplay\?doc_no=42&rand=[0-9.e-]+#view=fitV&page=1$/;
 
 /** One named function from a page, delimited by brace matching. */
@@ -92,7 +92,7 @@ test('shouldEncodeTheDocumentNumber_forTheInboxPdfPreview', () => {
 
 test('shouldFrameTheDisplayRoute_forTheQueuePdfPreview', () => {
   const p = page();
-  vm.runInContext(functionSource(queuePage, 'showPDF'), p.context, {filename: 'documentsInQueues.jsp'});
+  vm.runInContext(functionSource(queueScript, 'byId') + '\n' + functionSource(queueScript, 'showPDF'), p.context, {filename: 'documentsInQueues.js'});
   p.context.showPDF('42', '/carlos');
   const frame = assertFramedPreview(p);
   // The queue page sizes its preview from the window, as its <object> did.

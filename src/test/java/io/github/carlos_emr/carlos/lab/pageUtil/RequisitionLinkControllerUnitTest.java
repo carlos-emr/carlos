@@ -100,7 +100,7 @@ class RequisitionLinkControllerUnitTest {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/LinkReq.jsp");
 
-        assertThat(request.getAttribute("requisitionGone")).isEqualTo(true);
+        assertThat(((LinkReqViewModel) request.getAttribute("page")).requisitionGone()).isTrue();
     }
 
     @Test
@@ -115,7 +115,9 @@ class RequisitionLinkControllerUnitTest {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/LinkReq.jsp");
 
-        assertThat(request.getAttribute("requisitions")).isEqualTo(offered);
+        assertThat(((LinkReqViewModel) request.getAttribute("page")).requisitions())
+                .containsExactly(new LinkReqViewModel.Option(
+                        "eform_data:7", "FAKE blood tests : 2026-03-04 : FAKE", false));
     }
 
     @Test

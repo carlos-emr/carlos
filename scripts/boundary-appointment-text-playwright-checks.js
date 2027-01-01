@@ -32,7 +32,9 @@ function positiveId(value, label) {
 
 // Read the actual native slot before opening it: the first script in that popup already writes a lock.
 function nativeSlot(onclick, baseUrl) {
-  const match = String(onclick || '').match(/['"]([^'"]*\/appointment\/addappointment\?[^'"]+)['"]/);
+  const raw = String(onclick || '').trim();
+  const match = raw.match(/['"]([^'"]*\/appointment\/addappointment\?[^'"]+)['"]/)
+    || raw.match(/^([^\s'"]*\/appointment\/addappointment\?[^\s'"]+)$/);
   h.assert(match, 'The native slot has no Add Appointment URL');
   const text = match[1].replace(/\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|([\\/]))/gi,
     (_, unicode, hex, escaped) => escaped || String.fromCharCode(parseInt(unicode || hex, 16)));
@@ -338,10 +340,11 @@ async function workflow(s) {
   let slotIndex = 4;
 
   async function openBooking() {
-    const slots = schedule.locator(`a.adhour[onclick*="provider_no=${fixture.providerNo}&"]`);
+    const slots = schedule.locator(`a.adhour[onclick*="provider_no=${fixture.providerNo}&"], a.adhour[data-url*="provider_no=${fixture.providerNo}&"]`);
     await assertScheduleContext(nativeSession, scheduleContext);
-    const slot = await owned.rememberSlot(await slots.nth(slotIndex).getAttribute('onclick'));
-    const popup = await ui.clickOpensPopup(schedule, slots.nth(slotIndex), { context, recorder, label: 'add-appointment', timeout: 20000 });
+    const slotAnchor = slots.nth(slotIndex);
+    const slot = await owned.rememberSlot(await slotAnchor.getAttribute('onclick') || await slotAnchor.getAttribute('data-url'));
+    const popup = await ui.clickOpensPopup(schedule, slotAnchor, { context, recorder, label: 'add-appointment', timeout: 20000 });
     slotIndex += 6;
     await popup.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await owned.checkBooking(popup, slot);
@@ -359,7 +362,7 @@ async function workflow(s) {
   }
   async function openEdit(apptNo) {
     await assertScheduleContext(nativeSession, scheduleContext);
-    const link = schedule.locator(`a[onclick*="/appointment/editappointment?appointment_no=${apptNo}"]`).first();
+    const link = schedule.locator(`a[onclick*="/appointment/editappointment?appointment_no=${apptNo}"], a[data-url*="/appointment/editappointment?appointment_no=${apptNo}"]`).first();
     await link.waitFor({ state: 'attached', timeout: 20000 });
     const edit = await ui.clickOpensPopup(schedule, link, { context, recorder, label: 'edit-appointment', timeout: 20000 });
     await edit.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});

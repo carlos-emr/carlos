@@ -70,14 +70,17 @@ public class MessageListController {
     private final MsgSessionBeanResolver sessionBeans;
     private final SecurityInfoManager rights;
     private final MsgAttachmentAccess attachmentAccess;
+    private final MessageListViewModelAssembler listAssembler;
 
     public MessageListController(MessagingManager messages, MessengerDemographicManager patientLinks,
-            MsgSessionBeanResolver sessionBeans, SecurityInfoManager rights, MsgAttachmentAccess attachmentAccess) {
+            MsgSessionBeanResolver sessionBeans, SecurityInfoManager rights, MsgAttachmentAccess attachmentAccess,
+            MessageListViewModelAssembler listAssembler) {
         this.messages = messages;
         this.patientLinks = patientLinks;
         this.sessionBeans = sessionBeans;
         this.rights = rights;
         this.attachmentAccess = attachmentAccess;
+        this.listAssembler = listAssembler;
     }
 
     @GetOrPostMapping(value = "/messenger/DisplayMessages", params = {"!btnDelete", "!btnRead", "!btnUnread"})
@@ -86,7 +89,7 @@ public class MessageListController {
         requireListedChart(request, user);
         HttpSession session = request.getSession();
         sessionBeans.resolve(session, user);
-        model.addAttribute("DisplayMessagesBeanId", openedList(request, user));
+        MsgDisplayMessagesBean list = openedList(request, user);
         Object pending;
         synchronized (WebUtils.getSessionMutex(session)) {
             pending = session.getAttribute(UNCHANGED_SESSION_KEY);
@@ -94,9 +97,17 @@ public class MessageListController {
                 session.removeAttribute(UNCHANGED_SESSION_KEY);
             }
         }
-        if (pending instanceof Integer count && count > 0) {
-            model.addAttribute("updateFailureCount", count);
-        }
+        Integer updateFailureCount = pending instanceof Integer count && count > 0 ? count : null;
+        model.addAttribute("page", listAssembler.assembleMailbox(
+                list,
+                user,
+                request.getContextPath(),
+                request.getParameter("boxType"),
+                request.getParameter("demographic_no"),
+                request.getParameter("orderby"),
+                request.getParameter("page"),
+                request.getParameter(MessengerScheduleNavService.PARAM),
+                updateFailureCount));
         return MAILBOX_PAGE;
     }
 
@@ -147,9 +158,15 @@ public class MessageListController {
     @GetMapping(value = "/messenger/DisplayDemographicMessages", params = "!messageNo")
     @RequiresPrivilege("_msg")
     public String showForPatient(@RequestParam(name = "demographic_no", required = false) String demographicNo,
-            HttpServletRequest request, LoggedInInfo user) {
+            HttpServletRequest request, LoggedInInfo user, Model model) {
         requireChart(user, demographicNo);
         sessionBeans.resolve(request.getSession(), user);
+        model.addAttribute("page", listAssembler.assemblePatientList(
+                user,
+                request.getContextPath(),
+                demographicNo,
+                request.getParameter("orderby"),
+                request.getParameter("moreMessages")));
         return PATIENT_PAGE;
     }
 

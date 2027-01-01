@@ -113,33 +113,42 @@ class MultisiteSchedulePageStateRegressionTest {
     @Test
     @DisplayName("should read the remembered clinic only through the login's offered clinics")
     void shouldReadRememberedSite_throughOfferedSites() throws IOException {
-        String day = read(DAY_SHEET);
-        assertThat(day)
-                .contains("SiteChoice.offeredOrNull(\n                (String) session.getAttribute(\"site_selected\"), curUserSites)")
+        String dayAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(dayAssembler)
+                .contains("SiteChoice.offeredOrNull((String) session.getAttribute(\"site_selected\"), curUserSites)")
                 .doesNotContain("selectedSite = (String) session.getAttribute(\"site_selected\")");
-        String month = read(MONTH_VIEW);
-        assertThat(month)
-                .contains("requestSite = io.github.carlos_emr.carlos.commn.SiteChoice.offeredOrNull(requestSite, curUserSites);")
-                .contains("requestSite == null ? (String) session.getAttribute(\"site_selected\") : requestSite, curUserSites);");
+        String monthAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleMonthViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(monthAssembler)
+                .contains("requestSite = SiteChoice.offeredOrNull(requestSite, curUserSites);")
+                .contains("selectedSite = SiteChoice.offeredOrNull(requestSite == null ? storedSite : requestSite, curUserSites);");
         // The offered clinics must be known before the choice is checked against them.
-        assertThat(day.indexOf("curUserSites = siteDao.getActiveSitesByProviderNo"))
-                .isLessThan(day.indexOf("SiteChoice.offeredOrNull("));
-        assertThat(month.indexOf("curUserSites = siteDao.getActiveSitesByProviderNo"))
-                .isLessThan(month.indexOf("SiteChoice.offeredOrNull("));
+        assertThat(dayAssembler.indexOf("curUserSites = nonNullList(siteDao.getActiveSitesByProviderNo"))
+                .isLessThan(dayAssembler.indexOf("SiteChoice.offeredOrNull("));
+        assertThat(monthAssembler.indexOf("curUserSites = nonNullList(siteDao.getActiveSitesByProviderNo"))
+                .isLessThan(monthAssembler.indexOf("SiteChoice.offeredOrNull("));
     }
 
     @Test
     @DisplayName("should encode the day sheet's clinic names and colours")
     void shouldEncodeSiteOutputs_onDaySheet() throws IOException {
         String day = read(DAY_SHEET);
+        String dayAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         assertThat(day)
                 .doesNotContain("<%=curUserSites.get(i).getName()%>")
                 .doesNotContain("<%=curUserSites.get(i).getBgColor()%>")
                 .doesNotContain("<span title=\"<%= sitename %>\"")
                 .doesNotContain("<%=siteBgColor.get(sitename)%>")
-                .contains("<option value=\"<carlos:encode value='<%= curUserSites.get(i).getName() %>' context=\"htmlAttribute\"/>\"")
-                .contains("<carlos:encode value='<%= curUserSites.get(i).getName() %>'/>")
-                .contains("<span title=\"<carlos:encode value='<%= sitename %>' context=\"htmlAttribute\"/>\"")
+                .contains("<option value=\"${carlos:forHtmlAttribute(siteOpt.name)}\"")
+                .contains("<carlos:encode value=\"${siteOpt.name}\"/>")
+                .contains("<span title=\"${carlos:forHtmlAttribute(appt.siteName)}\"")
+                .contains("${carlos:forCssString(appt.siteBgColor)}");
+        assertThat(dayAssembler)
                 .contains("SiteChoice.cssColor(siteBgColor.get(sitename), \"\")");
     }
 
@@ -147,11 +156,20 @@ class MultisiteSchedulePageStateRegressionTest {
     @DisplayName("should encode the month view's clinic labels and colours")
     void shouldEncodeSiteOutputs_onMonthView() throws IOException {
         String month = read(MONTH_VIEW);
+        String monthAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleMonthViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        String monthJs = Files.readString(
+                Path.of("src/main/webapp/js/provider/appointmentMonth.js"),
+                StandardCharsets.UTF_8);
         assertThat(month)
-                .contains("SafeEncode.forHtmlContent(ApptUtil.getShortNameFromLocation(sites, reason))")
-                .contains("SiteChoice.cssColor(ApptUtil.getColorFromLocation(sites, reason), \"\")")
-                .contains("<span class='datepreason'><carlos:encode value='<%= date.getReason() %>'/></span>")
-                .contains("\"&site=\" + encodeURIComponent(siteName)")
+                .contains("${carlos:forCssString(entry.siteBgColor)}")
+                .contains("<carlos:encode value=\"${entry.siteShortName}\"/>");
+        assertThat(monthAssembler)
+                .contains("ApptUtil.getShortNameFromLocation(sites, current.getReason())")
+                .contains("SiteChoice.cssColor(ApptUtil.getColorFromLocation(sites, current.getReason()), \"\")");
+        assertThat(monthJs)
+                .contains("'&site=' + encodeURIComponent(siteName)")
                 .doesNotContain("\"&site=\" + siteName");
     }
 }

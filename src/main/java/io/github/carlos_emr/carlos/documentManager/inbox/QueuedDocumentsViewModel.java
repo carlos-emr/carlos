@@ -30,6 +30,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager.inbox;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,49 @@ public record QueuedDocumentsViewModel(Map<Integer, String> queueNames, Map<Inte
         Map<Integer, List<Integer>> documentsOfPatients, String patientNames, Map<Integer, String> statuses,
         List<Integer> documents) {
 
+    /**
+     * One queue row shown in the left pane of {@code documentsInQueues.jsp}.
+     *
+     * @param queueId String queue identifier
+     * @param name String queue display name
+     * @param count int number of queued documents visible to the user
+     */
+    public record QueueSummary(String queueId, String name, int count) {
+    }
+
+    /**
+     * JSON-serializable client state consumed by {@code js/mds/documentsInQueues.js}.
+     *
+     * @param typeDocLab Map from item type to list of stringified IDs
+     * @param docType Map from stringified ID to item type
+     * @param patientDocs Map from stringified patient ID to list of stringified document IDs
+     * @param patientIdNames Map from stringified patient ID to display name
+     * @param docStatus Map from stringified ID to routing status
+     * @param normals List of stringified normal document IDs
+     * @param abnormals List of stringified abnormal document IDs
+     * @param patientIds List of stringified patient IDs
+     * @param queueDocNos Map from stringified queue ID to list of stringified document IDs
+     * @param providerNo String viewing provider number
+     * @param searchProviderNo String inbox filter provider number
+     * @param documentLabel String localized documents label
+     * @param hl7Label String localized HL7 label
+     */
+    public record QueueClientData(
+            Map<String, List<String>> typeDocLab,
+            Map<String, String> docType,
+            Map<String, List<String>> patientDocs,
+            Map<String, String> patientIdNames,
+            Map<String, String> docStatus,
+            List<String> normals,
+            List<String> abnormals,
+            List<String> patientIds,
+            Map<String, List<String>> queueDocNos,
+            String providerNo,
+            String searchProviderNo,
+            String documentLabel,
+            String hl7Label) {
+    }
+
     public String patientIdString() {
         return documentsOfPatients.keySet().stream().map(String::valueOf).collect(Collectors.joining(","));
     }
@@ -64,5 +108,89 @@ public record QueuedDocumentsViewModel(Map<Integer, String> queueNames, Map<Inte
 
     public Map<String, List<Integer>> typeDocLab() {
         return Map.of("DOC", documents);
+    }
+
+    /**
+     * Returns ordered queue summary entries for rendering the left pane of {@code documentsInQueues.jsp}.
+     *
+     * @return List&lt;QueueSummary&gt; queue summaries
+     */
+    public List<QueueSummary> queueEntries() {
+        List<QueueSummary> entries = new ArrayList<>(documentsOfQueues.size());
+        for (Map.Entry<Integer, List<Integer>> entry : documentsOfQueues.entrySet()) {
+            Integer queueId = entry.getKey();
+            List<Integer> docs = entry.getValue() == null ? List.of() : entry.getValue();
+            String name = queueNames.getOrDefault(queueId, "");
+            entries.add(new QueueSummary(String.valueOf(queueId), name == null ? "" : name, docs.size()));
+        }
+        return entries;
+    }
+
+    /**
+     * Builds the structured client state for {@code js/mds/documentsInQueues.js}.
+     *
+     * @param providerNo String viewing provider number
+     * @param searchProviderNo String inbox filter provider number
+     * @param documentLabel String localized documents label
+     * @param hl7Label String localized HL7 label
+     * @return QueueClientData structured JSON-serializable state
+     */
+    public QueueClientData clientData(String providerNo, String searchProviderNo,
+            String documentLabel, String hl7Label) {
+        List<String> docIdStrings = toStringList(documents);
+        Map<String, String> docTypeMap = new LinkedHashMap<>();
+        for (String id : docIdStrings) {
+            docTypeMap.put(id, "DOC");
+        }
+        Map<String, List<String>> patientDocMap = new LinkedHashMap<>();
+        for (Map.Entry<Integer, List<Integer>> entry : documentsOfPatients.entrySet()) {
+            patientDocMap.put(String.valueOf(entry.getKey()), toStringList(entry.getValue()));
+        }
+        Map<String, List<String>> queueDocMap = new LinkedHashMap<>();
+        for (Map.Entry<Integer, List<Integer>> entry : documentsOfQueues.entrySet()) {
+            queueDocMap.put(String.valueOf(entry.getKey()), toStringList(entry.getValue()));
+        }
+        Map<String, String> statusMap = new LinkedHashMap<>();
+        for (Map.Entry<Integer, String> entry : statuses.entrySet()) {
+            statusMap.put(String.valueOf(entry.getKey()), entry.getValue() == null ? "" : entry.getValue());
+        }
+        return new QueueClientData(
+                Map.of("DOC", docIdStrings),
+                docTypeMap,
+                patientDocMap,
+                parsePatientNames(patientNames),
+                statusMap,
+                docIdStrings,
+                List.of(),
+                new ArrayList<>(patientDocMap.keySet()),
+                queueDocMap,
+                providerNo == null ? "" : providerNo,
+                searchProviderNo == null ? "" : searchProviderNo,
+                documentLabel == null ? "" : documentLabel,
+                hl7Label == null ? "" : hl7Label);
+    }
+
+    private static List<String> toStringList(List<Integer> values) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        return values.stream().map(String::valueOf).toList();
+    }
+
+    private static Map<String, String> parsePatientNames(String packed) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (packed == null || packed.isEmpty()) {
+            return result;
+        }
+        for (String segment : packed.split(";")) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            int eq = segment.indexOf('=');
+            if (eq > 0) {
+                result.put(segment.substring(0, eq), segment.substring(eq + 1));
+            }
+        }
+        return result;
     }
 }

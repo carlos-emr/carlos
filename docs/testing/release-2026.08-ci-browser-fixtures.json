@@ -314,7 +314,7 @@
         "scripts/inbox-classic-list-browser-checks.js"
       ],
       "source": "scripts/inbox-classic-list-browser-checks.js",
-      "sourceSha256": "39105848b6ca66482c5911f18264814ea2f983ac61aab029064ec5de2c470989",
+      "sourceSha256": "9a5df29b96e4813f1924b402450861b599761a48b3144d6e2c1d0db9521b8ef6",
       "minimumAssertions": 4687,
       "requiredCases": [
         "shouldOpenTheToolbarActions_forTheCurrentProvider",

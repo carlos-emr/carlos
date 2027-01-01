@@ -44,6 +44,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.inbox.DocumentInboxLoader;
@@ -78,6 +79,8 @@ public class DocumentInboxController {
             DocumentInboxLoader.IndexResult result = loader.loadIndex(request, user, providerNo, form);
             model.addAttribute("inboxIndexViewModel", result.viewModel());
             model.addAttribute("olisSearchEnabled", result.olisSearchEnabled());
+            model.addAttribute("ontarioBillingRegion",
+                    "ON".equalsIgnoreCase(CarlosProperties.getInstance().getProperty("billregion", "")));
             return "oscarMDS/Index";
         } catch (DateTimeParseException e) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);

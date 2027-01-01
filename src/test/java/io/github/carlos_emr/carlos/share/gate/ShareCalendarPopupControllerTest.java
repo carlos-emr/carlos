@@ -229,4 +229,35 @@ class ShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         assertThat(CalendarPopupParameters.isValidQueryTail("&k=")).isTrue();
         assertThat(CalendarPopupParameters.isValidQueryTail("&a=1&b=2%203")).isTrue();
     }
+
+    @Test
+    void shouldAssembleViewModel_withDeltaRolloverAndMobileFlag() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.getSession(true).setAttribute("mobileOptimized", Boolean.TRUE);
+        mockRequest.setParameter("urlfrom", "/carlos/provider/providercontrol");
+        mockRequest.setParameter("param", "&view=0");
+        mockRequest.setParameter("year", "2026");
+        mockRequest.setParameter("month", "12");
+        mockRequest.setParameter("delta", "1");
+
+        assertThat(show()).isEqualTo("share/CalendarPopup");
+        ShareCalendarPopupViewModel page = (ShareCalendarPopupViewModel) mockRequest.getAttribute("page");
+        assertThat(page.year()).isEqualTo(2027);
+        assertThat(page.month()).isEqualTo(1);
+        assertThat(page.mobileOptimized()).isTrue();
+        assertThat(page.urlFrom()).isEqualTo("/carlos/provider/providercontrol");
+        assertThat(page.param()).isEqualTo("&view=0");
+        assertThat(page.months()).hasSize(12);
+        assertThat(page.weeks()).isNotEmpty();
+    }
+
+    @Test
+    void shouldReturn400_whenYearMonthOrDeltaIsNotNumeric() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("year", "FAKE");
+
+        assertThatThrownBy(this::show).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
+    }
 }

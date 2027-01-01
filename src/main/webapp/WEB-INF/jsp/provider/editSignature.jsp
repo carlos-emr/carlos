@@ -37,31 +37,29 @@
     refused and stands in the box again). CSRFGuard supplies the token for the protected POST request.
     @since 2026-09-17
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
-        <link rel="stylesheet" type="text/css"
-              href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/encounterStyles.css">
-
+        <carlos:stylesheet href="/encounter/encounterStyles.css" type="text/css"/>
         <title><fmt:message key="provider.editSignature.title"/></title>
-
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <body class="BodyStyle">
+    <table class="MainTable" id="scrollNumber1" role="presentation">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn"><fmt:message key="provider.editSignature.msgPrefs"/></td>
             <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
+                <table class="TopStatusBar" role="presentation">
                     <tr>
                         <td><fmt:message key="provider.editSignature.msgProviderSignature"/></td>
                         <td>&nbsp;</td>

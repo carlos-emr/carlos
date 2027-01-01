@@ -103,11 +103,11 @@ function preventionForms(s, index, type) {
     },
     /** The record's row on the open Preventions page, matched on its whole id. */
     record(id) {
-      return index.locator(`.preventionProcedure[onclick*="ViewAddPreventionData?id=${requireId(id, 'The record')}&"]`).first();
+      return index.locator(`.preventionProcedure:has(button[data-url*="ViewAddPreventionData?id=${requireId(id, 'The record')}&"]), .preventionProcedure[onclick*="ViewAddPreventionData?id=${requireId(id, 'The record')}&"]`).first();
     },
     /** The type's heading link, showing the page's "other Preventions" list first when the type is kept there. */
     async addLink() {
-      const link = index.locator(`a[onclick*="ViewAddPreventionData"][onclick*="prevention=${encodeURIComponent(type)}&"]`).first();
+      const link = index.locator(`a[href*="ViewAddPreventionData"][href*="prevention=${encodeURIComponent(type)}&"], a[onclick*="ViewAddPreventionData"][onclick*="prevention=${encodeURIComponent(type)}&"]`).first();
       await link.waitFor({ state: 'attached' });
       if (!(await link.isVisible())) {
         await index.getByRole('link', { name: 'show/hide all other Preventions' }).click();

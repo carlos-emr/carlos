@@ -201,6 +201,20 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
         assertThat(MsgDisplayMessagesBean.messageType("null")).isZero();
     }
 
+    @Test
+    @DisplayName("should fall back cleanly to newest message order for empty, bang-only, and unknown orders")
+    void shouldFallBackToMessageIdDesc_forEmptyOrUnknownOrders() {
+        MsgDisplayMessagesBean bean = localBean();
+
+        assertThat(bean.getOrderBy(null)).isEqualTo(" m.messageid desc");
+        assertThat(bean.getOrderBy("")).isEqualTo(" m.messageid desc");
+        assertThat(bean.getOrderBy("!")).isEqualTo(" m.messageid desc");
+        assertThat(bean.getOrderBy("unknown")).isEqualTo(" m.messageid desc");
+        assertThat(bean.getOrderBy("!unknown")).isEqualTo(" m.messageid desc");
+        assertThat(bean.getOrderBy("!date")).isEqualTo("thedate desc , m.messageid desc");
+        assertThat(bean.getOrderBy("linked")).isEqualTo("isnull, m.messageid desc");
+    }
+
     private MsgDisplayMessagesBean localBean() {
         MsgDisplayMessagesBean bean = new MsgDisplayMessagesBean();
         bean.setProviderNo("999998");

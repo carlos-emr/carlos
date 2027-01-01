@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.Position;
+import io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderViewModel.ProviderOption;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -81,14 +82,18 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldOfferTheActiveProviders_forAUserWhoMayOnlyRead() throws Exception {
         grant("w", false);
-        List<Provider> active = List.of(new Provider());
-        when(providers.getProviders(any(), eq(true))).thenReturn(active);
+        Provider activeProvider = new Provider();
+        activeProvider.setProviderNo("101");
+        activeProvider.setLastName("FAKE-Adams");
+        activeProvider.setFirstName("Provider");
+        when(providers.getProviders(any(), eq(true))).thenReturn(List.of(activeProvider));
         MockHttpServletRequest request = servlet.signedIn("GET", "/admin/UpdateDemographicProvider");
 
         assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(request.getAttribute("providers")).isSameAs(active);
-        assertThat(request.getAttribute("changed")).isNull();
+        UpdateDemographicProviderViewModel page = (UpdateDemographicProviderViewModel) request.getAttribute("page");
+        assertThat(page.providers()).containsExactly(new ProviderOption("101", "FAKE-Adams, Provider"));
+        assertThat(page.changed()).isNull();
         verifyNoInteractions(reassignments);
     }
 
@@ -110,7 +115,8 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(request.getAttribute("changed")).isEqualTo(3);
+        UpdateDemographicProviderViewModel page = (UpdateDemographicProviderViewModel) request.getAttribute("page");
+        assertThat(page.changed()).isEqualTo(3);
     }
 
     @Test

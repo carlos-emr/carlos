@@ -29,41 +29,41 @@
 
 --%>
 <%-- The window in which a provider links a laboratory report with its requisition (RequisitionLinkController). --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Link to Lab Requisition</title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <c:choose>
-    <c:when test="${requisitionGone}">
+    <c:when test="${page.requisitionGone}">
         <p role="alert">The selected requisition is no longer available. No changes were saved.
             Close this window and reopen the picker to refresh the list.</p>
-        <button type="button" onclick="window.close();">Close</button>
+        <button type="button" data-on-click="close-window">Close</button>
     </c:when>
     <c:otherwise>
         <form action="${pageContext.request.contextPath}/lab/SaveRequisitionLink" method="post">
-            <input type="hidden" name="table" value="<carlos:encode value="${param.table}" context="htmlAttribute"/>"/>
-            <input type="hidden" name="rptid" value="<carlos:encode value="${param.rptid}" context="htmlAttribute"/>"/>
-            <p>Requisition Date: <fmt:formatDate value="${link.requestDate}" pattern="yyyy-MM-dd HH:mm:ss"/></p>
+            <input type="hidden" name="table" value="${carlos:forHtmlAttribute(page.table)}"/>
+            <input type="hidden" name="rptid" value="${carlos:forHtmlAttribute(page.rptid)}"/>
+            <p>Requisition Date: <carlos:encode value="${page.requestDate}"/></p>
             <p>
                 <label for="linkReqId">Link to Lab Requisition:</label>
                 <select name="linkReqId" id="linkReqId">
                     <option value="-1">---</option>
-                    <c:forEach items="${requisitions}" var="requisition">
-                        <option value="<carlos:encode value="${requisition.reference()}" context="htmlAttribute"/>"
-                                ${requisition.table() eq link.requestTable and requisition.number() eq link.requestId ? 'selected' : ''}><carlos:encode value="${requisition.form()} : ${requisition.created()} : ${requisition.patient()}"/></option>
+                    <c:forEach items="${page.requisitions}" var="requisition">
+                        <option value="${carlos:forHtmlAttribute(requisition.reference())}"${requisition.selected() ? ' selected' : ''}><carlos:encode value="${requisition.label()}"/></option>
                     </c:forEach>
                 </select>
             </p>
             <p>
                 <input type="submit" value="Link"/>
-                <input type="button" value="Cancel" onclick="window.close();"/>
+                <input type="button" value="Cancel" data-on-click="close-window"/>
             </p>
         </form>
     </c:otherwise>

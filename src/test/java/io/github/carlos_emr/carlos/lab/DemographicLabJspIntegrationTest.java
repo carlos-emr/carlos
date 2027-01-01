@@ -5,8 +5,10 @@
 package io.github.carlos_emr.carlos.lab;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -35,7 +37,9 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateCache;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.pageUtil.DemographicLabViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -146,6 +150,28 @@ class DemographicLabJspIntegrationTest {
         listHl7LabsOnly();
     }
 
+    private static SecurityInfoManager allowLabReads() {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_lab"), eq("r"), any())).thenReturn(true);
+        when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        return rights;
+    }
+
+    private static void preparePage(HttpServletRequest request) {
+        signIn(request);
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        DemographicLabViewModelAssembler assembler = new DemographicLabViewModelAssembler(
+                allowLabReads(),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PatientLabRoutingDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(CdsSourceFieldPresenceResolver.class));
+        request.setAttribute("page", assembler.assemble(
+                user,
+                request,
+                request.getParameter("searchProviderNo"),
+                request.getParameter("status"),
+                request.getParameter("demographicNo")));
+    }
+
     @AfterAll
     static void stopServer() throws Exception {
         try {
@@ -168,7 +194,7 @@ class DemographicLabJspIntegrationTest {
 
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .header("Accept-Language", language)
-                .render(DemographicLabJspIntegrationTest::signIn)
+                .render(DemographicLabJspIntegrationTest::preparePage)
                 .assertOk();
 
         // The served template keeps the entity; the browser shows it as U+2014.
@@ -215,7 +241,7 @@ class DemographicLabJspIntegrationTest {
         clearInvocations(HL7_MESSAGES, HL7_REPORTS);
         for (int render = 0; render < 2; render++) {
             var html = server.request(PAGE).parameter("demographicNo", "1002")
-                    .render(DemographicLabJspIntegrationTest::signIn).assertOk().document();
+                    .render(DemographicLabJspIntegrationTest::preparePage).assertOk().document();
             assertThat(html.select("#labResultsTbl tbody tr td:first-child").eachText())
                     .containsExactlyElementsOf(java.util.Collections.nCopies(2, DateUtils.getDate(java.sql.Date.valueOf("2026-10-01"))));
         }
@@ -229,7 +255,7 @@ class DemographicLabJspIntegrationTest {
     void shouldShowNoRowCheckboxes_whenTheListIsForOnePatient() throws Exception {
         Document html = server.request(PAGE)
                 .parameter("demographicNo", String.valueOf(PATIENT))
-                .render(DemographicLabJspIntegrationTest::signIn)
+                .render(DemographicLabJspIntegrationTest::preparePage)
                 .assertOk()
                 .document();
 
@@ -252,7 +278,7 @@ class DemographicLabJspIntegrationTest {
             Document html = server.request(PAGE)
                     .parameter("demographicNo", String.valueOf(PATIENT))
                     .header("Accept-Language", language)
-                    .render(DemographicLabJspIntegrationTest::signIn)
+                    .render(DemographicLabJspIntegrationTest::preparePage)
                     .assertOk()
                     .document();
 

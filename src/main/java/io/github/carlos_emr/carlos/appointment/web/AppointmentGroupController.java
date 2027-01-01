@@ -52,17 +52,22 @@ package io.github.carlos_emr.carlos.appointment.web;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlot;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentGroupSlotLoader;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.UtilMisc;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
+import org.owasp.csrfguard.CsrfGuard;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -103,9 +108,29 @@ public class AppointmentGroupController {
     public String show(@ModelAttribute AppointmentForm form, HttpServletRequest request, Model model) {
         ProviderPreference preference = (ProviderPreference) request.getSession()
                 .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
+        AppointmentGroupSlot slot = slots.load(form, preference.getMyGroupNo());
+        String csrfTokenName = csrfTokenName();
+        List<AppointmentGroupViewModel.HiddenField> forwardedFields = new ArrayList<>();
+        for (Enumeration<String> names = request.getParameterNames(); names.hasMoreElements(); ) {
+            String temp = names.nextElement();
+            if ("search_mode".equals(temp) || "chart_no".equals(temp) || temp.equals(csrfTokenName)
+                    || temp.equals(FormSubmissionGuard.PARAMETER)) {
+                continue;
+            }
+            String value = request.getParameter(temp);
+            forwardedFields.add(new AppointmentGroupViewModel.HiddenField(temp, value == null ? "" : value));
+        }
+        String submissionToken = FormSubmissionGuard.issue(request.getSession(false),
+                FormSubmissionGuard.Scope.APPOINTMENT_GROUP, null);
         model.addAttribute("group", preference.getMyGroupNo());
-        model.addAttribute("slot", slots.load(form, preference.getMyGroupNo()));
+        model.addAttribute("slot", slot);
         model.addAttribute("stored", form.appointment_no() != null);
+        model.addAttribute("page", new AppointmentGroupViewModel(
+                FormSubmissionGuard.PARAMETER,
+                submissionToken,
+                AppointmentEditConflict.ROW_PARAMETER_PREFIX,
+                slot == null ? "" : UtilMisc.toUpperLowerCase(slot.name()),
+                forwardedFields));
         return "appointment/appointmentgrouprecords";
     }
 
@@ -180,5 +205,17 @@ public class AppointmentGroupController {
     private static String refuse(FormSubmissionGuard.Verdict verdict, HttpServletRequest request, HttpServletResponse response) {
         FormSubmissionGuard.refuse(request, response, verdict);
         return "common/formSubmissionRefused";
+    }
+
+    private static String csrfTokenName() {
+        try {
+            String configured = CsrfGuard.getInstance().getTokenName();
+            if (configured != null && !configured.isBlank()) {
+                return configured;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Fall back to the default header/parameter name when CsrfGuard is uninitialized in unit tests.
+        }
+        return "CSRF-TOKEN";
     }
 }

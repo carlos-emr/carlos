@@ -29,7 +29,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-var carlosScheduleCfg = window.carlosSchedulePageConfig || {};
+var carlosScheduleCfg = window.carlosSchedulePageConfig;
+if (!carlosScheduleCfg) {
+    var carlosScheduleRoot = document.getElementById('scheduleDayRoot');
+    carlosScheduleCfg = carlosScheduleRoot && carlosScheduleRoot.dataset.scheduleConfig
+        ? JSON.parse(carlosScheduleRoot.dataset.scheduleConfig) : {};
+}
 var scheduleContextPath = carlosScheduleCfg.contextPath || '';
 
 function storeApptNo(apptNo) {

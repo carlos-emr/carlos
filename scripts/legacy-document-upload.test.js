@@ -18,15 +18,18 @@ const PAGE = '/documentManager/ViewHtml5AddDocuments';
 function uploadPage() {
   const html = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/documentManager/html5AddDocuments.jsp'), 'utf8')
     .replace(/<%--[\s\S]*?--%>/g, '').replace(/<%@[\s\S]*?%>/g, '')
-    .replace(/<security:oscarSec[\s\S]*?<\/security:oscarSec>/, '')
-    .replace(/<%\s*for \(Hashtable[\s\S]*?<%}%>/, '<option value="1" selected>default</option>')
-    .replace(/<%\s*for \(int i[\s\S]*?<%}%>/, '<option value="101">FAKE-Alpha</option>')
-    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '').replace(/<%=queueId%>/g, '1')
-    .replace(/<carlos:encode value='<%= provider %>'[^>]*\/>/g, '0')
-    .replace(/<%= CommonLabResultData\.NOT_ASSIGNED_PROVIDER_NO %>/g, '0')
-    .replace(/<fmt:[^>]*\/>/g, '').replace(/\$\{pageContext\.request\.contextPath\}/g, '')
-    .replace(/<%[^=][\s\S]*?%>/g, '');
-  assert.doesNotMatch(html, /<%|\$\{|<\/?(?:security|fmt|carlos):/, 'Unrendered JSP in the browser fixture');
+    .replace(/<carlos:scriptPolicy\s*\/>/g, '')
+    .replace(/<carlos:stylesheet\s+href="([^"]+)"\s*\/>/g, '<link rel="stylesheet" href="$1"/>')
+    .replace(/<carlos:script\s+src="([^"]+)"([^>]*)\/>/g, '<script src="$1"$2></script>')
+    .replace(/<c:forEach\s+items="\$\{page\.queues\(\)\}"[\s\S]*?<\/c:forEach>/, '<option value="1" selected="selected">default</option>')
+    .replace(/<c:forEach\s+items="\$\{page\.providers\(\)\}"[\s\S]*?<\/c:forEach>/, '<option value="101">FAKE-Alpha</option>')
+    .replace(/\$\{pageContext\.response\.locale\.language\}/g, 'en')
+    .replace(/\$\{pageContext\.request\.contextPath\}/g, '')
+    .replace(/\$\{carlos:forHtmlAttribute\(page\.queueId\(\)\)\}/g, '1')
+    .replace(/\$\{carlos:forHtmlAttribute\(page\.defaultProviderNo\(\)\)\}/g, '0')
+    .replace(/<fmt:message\s+key="dms\.documentUploader\.none"\s*\/>/g, 'None')
+    .replace(/<fmt:[^>]*\/>/g, '');
+  assert.doesNotMatch(html, /<%|\$\{|<\/?(?:security|fmt|carlos|c):/, 'Unrendered JSP in the browser fixture');
   return html;
 }
 
@@ -63,7 +66,7 @@ async function withUploadPage(answers, steps) {
     }
     if (pathname === PAGE) return response.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' }).end(html);
     const file = path.join(WEBAPP, path.normalize(pathname));
-    if (!pathname.startsWith('/share/') || !fs.existsSync(file)) return response.writeHead(404).end();
+    if (!/^\/(?:share|js|css)\//.test(pathname) || !fs.existsSync(file)) return response.writeHead(404).end();
     return response.writeHead(200, { 'Content-Type': file.endsWith('.css') ? 'text/css' : 'application/javascript' })
       .end(fs.readFileSync(file));
   });

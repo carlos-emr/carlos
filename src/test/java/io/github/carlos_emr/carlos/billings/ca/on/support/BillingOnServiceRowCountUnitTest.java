@@ -52,9 +52,12 @@ class BillingOnServiceRowCountUnitTest {
 
     private static final Path BILL_ENTRY_PAGE =
             Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingON.jsp");
+    private static final Path BILL_ENTRY_JS =
+            Path.of("src/main/webapp/js/billing/CA/ON/billingON.js");
     private static final Pattern SERVICE_ROW_LOOP = Pattern.compile(
-            "<c:forEach var=\"i\" begin=\"(\\d+)\" end=\"(\\d+)\">\\s*"
-                    + "<input type=\"text\" name=\"serviceCode\\$\\{i\\}\"");
+            "<c:forEach var=\"i\" begin=\"(\\d+)\" end=\"(\\d+)\"(?:\\s+varStatus=\"sc\")?>\\s*"
+                    + "(?:<c:set[^>]*>\\s*)*"
+                    + "<input type=\"text\" name=\"serviceCode\\$\\{(?:i|sc\\.index)\\}\"");
     private static final Pattern SCRIPT_ROW_LOOP = Pattern.compile(
             "for \\(var (?:i|index) = 0; (?:i|index) < (\\d+); (?:\\+\\+i|index\\+\\+)\\)");
 
@@ -71,7 +74,7 @@ class BillingOnServiceRowCountUnitTest {
     @Test
     void shouldFillOnlyRowsTheServerReads_forPageScripts() throws IOException {
         List<Integer> scriptBounds = new ArrayList<>();
-        Matcher loop = SCRIPT_ROW_LOOP.matcher(Files.readString(BILL_ENTRY_PAGE));
+        Matcher loop = SCRIPT_ROW_LOOP.matcher(Files.readString(BILL_ENTRY_JS));
         while (loop.find()) {
             scriptBounds.add(Integer.parseInt(loop.group(1)));
         }

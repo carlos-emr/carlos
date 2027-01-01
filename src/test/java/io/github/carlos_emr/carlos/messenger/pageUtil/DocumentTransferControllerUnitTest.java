@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.util.Collections;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -60,14 +62,21 @@ class DocumentTransferControllerUnitTest extends CarlosUnitTestBase {
     private static final String ITEMS = "<root><table>"
             + "<item itemId=\"1\" removable=\"true\">FAKE a</item><item itemId=\"11\" removable=\"true\">FAKE b</item></table></root>";
 
-    private final DocumentTransferController controller = new DocumentTransferController();
+    private final DocumentTransferViewModelAssembler viewModelAssembler = mock(DocumentTransferViewModelAssembler.class);
+    private final DocumentTransferController controller = new DocumentTransferController(viewModelAssembler);
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
     @BeforeEach
-    void openThePages() {
+    void openThePages() throws Exception {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(viewModelAssembler.assemble(any(), eq(101), anyString()))
+                .thenReturn(new DocumentTransferSelectViewModel(
+                        MsgCommxml.encode64(ITEMS),
+                        List.of(),
+                        new MessageAttachmentViewModel.Settings("/carlos/messenger/img/plus.gif",
+                                "/carlos/messenger/img/minus.gif", "")));
         pages = PageServletFixture.with(rights, DocumentTransferController.class, () -> controller);
         request = pages.signedIn("POST", "/messenger/Transfer/PostItems");
     }
@@ -78,7 +87,7 @@ class DocumentTransferControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"chooseItems, r", "sendItems, w"})
+    @CsvSource({"chooseItems, w", "sendItems, w"})
     void shouldNeedTheRightOnMessages_forEachOperation(String handler, String level) {
         DeclaredRights.assertNeeds(controller, handler, level, "_msg");
     }
@@ -86,8 +95,16 @@ class DocumentTransferControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "POST"})
     void shouldShowTheItems_forBothMethods(String method) throws Exception {
-        assertThat(pages.send(pages.signedIn(method, "/messenger/Transfer/SelectItems")).getForwardedUrl())
+        MockHttpServletRequest req = pages.signedIn(method, "/messenger/Transfer/SelectItems");
+        req.setParameter("val2", "101");
+        assertThat(pages.send(req).getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp");
+    }
+
+    @Test
+    void shouldAnswer400_whenNoValidPatientIsNamed() throws Exception {
+        assertThat(pages.send(pages.signedIn("GET", "/messenger/Transfer/SelectItems")).getStatus())
+                .isEqualTo(400);
     }
 
     @Test

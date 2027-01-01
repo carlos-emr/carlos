@@ -44,7 +44,7 @@
 <html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <base href="${pageContext.request.contextPath}/">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <carlos:script src="/js/global.js" defer="defer"/>
         <title><fmt:message key="admin.eformReportTool.title"/></title>
         <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>

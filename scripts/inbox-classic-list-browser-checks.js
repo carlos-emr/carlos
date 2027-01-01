@@ -36,7 +36,8 @@ function label(key) {
 /** Index.jsp for an inbox opened as a list or as previews, with the page's own expressions filled in. */
 function indexHtml(listView) {
     const values = {
-        'ctxPath': '', 'calLang': 'en', 'pageContext.request.locale.language': 'en',
+        'ctxPath': '', 'calLang': 'en', 'calScript': 'calendar-en.js',
+        'pageContext.request.locale.language': 'en', 'pageContext.response.locale.language': 'en',
         'initialListView ? \'true\' : \'false\'': String(listView), 'initialListView ? "true" : "false"': String(listView),
         'vm != null ? vm.selectedCategory() : 1': '1', 'vm != null ? vm.categoryDigest() : 0': '7',
         "vm != null ? vm.activeCategoryKind() : 'all'": 'all', "vm != null ? vm.abnormalStatus() : 'all'": 'all',
@@ -52,11 +53,15 @@ function indexHtml(listView) {
         .replace(/<fmt:message\s+key=(["'])([^"']+)\1\s*\/>/g, (_, quote, key) => label(key))
         .replace(/<c:if test="\$\{initialListView\}">([^<]*)<\/c:if>/g, listView ? '$1' : '')
         .replace(/<c:if test="\$\{!initialListView\}">([^<]*)<\/c:if>/g, listView ? '' : '$1')
-        .replace(/<c:if test="\$\{!isBcInbox\}">([\s\S]*?)<\/c:if>/g, '$1')
+        .replace(/<c:if test="\$\{(?:!isBcInbox|not isBcInbox)\}">([\s\S]*?)<\/c:if>/g, '$1')
         .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '')
         .replace(/<oscar:oscarPropertiesCheck[\s\S]*?<\/oscar:oscarPropertiesCheck>/g, '')
         .replace(/<c:if [\s\S]*?<\/c:if>/g, '').replace(/<c:when [\s\S]*?<\/c:when>/g, '')
-        .replace(/<carlos:script src="([^"]+)"\/>/g, '<script src="$1"></script>')
+        .replace(/<carlos:encode\s+value="([^"]*)"\/>/g, '$1')
+        .replace(/<carlos:scriptPolicy\/>/g, '')
+        .replace(/<carlos:stylesheet href="([^"]+)"\/>/g, '<link rel="stylesheet" href="$1"/>')
+        .replace(/<carlos:script src="([^"]+)"(?:\s+defer="defer")?\/>/g, (_, src) =>
+            '<script src="' + src + '" defer></script>')
         .replace(/<c:set [^>]*\/>|<\/?c:(?:choose|otherwise)>|<fmt:setBundle [^>]*\/>/g, '')
         .replace(/\$\{([^{}]*)\}/g, (_, expression) => {
             const inner = (/^carlos:\w+\((.*)\)$/.exec(expression.trim()) || [null, expression.trim()])[1];

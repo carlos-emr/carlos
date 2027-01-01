@@ -56,29 +56,41 @@ class LabPopupLinkJspRegressionTest {
     void shouldOpenBcLabPatientSearch_fromRealUrl() throws IOException {
         String jsp = Files.readString(JSP.resolve(Path.of("CA", "BC", "labDisplay.jsp")), StandardCharsets.UTF_8);
 
-        // The patient name is URL-encoded into the address; decoded inside a javascript: link, it ended the string.
         assertThat(jsp)
                 .doesNotContain("href=\"javascript:popupStart(360, 680, ")
-                .contains("href=\"${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=BCP&amp;segmentID="
-                        + "<carlos:encode value='${__enc_3}' context=\"htmlAttribute\"/>&amp;name=<carlos:encode value='"
-                        + "<%= java.net.URLEncoder.encode(lab.pName, StandardCharsets.UTF_8) %>' context=\"htmlAttribute\"/>\" "
-                        + "onclick=\"popupStart(360, 680, this.href, 'searchPatientWindow'); return false;\">");
+                .contains("href=\"${carlos:forHtmlAttribute(page.searchPatientUrl)}\"")
+                .contains("data-window=\"searchPatientWindow\"");
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"CA/ALL/labDisplay.jsp, HL7", "CA/ALL/labDisplayAjax.jsp, HL7", "CA/ON/CMLDisplay.jsp, CML",
-            "../oscarMDS/SegmentDisplay.jsp, MDS"})
+    @CsvSource({"CA/ALL/labDisplay.jsp, HL7", "CA/ALL/labDisplayAjax.jsp, HL7", "CA/ON/CMLDisplay.jsp, CML"})
     @DisplayName("should open each lab's patient search from a real URL")
     void shouldOpenLabPatientSearch_fromRealUrl(String page, String labType) throws IOException {
         String jsp = Files.readString(JSP.resolve(page).normalize(), StandardCharsets.UTF_8);
 
-        // The lab's patient name is URL-encoded into the address; decoded inside a javascript: link, an
-        // apostrophe ended the string.
         assertThat(jsp).doesNotContain("href=\"javascript:popupStart(360, 680, ");
-        assertThat(jsp.lines().filter(l -> l.contains("/oscarMDS/SearchPatient?labType=" + labType + "&amp;segmentID=")
-                && l.contains("&amp;name=") && l.contains("java.net.URLEncoder.encode(")
-                && l.contains("\" onclick=\"popupStart(360, 680, this.href, 'searchPatientWindow'); return false;\">")))
-                .hasSize(1);
+        assertThat(jsp)
+                .containsPattern("href=\"\\$\\{carlos:forHtmlAttribute\\((?:page|report)\\.(?:searchPatientUrl|patientSearchUrl)\\)\\}\"")
+                .containsPattern("data-(?:popup-name|window)=\"searchPatientWindow\"");
+    }
+
+    @Test
+    @DisplayName("should open the MDS lab's patient search from a real encoded URL")
+    void shouldOpenMdsLabPatientSearch_fromRealUrl() throws IOException {
+        String jsp = Files.readString(JSP.resolve("../oscarMDS/SegmentDisplay.jsp").normalize(), StandardCharsets.UTF_8);
+        String assembler = Files.readString(Path.of("src", "main", "java", "io", "github", "carlos_emr",
+                "carlos", "mds", "web", "MdsSegmentDisplayViewModelAssembler.java"), StandardCharsets.UTF_8);
+
+        assertThat(jsp)
+                .doesNotContain("href=\"javascript:")
+                .contains("href=\"${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.patientSearchUrl)}\"")
+                .contains("data-on-click=\"open-window\"")
+                .contains("data-window=\"searchPatientWindow\"");
+        assertThat(assembler)
+                .contains("LocalAddress.of(\"/oscarMDS/SearchPatient\")")
+                .contains(".with(\"labType\", \"MDS\")")
+                .contains(".with(\"segmentID\", safeSegmentId)")
+                .contains(".with(\"name\", patientName)");
     }
 
     @Test
@@ -88,13 +100,16 @@ class LabPopupLinkJspRegressionTest {
 
         assertThat(jsp)
                 .doesNotContain("href=\"javascript:reportWindow(")
-                .contains("<a href=\"<%=SafeEncode.forHtmlAttribute(labUrl)%>\" onclick=\"reportWindow(this.href); return false;\">");
+                .contains("<a href=\"${carlos:forHtmlAttribute(row.labUrl)}\" data-on-click=\"open-window\"")
+                .contains("data-window=\"labreport\"");
     }
+
     @Test
     void shouldReadHl7PrefillOnlyForHl7_whenLegacyIdsOverlap() throws IOException {
-        String jsp = Files.readString(JSP.resolve("../oscarMDS/PatientSearch.jsp").normalize(), StandardCharsets.UTF_8);
-        assertThat(jsp).contains("if (!p_labNo.isEmpty() && \"HL7\".equals(p_labType)) {");
-        assertThat(jsp.indexOf("\"HL7\".equals(p_labType)")).isLessThan(jsp.indexOf("Factory.getHandler(p_labNo)"));
+        String assembler = Files.readString(Path.of("src", "main", "java", "io", "github", "carlos_emr",
+                "carlos", "mds", "web", "PatientSearchViewModelAssembler.java"), StandardCharsets.UTF_8);
+        assertThat(assembler).contains("if (!p_labNo.isEmpty() && \"HL7\".equals(p_labType)) {");
+        assertThat(assembler.indexOf("\"HL7\".equals(p_labType)")).isLessThan(assembler.indexOf("handlerLookup.apply(p_labNo)"));
     }
 
 }

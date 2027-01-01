@@ -23,10 +23,17 @@ function nativePostal(form) {
   return context.result;
 }
 function nativeTickler(form) {
-  const source = jsp('tickler/ticklerAdd.jsp');
-  const validator = source.slice(source.indexOf('function validateDemoNo()'), source.indexOf('function refresh()', source.indexOf('function validateDemoNo()')))
-    .replace(/<%[\s\S]*?%>/g, '').replace(/<carlos:encode[\s\S]*?\/>/g, 'native-validation-message');
-  const context = { document: { serviceform: form }, CarlosTicklerValidation: { show() {} }, IsDate: value => !Number.isNaN(new Date(value).getTime()) };
+  assert.match(jsp('tickler/ticklerAdd.jsp'), /<carlos:script src="\/js\/tickler\/ticklerAdd\.js"/);
+  const source = fs.readFileSync(path.join(BASE, 'src/main/webapp/js/tickler/ticklerAdd.js'), 'utf8');
+  const start = source.indexOf('function isValidDate(');
+  const end = source.indexOf('function enableSubmitButtons(', start);
+  assert.ok(start >= 0 && end > start, 'ticklerAdd.js defines isValidDate() and validateDemoNo()');
+  const validator = source.slice(start, end);
+  const context = {
+    document: { serviceform: form },
+    CarlosTicklerValidation: { show() {} },
+    msg: () => 'native-validation-message',
+  };
   vm.runInNewContext(`${validator}\nresult = validateDemoNo();`, context);
   return context.result;
 }

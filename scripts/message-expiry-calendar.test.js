@@ -12,14 +12,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const popup = read('src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp');
-
-function typeCaisiDateSource() {
-    const start = popup.indexOf('function typeCaisiDate(');
-    const end = popup.indexOf('//-->', start);
-    assert.ok(start >= 0 && end > start, 'could not find typeCaisiDate');
-    return popup.slice(start, end);
-}
+const popupScript = read('src/main/webapp/js/calendar/carlosCalendarPopup.js');
 
 /** The editor's form name, its field names and the names its calendar link passes to the popup. */
 function editor(file) {
@@ -52,10 +45,21 @@ function openerPage({ formName, fields }) {
 
 /** Picks 5 October 2026 in a popup opened by the given page. */
 function pick(page, openerForm, openerElement, closedOpener = false) {
-    const self = { closed: 0, close() { this.closed++; } };
-    vm.runInNewContext(`${typeCaisiDateSource()}\ntypeCaisiDate(openerForm, openerElement, 2026, 10, 5);`,
-        { opener: closedOpener ? { closed: true } : { closed: false, document: page.document }, self, openerForm, openerElement });
-    return self.closed;
+    let closed = 0;
+    let starter = null;
+    const actions = {};
+    const opener = closedOpener ? null : { closed: false, document: page.document };
+    const carlosPage = {
+        opener: () => opener,
+        start(name, fn) { if (name === 'calendar.popup') starter = fn; },
+        on(type, map) { actions[type] = Object.assign(actions[type] || {}, map); },
+    };
+    const windowObj = { close() { closed++; }, focus() {} };
+    vm.runInNewContext(popupScript, { carlosPage, window: windowObj });
+    assert.ok(starter, 'calendar.popup starter not registered');
+    starter({ dataset: { type: 'caisi', openerForm, openerElement, year: '2026', month: '10' } });
+    actions.click['calendar.popup.pick']({ dataset: { day: '5' } }, { preventDefault() {} });
+    return closed;
 }
 
 test('a form found only by its field name still gets the date', () => {

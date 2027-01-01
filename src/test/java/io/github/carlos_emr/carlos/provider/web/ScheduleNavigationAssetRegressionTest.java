@@ -100,21 +100,18 @@ class ScheduleNavigationAssetRegressionTest {
             Path.of("src", "main", "webapp", "css", "topnav.css");
     private static final Path RECEPTIONIST_APPT_CSS =
             Path.of("src", "main", "webapp", "css", "receptionistapptstyle.css");
-    /**
-     * Verifies sortable mailbox-header URLs keep their existing query state and
-     * append the schedule navigation flag after box/demographic parameters.
-     */
-    private static final String STATUS_SORT_LINK_PATTERN =
-            "DisplayMessages?orderby=<%= \"status\".equals(orderby) ? \"!status\" : \"status\" %>"
-                    + "<%=boxTypeQuerySuffix%><%=demographicQuerySuffix%><%=scheduleNavQuerySuffix%><%=inboxFilterSuffix%>";
-    /**
-     * Verifies message-detail links retain both the selected mailbox and the
-     * focused schedule-shell flag when users drill into an individual message.
-     */
-    private static final String MESSAGE_LINK_PATTERN =
-            "ViewMessage?messageID=<carlos:encode value='<%= dm.getMessageId() %>'"
-                    + " context=\"uriComponent\"/>&boxType=<%=pageType%>&amp;orderby=<%=SafeEncode.forUriComponent(orderby)%>"
-                    + "<%=scheduleNavQuerySuffix%><%=inboxFilterSuffix%>";
+    private static final Path MESSENGER_SCHEDULE_NAV_SERVICE =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "messenger", "pageUtil",
+                    "MessengerScheduleNavService.java");
+    private static final Path MESSAGE_LIST_ASSEMBLER =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "messenger", "pageUtil",
+                    "MessageListViewModelAssembler.java");
+    private static final Path MESSAGE_VIEW_ASSEMBLER =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "messenger", "pageUtil",
+                    "MessageViewModelAssembler.java");
+    private static final Path MESSAGE_COMPOSE_ASSEMBLER =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "messenger", "pageUtil",
+                    "MessageComposeViewModelAssembler.java");
 
     @Test
     @DisplayName("should resolve schedule navigation without Carlosdoc provider special case")
@@ -173,7 +170,6 @@ class ScheduleNavigationAssetRegressionTest {
         String createMessage = Files.readString(CREATE_MESSAGE_JSP, StandardCharsets.UTF_8);
         String sentMessage = Files.readString(SENT_MESSAGE_JSP, StandardCharsets.UTF_8);
         String messengerScheduleNav = Files.readString(MESSENGER_SCHEDULE_NAV_JSPF, StandardCharsets.UTF_8);
-        String normalizedMessengerScheduleNav = normalizeWhitespace(messengerScheduleNav);
         String normalizedSentMessage = normalizeWhitespace(sentMessage);
         String inboxhub = Files.readString(INBOXHUB_JSP, StandardCharsets.UTF_8);
         String ticklerMain = Files.readString(TICKLER_MAIN_JSP, StandardCharsets.UTF_8);
@@ -187,7 +183,7 @@ class ScheduleNavigationAssetRegressionTest {
         String receptionistApptCss = Files.readString(RECEPTIONIST_APPT_CSS, StandardCharsets.UTF_8);
 
         assertThat(documentReport)
-                .contains("<link rel=\"stylesheet\" href=\"<%=request.getContextPath()%>/css/topnav.css\">")
+                .contains("<carlos:stylesheet href=\"/css/topnav.css\"/>")
                 .contains("<jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/>");
         assertThat(topnavCss)
                 .contains("table#firstTable .dashboardDropdown")
@@ -209,45 +205,57 @@ class ScheduleNavigationAssetRegressionTest {
                 .contains("li.nav-active > a:focus")
                 .contains("li.nav-active > a.tabalert")
                 .contains("li.nav-active > a span");
+        String messengerScheduleNavService = Files.readString(MESSENGER_SCHEDULE_NAV_SERVICE, StandardCharsets.UTF_8);
+        String messageListAssembler = Files.readString(MESSAGE_LIST_ASSEMBLER, StandardCharsets.UTF_8);
+        String messageViewAssembler = Files.readString(MESSAGE_VIEW_ASSEMBLER, StandardCharsets.UTF_8);
+        String messageComposeAssembler = Files.readString(MESSAGE_COMPOSE_ASSEMBLER, StandardCharsets.UTF_8);
         assertThat(displayMessages)
                 .contains("<%@ include file=\"messengerScheduleNav.jspf\" %>")
-                .contains("String boxTypeQuerySuffix = pageType > 0 ? \"&boxType=\" + pageType : \"\";")
-                .contains("String demographicQuerySuffix = pageType == 3 && demographic_no != null")
-                .contains("ViewCreateMessage<%=scheduleNavFirstQuerySuffix%>")
-                .contains(STATUS_SORT_LINK_PATTERN)
-                .contains(MESSAGE_LINK_PATTERN);
+                .contains("<carlos:stylesheet href=\"/css/topnav.css\"/>")
+                .contains("<input name=\"scheduleNav\" type=\"hidden\" value=\"1\"/>")
+                .contains("href=\"${carlos:forHtmlAttribute(page.composeUrl)}\"")
+                .contains("href=\"${carlos:forHtmlAttribute(page.statusSortUrl)}\"")
+                .contains("href=\"${carlos:forHtmlAttribute(row.viewUrl)}\"");
+        assertThat(messageListAssembler)
+                .contains("LocalAddress.of(ctx + \"/messenger/ViewCreateMessage\")")
+                .contains("LocalAddress.of(ctx + \"/messenger/DisplayMessages\").with(\"orderby\", nextOrder)")
+                .contains("LocalAddress.of(ctx + \"/messenger/ViewMessage\")")
+                .contains("addr.with(MessengerScheduleNavService.PARAM, MessengerScheduleNavService.ENABLED);");
         assertThat(messengerScheduleNav)
-                .contains("boolean showScheduleNav = \"1\".equals(request.getParameter(\"scheduleNav\"));")
-                .contains("String scheduleNavQuerySuffix = showScheduleNav ? \"&scheduleNav=1\" : \"\";")
-                .contains("String scheduleNavFirstQuerySuffix = showScheduleNav ? \"?scheduleNav=1\" : \"\";");
-        assertThat(normalizedMessengerScheduleNav)
-                .contains("boolean showMessengerExitButton = !showScheduleNav "
-                        + "|| !UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED.equals(messengerScheduleNavigationMode);")
-                .doesNotContain("UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(messengerScheduleNavigationMode)");
+                .contains("<c:if test=\"${page.scheduleNav.showScheduleNav}\">")
+                .contains("<jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/>");
+        assertThat(messengerScheduleNavService)
+                .contains("boolean showScheduleNav = ENABLED.equals(scheduleNavParam);")
+                .contains("return new MessengerScheduleNav(true, showExitButton, \"&scheduleNav=1\", \"?scheduleNav=1\");")
+                .contains("boolean showExitButton = !UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED.equals(mode);")
+                .doesNotContain("UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(");
         assertThat(viewMessage)
                 .contains("<%@ include file=\"messengerScheduleNav.jspf\" %>")
-                .contains("<jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/>")
-                .contains("DisplayMessages?boxType=0<%=scheduleNavQuerySuffix%><%=mailboxQuerySuffix%>")
-                .contains("DisplayMessages?boxType=1<%=scheduleNavQuerySuffix%><%=mailboxQuerySuffix%>")
-                // Compose names the message it is opened from first (issue #4673): the compose page
-                // starts with its own copy of that message's saved items. Then the nav flag.
-                .contains("ViewCreateMessage<%= viewedMessageId > 0 ? \"?forwardMessage=\" + viewedMessageId"
-                        + " + scheduleNavQuerySuffix : scheduleNavFirstQuerySuffix %>");
+                .contains("<carlos:stylesheet href=\"/css/topnav.css\"/>")
+                .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"/>")
+                .contains("href=\"${carlos:forHtmlAttribute(page.inboxUrl)}\"")
+                .contains("href=\"${carlos:forHtmlAttribute(page.sentUrl)}\"")
+                .contains("href=\"${carlos:forHtmlAttribute(page.composeUrl)}\"");
+        assertThat(messageViewAssembler)
+                .contains("LocalAddress.of(ctx + \"/messenger/DisplayMessages\").with(\"boxType\", boxType)")
+                .contains("addr.with(\"forwardMessage\", messageId);")
+                .contains("addr.with(MessengerScheduleNavService.PARAM, MessengerScheduleNavService.ENABLED);");
         assertThat(createMessage)
                 .contains("<%@ include file=\"messengerScheduleNav.jspf\" %>")
-                .contains("<jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/>")
-                .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\">")
-                // Clear names this compose window's key first (issue #4673), then the nav flag.
-                .contains("ClearMessage?attachmentKey=<%= SafeEncode.forHtmlAttribute("
-                        + "SafeEncode.forUriComponent(attachmentKey)) %><%=scheduleNavQuerySuffix%>")
-                .contains("DisplayMessages<%=scheduleNavFirstQuerySuffix%>");
+                .contains("<carlos:stylesheet href=\"/css/topnav.css\"/>")
+                .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"/>")
+                .contains("href=\"${carlos:forHtmlAttribute(page.clearUrl)}\"")
+                .contains("href=\"${carlos:forHtmlAttribute(page.inboxUrl)}\"");
+        assertThat(messageComposeAssembler)
+                .contains("LocalAddress.of(ctx + \"/messenger/ClearMessage\")")
+                .contains(".with(MsgAttachmentStaging.KEY_PARAMETER, attachmentKey)")
+                .contains("addr.with(MessengerScheduleNavService.PARAM, MessengerScheduleNavService.ENABLED);");
         assertThat(sentMessage)
                 .contains("<%@ include file=\"messengerScheduleNav.jspf\" %>")
-                .contains("ViewCreateMessage<%=scheduleNavFirstQuerySuffix%>")
-                .contains("DisplayMessages<%=scheduleNavFirstQuerySuffix%>");
+                .contains("href=\"${carlos:forHtmlAttribute(page.composeUrl)}\"")
+                .contains("href=\"${carlos:forHtmlAttribute(page.inboxUrl)}\"");
         assertThat(normalizedSentMessage)
-                .contains("<% if (showScheduleNav) { %> <link rel=\"stylesheet\" href=\"<%=request.getContextPath()%>/css/topnav.css\"> <% } %>")
-                .contains("<% if (showScheduleNav) { %> <jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/> <% } %>");
+                .contains("<c:if test=\"${page.scheduleNav.showScheduleNav}\"> <carlos:stylesheet href=\"/css/topnav.css\"/> </c:if>");
         assertThat(inboxhub)
                 .contains("<c:if test=\"${param.scheduleNav eq '1'}\">")
                 .contains("<carlos:stylesheet href=\"/css/topnav.css\"/>")
@@ -258,12 +266,11 @@ class ScheduleNavigationAssetRegressionTest {
                 .contains("const inboxContextPath =")
                 .doesNotContain("const contextPath =");
         assertThat(ticklerMain)
-                .contains("boolean showScheduleNav = \"1\".equals(request.getParameter(\"scheduleNav\"));")
-                .contains("action=\"<%= request.getContextPath() %>/tickler/ViewTicklerMain\"")
+                .contains("action=\"${pageContext.request.contextPath}/tickler/ViewTicklerMain\"")
                 .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\">");
         assertThat(normalizedTicklerMain)
-                .contains("<% if (showScheduleNav) { %> <link rel=\"stylesheet\" href=\"<%=request.getContextPath()%>/css/topnav.css\"> <% } %>")
-                .contains("<% if (showScheduleNav) { %> <jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/> <% } %>");
+                .contains("<c:if test=\"${page.showScheduleNav}\"> <carlos:stylesheet href=\"/css/topnav.css\"/> </c:if>")
+                .contains("<c:if test=\"${page.showScheduleNav}\"> <jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/> </c:if>");
         String mainMenuBody = Files.readString(MAIN_MENU_BODY_JSP, StandardCharsets.UTF_8);
         String mainMenuItems = Files.readString(MAIN_MENU_ITEMS_TAG, StandardCharsets.UTF_8);
         String mainMenuAssembler = Files.readString(MAIN_MENU_ASSEMBLER, StandardCharsets.UTF_8);
@@ -314,28 +321,37 @@ class ScheduleNavigationAssetRegressionTest {
                 .contains("!window.popup.scheduleMenuFallback")
                 .contains("fallbackMenuPopup.scheduleMenuFallback = true;")
                 .contains("window.popup = fallbackMenuPopup;");
+        String dayAssembler = Files.readString(
+                Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                        "ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        String dayScript = Files.readString(
+                Path.of("src", "main", "webapp", "js", "provider", "appointmentDay.js"),
+                StandardCharsets.UTF_8);
+        assertThat(dayAssembler)
+                .contains("NavPath.requestPathMatches(request,")
+                .contains("\"/provider/appointmentprovideradminday\"")
+                .contains("String inboxUrl = ctx + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
+                .contains("String inboxHref = scheduleNavFlag ? inboxUrl + \"&scheduleNav=1\" : \"#\";")
+                .contains("String unclaimedLabHref = scheduleNavFlag ? unclaimedLabUrl + \"&scheduleNav=1\" : \"#\";");
         assertThat(appointmentProviderDay)
-                .contains("scheduleNavActiveClass = NavPath.requestPathMatches(request,")
-                .contains("/provider/appointmentprovideradminday")
-                .contains("<li class=\"<%= scheduleNavActiveClass %>\">")
+                .contains("<li class=\"${page.scheduleNavActive ? 'nav-active' : ''}\">")
                 .contains("<td class=\"icon-container\">")
-                .contains("<oscar:newLab providerNo=\"<%=loggedInInfo1.getLoggedInProviderNo()%>\">")
-                .contains("</oscar:newLab>")
-                .contains("<oscar:newTickler providerNo=\"<%=loggedInInfo1.getLoggedInProviderNo()%>\">")
-                .contains("</oscar:newTickler>")
-                .contains("<oscar:newMessage providerNo=\"<%=loggedInInfo1.getLoggedInProviderNo()%>\">")
-                .contains("</oscar:newMessage>")
+                .contains("id=\"oscar_new_lab\"")
+                .contains("id=\"oscar_new_tickler\"")
+                .contains("id=\"oscar_new_msg\"")
                 .contains("id=\"helpLink\"")
-                .contains("${carlos:forJavaScriptAttribute(scheduleResourceBaseUrl)}")
-                .contains("HREF=\"<%= \"1\".equals(request.getParameter(\"scheduleNav\")) ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&scheduleNav=1\" : \"#\" %>\" id=\"inboxLink\"")
-                .contains("HREF=\"<%= \"1\".equals(request.getParameter(\"scheduleNav\")) ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1\" : \"javascript:void(0)\" %>\"")
-                .contains("const inboxUrl = contextPath + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
-                .contains("return openScheduleSection('\" + inboxUrl + \"', function(u){ popupInboxManager(u, 800); }, event);")
+                .contains("data-url=\"${carlos:forHtmlAttribute(page.resourceBaseUrl)}\"")
+                .contains("id=\"inboxLink\"")
+                .contains("id=\"unclaimedLabLink\"")
+                .contains("data-on-click=\"schedule.openSection\"")
                 .doesNotContain("openScheduleMenuSection")
-                .doesNotContain("popupInboxManager('\" + contextPath + \"/web/inboxhub/Inboxhub?method=displayInboxForm', 800);return false;")
                 .doesNotContain("encounter.Index.clinicalResources");
+        assertThat(dayScript)
+                .contains("openScheduleSection(url, (targetUrl) => {")
+                .contains("popupInboxManager(targetUrl, height);");
         assertThat(documentReport)
-                .contains("<div class=\"container-fluid carlos-content-shell\" style=\"margin-bottom: 25px\">")
+                .contains("<div class=\"container-fluid carlos-content-shell\" style=\"margin-bottom: 25px\"")
                 .doesNotContain("<div class=\"container\" style=\"margin-bottom: 25px\">");
         assertThat(ticklerMain)
                 .contains("<div class=\"container-fluid carlos-content-shell\">")
@@ -359,21 +375,25 @@ class ScheduleNavigationAssetRegressionTest {
     @DisplayName("should expose appointment hover details on schedule entries")
     void shouldExposeAppointmentHoverDetails_onScheduleEntries() throws IOException {
         String appointmentProviderDay = Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8);
+        String dayAssembler = Files.readString(
+                Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                        "ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         String scheduleScript = Files.readString(SCHEDULE_PAGE_JS, StandardCharsets.UTF_8);
 
+        assertThat(dayAssembler)
+                .contains("String tooltipShort = SafeEncode.forHtmlContent(timeRange)")
+                .contains("SafeEncode.forHtmlContent(reasonCodeName);")
+                .contains("appendTooltipLine(tooltipFull, \"<i class='fa-regular fa-circle-question' aria-hidden='true'></i>\", reasonCodeName);")
+                .contains("appendTooltipLine(tooltipFull, \"<i class='fa-regular fa-note-sticky' aria-hidden='true'></i>\", notes);")
+                .contains("appendTooltipLine(tooltipFull, \"<i class='fa-solid fa-triangle-exclamation' aria-hidden='true'></i>\", ticklerNote);")
+                .contains("appendTooltipLine(tooltipFull, \"<i class='fa-solid fa-circle-exclamation me-2' aria-hidden='true'></i>\", demographicAlert);")
+                .contains("appendTooltipLine(tooltipFull, \"<i class='fa-regular fa-comment' aria-hidden='true'></i>\", demographicNotes);")
+                .contains("tooltipFull.append(\"<i class='fa-regular fa-bell' aria-hidden='true'></i> \")");
         assertThat(appointmentProviderDay)
-                .contains("appointmentTooltipSummaryBuilder.append(SafeEncode.forHtmlAttribute(timeRange))")
-                .contains(".append(SafeEncode.forHtmlAttribute(reasonCodeName));")
-                .contains("appendTooltipLine(appointmentTooltipFullBuilder, \"<i class='fa-regular fa-circle-question' aria-hidden='true'></i>\", reasonCodeName);")
-                .contains("appendTooltipLine(appointmentTooltipFullBuilder, \"<i class='fa-regular fa-note-sticky' aria-hidden='true'></i>\", notes);")
-                .contains("appendTooltipLine(appointmentTooltipFullBuilder, \"<i class='fa-solid fa-triangle-exclamation' aria-hidden='true'></i>\", tickler_note);")
-                .contains("appendTooltipLine(appointmentTooltipFullBuilder, \"<i class='fa-solid fa-circle-exclamation me-2' aria-hidden='true'></i>\", demographicAlert);")
-                .contains("appendTooltipLine(appointmentTooltipFullBuilder, \"<i class='fa-regular fa-comment' aria-hidden='true'></i>\", demographicNotes);")
-                .contains("appointmentTooltipFullBuilder.append(\"<i class='fa-regular fa-bell' aria-hidden='true'></i> \")")
-                .contains("class=\"appt<%= isCancelled ? \" Cancelled\" : \"\" %><%= showTooltip ?"
-                        + " \" appt-reason-tooltip appt-tooltip-provider-\" + curProvider_no[nProvider] : \"\" %>\"")
-                .contains("data-title-full=\\\"\" + SafeEncode.forHtmlAttribute(appointmentTooltipFull) + \"\\\"\"")
-                .contains("data-title-short=\\\"\" + SafeEncode.forHtmlAttribute(appointmentTooltipSummary) + \"\\\"\"");
+                .contains("appt-reason-tooltip appt-tooltip-provider-")
+                .contains("data-title-full=\"${carlos:forHtmlAttribute(appt.tooltipFull)}\"")
+                .contains("data-title-short=\"${carlos:forHtmlAttribute(appt.tooltipShort)}\"");
         assertThat(scheduleScript)
                 .contains("updateTooltipsForProvider(providerNo, showReason);")
                 .contains("const titleAttr = showReason ? el.dataset.titleFull : el.dataset.titleShort;");
@@ -398,22 +418,21 @@ class ScheduleNavigationAssetRegressionTest {
     @DisplayName("should carry the schedule navigation flag through the eDoc add forms")
     void shouldCarryScheduleNav_throughEdocAddForms() throws IOException {
         String addDocument = Files.readString(ADD_DOCUMENT_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentReportViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(addDocument)
-                .contains("boolean showScheduleNav = ScheduleNav.isActive(request);")
-                .contains("String scheduleNavQuerySuffix = showScheduleNav ? \"&\" + ScheduleNav.PARAM"
-                        + " + \"=\" + ScheduleNav.ENABLED : \"\";");
+        assertThat(assembler)
+                .contains("if (showScheduleNav)")
+                .contains(".with(\"scheduleNav\", \"1\")");
 
         // One hidden input per form: the upload form and the Add Link form.
-        assertThat(countOccurrences(addDocument, "<input type=\"hidden\" name=\"scheduleNav\" value=\"1\">"))
+        assertThat(countOccurrences(addDocument, "<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"/>"))
                 .as("both eDoc add forms must post scheduleNav")
                 .isEqualTo(2);
 
-        // Both Cancel buttons navigate away, so they need the flag on the query string instead.
-        assertThat(countOccurrences(addDocument,
-                "/documentManager/ViewDocumentReport?function=<carlos:encode value='<%= module %>'"))
-                .isEqualTo(2);
-        assertThat(countOccurrences(addDocument, "<%=scheduleNavQuerySuffix%>'\">"))
+        // Both Cancel buttons navigate away using the assembler-built cancelUrl preserving scheduleNav.
+        assertThat(countOccurrences(addDocument, "data-url=\"${carlos:forHtmlAttribute(panel.cancelUrl())}\""))
                 .as("both Cancel buttons must keep the schedule shell")
                 .isEqualTo(2);
     }
@@ -450,28 +469,30 @@ class ScheduleNavigationAssetRegressionTest {
     @Test
     @DisplayName("the legacy sheet strictly parses view and authorizes week or zoom before selecting a date and a saved provider")
     void shouldResolveLegacyProvider_beforeAdjustingWeekAndApplyingSavedView() throws IOException {
-        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+        String day = normalizeWhitespace(Files.readString(
+                Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                        "ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8));
 
         assertThat(day).containsSubsequence(
                 "int view = \"1\".equals(request.getParameter(\"view\")) ? 1 : 0;",
                 "boolean isLegacyRequested = ScheduleViewRoute.legacyRequested(request);",
                 "if (isWeekView || view != 0)",
-                "authorizedTarget = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,"
-                        + " isMobileOptimized, request.getParameter(\"curProvider\"), isWeekView ? provNum : null)",
+                "authorizedTarget = scheduleResourceResolver.resolveLegacyZoom(",
                 "if (isWeekView || authorizedTarget == null) { view = 0;",
                 "if (authorizedTarget == null) { isWeekView = false;",
                 "ScheduleResourceResolver.ScheduleResource legacyZoom = isLegacyRequested ? authorizedTarget : null;",
                 "cal.add(Calendar.DATE,",
-                "boolean isSingleProviderSaved = mygroupno != null && providerBean.get(mygroupno) != null;",
+                "boolean isSingleProviderSaved = myGroupNo != null && providerBean.get(myGroupNo) != null;",
                 "if (legacyZoom != null && !isWeekView) { numProvider = 1;",
-                "curProvider_no = new String[]{legacyZoom.providerNo()};",
+                "curProviderNo = new String[]{legacyZoom.providerNo()};",
                 "curProviderName = new String[]{legacyZoom.name()};",
                 "else if (isSingleProviderSaved)",
-                "curProvider_no = new String[]{authorizedTarget.providerNo()};",
-                "curProviderName = new String[]{authorizedTarget.name()};",
+                "curProviderNo = new String[]{myGroupNo};",
+                "curProviderName = new String[]{savedProvider == null ? myGroupNo : savedProvider.getFullName()};",
                 "if (isWeekView && authorizedTarget != null && (isLegacyRequested || !isSingleProviderSaved)"
-                        + " && !Arrays.asList(curProvider_no).contains(authorizedTarget.providerNo()))",
-                "curProvider_no[numProvider] = authorizedTarget.providerNo();",
+                        + " && !Arrays.asList(curProviderNo).contains(authorizedTarget.providerNo()))",
+                "curProviderNo[numProvider] = authorizedTarget.providerNo();",
                 "curProviderName[numProvider] = authorizedTarget.name();",
                 "numProvider++;");
     }
@@ -479,62 +500,76 @@ class ScheduleNavigationAssetRegressionTest {
     @Test
     @DisplayName("a single-provider week keeps its name length and details even with five or more providers in the picker")
     void shouldKeepSingleProviderFormatting_whenWeekPickerListsALargeGroup() throws IOException {
-        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+        String day = normalizeWhitespace(Files.readString(
+                Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                        "ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8));
 
         assertThat(day).containsSubsequence(
-                "len = lenLimitedS = lenLimitedL = NameLength;",
-                "if (!isWeekView && NameLength <= 0) {",
+                "len = lenLimitedS = lenLimitedL = nameLength;",
+                "if (!isWeekView && nameLength <= 0) {",
                 "int visibleProviderCount = showAll ? numProvider : numAvailProvider;",
                 "if (visibleProviderCount >= 5) { lenLimitedL = 2;",
                 "int navView = view;",
                 "String viewString =",
                 "if (isWeekView) { view = 1;",
-                "len = bFirstTimeRs&&!bFirstFirstR?lenLimitedS:lenLimitedL;");
+                "int cellLen = fetchNext && !isFirstRowRendered ? lenLimitedS : lenLimitedL;");
     }
 
     @Test
     @DisplayName("a zoomed Quick Search opens the slot provider's schedule and booking popup together")
     void shouldZoomToSlotProvider_whenQuickSearchFindsAnotherProvidersSlot() throws IOException {
-        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+        String day = normalizeWhitespace(Files.readString(
+                Path.of("src", "main", "webapp", "js", "provider", "appointmentDay.js"),
+                StandardCharsets.UTF_8));
 
         assertThat(day).containsSubsequence(
                 "sessionStorage.setItem('carlosPendingAppt'",
                 "providerNo: slot.providerNo,",
-                "var navUrl =",
+                "let navUrl =",
                 "encodeURIComponent(scheduleView)",
                 "encodeURIComponent(slot.providerNo)",
                 "if (scheduleView === '1') {",
                 "navUrl += '&curProvider=' + encodeURIComponent(slot.providerNo) + '&scheduleView=legacy';",
                 "window.location.href = navUrl;",
-                "buildApptUrl(ctx2, pending.demographicNo, pending.providerNo,");
+                "buildApptUrl(ctx, pending.demographicNo, pending.providerNo,");
     }
 
     @Test
     @DisplayName("legacy zoom and week navigation keep the explicit route, safe URI encoding, review(), and Alt+C")
     void shouldPreserveResolvedLegacyView_whenChangingDatesOrUpdatingStatus() throws IOException {
-        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
-        assertThat(day).containsSubsequence(
+        String dayJs = normalizeWhitespace(Files.readString(
+                Path.of("src", "main", "webapp", "js", "provider", "appointmentDay.js"),
+                StandardCharsets.UTF_8));
+        String dayAssembler = normalizeWhitespace(Files.readString(
+                Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                        "ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8));
+        String dayJsp = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+        assertThat(dayJs).containsSubsequence(
                 "function legacyViewSuffix()",
-                "function goWeekView(s)",
+                "function goWeekView(providerNo)",
                 "+ legacyViewSuffix();",
-                "function goZoomView(s, n)",
+                "function goZoomView(providerNo, providerName)",
                 "+ legacyViewSuffix();",
                 "function review(key)",
-                "var targetUrl = new URL(self.location.href);",
-                "targetUrl.searchParams.set(\"viewall\", key);",
+                "const targetUrl = new URL(self.location.href);",
+                "targetUrl.searchParams.set('viewall', key);",
+                "case s.calendarKey: popupOscarRx(425, 430, s.calendarUrl);");
+        assertThat(dayAssembler).containsSubsequence(
                 "int navView = view;",
                 "SafeEncode.forUriComponent(resolvedCurProvider).replace(\"~\", \"%7E\")",
                 "SafeEncode.forUriComponent(resolvedCurProviderName).replace(\"~\", \"%7E\")",
                 "String viewString = view == 0 ? \"&view=0\" : \"&view=1\" + curProviderString + curProviderNameString;",
-                "if (legacyZoom != null) {",
-                "viewString += \"&scheduleView=legacy\";",
-                "id=\"scheduleView\" value=\"<carlos:encode value='<%= String.valueOf(navView) %>' context=\"htmlAttribute\"/>\"",
-                "(day-7):(day-1)%><%=viewString%>",
+                "if (legacyZoom != null) { viewString += \"&scheduleView=legacy\";",
                 "String calendarView = legacyZoom == null ? \"&view=0\" : viewString;",
-                "URLEncoder.encode(calendarView + \"&displaymode=day&dboperation=searchappointmentday&viewall=\" + encodedCalendarViewAll",
-                "(day+7):(day+1)%><%=viewString%>",
-                "<%=viewString.substring(1)%>",
-                "case <fmt:message key=\"global.calendarShortcut\"/> : popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context=\"javaScript\"/>');");
+                "URLEncoder.encode( calendarView + \"&displaymode=day&dboperation=searchappointmentday&viewall=\" + encodedCalendarViewAll",
+                "(isWeekView ? day - 7 : day - 1) + viewString",
+                "(isWeekView ? day + 7 : day + 1) + viewString",
+                "viewString.substring(1)",
+                "keyCode(bundle, \"global.calendarShortcut\"), calendarUrl,");
+        assertThat(dayJsp).contains(
+                "id=\"scheduleView\" value=\"${carlos:forHtmlAttribute(page.navView)}\"");
 
         String script = Files.readString(SCHEDULE_PAGE_JS, StandardCharsets.UTF_8);
         assertThat(script).containsSubsequence(

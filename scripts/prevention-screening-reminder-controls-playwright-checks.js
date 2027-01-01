@@ -36,7 +36,7 @@ async function workflow(s) {
     assert(rows.length === 1 && /^[1-9]\d*$/.test(rows[0][0]), `Expected one active ${TYPE} record, found ${rows.length}`);
     return rows[0][0];
   };
-  const record = () => index.locator(`.preventionProcedure[onclick*="id=${id}"]`).first();
+  const record = () => index.locator(`.preventionProcedure:has(button[data-url*="id=${id}"]), .preventionProcedure[onclick*="id=${id}"]`).first();
   /** Saves the open form, reopens the list, and returns its reminders once it shows the saved record. */
   async function saveAndRead(editor) {
     await editor.locator('#savePrevention').click();
@@ -73,7 +73,7 @@ async function workflow(s) {
   const monthAgo = sql.value('SELECT DATE_SUB(CURDATE(), INTERVAL 1 MONTH)');
 
   await s.step('a woman of 60 whose last mammogram was 30 months ago is told it is overdue', async () => {
-    const link = index.locator(`a[onclick*="ViewAddPreventionData"][onclick*="prevention=${TYPE}&"]`).first();
+    const link = index.locator(`a[href*="ViewAddPreventionData"][href*="prevention=${TYPE}&"], a[onclick*="ViewAddPreventionData"][onclick*="prevention=${TYPE}&"]`).first();
     const editor = await s.popup(index, link, 'prevention-editor');
     await editor.locator('[name="given"][value="given"]').check();
     await editor.locator('#prevDate').fill(given);

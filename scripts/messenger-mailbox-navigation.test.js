@@ -8,24 +8,47 @@ const test = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname,
     '../src/main/webapp/WEB-INF/jsp/messenger/DisplayMessages.jsp'), 'utf8');
+const assembler = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MessageListViewModelAssembler.java'), 'utf8');
 
-// Render the actual native-tab href, including its JSP URI-component expressions. Unknown
-// expressions fail closed so a changed template cannot make this fixture silently stop testing it.
+const TAB_PROPS = { 0: 'inboxUrl', 1: 'sentUrl', 2: 'deletedUrl' };
+
+// Verify the JSP binds each native mailbox tab to the view-model property and render the actual
+// LocalAddress query sequence from MessageListViewModelAssembler#buildTabUrl. Unknown params fail closed.
 function nativeTab(boxType, orderby, filter, scheduleNav) {
-    const template = source.match(new RegExp('href="([^"\\n]*DisplayMessages\\?boxType='
-        + boxType + '[^"\\n]*)"'));
-    assert.ok(template, 'native mailbox tab exists');
-    const expressions = {
-        scheduleNavQuerySuffix: scheduleNav ? '&amp;scheduleNav=1' : '',
-        inboxFilterSuffix: '&amp;searchString=' + encodeURIComponent(filter),
-        'SafeEncode.forUriComponent(orderby)': encodeURIComponent(orderby)
+    const prop = TAB_PROPS[boxType];
+    assert.ok(prop, 'known mailbox type: ' + boxType);
+    const tabPattern = new RegExp('<a\\s+class="nav-link[^"]*"\\s+href="\\$\\{carlos:forHtmlAttribute\\(page\\.'
+        + prop + '\\)\\}"');
+    assert.match(source, tabPattern, 'native mailbox tab binds page.' + prop);
+    assert.match(assembler, new RegExp('String ' + prop + ' = buildTabUrl\\(ctx, ' + boxType
+        + ', scheduleNav, filter, orderby\\);'), 'assembler builds ' + prop + ' with boxType ' + boxType);
+    const methodMatch = assembler.match(/private static String buildTabUrl\([^)]*\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(methodMatch, 'buildTabUrl exists in MessageListViewModelAssembler');
+    const body = methodMatch[1];
+    assert.match(body, /LocalAddress\.of\(ctx \+ "\/messenger\/DisplayMessages"\)/);
+    const params = new URLSearchParams();
+    const exprValues = {
+        boxType: String(boxType),
+        'MessengerScheduleNavService.ENABLED': '1',
+        'filter == null ? "" : filter': filter,
+        orderby
     };
-    const rendered = template[1].replace('${pageContext.request.contextPath}', '/carlos')
-        .replace(/<%=\s*([^%]+?)\s*%>/g, (_, expression) => {
-            assert.ok(Object.hasOwn(expressions, expression), 'known JSP expression: ' + expression);
-            return expressions[expression];
-        }).replaceAll('&amp;', '&');
-    return new URL(rendered, 'https://clinic.test');
+    const keyValues = {
+        'MessengerScheduleNavService.PARAM': 'scheduleNav'
+    };
+    const withCalls = [...body.matchAll(/\.with\(([^,]+),\s*([^)]+)\)/g)];
+    assert.ok(withCalls.length === 4, 'expected 4 query params in buildTabUrl, found ' + withCalls.length);
+    for (const [, rawKey, rawVal] of withCalls) {
+        const keyLiteral = rawKey.trim();
+        const key = keyLiteral.startsWith('"') ? keyLiteral.slice(1, -1) : keyValues[keyLiteral];
+        assert.ok(key, 'known query param key: ' + keyLiteral);
+        if (key === 'scheduleNav' && !scheduleNav) continue;
+        const valExpr = rawVal.trim();
+        assert.ok(Object.hasOwn(exprValues, valExpr), 'known query param value: ' + valExpr);
+        params.append(key, exprValues[valExpr]);
+    }
+    return new URL('/carlos/messenger/DisplayMessages?' + params.toString(), 'https://clinic.test');
 }
 
 for (const boxType of [0, 1, 2]) {
@@ -58,11 +81,21 @@ test('bulk operations submit CSRF-protected POSTs while navigation stays free of
     const messages = source.match(/<form[^\n]*id="msgList">([\s\S]*?)<\/form>/);
     assert.ok(messages);
     assert.match(messages[0], /method="post"/);
+    assert.match(messages[0], /action="\$\{carlos:forHtmlAttribute\(page\.listFormAction\)\}"/);
     // The shared CsrfGuardScriptInjectionFilter populates the POST token.
     assert.doesNotMatch(messages[1], /<csrf:tokenname\/>/);
-    for (const address of ['ArchiveMessages', 'MarkMessagesRead', 'MarkMessagesUnread', 'ReDisplayMessages']) {
-        const buttons = messages[1].match(new RegExp('<button formaction="[^\\n]*listAddress \\+ "' + address
-            + '" \\+ listQuery[^\\n]* type="submit"', 'g')) || [];
+    assert.match(assembler, /String listBase = ctx \+ "\/messenger\/";/);
+    assert.match(assembler, /buildActionUrl\(listBase \+ "DisplayMessages", pageType, orderby, filter\)/);
+    for (const [address, prop] of [
+        ['ArchiveMessages', 'archiveAction'],
+        ['MarkMessagesRead', 'markReadAction'],
+        ['MarkMessagesUnread', 'markUnreadAction'],
+        ['ReDisplayMessages', 'restoreAction']
+    ]) {
+        assert.match(assembler, new RegExp('String ' + prop + ' = buildActionUrl\\(listBase \\+ "'
+            + address + '", pageType, orderby, filter\\);'));
+        const buttons = messages[1].match(new RegExp('<button formaction="\\$\\{carlos:forHtmlAttribute\\(page\\.'
+            + prop + '\\)\\}" type="submit"', 'g')) || [];
         assert.equal(buttons.length, 2, address + ' above and below the list');
         assert.doesNotMatch(source, new RegExp('href="[^"\\n]*/messenger/' + address));
     }
@@ -73,8 +106,18 @@ test('"all messages" below the messages of a patient stays with this patient and
         '../src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp'), 'utf8');
     const link = page.match(/<a\s+href="((?:(?!<a\s)[\s\S])*?)">\s*<fmt:message key="messenger\.DisplayMessages\.msgAllMessage"\/>/);
     assert.ok(link, 'the link exists');
-    const values = {listAddress: '/carlos/messenger/DisplayDemographicMessages?demographic_no=42', orderby: '!date'};
-    const address = link[1].replace(/<carlos:encode value='<%= (\w+) %>' context="\w+"\/>/g, (_, name) => values[name])
-        .replaceAll('&amp;', '&');
+    assert.equal(link[1], '${carlos:forHtmlAttribute(page.allMessagesUrl)}');
+    assert.match(assembler,
+        /String allMessagesUrl = !moreMessages && messages\.size\(\) >= INITIAL_DEMOGRAPHIC_DISPLAY\s*\?\s*buildPatientSortUrl\(ctx, safeDemoNo, orderby, "true"\)\s*:\s*null;/);
+    const methodMatch = assembler.match(/private static String buildPatientSortUrl\([^)]*\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(methodMatch, 'buildPatientSortUrl exists in MessageListViewModelAssembler');
+    const body = methodMatch[1];
+    assert.match(body, /LocalAddress\.of\(ctx \+ "\/messenger\/DisplayDemographicMessages"\)/);
+    const values = { demoNo: '42', orderby: '!date', moreMessages: 'true' };
+    const query = [...body.matchAll(/\.with\("([^"]+)",\s*(\w+)\)/g)].map(([, k, v]) => {
+        assert.ok(Object.hasOwn(values, v), 'known buildPatientSortUrl arg: ' + v);
+        return k + '=' + values[v];
+    }).join('&');
+    const address = '/carlos/messenger/DisplayDemographicMessages?' + query;
     assert.equal(address, '/carlos/messenger/DisplayDemographicMessages?demographic_no=42&orderby=!date&moreMessages=true');
 });

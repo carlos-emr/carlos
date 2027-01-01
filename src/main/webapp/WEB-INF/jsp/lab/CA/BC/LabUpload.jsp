@@ -28,112 +28,75 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-
-    //int demographic_no = Integer.parseInt(request.getParameter("demographic_no"));
-    String demographic_no = request.getParameter("demographic_no");
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
-
-    <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <!--I18n-->
-        <title>Lab Upload Utility</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-
-        <SCRIPT LANGUAGE="JavaScript">
-            function displayAndDisable() {
-
-                if (document.forms[0].importFile.value == "") {
-                    alert("You must select a file to upload");
-                    return false;
-                }
-                document.forms[0].Submit.disabled = true;
-                showHideItem('waitingMessage');
-                return true;
-            }
-        </SCRIPT>
-
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    </head>
-
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn" width="175"><fmt:message key="demographic.demographiceditdemographic.msgPatientDetailRecord"/>
-            </td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
-                    <tr>
-                        <td>Upload <!--i18n--></td>
-                        <td>&nbsp;</td>
-                        <td style="text-align: right"><a
-                                href="javascript:popupStart(300,400,'<%=request.getContextPath()%>/encounter/ViewHelp')"><fmt:message key="global.help"/></a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn" valign="top">&nbsp;</td>
-            <td valign="top" class="MainTableRightColumn">
-                <form action="${pageContext.request.contextPath}/lab/labUpload" method="POST" enctype="multipart/form-data"
-                    onsubmit="javascript: return displayAndDisable()">
-                <input type="file" name="importFile" value="">
-                <input type="submit" name="Submit" value="Import">
-                <output id="waitingMessage" style="display:none">Uploading lab file...</output>
-            </form> <%--
-                Why the upload itself was refused (an empty file, more than 50 MB, a
-                body that cannot be read). The file was not read then, so "outcome"
-                below is not set, and without this block the user would see the
-                form again as after a reload.
-            --%><%
-                java.util.List<String> uploadErrors =
-                        (java.util.List<String>) request.getAttribute("actionErrors");
-                if (uploadErrors != null && !uploadErrors.isEmpty()) {
-                    for (String uploadError : uploadErrors) { %>
-                <div class="error"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(uploadError) %></div>
-                <%  }
-                }
-                String outcome = (String) request.getAttribute("outcome");
-                if (outcome != null && outcome.equals("success")) { %>
-                <div>Lab File Successfully Uploaded</div>
-                <%} else if (outcome != null && outcome.equals("exception")) { %>
-                <div>There has been a problem Uploading this lab file</div>
-                <%} else if (outcome != null && outcome.equals("uploadedPreviously")) { %>
-                <div>This file has already been processed</div>
-                <%}%>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
-            <td class="MainTableBottomRowRightColumn" valign="top">&nbsp;</td>
-        </tr>
-    </table>
-    </body>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+    <title>Lab Upload Utility</title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/lab/pathNetUpload.js" defer="defer"/>
+</head>
+<body class="BodyStyle links-stay-blue">
+<table class="MainTable" id="scrollNumber1" role="presentation">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn" style="width:175px;">
+            <fmt:message key="demographic.demographiceditdemographic.msgPatientDetailRecord"/>
+        </td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar" role="presentation">
+                <tr>
+                    <td>Upload</td>
+                    <td>&nbsp;</td>
+                    <td class="align-right">
+                        <a href="${ctx}/encounter/ViewHelp" data-on-click="open-window" data-window="help"
+                           data-window-size="400x300"><fmt:message key="global.help"/></a> |
+                        <a href="${ctx}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> |
+                        <a href="${ctx}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn valign-top">&nbsp;</td>
+        <td class="MainTableRightColumn valign-top">
+            <form action="${ctx}/lab/labUpload" method="POST" enctype="multipart/form-data"
+                  data-on-submit="lab.pathNetUpload"
+                  data-missing-file="You must select a file to upload">
+                <input type="file" name="importFile" value="" aria-label="Lab file"/>
+                <input type="submit" name="Submit" value="Import"/>
+                <output id="waitingMessage" hidden>Uploading lab file...</output>
+            </form>
+            <c:if test="${not empty actionErrors}">
+                <carlos:messages value="${actionErrors}" cssClass="error"/>
+            </c:if>
+            <c:choose>
+                <c:when test="${page.outcome eq 'success'}">
+                    <div>Lab File Successfully Uploaded</div>
+                </c:when>
+                <c:when test="${page.outcome eq 'exception'}">
+                    <div>There has been a problem Uploading this lab file</div>
+                </c:when>
+                <c:when test="${page.outcome eq 'uploadedPreviously'}">
+                    <div>This file has already been processed</div>
+                </c:when>
+            </c:choose>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
+        <td class="MainTableBottomRowRightColumn valign-top">&nbsp;</td>
+    </tr>
+</table>
+</body>
 </html>

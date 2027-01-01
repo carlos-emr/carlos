@@ -118,6 +118,10 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
                         mock(CtlDocumentDao.class),
                         securityInfoManager,
                         transactions));
+        registerMock(io.github.carlos_emr.carlos.documentManager.AddEditHtmlViewModelAssembler.class,
+                mock(io.github.carlos_emr.carlos.documentManager.AddEditHtmlViewModelAssembler.class));
+        registerMock(io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class,
+                mock(io.github.carlos_emr.carlos.documentManager.DocumentReportViewModelAssembler.class));
         request.setParameter("contentRevision", DocumentEditRevision.digest((Object) null));
         request.setParameter("metadataRevision", DocumentEditRevision.metadata(edited));
         response = new MockHttpServletResponse();

@@ -4,24 +4,13 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%-- Both Save and Save & Submit have committed locally at this point. Report the
      completion before the sheet refreshes or the clinician decides on DHIR submission. --%>
-<c:if test="${not empty requestScope.completedPrevention}">
+<c:if test="${not empty completedPrevention}">
     <fmt:setBundle basename="oscarResources" var="completionBundle"/>
     <fmt:message bundle="${completionBundle}" key="oscarprevention.addpreventiondata.completed" var="completionStatus"/>
-    <script data-patient="${carlos:forHtmlAttribute(requestScope.completedPrevention.patient)}"
-            data-provider="${carlos:forHtmlAttribute(requestScope.completedPrevention.provider)}"
-            data-type="${carlos:forHtmlAttribute(requestScope.completedPrevention.type)}"
-            data-date="${carlos:forHtmlAttribute(requestScope.completedPrevention.date)}"
-            data-completed="${carlos:forHtmlAttribute(completionStatus)}">
-        (function (saved) {
-            if (!self.opener || self.opener.closed) return;
-            try {
-                var chart = self.opener.opener;
-                if (chart && !chart.closed && typeof chart.completeFlowsheetPrevention === 'function') {
-                    chart.completeFlowsheetPrevention(self, saved);
-                }
-            } catch (ignored) {
-                // The chart may have navigated away since this form opened.
-            }
-        })(document.currentScript.dataset);
-    </script>
+    <carlos:script src="/js/prevention/flowsheetCompletion.js"
+                   data-patient="${completedPrevention.patient}"
+                   data-provider="${completedPrevention.provider}"
+                   data-type="${completedPrevention.type}"
+                   data-date="${completedPrevention.date}"
+                   data-completed="${completionStatus}"/>
 </c:if>

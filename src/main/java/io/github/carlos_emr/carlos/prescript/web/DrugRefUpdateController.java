@@ -68,9 +68,9 @@ public class DrugRefUpdateController {
     @RequiresPrivilege({"_admin", "_admin.misc"})
     public String show(LoggedInInfo user, Model model) {
         // The page offers its button only to a user whom startUpdate() accepts.
-        model.addAttribute("canTriggerUpdate",
-                securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
-                        || securityInfoManager.hasPrivilege(user, "_admin.misc", SecurityInfoManager.WRITE, null));
+        boolean canTriggerUpdate = securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
+                || securityInfoManager.hasPrivilege(user, "_admin.misc", SecurityInfoManager.WRITE, null);
+        model.addAttribute("page", new DrugRefUpdateViewModel(canTriggerUpdate));
         return "admin/updateDrugref";
     }
 

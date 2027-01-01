@@ -9,17 +9,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp', 'utf8');
+const multiPageScript = fs.readFileSync('src/main/webapp/js/documentManager/multiPageDocDisplay.js', 'utf8');
 const metadata = fs.readFileSync('src/main/webapp/js/documentMetadataSave.js', 'utf8');
-
-/** The source of one function of the page, up to the next one. */
-function pageSource(from, to) {
-  const start = jsp.indexOf(from);
-  const end = jsp.indexOf(to, start);
-  assert.ok(start >= 0 && end > start, `${from} not found in MultiPageDocDisplay.jsp`);
-  return jsp.slice(start, end)
-    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
-    .replace(/\$\{carlos:forJavaScript\((\w+)\)\}/g, '$1');
-}
+assert.match(jsp, /data-start="documentManager\.multiPageDocDisplay"/);
+assert.match(jsp, /data-on-click="documentManager\.multiPageDocDisplay\.comment"/);
+assert.match(jsp, /data-on-submit="documentManager\.multiPageDocDisplay\.acknowledge"/);
 
 /** The page of document 7, which is stored for a patient and which the user has not reviewed yet. */
 function openPage() {
@@ -42,6 +36,19 @@ function openPage() {
   const entries = selected => selected.elements.map(field => [field.name, field.value]);
   const jQuery = selector => ({serialize: () => new URLSearchParams(entries(nodes.get(selector.slice(1)))).toString()});
   jQuery.ajax = options => seen.comments.push(options);
+  let starter;
+  const handlers = {};
+  const windowObj = {
+    jQuery,
+    location: {reload() { seen.reloads++; }},
+    addEventListener() {},
+    CarlosDocumentMetadataContext: '/carlos',
+    alert(message) { seen.alerts.push(message); },
+    carlosPage: {
+      start(name, fn) { if (name === 'documentManager.multiPageDocDisplay') starter = fn; },
+      on(type, map) { handlers[type] = {...handlers[type], ...map}; },
+    },
+  };
   const context = {
     jQuery, URLSearchParams,
     FormData: class { constructor(selected) { return entries(selected); } },
@@ -50,25 +57,31 @@ function openPage() {
       querySelector: () => ({value: 'FAKE-token'}),
       createElement: () => node('created')
     },
-    window: {location: {reload() { seen.reloads++; }}, addEventListener() {}, CarlosDocumentMetadataContext: '/carlos'},
+    window: windowObj,
     fetch: (url, options) => { seen.acknowledgements.push({url, body: new URLSearchParams(options.body)}); return new Promise(() => {}); },
     alert(message) { seen.alerts.push(message); }
   };
   vm.createContext(context);
   vm.runInContext(metadata, context);
-  vm.runInContext(pageSource('function addDocComment(', 'function updateQueryParam('), context);
-  vm.runInContext(pageSource('updateStatus = function', 'fileDoc = function'), context);
+  vm.runInContext(multiPageScript, context, {filename: 'multiPageDocDisplay.js'});
+  assert.equal(typeof starter, 'function', 'documentManager.multiPageDocDisplay starter is missing');
+  starter({
+    dataset: {
+      settings: JSON.stringify({contextPath: '/carlos', docId: '7', totalPage: 2, providerNo: '999998', curAckStatus: 'N'}),
+      msgCommentNotSaved: 'msgCommentNotSaved',
+    },
+  });
   return {
     seen, review,
     /** Sends a comment that the server answers with this HTTP status. */
     comment(httpStatus) {
-      context.addDocComment('7', 'N');
+      handlers.click['documentManager.multiPageDocDisplay.comment']({dataset: {docId: '7', ackStatus: 'N'}});
       const request = seen.comments.at(-1);
       request[httpStatus === 200 ? 'success' : 'error']({status: httpStatus});
       return {url: request.url, fields: new URLSearchParams(request.data)};
     },
     acknowledge() {
-      context.updateStatus('acknowledgeForm_7');
+      handlers.submit['documentManager.multiPageDocDisplay.acknowledge'](review, {preventDefault() {}});
       return seen.acknowledgements.at(-1);
     }
   };

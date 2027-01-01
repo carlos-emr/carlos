@@ -65,9 +65,12 @@ class SchedulePagesControllerUnitTest {
     private final ReceptionistFindProviderViewModelAssembler findProviderAssembler =
             mock(ReceptionistFindProviderViewModelAssembler.class);
     private final SchedulePageScriptService schedulePageScript = mock(SchedulePageScriptService.class);
+    private final ScheduleDayViewModelAssembler dayAssembler = mock(ScheduleDayViewModelAssembler.class);
+    private final ScheduleMonthViewModelAssembler monthAssembler = mock(ScheduleMonthViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, SchedulePagesController.class,
             () -> new SchedulePagesController(
-                    rights, tabAlerts, mainMenuAssembler, findProviderAssembler, schedulePageScript));
+                    rights, tabAlerts, mainMenuAssembler, findProviderAssembler, schedulePageScript,
+                    dayAssembler, monthAssembler));
 
     @AfterEach
     void tearDown() {

@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.FirstUpload;
-import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController.UploadedFile;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.TestUploaderViewModel.UploadedFileRow;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService.Outcome;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService.Result;
@@ -89,11 +89,12 @@ class InsideLabUploadControllerUnitTest {
     }
 
     /** What the page tells about the files. */
-    @SuppressWarnings("unchecked")
-    private List<UploadedFile> send(MockHttpServletRequest request) throws Exception {
+    private List<UploadedFileRow> send(MockHttpServletRequest request) throws Exception {
         var answer = pages.send(request);
         assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp");
-        return (List<UploadedFile>) request.getAttribute("uploadedFiles");
+        var model = (TestUploaderViewModel) request.getAttribute("page");
+        assertThat(model).isNotNull();
+        return model.uploadedFiles();
     }
 
     private void answerImport(Result result) {
@@ -108,15 +109,15 @@ class InsideLabUploadControllerUnitTest {
 
         assertThat(send(upload(PostedForm.text("type", "CML"), PostedForm.text("otherType", ""), file("same.hl7"),
                 file("same.hl7"))))
-                .containsExactly(new UploadedFile("same.hl7", Outcome.COMPLETED, null),
-                        new UploadedFile("same.hl7", Outcome.INVALID, "FAKE reason"));
+                .containsExactly(new UploadedFileRow("same.hl7", "COMPLETED", ""),
+                        new UploadedFileRow("same.hl7", "INVALID", "FAKE reason"));
     }
 
     @Test
     void shouldAskForAFile_whenNoneWasChosen() throws Exception {
         MockHttpServletRequest request = upload(PostedForm.text("type", "CML"));
 
-        assertThat(send(request)).isNull();
+        assertThat(send(request)).isEmpty();
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("No files were uploaded"));
     }
 
@@ -126,7 +127,7 @@ class InsideLabUploadControllerUnitTest {
         MockHttpServletRequest request = upload(PostedForm.text("type", "CML"), file("first.hl7"),
                 PostedForm.file("importFiles", name, "text/plain", content));
 
-        assertThat(send(request)).isNull();
+        assertThat(send(request)).isEmpty();
         assertThat(request.getAttribute("actionErrors")).asList().hasSize(1);
         verifyNoInteractions(labFiles);
     }
@@ -148,7 +149,7 @@ class InsideLabUploadControllerUnitTest {
                 PostedForm.text("otherType", "NOSUCHLAB"),
                 file("fake.hl7"));
 
-        assertThat(send(request)).isNull();
+        assertThat(send(request)).isEmpty();
         assertThat(request.getAttribute("actionErrors"))
                 .isEqualTo(List.of("CARLOS does not know the lab type you typed, "
                 + "so no file was uploaded. Select the type from the list, or check its spelling."));
@@ -178,14 +179,14 @@ class InsideLabUploadControllerUnitTest {
         MockHttpServletRequest request = upload(PostedForm.text("type", "GDML"), file("fake.hl7"));
         request.addPreferredLocale(Locale.forLanguageTag(language));
 
-        assertThat(send(request)).containsExactly(new UploadedFile("fake.hl7", Outcome.EXISTS, note));
+        assertThat(send(request)).containsExactly(new UploadedFileRow("fake.hl7", "EXISTS", note));
     }
 
     @Test
     void shouldTellWhatToDo_whenThePatientOfAnUpdateIsNotOnFile() throws Exception {
         answerImport(new Result(Outcome.NOT_APPLIED, null, null));
 
-        assertThat(send(upload(PostedForm.text("type", "HL7"), file("fake.hl7")))).extracting(UploadedFile::note)
+        assertThat(send(upload(PostedForm.text("type", "HL7"), file("fake.hl7")))).extracting(UploadedFileRow::note)
                 .containsExactly("The patient of this message is not on file, so nothing was changed. "
                         + "Add the patient, then upload the same file again.");
     }

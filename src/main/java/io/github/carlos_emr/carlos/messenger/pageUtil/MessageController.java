@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -54,8 +55,10 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
+import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -74,14 +77,19 @@ public class MessageController {
     private final DemographicManager patients;
     private final MsgSessionBeanResolver sessionBeans;
     private final MsgAttachmentAccess attachmentAccess;
+    private final MessageViewModelAssembler viewAssembler;
+    private final MessageComposeViewModelAssembler composeAssembler;
 
     public MessageController(MessagingManager messages, MessengerDemographicManager patientLinks,
-            DemographicManager patients, MsgSessionBeanResolver sessionBeans, MsgAttachmentAccess attachmentAccess) {
+            DemographicManager patients, MsgSessionBeanResolver sessionBeans, MsgAttachmentAccess attachmentAccess,
+            MessageViewModelAssembler viewAssembler, MessageComposeViewModelAssembler composeAssembler) {
         this.messages = messages;
         this.patientLinks = patientLinks;
         this.patients = patients;
         this.sessionBeans = sessionBeans;
         this.attachmentAccess = attachmentAccess;
+        this.viewAssembler = viewAssembler;
+        this.composeAssembler = composeAssembler;
     }
 
     @GetMapping(value = VIEW_ADDRESS, params = "!linkMsgDemo")
@@ -91,55 +99,58 @@ public class MessageController {
         if (form.messageID() == null || form.messageID() <= 0) {
             return "redirect:/messenger/DisplayMessages";
         }
-        if (attachmentAccess.find(user, form.messageID()) != null) {
-            showOwn(form, user, model);
-        } else {
-            showInChart(form, user, model);
-        }
-        model.addAttribute("providerNo", user.getLoggedInProviderNo());
-        sessionBeans.resolve(request.getSession(), user);
-        return "messenger/ViewMessage";
-    }
-
-    private void showOwn(MessageViewForm form, LoggedInInfo user, Model model) {
         int messageId = form.messageID();
-        describe(messages.getInboxMessage(user, messageId), messageId, model);
-        model.addAttribute("from", form.isFromChart() ? "encounter" : "messenger");
-        // The page offers "Write to Encounter" for this patient among the linked ones.
-        if (form.listedPatient() > 0) {
-            model.addAttribute("demographic_no", Integer.toString(form.listedPatient()));
+        HttpSession session = request.getSession();
+        MsgDisplayMessage displayMessage;
+        String from;
+        String chartPatientNo = null;
+        String demographicNo = null;
+        Map<Integer, String> attachedDemographics;
+        if (attachmentAccess.find(user, messageId) != null) {
+            displayMessage = messages.getInboxMessage(user, messageId);
+            from = form.isFromChart() ? "encounter" : "messenger";
+            // The page offers "Write to Encounter" for this patient among the linked ones, or pre-selects a patient to link.
+            if (form.isFromChart()) {
+                demographicNo = form.listedPatient() > 0 ? Integer.toString(form.listedPatient()) : null;
+            } else {
+                demographicNo = form.demographic_no();
+            }
+            attachedDemographics = patientLinks.getAttachedDemographicNameMap(user, messageId);
+            if (!form.isFromSentBox()) {
+                messages.setMessageRead(user, (long) messageId, user.getLoggedInProviderNo());
+            }
+        } else {
+            MessageTbl message = attachmentAccess.find(user, messageId, form.chartPatient());
+            if (message == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            }
+            int patientNo = ConversionUtils.fromIntString(form.chartPatient());
+            Demographic patient = patients.getDemographic(user, patientNo);
+            displayMessage = MsgDisplayMessage.of(message);
+            from = "encounter";
+            chartPatientNo = Integer.toString(patientNo);
+            demographicNo = Integer.toString(patientNo);
+            attachedDemographics = patient == null ? Map.of() : Map.of(patientNo, patient.getFormattedName());
         }
-        model.addAttribute("attachedDemographics", patientLinks.getAttachedDemographicNameMap(user, messageId));
-        if (!form.isFromSentBox()) {
-            messages.setMessageRead(user, (long) messageId, user.getLoggedInProviderNo());
-        }
-    }
-
-    private void showInChart(MessageViewForm form, LoggedInInfo user, Model model) {
-        MessageTbl message = attachmentAccess.find(user, form.messageID(), form.chartPatient());
-        if (message == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        int patientNo = ConversionUtils.fromIntString(form.chartPatient());
-        Demographic patient = patients.getDemographic(user, patientNo);
-        describe(MsgDisplayMessage.of(message), form.messageID(), model);
-        model.addAttribute("from", "encounter");
-        model.addAttribute("chartPatientNo", Integer.toString(patientNo));
-        model.addAttribute("demographic_no", Integer.toString(patientNo));
-        model.addAttribute("attachedDemographics",
-                patient == null ? Map.of() : Map.of(patientNo, patient.getFormattedName()));
-    }
-
-    private static void describe(MsgDisplayMessage message, int messageId, Model model) {
-        model.addAttribute("viewMessageId", Integer.toString(messageId));
-        model.addAttribute("viewMessageMessage", message.getMessageBody());
-        model.addAttribute("viewMessageSubject", message.getThesubject());
-        model.addAttribute("viewMessageSentby", message.getSentby());
-        model.addAttribute("viewMessageSentto", message.getSentto());
-        model.addAttribute("viewMessageDate", message.getThedate());
-        model.addAttribute("viewMessageTime", message.getThetime());
-        model.addAttribute("viewMessageAttach", message.getAttach());
-        model.addAttribute("viewMessagePDFAttach", message.getPdfAttach());
+        sessionBeans.resolve(session, user);
+        String forwardKey = messageId > 0 ? MsgAttachmentStaging.forwardKey(session, messageId) : MsgAttachmentStaging.newKey();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        model.addAttribute("page", viewAssembler.assemble(
+                displayMessage,
+                messageId,
+                from,
+                form.boxType(),
+                request.getParameter("searchString"),
+                request.getParameter("orderby"),
+                request.getParameter(MessengerScheduleNavService.PARAM),
+                chartPatientNo,
+                demographicNo,
+                attachedDemographics,
+                forwardKey,
+                user,
+                locale,
+                request.getContextPath()));
+        return "messenger/ViewMessage";
     }
 
     @PostMapping("/messenger/LinkMessageToDemographic")
@@ -191,66 +202,96 @@ public class MessageController {
     @RequiresPrivilege("_msg")
     public String replyToSender(@ModelAttribute MessageAnswerForm form, HttpServletRequest request, LoggedInInfo user,
             Model model) {
-        MessageTbl message = prepareAnswer(form, request, user, model);
-        model.addAttribute("replyList", messages.getReplyToSender(user, message));
-        return reply(message, model);
+        AnswerContext context = prepareAnswer(form, request, user);
+        return reply(context, messages.getReplyToSender(user, context.message()), request, user, model);
     }
 
     @GetOrPostMapping("/messenger/ReplyToAll")
     @RequiresPrivilege("_msg")
     public String replyToAll(@ModelAttribute MessageAnswerForm form, HttpServletRequest request, LoggedInInfo user,
             Model model) {
-        MessageTbl message = prepareAnswer(form, request, user, model);
-        model.addAttribute("replyList", messages.getAllMessageReplyRecipients(user, message));
-        return reply(message, model);
+        AnswerContext context = prepareAnswer(form, request, user);
+        return reply(context, messages.getAllMessageReplyRecipients(user, context.message()), request, user, model);
     }
 
     @GetOrPostMapping("/messenger/ForwardMessage")
     @RequiresPrivilege("_msg")
     public String forward(@ModelAttribute MessageAnswerForm form, HttpServletRequest request, LoggedInInfo user,
             Model model) {
-        MessageTbl message = prepareAnswer(form, request, user, model);
-        model.addAttribute("ReText", "\n\n\n" + quote(message));
-        model.addAttribute("ReSubject", MessageTbl.fitSubject("Fwd:" + message.getSubject()));
+        AnswerContext context = prepareAnswer(form, request, user);
+        String reText = "\n\n\n" + quote(context.message());
+        String reSubject = MessageTbl.fitSubject("Fwd:" + context.message().getSubject());
+        model.addAttribute("page", composeAssembler.assemble(
+                request,
+                user,
+                LocaleUtils.resolveBundleLocale(request),
+                context.attachmentKey(),
+                reSubject,
+                reText,
+                null,
+                context.messageId(),
+                context.patientNo(),
+                context.chartPatientNo(),
+                null));
         return COMPOSE_PAGE;
     }
 
+    private record AnswerContext(
+            MessageTbl message,
+            int messageId,
+            String patientNo,
+            String chartPatientNo,
+            String attachmentKey) {
+    }
+
     /** The message that is answered or passed on, with what the compose page takes over from it in every case. */
-    private MessageTbl prepareAnswer(MessageAnswerForm form, HttpServletRequest request, LoggedInInfo user,
-            Model model) {
+    private AnswerContext prepareAnswer(MessageAnswerForm form, HttpServletRequest request, LoggedInInfo user) {
         int messageId = form.messageNo() == null ? 0 : form.messageNo();
         MessageTbl message = attachmentAccess.find(user, messageId);
         String patientNo = form.demographic_no();
+        String chartPatientNo = null;
         if (message == null) {
             message = attachmentAccess.find(user, messageId, form.chartPatientNo());
             if (message == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
             patientNo = Integer.toString(ConversionUtils.fromIntString(form.chartPatientNo()));
-            model.addAttribute("chartPatientNo", patientNo);
+            chartPatientNo = patientNo;
         } else {
             List<MsgDemoMap> linked = patientLinks.getAttachedDemographicList(user, messageId);
             if (!linked.isEmpty()) {
                 patientNo = Objects.toString(linked.getFirst().getDemographic_no(), null);
             }
         }
-        model.addAttribute("demographic_no", patientNo);
-        model.addAttribute("archiveMessageId", messageId);
         // A compose window has attachments of its own. They start with those saved for this message; a window that is
         // loaded again keeps what it has.
-        model.addAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE, MsgAttachmentStaging.isKey(form.attachmentKey())
-                ? form.attachmentKey() : MsgAttachmentStaging.composeKey(request.getSession(), messageId));
+        String attachmentKey = MsgAttachmentStaging.isKey(form.attachmentKey())
+                ? form.attachmentKey() : MsgAttachmentStaging.composeKey(request.getSession(), messageId);
         sessionBeans.resolve(request.getSession(), user);
-        return message;
+        return new AnswerContext(message, messageId, patientNo, chartPatientNo, attachmentKey);
     }
 
     /** The subject can fill its column already, so it is cut here, where the user sees it, and not refused when sent. */
-    private static String reply(MessageTbl message, Model model) {
+    private String reply(AnswerContext context, List<ContactIdentifier> replyList, HttpServletRequest request,
+            LoggedInInfo user, Model model) {
+        MessageTbl message = context.message();
         String heading = String.format("\n\n\n>On %1$td-%1$tm-%1$tY, at %2$s, %3$s wrote: \n",
                 message.getDate(), message.getTime(), message.getSentBy());
         String subject = message.getSubject();
-        model.addAttribute("ReText", heading + quote(message));
-        model.addAttribute("ReSubject", MessageTbl.fitSubject(subject.startsWith("Re:") ? subject : "Re:" + subject));
+        String reText = heading + quote(message);
+        String reSubject = MessageTbl.fitSubject(subject.startsWith("Re:") ? subject : "Re:" + subject);
+        model.addAttribute("page", composeAssembler.assemble(
+                request,
+                user,
+                LocaleUtils.resolveBundleLocale(request),
+                context.attachmentKey(),
+                reSubject,
+                reText,
+                replyList,
+                context.messageId(),
+                context.patientNo(),
+                context.chartPatientNo(),
+                null));
         return COMPOSE_PAGE;
     }
 

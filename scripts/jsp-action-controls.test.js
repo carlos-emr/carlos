@@ -57,13 +57,41 @@ test('a diagnosis picked in the BC list goes into the bill under correction, and
 });
 
 test('tickler date buttons retain separate begin and end popups without submitting the report', () => {
-  const controls = jsp('tickler/ticklerDemoMain.jsp').match(/<button type="button" class="tickler-date-picker"[\s\S]*?<\/button>/g) || [];
+  const page = jsp('tickler/ticklerDemoMain.jsp');
+  assert.match(page, /<carlos:script src="\/js\/tickler\/ticklerDemoMain\.js"/);
+  const controls = page.match(/<button type="button" class="tickler-date-picker"[\s\S]*?<\/button>/g) || [];
   assert.equal(controls.length, 2);
+
+  const assembler = fs.readFileSync(path.join(
+    __dirname, '../src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerDemoMainViewModelAssembler.java'), 'utf8');
+  const beginExpr = assembler.match(/String beginCalendarUrl = ([\s\S]*?);/)?.[1];
+  const endExpr = assembler.match(/String endCalendarUrl = ([\s\S]*?);/)?.[1];
+  assert.ok(beginExpr && endExpr, 'TicklerDemoMainViewModelAssembler defines begin and end calendar URLs');
+  const resolveCalendarUrl = expr => expr
+    .replace(/\bsafeContextPath\b/g, JSON.stringify(fixture.ctx))
+    .replace(/\bcurYear\b/g, JSON.stringify(fixture.curYear))
+    .replace(/\bcurMonth\b/g, JSON.stringify(fixture.curMonth));
+
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/tickler/ticklerDemoMain.js'), 'utf8');
+  const clickActions = {};
+  const calls = [];
+  vm.runInNewContext(script, {
+    carlosPage: { start() {}, on(type, handlers) { if (type === 'click') Object.assign(clickActions, handlers); } },
+    window: { open: (...args) => calls.push(args) },
+  });
+  assert.equal(typeof clickActions['tickler.openDatePicker'], 'function');
+
+  const modelUrls = [
+    ['page.beginCalendarUrl', vm.runInNewContext(resolveCalendarUrl(beginExpr))],
+    ['page.endCalendarUrl', vm.runInNewContext(resolveCalendarUrl(endExpr))],
+  ];
   for (const [index, raw] of controls.entries()) {
-    const control = render(raw);
-    assert.equal(attribute(control, 'type'), 'button');
-    const calls = [];
-    click(control, {openBrWindow: (...args) => calls.push(args)});
+    const [prop, resolvedUrl] = modelUrls[index];
+    assert.equal(attribute(raw, 'type'), 'button');
+    assert.equal(attribute(raw, 'data-on-click'), 'tickler.openDatePicker');
+    assert.equal(attribute(raw, 'data-url'), `\${carlos:forHtmlAttribute(${prop})}`);
+    calls.length = 0;
+    clickActions['tickler.openDatePicker']({ dataset: { url: resolvedUrl } });
     assert.equal(calls.length, 1);
     const url = new URL(calls[0][0], 'https://example.test');
     assert.equal(url.pathname, '/carlos/billing/CA/ON/ViewBillingCalendarPopup');

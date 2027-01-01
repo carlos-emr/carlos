@@ -21,12 +21,22 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.documentManager.AddEditHtmlViewModelAssembler;
+import io.github.carlos_emr.carlos.documentManager.EditDocumentViewModelAssembler;
+import io.github.carlos_emr.carlos.documentManager.Html5AddDocumentsViewModelAssembler;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -41,32 +51,99 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class DocumentEditorController {
 
     private final SecurityInfoManager rights;
+    private final EditDocumentViewModelAssembler editDocumentAssembler;
+    private final AddEditHtmlViewModelAssembler addEditHtmlAssembler;
+    private final Html5AddDocumentsViewModelAssembler html5AddDocumentsAssembler;
 
-    public DocumentEditorController(SecurityInfoManager rights) {
+    /**
+     * Constructs the controller with its access manager and view model assemblers.
+     *
+     * @param rights                     SecurityInfoManager enforcing stored-document write rights
+     * @param editDocumentAssembler      EditDocumentViewModelAssembler building {@code editDocument.jsp} models
+     * @param addEditHtmlAssembler       AddEditHtmlViewModelAssembler building {@code addedithtmldocument.jsp} models
+     * @param html5AddDocumentsAssembler Html5AddDocumentsViewModelAssembler building {@code html5AddDocuments.jsp} models
+     */
+    public DocumentEditorController(SecurityInfoManager rights,
+            EditDocumentViewModelAssembler editDocumentAssembler,
+            AddEditHtmlViewModelAssembler addEditHtmlAssembler,
+            Html5AddDocumentsViewModelAssembler html5AddDocumentsAssembler) {
         this.rights = rights;
+        this.editDocumentAssembler = editDocumentAssembler;
+        this.addEditHtmlAssembler = addEditHtmlAssembler;
+        this.html5AddDocumentsAssembler = html5AddDocumentsAssembler;
     }
 
+    /** Opens the Edit Document popup for an existing stored document. */
     @GetMapping("/documentManager/ViewEditDocument")
-    public String edit(@RequestParam(name = "editDocumentNo", required = false) String documentNo, LoggedInInfo user) {
-        return editor("documentManager/editDocument", documentNo, user);
+    @SuppressWarnings("unchecked")
+    public String edit(@RequestParam(name = "editDocumentNo", required = false) String documentNo,
+            LoggedInInfo user, HttpServletRequest request, Model model) {
+        String resolvedDocNo = documentNo != null && !documentNo.isEmpty()
+                ? documentNo : attrString(request, "editDocumentNo");
+        editor(resolvedDocNo, user);
+        String module = paramOrAttr(request, "function");
+        String moduleId = paramOrAttr(request, "functionid");
+        AddEditDocument2Form completedForm = request.getAttribute("completedForm") instanceof AddEditDocument2Form form
+                ? form : null;
+        Map<String, String> docErrors = request.getAttribute("docerrors") instanceof Map<?, ?> map
+                ? (Map<String, String>) map : null;
+        Map<String, String> linkErrors = request.getAttribute("linkhtmlerrors") instanceof Map<?, ?> map
+                ? (Map<String, String>) map : null;
+        model.addAttribute("page", editDocumentAssembler.assemble(
+                user, resolvedDocNo, module, moduleId, completedForm, docErrors, linkErrors,
+                request.getParameter("contentRevision"), request.getParameter("metadataRevision")));
+        return "documentManager/editDocument";
     }
 
     /** A document that consists of HTML, or a link: a new one without {@code editDocumentNo}. */
     @GetMapping("/documentManager/ViewAddEditHtml")
+    @SuppressWarnings("unchecked")
     public String editHtml(@RequestParam(name = "editDocumentNo", required = false) String documentNo,
-            LoggedInInfo user) {
-        return editor("documentManager/addedithtmldocument", documentNo, user);
+            LoggedInInfo user, HttpServletRequest request, Model model) {
+        String resolvedDocNo = documentNo;
+        if (resolvedDocNo == null || resolvedDocNo.isEmpty()) {
+            resolvedDocNo = attrString(request, "editDocumentNo");
+        }
+        if (resolvedDocNo == null || resolvedDocNo.isEmpty()) {
+            resolvedDocNo = request.getParameter("documentNo");
+        }
+        editor(resolvedDocNo, user);
+        String module = paramOrAttr(request, "function");
+        String moduleId = paramOrAttr(request, "functionid");
+        AddEditDocument2Form completedForm = request.getAttribute("completedForm") instanceof AddEditDocument2Form form
+                ? form : null;
+        Map<String, String> docErrors = request.getAttribute("docerrors") instanceof Map<?, ?> map
+                ? (Map<String, String>) map : null;
+        Map<String, String> linkErrors = request.getAttribute("linkhtmlerrors") instanceof Map<?, ?> map
+                ? (Map<String, String>) map : null;
+        model.addAttribute("page", addEditHtmlAssembler.assemble(
+                user, resolvedDocNo, module, moduleId, completedForm, docErrors, linkErrors,
+                request.getParameter("contentRevision"), request.getParameter("metadataRevision")));
+        return "documentManager/addedithtmldocument";
     }
 
+    /** Opens the legacy multi-file uploader window. */
     @GetMapping("/documentManager/ViewHtml5AddDocuments")
-    public String addSeveral() {
+    public String addSeveral(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession(false);
+        String preferredQueue = session != null && session.getAttribute("preferredQueue") instanceof String q
+                ? q : null;
+        model.addAttribute("page", html5AddDocumentsAssembler.assemble(preferredQueue));
         return "documentManager/html5AddDocuments";
     }
 
-    private String editor(String page, String documentNo, LoggedInInfo user) {
+    private void editor(String documentNo, LoggedInInfo user) {
         if (documentNo != null && !documentNo.isEmpty()) {
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(rights, user, documentNo);
         }
-        return page;
+    }
+
+    private static String paramOrAttr(HttpServletRequest request, String name) {
+        String param = request.getParameter(name);
+        return param != null ? param : attrString(request, name);
+    }
+
+    private static String attrString(HttpServletRequest request, String name) {
+        return request.getAttribute(name) instanceof String value ? value : "";
     }
 }

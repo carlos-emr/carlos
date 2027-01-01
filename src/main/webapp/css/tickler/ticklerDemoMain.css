@@ -1,0 +1,425 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+body {
+    background-color: #FFFFFF;
+    color: #000000;
+    margin: 10px 0 0 0;
+}
+
+A, BODY, INPUT, OPTION, SELECT, TABLE, TEXTAREA, TD, TR {
+    font-family: tahoma, sans-serif;
+    font-size: 11px;
+}
+
+.tickler-demo-table-full {
+    width: 100%;
+    border-collapse: collapse;
+    border-spacing: 0;
+}
+
+.tickler-demo-banner {
+    background-color: #000000;
+}
+
+.tickler-demo-banner-print {
+    height: 40px;
+    width: 10%;
+}
+
+.tickler-demo-banner-title {
+    width: 90%;
+    text-align: left;
+}
+
+.tickler-demo-banner-text {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 18px;
+    font-weight: bold;
+    color: #FFFFFF;
+    margin: 0;
+}
+
+.tickler-demo-filter-bar {
+    width: 100%;
+    background-color: #EEEEFF;
+    border: 0;
+}
+
+.tickler-demo-filter-status {
+    width: 20%;
+    text-align: right;
+    font-family: Verdana, Arial, Helvetica, sans-serif;
+    font-size: 11px;
+    color: #333333;
+}
+
+.tickler-demo-filter-begin {
+    width: 30%;
+    text-align: center;
+}
+
+.tickler-demo-filter-end {
+    width: 30%;
+}
+
+.tickler-demo-filter-submit {
+    width: 20%;
+    text-align: right;
+}
+
+.tickler-demo-list-frame {
+    width: 100%;
+    background-color: #666699;
+    border-collapse: collapse;
+    border-spacing: 0;
+}
+
+.tickler-demo-header-row {
+    background-color: #666699;
+}
+
+.tickler-demo-header-row th {
+    font-family: verdana, arial, helvetica, sans-serif;
+    font-size: 10px;
+    font-weight: bold;
+    color: #FFFFFF;
+    text-align: left;
+}
+
+.tickler-demo-col-check { width: 3%; }
+.tickler-demo-col-edit { width: 3%; }
+.tickler-demo-col-name { width: 17%; }
+.tickler-demo-col-doctor { width: 8%; }
+.tickler-demo-col-service { width: 9%; }
+.tickler-demo-col-created { width: 9%; }
+.tickler-demo-col-priority { width: 6%; }
+.tickler-demo-col-assigned { width: 12%; }
+.tickler-demo-col-status { width: 6%; }
+.tickler-demo-col-message { width: 39%; }
+.tickler-demo-comment-pad { width: 12%; }
+.tickler-demo-note-icon { border: 0; }
+.tickler-demo-note-text { width: 100%; height: 80%; }
+.tickler-demo-note-meta { width: 40%; white-space: nowrap; }
+.tickler-demo-actions-row { background-color: #FFFFFF; }
+.tickler-demo-hidden { display: none; }
+
+.tickler-date-picker {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: 11px tahoma, sans-serif;
+    color: #0000ee;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+TD.black {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #FFFFFF;
+    background-color: #666699;
+}
+
+TD.lilac {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #EEEEFF;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+TD.lilacRed {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: red;
+    background-color: #EEEEFF;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+TD.boldlilac {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #EEEEFF;
+}
+
+TD.lilac A:link,
+TD.lilac A:visited {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #EEEEFF;
+}
+
+TD.lilac A:hover {
+    font-weight: normal;
+    color: #000000;
+    background-color: #CDCFFF;
+}
+
+TD.lilac A:focus {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: white;
+    background-color: #666699;
+}
+
+TD.lilacRed A:link,
+TD.lilacRed A:visited {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: red;
+    background-color: #EEEEFF;
+}
+
+TD.lilacRed A:hover {
+    font-weight: normal;
+    color: red;
+    background-color: #CDCFFF;
+}
+
+TD.lilacRed A:focus {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: white;
+    background-color: #666699;
+}
+
+TD.whiteRed {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: red;
+    background-color: #FFFFFF;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+TD.white {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #FFFFFF;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+TD.heading {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #FDCB03;
+    background-color: #666699;
+}
+
+H2 {
+    font-weight: bold;
+    font-size: 12pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #FFFFFF;
+}
+
+H3 {
+    font-weight: bold;
+    font-size: 10pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #FFFFFF;
+}
+
+H4 {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #FFFFFF;
+}
+
+H6 {
+    font-weight: bold;
+    font-size: 7pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #FFFFFF;
+}
+
+A:link,
+A:visited {
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #336666;
+}
+
+A:hover {
+    color: red;
+    background-color: #CDCFFF;
+}
+
+TD.cost {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: red;
+    background-color: #FFFFFF;
+}
+
+TD.black A:link,
+TD.black A:visited {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #FFFFFF;
+    background-color: #FFFFFF;
+}
+
+TD.black A:hover {
+    color: #FDCB03;
+    background-color: #FFFFFF;
+}
+
+TD.title {
+    font-weight: bold;
+    font-size: 10pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #FFFFFF;
+}
+
+TD.white A:link,
+TD.white A:visited {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #FFFFFF;
+}
+
+TD.white A:hover {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #000000;
+    background-color: #CDCFFF;
+}
+
+TD.white A:focus {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: white;
+    background-color: #666699;
+}
+
+TD.whiteRed A:link,
+TD.whiteRed A:visited {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: red;
+    background-color: #FFFFFF;
+}
+
+TD.whiteRed A:hover {
+    font-weight: normal;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: red;
+    background-color: #CDCFFF;
+}
+
+TD.whiteRed A:focus {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: white;
+    background-color: #666699;
+}
+
+#navbar {
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #FDCB03;
+    background-color: #666699;
+}
+
+SPAN.navbar A:link {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #FFFFFF;
+    background-color: #666699;
+}
+
+SPAN.navbar A:visited {
+    font-weight: bold;
+    font-size: 8pt;
+    font-family: verdana, arial, helvetica, sans-serif;
+    color: #EFEFEF;
+    background-color: #666699;
+}
+
+SPAN.navbar A:hover {
+    color: #FDCB03;
+    background-color: #666699;
+}
+
+SPAN.bold {
+    font-weight: bold;
+    background-color: #666699;
+}
+
+.sbttn {
+    background: #EEEEFF;
+    border-bottom: 1px solid #104A7B;
+    border-right: 1px solid #104A7B;
+    border-left: 1px solid #AFC4D5;
+    border-top: 1px solid #AFC4D5;
+    color: #000066;
+    height: 19px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.mbttn {
+    background: #D7DBF2;
+    border-bottom: 1px solid #104A7B;
+    border-right: 1px solid #104A7B;
+    border-left: 1px solid #AFC4D5;
+    border-top: 1px solid #AFC4D5;
+    color: #000066;
+    height: 19px;
+    text-decoration: none;
+    cursor: pointer;
+}

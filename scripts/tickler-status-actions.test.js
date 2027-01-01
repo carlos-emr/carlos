@@ -5,11 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/tickler/ticklerMain.jsp'), 'utf8');
-const start = jsp.indexOf('let ticklerResultsTable;');
-const end = jsp.indexOf('function openTicklerEdit(', start);
-assert.ok(start >= 0 && end > start, 'The task-list initialization and action controls must be exercised');
+const ROOT = path.join(__dirname, '..');
+const jsp = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/tickler/ticklerMain.jsp'), 'utf8');
+const script = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/tickler/ticklerMain.js'), 'utf8');
 
 // Execute the page's real table setup, filter listener, request/error callbacks and draw callback.
 // The table double lets a request remain pending or fail while old, checked rows remain displayed.
@@ -18,38 +16,59 @@ function taskList(initialStatus) {
   const listeners = {};
   const status = { value: initialStatus, addEventListener: (event, fn) => { listeners[event] = fn; } };
   const settings = { iDraw: 0 };
+  const starters = new Map();
   let options;
-  let ready;
   let latest;
+  const noop = () => {};
   const table = { ajax: { reload: request } };
   const api = {
-    rows: () => ({ nodes: () => [], data: () => ({ each() {} }) }),
+    rows: () => ({ nodes: () => [], data: () => ({ each: noop }) }),
     page: { len: () => 50 },
   };
-  const chain = { dialog() {}, off() { return chain; }, on() { return chain; }, prepend() {} };
+  const chain = { dialog: noop, off: () => chain, on: () => chain, prepend: noop };
   function request() {
     latest = { draw: ++settings.iDraw };
     options.ajax.data(latest);
     settings.oAjaxData = latest;
     return latest;
   }
-  const jQuery = selector => selector === '.status-action-live'
-    ? { each: fn => actions.forEach(action => fn.call(action)) }
-    : selector === '#ticklerResults'
-      ? { DataTable(config) { options = config; request(); return table; } }
-      : chain;
-  vm.runInNewContext(jsp.slice(start, end), {
-    ctx: '/carlos', jQuery, window: {},
+  const jQuery = selector => selector === '#ticklerResults'
+    ? { DataTable(config) { options = config; request(); return table; } }
+    : chain;
+  class BroadcastChannel { close() {} }
+  vm.runInNewContext(script, {
+    jQuery,
+    BroadcastChannel,
+    window: { addEventListener: noop, location: { reload: noop } },
     document: {
-      addEventListener: (event, fn) => { assert.equal(event, 'DOMContentLoaded'); ready = fn; },
+      createElement: () => ({ className: '', textContent: '' }),
       getElementById: id => id === 'ticklerview' ? status : null,
       querySelector: () => ({ value: '0' }),
+      querySelectorAll: selector => selector === '.status-action-live' ? actions : [],
     },
-    localStorage: { getItem: () => null, setItem() {} },
-    console: { error() {} },
-    i18nAllLabs: 'All', i18nEditTickler: 'Edit', i18nAddNote: 'Note', i18nErrorLoadFailed: 'Failed',
+    carlosPage: {
+      opener: () => null,
+      start(name, fn) { starters.set(name, fn); },
+      on: noop,
+    },
+    localStorage: { getItem: () => null, setItem: noop },
+    console: { error: noop, warn: noop },
   });
-  ready();
+  assert.ok(starters.has('tickler.main'), 'ticklerMain.js must register tickler.main');
+  starters.get('tickler.main')({
+    dataset: {
+      settings: JSON.stringify({
+        contextPath: '/carlos',
+        refreshChannelScope: 'all',
+        messages: {
+          allLabs: 'All',
+          tooltipEdit: 'Edit',
+          tooltipAddNote: 'Note',
+          errorLoadFailed: 'Failed',
+        },
+      }),
+    },
+  });
   return {
     hidden: () => actions.every(action => action.hidden),
     visible: () => actions.every(action => !action.hidden),
@@ -64,6 +83,13 @@ function taskList(initialStatus) {
     fail() { options.ajax.error({ status: 503 }, 'error', 'Service Unavailable'); },
   };
 }
+
+test('ticklerMain.jsp starts status actions hidden and loads ticklerMain.js', () => {
+  assert.ok(jsp.includes('/js/tickler/ticklerMain.js'));
+  const buttons = [...jsp.matchAll(/<input\b[^>]*class="[^"]*status-action-live[^"]*"[^>]*>/g)];
+  assert.equal(buttons.length, 2, 'Complete and Delete must share the status-action-live class');
+  for (const [tag] of buttons) assert.match(tag, /\bhidden\b/);
+});
 
 for (const status of ['A', 'C']) {
   test(`initial ${status} actions wait for the first successful draw`, () => {

@@ -73,31 +73,38 @@ class JspJavaScriptEncodingRegressionTest {
                 .doesNotContain("nextPage('<%=docId%>')")
                 .doesNotContain("lastPage('<%=docId%>')")
                 .doesNotContain("checkSave('<%=docId%>')")
-                .contains("context='javaScriptAttribute'");
+                .doesNotContain("onclick=")
+                .contains("data-on-click=\"documentManager.multiPageDocDisplay.firstPage\"");
         assertThat(documentReportJsp)
                 .doesNotContain("'<%=url%>'")
-                .contains("context='javaScriptAttribute'");
+                .doesNotContain("onclick=");
     }
 
     @Test
     void shouldDeriveDocumentReportCurrentUserFromSession_andGuardOpenerRefresh() throws Exception {
         String addDocumentJsp = readJsp("documentManager/addDocument.jsp");
         String documentReportJsp = readJsp("documentManager/documentReport.jsp");
+        String documentReportJs = Files.readString(
+                JSP_ROOT.resolve("../../js/documentManager/documentReport.js"), java.nio.charset.StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/documentManager/DocumentReportViewModelAssembler.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        String browserController = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/documentManager/actions/DocumentBrowserController.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
 
-        // Assert intent (whitespace-tolerant patterns), not exact source formatting. The
-        // doesNotContain guards are the durable regression net: curUser must not be read from a
-        // request parameter, and the opener URL map must not be dereferenced unguarded.
         assertThat(addDocumentJsp)
-                .containsPattern("curUser\\s*=\\s*user_no\\s*!=\\s*null")
                 .doesNotContain("request.getParameter(\"curUser\")");
         assertThat(documentReportJsp)
-                .containsPattern("curUser\\s*=\\s*LoggedInInfo\\.getLoggedInInfoFromSession\\(request\\)\\.getLoggedInProviderNo\\(\\)")
-                .containsPattern("var\\s+parent\\s*=\\s*window\\.opener")
+                .doesNotContain("var Url = window.opener.URLs;");
+        assertThat(assembler)
+                .contains("user.getLoggedInProviderNo()");
+        assertThat(browserController)
+                .contains("model.addAttribute(\"normalizedFunction\", owner);");
+        assertThat(documentReportJs)
+                .containsPattern("const\\s+parent\\s*=\\s*window\\.opener")
                 .containsPattern("parent\\s*&&\\s*!parent\\.closed")
                 .containsPattern("parent\\.URLs\\s*&&\\s*Object\\.prototype\\.hasOwnProperty\\.call\\(\\s*parent\\.URLs")
-                // Gate forwards the validated lowercased function token; the JSP must prefer it so a
-                // mixed-case "function" param cannot skip the case-sensitive "demographic" branch.
-                .containsPattern("getAttribute\\(\\s*\"normalizedFunction\"\\s*\\)")
                 .doesNotContain("var Url = window.opener.URLs;");
     }
 

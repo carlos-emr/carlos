@@ -68,27 +68,27 @@ public class TicklerStatusController {
     @PostMapping("/tickler/CompleteTicklers")
     @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     public String completeTicklers(@ModelAttribute TickedTicklersForm form, LoggedInInfo user, HttpServletRequest request) {
-        return changeList(form, Tickler.STATUS.C, user, request.getSession());
+        return changeList(form, Tickler.STATUS.C, user, request.getSession(false));
     }
 
     @PostMapping("/tickler/DeleteTicklers")
     @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     public String deleteTicklers(@ModelAttribute TickedTicklersForm form, LoggedInInfo user, HttpServletRequest request) {
-        return changeList(form, Tickler.STATUS.D, user, request.getSession());
+        return changeList(form, Tickler.STATUS.D, user, request.getSession(false));
     }
 
     @PostMapping("/tickler/CompletePatientTicklers")
     @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     public String completePatientTicklers(@ModelAttribute TickedTicklersForm form, LoggedInInfo user,
             HttpServletRequest request) {
-        return changePatientList(form, Tickler.STATUS.C, user, request.getSession());
+        return changePatientList(form, Tickler.STATUS.C, user, request.getSession(false));
     }
 
     @PostMapping("/tickler/DeletePatientTicklers")
     @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     public String deletePatientTicklers(@ModelAttribute TickedTicklersForm form, LoggedInInfo user,
             HttpServletRequest request) {
-        return changePatientList(form, Tickler.STATUS.D, user, request.getSession());
+        return changePatientList(form, Tickler.STATUS.D, user, request.getSession(false));
     }
 
     private String changeList(TickedTicklersForm form, Tickler.STATUS status, LoggedInInfo user, HttpSession session) {

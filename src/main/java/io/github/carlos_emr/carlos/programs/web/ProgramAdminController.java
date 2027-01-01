@@ -60,11 +60,14 @@ public class ProgramAdminController {
     private final ClinicalProgramManager clinicalProgramManager;
     private final ProviderDao providerDao;
     private final SiteDao siteDao;
+    private final SecurityInfoManager securityInfoManager;
 
-    public ProgramAdminController(ClinicalProgramManager clinicalProgramManager, ProviderDao providerDao, SiteDao siteDao) {
+    public ProgramAdminController(ClinicalProgramManager clinicalProgramManager, ProviderDao providerDao,
+            SiteDao siteDao, SecurityInfoManager securityInfoManager) {
         this.clinicalProgramManager = clinicalProgramManager;
         this.providerDao = providerDao;
         this.siteDao = siteDao;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @GetMapping(path = "/programs/ProgramAdmin", params = "!method")
@@ -158,6 +161,9 @@ public class ProgramAdminController {
             siteDao.getAllSites().forEach(site -> siteNames.put(site.getSiteId(), site.getName()));
             model.addAttribute("siteNames", siteNames);
         }
+        boolean canWriteProgramAdmin = securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, (String) null)
+                || securityInfoManager.hasPrivilege(user, "_admin.programs", SecurityInfoManager.WRITE, (String) null);
+        model.addAttribute("canWriteProgramAdmin", canWriteProgramAdmin);
         return LIST_PAGE;
     }
 

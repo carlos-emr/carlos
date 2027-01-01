@@ -60,7 +60,7 @@ function fixture({ status = 200, responds = true, csrf = true, mismatchedRequest
     waitForLoadState: async () => { if (closed) throw new Error('page closed'); },
     close: async () => { closed = true; },
     locator: selector => {
-      if (selector === 'a[onclick*="selectProvider("]') return { first: () => ({ click: async () => {
+      if (selector === 'a[onclick*="selectProvider("], a[data-on-click="provider.selectFound"]') return { first: () => ({ click: async () => {
         selected = true;
         events.emit('request', request);
         if (responds) events.emit('response', {

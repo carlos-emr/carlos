@@ -1,0 +1,173 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+.TopStatusBar {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+.msg-alert-banner-hidden {
+    display: none;
+}
+
+.msg-tree-hidden {
+    display: none;
+}
+
+.msg-tree-spacer {
+    height: 6px;
+}
+
+.msg-tree-rule {
+    color: #A9A9A9;
+}
+
+.msg-tree-controls {
+    font-size: 8pt;
+    margin-top: 15px;
+}
+
+.msg-tree-field-label {
+    font-weight: bold;
+}
+
+.msg-full-table {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.msg-sent-alert {
+    margin-left: 20px;
+    margin-right: 20px;
+    margin-top: 20px;
+}
+
+.msg-sent-warning {
+    margin-left: 20px;
+    margin-right: 20px;
+}
+
+.msg-sent-actions {
+    width: 100%;
+    margin-left: 10px;
+    margin-top: 50px;
+}
+
+.msg-icon-gap {
+    margin-left: 10px;
+}
+
+.msg-demo-table {
+    width: 80%;
+    border: 0;
+}
+
+.msg-demo-th-check {
+    background-color: #DDDDFF;
+    width: 75px;
+}
+
+.msg-demo-th {
+    background-color: #DDDDFF;
+    text-align: left;
+}
+
+.msg-demo-cell-check {
+    width: 75px;
+}
+
+.msg-demo-spacer {
+    width: 60%;
+}
+
+.msg-search-outer {
+    width: 100%;
+    background-color: #CCCCFF;
+    border: 0;
+    border-spacing: 2px;
+}
+
+.msg-search-inner {
+    width: 100%;
+    background-color: white;
+}
+
+.msg-search-pad-col {
+    width: 10%;
+    white-space: nowrap;
+}
+
+.msg-search-nowrap {
+    white-space: nowrap;
+}
+
+.msg-preview-check-col {
+    width: 2rem;
+}
+
+.msg-preview-action-col {
+    width: 8rem;
+}
+
+.msg-autocomplete-wrapper {
+    position: relative;
+    display: block;
+}
+
+.demographic-autocomplete-list {
+    position: absolute;
+    z-index: 9999;
+    background: #fff;
+    border: 1px solid #ced4da;
+    border-radius: 0 0 0.25rem 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    width: 100%;
+    max-height: 220px;
+    overflow-y: auto;
+    display: none;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.demographic-autocomplete-list li {
+    padding: 6px 10px;
+    cursor: pointer;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: 0.9em;
+}
+
+.demographic-autocomplete-list li:hover {
+    background-color: #e9ecef;
+}
+
+.msg-plain-input {
+    border: none;
+}
+
+.msg-status-bold {
+    font-weight: bold;
+}
+
+.msg-tree-toggle {
+    cursor: pointer;
+}

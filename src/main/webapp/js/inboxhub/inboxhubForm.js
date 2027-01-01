@@ -1454,6 +1454,9 @@
             }
         } else {
             jQuery("#inboxViewItems").append(data);
+            if (typeof window !== 'undefined' && window.carlosPage) {
+                window.carlosPage.begin(document.getElementById('inboxViewItems'));
+            }
         }
         settlePendingPreviewAdvance();
         return isInboxhubPreviewScrolledToEnd();

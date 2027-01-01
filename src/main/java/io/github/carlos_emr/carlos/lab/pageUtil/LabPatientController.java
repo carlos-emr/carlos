@@ -29,6 +29,8 @@
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -42,6 +44,8 @@ import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.OpenEChartViewModel;
+import io.github.carlos_emr.carlos.mds.web.PatientSearchViewModelAssembler;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -77,13 +81,16 @@ public class LabPatientController {
     private final LabAssignmentReviewService assignments;
     private final MrpRoutingService matches;
     private final LabPatientUnlinkService unlinks;
+    private final PatientSearchViewModelAssembler searchAssembler;
 
     public LabPatientController(PatientLabRoutingDao routings, LabAssignmentReviewService assignments,
-                                MrpRoutingService matches, LabPatientUnlinkService unlinks) {
+                                MrpRoutingService matches, LabPatientUnlinkService unlinks,
+                                PatientSearchViewModelAssembler searchAssembler) {
         this.routings = routings;
         this.assignments = assignments;
         this.matches = matches;
         this.unlinks = unlinks;
+        this.searchAssembler = searchAssembler;
     }
 
     /**
@@ -107,7 +114,34 @@ public class LabPatientController {
 
     @GetMapping("/oscarMDS/ViewOpenEChart")
     @RequiresPrivilege(LAB)
-    public String showChart() {
+    public String showChart(@RequestParam(required = false) String demographicNo,
+                            @RequestParam(required = false) String labNo,
+                            @RequestParam(required = false) String labType,
+                            @RequestParam(required = false) String keyword,
+                            Model model) {
+        if (demographicNo == null || !demographicNo.matches("\\d+")) {
+            LocalAddress search = LocalAddress.of("/oscarMDS/ViewPatientSearch?search_mode=search_name&limit1=0&limit2=10");
+            if (labNo != null) {
+                search.with("labNo", labNo);
+            }
+            if (labType != null) {
+                search.with("labType", labType);
+            }
+            if (keyword != null) {
+                search.with("keyword", keyword);
+            }
+            return REDIRECT + search;
+        }
+        LocalDate today = LocalDate.now();
+        String curDate = today.getYear() + "-" + today.getMonthValue() + "-" + today.getDayOfMonth();
+        String chartUrl = LocalAddress.of("/encounter/IncomingEncounter")
+                .with("demographicNo", demographicNo)
+                .with("reason", "Lab Results-Notes")
+                .with("curDate", curDate)
+                .with("encType", "Lab Results")
+                .with("status", "")
+                .toString();
+        model.addAttribute("page", new OpenEChartViewModel(chartUrl));
         return "oscarMDS/OpenEChart";
     }
 
@@ -120,7 +154,13 @@ public class LabPatientController {
     public String showSearch(@RequestParam(required = false) Integer labNo,
                              @RequestParam(required = false) String labType,
                              @RequestParam(required = false) String assignmentRevision,
-                             LoggedInInfo user, Model model) {
+                             @RequestParam(required = false) String from,
+                             @RequestParam(required = false) String keyword,
+                             @RequestParam(name = "search_mode", required = false) String searchMode,
+                             @RequestParam(required = false) String orderby,
+                             @RequestParam(required = false) String limit1,
+                             @RequestParam(required = false) String limit2,
+                             LoggedInInfo user, HttpServletRequest request, Model model) {
         if (labNo != null) {
             LabAssignmentReviewService.Review current = review(labNo, labType, user);
             String seen = Objects.requireNonNullElse(assignmentRevision, current.matchRevision());
@@ -128,6 +168,17 @@ public class LabPatientController {
             model.addAttribute("assignmentRevision", seen);
             model.addAttribute("assignmentChanged", !seen.equals(current.matchRevision()));
         }
+        Locale locale = request != null && request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+        model.addAttribute("page", searchAssembler.assemble(
+                from,
+                labNo == null ? "" : String.valueOf(labNo),
+                labType,
+                keyword,
+                searchMode,
+                orderby,
+                limit1,
+                limit2,
+                locale));
         return "oscarMDS/PatientSearch";
     }
 
@@ -196,8 +247,11 @@ public class LabPatientController {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, null, unknown);
     }
 
-    @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "Accept selects the form of the answer only; POST and the right to write are required before the match")
+    @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "Accept and X-Requested-With select the form of the answer only; POST and the right to write are required before the match")
     private static boolean asksForJson(HttpServletRequest request) {
+        if ("XMLHttpRequest".equals(request.getHeader("X-Requested-With"))) {
+            return true;
+        }
         try {
             return MediaType.parseMediaTypes(request.getHeader("Accept")).stream().anyMatch(accepted ->
                     MediaType.APPLICATION_JSON.equalsTypeAndSubtype(accepted) && accepted.getQualityValue() > 0);

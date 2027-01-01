@@ -76,7 +76,7 @@ public final class TicklerRenderedStatus {
      * @param ticklerNos the refused tasks; nothing is stored when empty
      */
     public static void rememberRefused(HttpSession session, List<Integer> ticklerNos) {
-        if (ticklerNos == null || ticklerNos.isEmpty()) {
+        if (session == null || ticklerNos == null || ticklerNos.isEmpty()) {
             return;
         }
         session.setAttribute(REFUSED_ATTRIBUTE,

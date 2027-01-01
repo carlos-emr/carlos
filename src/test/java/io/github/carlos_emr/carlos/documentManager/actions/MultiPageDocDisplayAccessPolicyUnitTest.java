@@ -24,12 +24,17 @@ class MultiPageDocDisplayAccessPolicyUnitTest {
     @Test
     void shouldPostTheDeleteOutsideTheView_whenThePopupOffersDeletion() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp"));
+        String js = Files.readString(Path.of("src/main/webapp/js/documentManager/multiPageDocDisplay.js"));
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/documentManager/MultiPageDocDisplayViewModelAssembler.java"));
         assertThat(jsp)
                 .doesNotContain("EDocUtil.deleteDocument", "getParameter(\"delDocumentNo\")")
+                .containsSubsequence("<c:if test=\"${page.showDelete()}\">", "value=\"Delete\"");
+        assertThat(js)
                 .containsSubsequence("function checkDelete(", "form.method = 'post'",
-                        "/documentManager/DocumentDelete", "source.value = 'popup'", "appendCsrfToken(form)", "form.submit()")
-                .containsSubsequence("getAttribute(\"segmentID\")", "getParameter(\"segmentID\")")
-                .containsSubsequence("IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(",
-                        "showDelete = false", "if (showDelete)", "value=\"Delete\"");
+                        "/documentManager/DocumentDelete", "source.value = 'popup'", "appendCsrfToken(form)", "form.submit()");
+        assertThat(assembler)
+                .contains("IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(")
+                .contains("showDelete = false");
     }
 }

@@ -27,12 +27,7 @@ const WEBAPP = path.join(ROOT, 'src/main/webapp');
 // Files whose inline scripts the neutraliser cannot turn into valid JavaScript. These are not
 // known defects; each needs a human (or a smarter model of its scriptlets) to judge.
 const UNMODELLED = new Set([
-  'WEB-INF/jsp/documentManager/addedithtmldocument.jsp',
-  'WEB-INF/jsp/documentManager/annotateDocument.jsp',
-  'WEB-INF/jsp/documentManager/documentReport.jsp',
-  'WEB-INF/jsp/documentManager/editDocument.jsp',
   'WEB-INF/jsp/encounter/includes/encounter-head.jspf',
-  'WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp',
 ]);
 
 function listJsps(dir, out = []) {
@@ -268,10 +263,15 @@ test('Jobs Management offers every cron minute and day of the month and no javas
 
 test('the document browser link carries a scope token, never the patient-named heading', () => {
   const report = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/documentManager/documentReport.jsp'), 'utf8');
-  const browserLinks = report.match(/ViewDocumentBrowser\?.*/g) || [];
-  assert.equal(browserLinks.length, 1);
-  assert.match(browserLinks[0], /&categorykey=<%= currentScope %>/);
-  assert.doesNotMatch(browserLinks[0], /currentkey/);
+  assert.equal((report.match(/category\.browserHref\(\)/g) || []).length, 1);
+  assert.match(report, /href="\$\{carlos:forHtmlAttribute\(category\.browserHref\(\)\)\}"/);
+  assert.doesNotMatch(report, /currentkey|ViewDocumentBrowser\?/);
+  const assembler = fs.readFileSync(path.join(
+    ROOT, 'src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentReportViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /LocalAddress\.of\("\/documentManager\/ViewDocumentBrowser"\)[\s\S]*?\.with\("categorykey",\s*scope\)/);
+  assert.match(assembler, /new DocumentCategory\(scope,\s*titles\.get\(i\),\s*contextPath \+ browserAddress,\s*rows\)/);
+  assert.deepEqual([...assembler.matchAll(/scopes\.add\("([^"]+)"\)/g)].map(match => match[1]), ['private', 'public']);
+  assert.doesNotMatch(assembler, /currentkey/);
   const edit = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/demographic/edit.jsp'), 'utf8');
   const destination = edit.match(/<c:url var="([^"]+)" value="\/documentManager\/ViewDocumentBrowser">([\s\S]*?)<\/c:url>/);
   assert(destination, 'The Master Record must expose a real document-browser destination');

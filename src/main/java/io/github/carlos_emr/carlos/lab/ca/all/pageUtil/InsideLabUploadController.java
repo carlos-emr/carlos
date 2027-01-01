@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -29,6 +28,7 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.apache.logging.log4j.CloseableThreadContext;
@@ -44,7 +44,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
+import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.FirstUpload;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.TestUploaderViewModel.UploadedFileRow;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService.Outcome;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService.Result;
@@ -69,6 +71,7 @@ public class InsideLabUploadController {
     static final String UPLOAD_LOG_CONTEXT = "labUploadReference";
 
     private static final String PAGE = "lab/CA/ALL/testUploader";
+    private static final List<String> LAB_TYPES = Arrays.stream(LabType.values()).map(Enum::name).toList();
 
     private final LabFileImportService labFiles;
 
@@ -81,7 +84,8 @@ public class InsideLabUploadController {
     }
 
     @GetMapping("/lab/CA/ALL/ViewInsideLabUpload")
-    public String show() {
+    public String show(PageMessages messages, Model model) {
+        model.addAttribute("page", viewModel(List.of(), messages));
         return PAGE;
     }
 
@@ -95,6 +99,7 @@ public class InsideLabUploadController {
                          HttpServletRequest request, HttpServletResponse response) {
         if (form.importFiles() == null) {
             messages.addErrorText("No files were uploaded");
+            model.addAttribute("page", viewModel(List.of(), messages));
             return PAGE;
         }
         String type = form.listedType();
@@ -102,6 +107,7 @@ public class InsideLabUploadController {
             type = labFiles.findType(form.otherType()).orElse(null);
             if (type == null) {
                 messages.addError("lab.ca.all.testUploader.unknownOtherLabType");
+                model.addAttribute("page", viewModel(List.of(), messages));
                 return PAGE;
             }
         }
@@ -109,6 +115,7 @@ public class InsideLabUploadController {
             form.importFiles().forEach(file -> PathValidationUtils.validateStrictFileName(file.getOriginalFilename()));
         } catch (FileValidationException refused) {
             messages.addErrorText(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            model.addAttribute("page", viewModel(List.of(), messages));
             return PAGE;
         }
 
@@ -122,14 +129,26 @@ public class InsideLabUploadController {
                 uploaded.add(new UploadedFile(name, result.outcome(), note(result, messages)));
             }
         }
-        model.addAttribute("uploadedFiles", uploaded);
+        model.addAttribute("page", viewModel(uploaded, messages));
         return PAGE;
     }
 
     @ExceptionHandler
-    public String refused(UploadRefusedException refused, PageMessages messages) {
+    public String refused(UploadRefusedException refused, PageMessages messages, Model model) {
         messages.addErrors(refused);
+        model.addAttribute("page", viewModel(List.of(), messages));
         return PAGE;
+    }
+
+    private static TestUploaderViewModel viewModel(List<UploadedFile> uploaded, PageMessages messages) {
+        List<UploadedFileRow> rows = uploaded.stream()
+                .map(file -> new UploadedFileRow(
+                        file.name(),
+                        file.outcome() == null ? "" : file.outcome().name(),
+                        file.note() == null ? "" : file.note()))
+                .toList();
+        String notAppliedText = messages.text("lab.ca.all.testUploader.notApplied");
+        return new TestUploaderViewModel(LAB_TYPES, rows, new TestUploaderViewModel.Settings(notAppliedText, rows));
     }
 
     private static String note(Result result, PageMessages messages) {

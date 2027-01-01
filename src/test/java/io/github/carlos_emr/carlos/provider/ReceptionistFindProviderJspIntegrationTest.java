@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.service.SchedulePageScriptService;
 import io.github.carlos_emr.carlos.provider.web.MainMenuViewModelAssembler;
 import io.github.carlos_emr.carlos.provider.web.ReceptionistFindProviderViewModelAssembler;
+import io.github.carlos_emr.carlos.provider.web.ScheduleDayViewModelAssembler;
+import io.github.carlos_emr.carlos.provider.web.ScheduleMonthViewModelAssembler;
 import io.github.carlos_emr.carlos.provider.web.SchedulePagesController;
 import io.github.carlos_emr.carlos.provider.web.TabAlertsRefreshViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -82,7 +84,9 @@ class ReceptionistFindProviderJspIntegrationTest {
                         mock(TabAlertsRefreshViewModelAssembler.class),
                         mock(MainMenuViewModelAssembler.class),
                         assembler,
-                        mock(SchedulePageScriptService.class)))
+                        mock(SchedulePageScriptService.class),
+                        mock(ScheduleDayViewModelAssembler.class),
+                        mock(ScheduleMonthViewModelAssembler.class)))
                 .grantRole("doctor", "x", rights)
                 .start();
     }

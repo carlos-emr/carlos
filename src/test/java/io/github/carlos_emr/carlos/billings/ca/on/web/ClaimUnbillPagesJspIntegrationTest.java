@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -126,9 +125,14 @@ class ClaimUnbillPagesJspIntegrationTest {
 
         assertThat(page.select("#tblDocs tbody tr")).singleElement().satisfies(row -> {
             assertThat(row.select("td").eachText()).startsWith("123456", "FAKE-<O'Neil>", "FAKE-Ann");
-            assertThat(row.attr("onclick")).isEqualTo("typeInData2('123456','" + SafeEncode.forJavaScript("FAKE-<O'Neil>,FAKE-Ann") + "')");
+            assertThat(row.attr("onclick")).isEmpty();
+            assertThat(row.attr("data-on-click")).isEqualTo("billing.searchRefDoc.pick");
+            assertThat(row.attr("data-referral-no")).isEqualTo("123456");
+            assertThat(row.attr("data-two-field-name")).isEqualTo("FAKE-<O'Neil>,FAKE-Ann");
         });
-        assertThat(page.html())
-                .contains("opener.document.forms[0].elements[\"" + SafeEncode.forJavaScriptBlock("rdohip") + "\"]");
+        assertThat(page.expectFirst("[data-start=billing.searchRefDoc]").attr("data-settings"))
+                .contains("\"showTypeInData2\":true")
+                .contains("\"fieldId\":\"rdohip\"")
+                .contains("\"fieldId\":\"rd\"");
     }
 }

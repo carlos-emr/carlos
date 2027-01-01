@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
+import io.github.carlos_emr.carlos.mds.web.MdsSegmentDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -78,6 +79,11 @@ public class LabDisplayController {
     private final LabTestResultsDao labTestResultsDao;
     private final ProviderLabRoutingDao providerLabRoutingDao;
     private final MdsMSHDao mdsMSHDao;
+    private final LabDisplayViewModelAssembler viewModelAssembler;
+    private final LabDisplayAjaxViewModelAssembler ajaxDisplayPages;
+    private final CmlLabDisplayViewModelAssembler cmlDisplayPages;
+    private final PathNetLabDisplayViewModelAssembler pathNetDisplayPages;
+    private final MdsSegmentDisplayViewModelAssembler mdsSegmentDisplayViewModelAssembler;
 
     public LabDisplayController(SecurityInfoManager rights, PatientLabRoutingDao routings,
                                 LabPrintoutComposer printouts,
@@ -87,7 +93,12 @@ public class LabDisplayController {
                                 EFormDocsDao eformDocsDao,
                                 LabTestResultsDao labTestResultsDao,
                                 ProviderLabRoutingDao providerLabRoutingDao,
-                                MdsMSHDao mdsMSHDao) {
+                                MdsMSHDao mdsMSHDao,
+                                LabDisplayViewModelAssembler viewModelAssembler,
+                                LabDisplayAjaxViewModelAssembler ajaxDisplayPages,
+                                CmlLabDisplayViewModelAssembler cmlDisplayPages,
+                                PathNetLabDisplayViewModelAssembler pathNetDisplayPages,
+                                MdsSegmentDisplayViewModelAssembler mdsSegmentDisplayViewModelAssembler) {
         this.rights = rights;
         this.routings = routings;
         this.printouts = printouts;
@@ -98,6 +109,11 @@ public class LabDisplayController {
         this.labTestResultsDao = labTestResultsDao;
         this.providerLabRoutingDao = providerLabRoutingDao;
         this.mdsMSHDao = mdsMSHDao;
+        this.viewModelAssembler = viewModelAssembler;
+        this.ajaxDisplayPages = ajaxDisplayPages;
+        this.cmlDisplayPages = cmlDisplayPages;
+        this.pathNetDisplayPages = pathNetDisplayPages;
+        this.mdsSegmentDisplayViewModelAssembler = mdsSegmentDisplayViewModelAssembler;
     }
 
     private MDSResultsData newMdsResultsData() {
@@ -113,8 +129,17 @@ public class LabDisplayController {
     @GetMapping("/lab/CA/ALL/ViewLabDisplay")
     @RequiresPrivilege("_lab")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "matches the text null of older links for a missing value; no right depends on it")
-    public String show(@RequestParam(required = false) String segmentID, @RequestParam(required = false) String all,
-                       @RequestParam(required = false) String multiID, LoggedInInfo user, Model model) {
+    public String show(@RequestParam(required = false) String segmentID,
+                       @RequestParam(required = false) String all,
+                       @RequestParam(required = false) String multiID,
+                       @RequestParam(required = false) String providerNo,
+                       @RequestParam(required = false) String searchProviderNo,
+                       @RequestParam(required = false) String remoteFacilityId,
+                       @RequestParam(required = false) String remoteLabKey,
+                       @RequestParam(required = false) String demographicId,
+                       @RequestParam(required = false) String showLatest,
+                       @RequestParam(required = false) String inWindow,
+                       LoggedInInfo user, HttpServletRequest request, Model model) {
         int report = requireReport(user, segmentID, LabResultData.HL7TEXT);
         boolean namesVersions = all != null && !"null".equalsIgnoreCase(all);
         if (namesVersions) {
@@ -125,14 +150,26 @@ public class LabDisplayController {
             requireNamedVersions(user, report, chain.labIds());
         }
         model.addAttribute("cmlVersionChainUnavailable", !chain.reliable());
+        LabDisplayViewModelAssembler.DisplayRequest displayRequest =
+                new LabDisplayViewModelAssembler.DisplayRequest(
+                        segmentID, providerNo, searchProviderNo, remoteFacilityId, remoteLabKey,
+                        demographicId, all, multiID, showLatest, inWindow);
+        model.addAttribute("page", viewModelAssembler.assemble(displayRequest, chain, user, request, false, true));
         return "lab/CA/ALL/labDisplay";
     }
 
     /** The same report as a part of the Inbox. */
     @GetOrPostMapping("/lab/CA/ALL/ViewLabDisplayAjax")
     @RequiresPrivilege("_lab")
-    public String showInInbox(@RequestParam(required = false) String segmentID, LoggedInInfo user) {
-        requireReport(user, StringUtils.trim(segmentID), LabResultData.HL7TEXT);
+    public String showInInbox(@RequestParam(required = false) String segmentID,
+                              @RequestParam(required = false) String providerNo,
+                              @RequestParam(required = false) String searchProviderNo,
+                              LoggedInInfo user, HttpServletRequest request, Model model) {
+        String trimmedSegmentId = StringUtils.trim(segmentID);
+        requireReport(user, trimmedSegmentId, LabResultData.HL7TEXT);
+        model.addAttribute("page", ajaxDisplayPages.assemble(
+                trimmedSegmentId, providerNo, searchProviderNo, user, request,
+                Boolean.TRUE.equals(request.getAttribute("printError"))));
         return "lab/CA/ALL/labDisplayAjax";
     }
 
@@ -157,8 +194,27 @@ public class LabDisplayController {
                 // A part of the file is on its way: only a cut connection tells the browser that the rest is missing.
                 throw failure;
             }
+            // Clear any headers/buffer staged before failure so the error page is never served as an attached PDF/RTF.
+            response.reset();
             LOG.error("Laboratory report {} cannot be printed: {}", report, LogSafe.exceptionTrace(failure));
             model.addAttribute("printError", true);
+            LabDisplayViewModelAssembler.DisplayRequest displayRequest =
+                    new LabDisplayViewModelAssembler.DisplayRequest(
+                            segmentID,
+                            request.getParameter("providerNo"),
+                            request.getParameter("searchProviderNo"),
+                            request.getParameter("remoteFacilityId"),
+                            request.getParameter("remoteLabKey"),
+                            request.getParameter("demographicId"),
+                            request.getParameter("all"),
+                            request.getParameter("multiID"),
+                            request.getParameter("showLatest"),
+                            request.getParameter("inWindow"));
+            LabDisplayViewModel page = viewModelAssembler.assemble(displayRequest, null, user, request, true, false);
+            if (page != null) {
+                model.addAttribute("cmlVersionChainUnavailable", !page.versionChainReliable());
+            }
+            model.addAttribute("page", page);
             return "lab/CA/ALL/labDisplay";
         }
     }
@@ -166,26 +222,42 @@ public class LabDisplayController {
     /** A report of CML in Ontario. The page links its other versions and shows what was written to them. */
     @GetOrPostMapping("/lab/CA/ON/ViewCMLDisplay")
     @RequiresPrivilege("_lab")
-    public String showCml(@RequestParam(required = false) String segmentID, LoggedInInfo user) {
+    public String showCml(@RequestParam(required = false) String segmentID,
+                          @RequestParam(required = false) String providerNo,
+                          @RequestParam(required = false) String searchProviderNo,
+                          LoggedInInfo user, HttpServletRequest request, Model model) {
         int report = requireReport(user, segmentID, LabResultData.CML);
         requireOtherVersions(user, report, newMdsResultsData().getCmlVersionChain(segmentID).ids(), LabResultData.CML);
+        model.addAttribute("page", cmlDisplayPages.assemble(
+                segmentID, providerNo, searchProviderNo, user, request.getRemoteAddr(), request.getContextPath()));
         return "lab/CA/ON/CMLDisplay";
     }
 
     /** A report of PathNet in British Columbia. */
     @GetOrPostMapping("/lab/CA/BC/ViewLabDisplay")
     @RequiresPrivilege("_lab")
-    public String showPathNet(@RequestParam(required = false) String segmentID, LoggedInInfo user) {
+    public String showPathNet(@RequestParam(required = false) String segmentID,
+                              @RequestParam(required = false) String providerNo,
+                              @RequestParam(required = false) String searchProviderNo,
+                              LoggedInInfo user, HttpServletRequest request, Model model) {
         requireReport(user, segmentID, LabResultData.EXCELLERIS);
+        model.addAttribute("page", pathNetDisplayPages.assemble(
+                segmentID, providerNo, searchProviderNo, request.getContextPath()));
         return "lab/CA/BC/labDisplay";
     }
 
     /** A report of MDS. The page reads its other versions and shows what was written to them. */
     @GetOrPostMapping("/oscarMDS/ViewSegmentDisplay")
     @RequiresPrivilege("_lab")
-    public String showMds(@RequestParam(required = false) String segmentID, LoggedInInfo user) {
+    public String showMds(@RequestParam(required = false) String segmentID,
+                          @RequestParam(required = false) String providerNo,
+                          @RequestParam(required = false) String searchProviderNo,
+                          @RequestParam(required = false) String status,
+                          LoggedInInfo user, Model model) {
         int report = requireReport(user, segmentID, LabResultData.MDS);
         requireOtherVersions(user, report, newMdsResultsData().getMatchingLabs(segmentID), LabResultData.MDS);
+        model.addAttribute("page", mdsSegmentDisplayViewModelAssembler.assemble(
+                segmentID, providerNo, searchProviderNo, status));
         return "oscarMDS/SegmentDisplay";
     }
 

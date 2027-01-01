@@ -44,76 +44,67 @@
 
     @since 2026-09
 --%>
-<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // Locks this page to its own origin. There is no third-party script here, so a strict
-    // policy costs nothing and blocks injected script outright.
-    //
-    // script-src carries a per-response nonce rather than 'unsafe-inline'. The page has two
-    // inline blocks it cannot do without — the server-resolved configuration below and the
-    // CSRF bootstrap in csrf-token.jspf — and a nonce admits exactly those two while still
-    // rejecting anything an attacker manages to inject, which 'unsafe-inline' would not.
-    // Both blocks carry the nonce attribute; an inline block added without one will simply
-    // not execute.
-    byte[] nonceBytes = new byte[16];
-    new java.security.SecureRandom().nextBytes(nonceBytes);
-    String cspNonce = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(nonceBytes);
-    // Read by csrf-token.jspf, which emits a nonce only when the including page sets this.
-    request.setAttribute("cspNonce", cspNonce);
-    response.setHeader("Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data: blob:; script-src 'self' 'nonce-" + cspNonce
-                    + "'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
-    String ctx = request.getContextPath();
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="faxAnnotateViewer.title"/></title>
-    <link rel="stylesheet" href="<%=ctx%>/css/documentAnnotate.css"/>
+    <carlos:stylesheet href="/css/documentAnnotate.css"/>
+    <carlos:script src="/js/documentAnnotate.js" defer="defer"/>
 </head>
 <body>
 <%-- Required: this page's only writes are fetch() POSTs, so the token needs bootstrapping. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
+<fmt:message key="faxAnnotateViewer.btn.select" var="btnSelectLabel"/>
+<fmt:message key="faxAnnotateViewer.btn.highlight" var="btnHighlightLabel"/>
+<fmt:message key="faxAnnotateViewer.btn.draw" var="btnDrawLabel"/>
+<fmt:message key="faxAnnotateViewer.btn.addText" var="btnAddTextLabel"/>
+<fmt:message key="faxAnnotateViewer.btn.addDate" var="btnAddDateLabel"/>
+<fmt:message key="faxAnnotateViewer.btn.signature" var="btnSignatureLabel"/>
+<fmt:message key="faxAnnotateViewer.label.colour" var="labelColour"/>
+<fmt:message key="faxAnnotateViewer.btn.zoomOut" var="btnZoomOutLabel"/>
+<fmt:message key="faxAnnotateViewer.btn.zoomIn" var="btnZoomInLabel"/>
+
 <header class="bar">
-    <div class="bar-title" title="<carlos:encode value='${documentTitle}' context='htmlAttribute'/>">
+    <div class="bar-title" title="${carlos:forHtmlAttribute(documentTitle)}">
         <carlos:encode value="${documentTitle}"/>
     </div>
 
-    <div class="group" role="group" aria-label="<fmt:message key='faxAnnotateViewer.btn.select'/>">
+    <div class="group" role="group" aria-label="${carlos:forHtmlAttribute(btnSelectLabel)}">
         <button type="button" class="tool" data-tool="select" aria-pressed="true"
-                title="<fmt:message key='faxAnnotateViewer.btn.select'/>">
-            <fmt:message key="faxAnnotateViewer.btn.select"/>
+                title="${carlos:forHtmlAttribute(btnSelectLabel)}">
+            <carlos:encode value="${btnSelectLabel}"/>
         </button>
         <button type="button" class="tool" data-tool="highlight" aria-pressed="false"
-                title="<fmt:message key='faxAnnotateViewer.btn.highlight'/>">
-            <fmt:message key="faxAnnotateViewer.btn.highlight"/>
+                title="${carlos:forHtmlAttribute(btnHighlightLabel)}">
+            <carlos:encode value="${btnHighlightLabel}"/>
         </button>
         <button type="button" class="tool" data-tool="draw" aria-pressed="false"
-                title="<fmt:message key='faxAnnotateViewer.btn.draw'/>">
-            <fmt:message key="faxAnnotateViewer.btn.draw"/>
+                title="${carlos:forHtmlAttribute(btnDrawLabel)}">
+            <carlos:encode value="${btnDrawLabel}"/>
         </button>
         <button type="button" class="tool" data-tool="text" aria-pressed="false"
-                title="<fmt:message key='faxAnnotateViewer.btn.addText'/>">
-            <fmt:message key="faxAnnotateViewer.btn.addText"/>
+                title="${carlos:forHtmlAttribute(btnAddTextLabel)}">
+            <carlos:encode value="${btnAddTextLabel}"/>
         </button>
         <button type="button" class="tool" data-tool="date" aria-pressed="false"
-                title="<fmt:message key='faxAnnotateViewer.btn.addDate'/>">
-            <fmt:message key="faxAnnotateViewer.btn.addDate"/>
+                title="${carlos:forHtmlAttribute(btnAddDateLabel)}">
+            <carlos:encode value="${btnAddDateLabel}"/>
         </button>
         <button type="button" class="tool" data-tool="signature" aria-pressed="false"
-                title="<fmt:message key='faxAnnotateViewer.btn.signature'/>">
-            <fmt:message key="faxAnnotateViewer.btn.signature"/>
+                title="${carlos:forHtmlAttribute(btnSignatureLabel)}">
+            <carlos:encode value="${btnSignatureLabel}"/>
         </button>
     </div>
 
-    <div class="group" role="group" aria-label="<fmt:message key='faxAnnotateViewer.label.colour'/>">
+    <div class="group" role="group" aria-label="${carlos:forHtmlAttribute(labelColour)}">
         <button type="button" class="swatch s-yellow" data-color="yellow" aria-pressed="true" aria-label="yellow"></button>
         <button type="button" class="swatch s-green" data-color="green" aria-pressed="false" aria-label="green"></button>
         <button type="button" class="swatch s-blue" data-color="blue" aria-pressed="false" aria-label="blue"></button>
@@ -123,18 +114,18 @@
     </div>
 
     <div class="group">
-        <button type="button" id="btnZoomOut" title="<fmt:message key='faxAnnotateViewer.btn.zoomOut'/>">&minus;</button>
-        <button type="button" id="btnZoomIn" title="<fmt:message key='faxAnnotateViewer.btn.zoomIn'/>">+</button>
+        <button type="button" id="btnZoomOut" title="${carlos:forHtmlAttribute(btnZoomOutLabel)}">&minus;</button>
+        <button type="button" id="btnZoomIn" title="${carlos:forHtmlAttribute(btnZoomInLabel)}">+</button>
     </div>
 
     <div class="spacer"></div>
 
     <div class="group">
         <span class="count"><fmt:message key="faxAnnotateViewer.label.marks"/>: <span id="markCount">0</span></span>
-        <button type="button" id="btnSave" class="primary" disabled>
+        <button type="button" id="btnSave" class="primary" disabled="disabled">
             <fmt:message key="faxAnnotateViewer.btn.saveCopy"/>
         </button>
-        <button type="button" id="btnSaveFax" class="primary" disabled>
+        <button type="button" id="btnSaveFax" class="primary" disabled="disabled">
             <fmt:message key="faxAnnotateViewer.btn.saveAndFax"/>
         </button>
     </div>
@@ -145,8 +136,6 @@
     <output id="status" class="status"></output>
     <span id="savedLink"></span>
 </div>
-
-<main id="pages" class="pages" data-tool="select"></main>
 
 <fmt:message key="faxAnnotateViewer.label.page" var="annotatepageLabel"/>
 <fmt:message key="faxAnnotateViewer.status.saving" var="annotatesaving"/>
@@ -159,30 +148,23 @@
 <fmt:message key="faxAnnotateViewer.status.pageLoadFailed" var="annotatepageLoadFailed"/>
 <fmt:message key="faxAnnotateViewer.status.documentServerBusy" var="annotatedocumentServerBusy"/>
 <fmt:message key="faxAnnotateViewer.alert.saveUnconfirmed" var="annotatesaveUnconfirmed"/>
-<script nonce="<%=cspNonce%>">
-    // Server-resolved configuration for documentAnnotate.js. Every value here is either a
-    // number the controller parsed or a localized string; nothing is interpolated into markup.
-    window.CARLOS_ANNOTATE = {
-        contextPath: '<carlos:encode value="<%=ctx%>" context="javaScript"/>',
-        docId: ${docId},
-        sourceDigest: '<carlos:encode value="${sourceDigest}" context="javaScript"/>',
-        pageCount: ${pageCount},
-        demographicNo: ${demographicNo},
-        i18n: {
-            pageLabel: '<carlos:encode value="${annotatepageLabel}" context="javaScript"/>',
-            saving: '<carlos:encode value="${annotatesaving}" context="javaScript"/>',
-            saved: '<carlos:encode value="${annotatesaved}" context="javaScript"/>',
-            saveFailed: '<carlos:encode value="${annotatesaveFailed}" context="javaScript"/>',
-            promptText: '<carlos:encode value="${annotatepromptText}" context="javaScript"/>',
-            promptEditText: '<carlos:encode value="${annotatepromptEditText}" context="javaScript"/>',
-            signatureHere: '<carlos:encode value="${annotatesignatureHere}" context="javaScript"/>',
-            openSaved: '<carlos:encode value="${annotateopenSaved}" context="javaScript"/>',
-            documentServerBusy: '<carlos:encode value="${annotatedocumentServerBusy}" context="javaScript"/>',
-            pageLoadFailed: '<carlos:encode value="${annotatepageLoadFailed}" context="javaScript"/>',
-            saveUnconfirmed: '<carlos:encode value="${annotatesaveUnconfirmed}" context="javaScript"/>'
-        }
-    };
-</script>
-<script src="<%=ctx%>/js/documentAnnotate.js"></script>
+
+<main id="pages" class="pages" data-tool="select"
+      data-context-path="${pageContext.request.contextPath}"
+      data-doc-id="${carlos:forHtmlAttribute(docId)}"
+      data-source-digest="${carlos:forHtmlAttribute(sourceDigest)}"
+      data-page-count="${carlos:forHtmlAttribute(pageCount)}"
+      data-demographic-no="${carlos:forHtmlAttribute(demographicNo)}"
+      data-i18n-page-label="${carlos:forHtmlAttribute(annotatepageLabel)}"
+      data-i18n-saving="${carlos:forHtmlAttribute(annotatesaving)}"
+      data-i18n-saved="${carlos:forHtmlAttribute(annotatesaved)}"
+      data-i18n-save-failed="${carlos:forHtmlAttribute(annotatesaveFailed)}"
+      data-i18n-prompt-text="${carlos:forHtmlAttribute(annotatepromptText)}"
+      data-i18n-prompt-edit-text="${carlos:forHtmlAttribute(annotatepromptEditText)}"
+      data-i18n-signature-here="${carlos:forHtmlAttribute(annotatesignatureHere)}"
+      data-i18n-open-saved="${carlos:forHtmlAttribute(annotateopenSaved)}"
+      data-i18n-document-server-busy="${carlos:forHtmlAttribute(annotatedocumentServerBusy)}"
+      data-i18n-page-load-failed="${carlos:forHtmlAttribute(annotatepageLoadFailed)}"
+      data-i18n-save-unconfirmed="${carlos:forHtmlAttribute(annotatesaveUnconfirmed)}"></main>
 </body>
 </html>

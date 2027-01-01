@@ -31,8 +31,10 @@ function restoreGlobals() {
 /** The legacy page's own rule, taken out of its source. */
 function legacyRule() {
   const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp'), 'utf8');
-  const source = page.match(/^ {8}function detectSearchType\(query\) \{$[\s\S]*?^ {8}\}$/m);
-  assert.ok(source, 'the legacy page has the rule');
+  assert.match(page, /<carlos:script src="\/js\/provider\/appointmentDay\.js"/, 'the legacy page loads appointmentDay.js');
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/provider/appointmentDay.js'), 'utf8');
+  const source = script.match(/^ {4}function detectSearchType\(query\) \{$[\s\S]*?^ {4}\}$/m);
+  assert.ok(source, 'the legacy script has the rule');
   return new Function(`${source[0]} return detectSearchType;`)();
 }
 

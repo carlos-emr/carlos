@@ -60,7 +60,7 @@ test('a selected vaccine brand survives manual lot entry and the placeholder pre
     lot: { value: 'manual' }, name: { value: '' },
   };
   const form = { document: { getElementById: id => fields[id] } };
-  vm.runInNewContext(browserCode('WEB-INF/jsp/prevention/AddPreventionData.jsp',
+  vm.runInNewContext(browserCode('js/prevention/addPreventionData.js',
     'function copyLot()', 'function cancelCloseWarning()'), form);
   form.copyLot();
   assert.equal(fields.name.value, 'FAKE brand');
