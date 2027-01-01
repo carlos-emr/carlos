@@ -218,9 +218,15 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
         java = (gate.ROOT / 'src/test/java' / (suite.replace('.', '/') + '.java')).read_text()
-        methods = re.findall(r'@ParameterizedTest\b(?:\s+@\w+\([^\n]*\))*\s+void (\w+)\(boolean \w+\)', java)
+        methods = []
+        for block in java.split('@ParameterizedTest')[1:]:
+            annotations, _, signature = block.partition('void ')
+            self.assertIn('@ValueSource(booleans = {false, true})', annotations)
+            method = re.match(r'(\w+)\(boolean \w+\)', signature)
+            self.assertIsNotNone(method, signature.splitlines()[:1])
+            methods.append(method.group(1) + '(boolean)')
         self.assertEqual(len(methods), 24)
-        self.assertCountEqual([case['name'] for case in parameterized], [name + '(boolean)' for name in methods])
+        self.assertCountEqual([case['name'] for case in parameterized], methods)
         self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 51)
         for case in parameterized:
             name = case['name']
