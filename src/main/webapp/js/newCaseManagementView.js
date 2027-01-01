@@ -345,7 +345,7 @@
         if (varpage == null || varpage == -1) {
             return false;
         }
-        if (varpage.indexOf("..") == 0) {
+        if (typeof ctx === 'string' && varpage.startsWith('../')) {
             varpage = ctx + varpage.substr(2);
         }
         var page = "" + varpage;
