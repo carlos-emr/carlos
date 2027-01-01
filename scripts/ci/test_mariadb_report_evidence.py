@@ -1031,12 +1031,18 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 result = self.invoke(optimized)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_another_package_cannot_supply_required_unmerge_or_prescribing_coverage(self):
+    def test_another_package_cannot_supply_required_mariadb_coverage(self):
         self.seed()
-        for family in ('DemographicWebUnmergeIntegrationTest', 'RxPrescribeMariaDbIntegrationTest'):
+        all_modes = ('generated', 'flyway', 'bc-flyway')
+        for family, modes in (
+            ('DemographicWebUnmergeIntegrationTest', all_modes),
+            ('RxPrescribeMariaDbIntegrationTest', all_modes),
+            ('JdbcConnectorMariaDbIntegrationTest', ('generated',)),
+            ('BillingOnFormInpatientMariaDbIntegrationTest', ('flyway',)),
+        ):
             suite = self.suite(family)
             wrong_class = 'other.package.' + family
-            for mode in ('generated', 'flyway', 'bc-flyway'):
+            for mode in modes:
                 suffix = '' if mode == 'generated' else '-' + mode
                 report = self.reports / f'TEST-{suite}{suffix}.xml'
                 replacement = self.reports / f'TEST-{wrong_class}{suffix}.xml'

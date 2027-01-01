@@ -49,6 +49,7 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessServiceIntegrationTest",
     "BillingOnSiteVisibilityIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
+    "JdbcConnectorMariaDbIntegrationTest": "io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest",
     "BillingOnFormInpatientMariaDbIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormInpatientMariaDbIntegrationTest",
     "BillingOnInvoiceBalanceMariaDbIntegrationTest":

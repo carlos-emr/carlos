@@ -88,6 +88,10 @@ class RequiredExecutionsTest(unittest.TestCase):
             // @Test void notAnExecution() {}
             @Test @DisplayName("with (details)") @Timeout(value = 5)
             public final void shouldCount() {}
+            @ParameterizedTest(name = "Report ({index})")
+            @ValueSource(booleans = {false, true})
+            void shouldCheckBoolean(boolean legacy) {}
+            void helper(boolean legacy) {}
             @Test <T> void shouldAcceptTypeParameters() {}
             @Test public @Tag("billing") <T extends Comparable<T>> void shouldAcceptModifiers() {}
             @org.junit.jupiter.api.Test
@@ -95,7 +99,7 @@ class RequiredExecutionsTest(unittest.TestCase):
             protected void shouldAlsoCount() throws Exception {}
             @ /* spacing */ Test @Tag("()") void spaced() {}
         """
-        self.assertEqual(java_test_methods(source), {'shouldCount', 'shouldAlsoCount',
+        self.assertEqual(java_test_methods(source), {'shouldCount', 'shouldAlsoCount', 'shouldCheckBoolean',
                                                      'shouldAcceptTypeParameters', 'shouldAcceptModifiers', 'spaced'})
         with self.assertRaises(ValueError):
             java_test_methods(source + '@Test')
@@ -120,6 +124,8 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
         for lane in ('java-all', 'java-cds-transfer-export'):
             self.assertGreaterEqual(checks[lane]['requiredFamilies'][family], len(names))
+        export = checks['java-cds-transfer-export']
+        self.assertGreaterEqual(export['minimumCases'], sum(export['requiredFamilies'].values()))
 
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
@@ -236,7 +242,12 @@ class RequiredExecutionsTest(unittest.TestCase):
     def test_jdbc_parameterized_routes_require_both_native_invocations(self):
         plan = gate.load_plan()
         checks = {check['id']: check for check in plan['checks']}
-        source = checks['java-all']['routedSkips']['io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest']
+        suite = 'io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest'
+        source = checks['java-all']['routedSkips'][suite]
+        java = (gate.ROOT / 'src/test/java' / (suite.replace('.', '/') + '.java')).read_text()
+        # Include the three ordinary tests and check multiplicity so no duplicate can replace a method.
+        self.assertCountEqual([case['name'].removesuffix('(boolean)') for case in source['cases']],
+                              java_test_methods(java))
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
         self.assertEqual(len(parameterized), 24)
