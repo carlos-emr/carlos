@@ -122,6 +122,34 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
 
     }
 
+    @Override
+    public void setIntHeader(String key, int value) {
+        if (!hasFixedRobotsHeader(key)) {
+            super.setIntHeader(key, value);
+        }
+    }
+
+    @Override
+    public void addIntHeader(String key, int value) {
+        if (!hasFixedRobotsHeader(key)) {
+            super.addIntHeader(key, value);
+        }
+    }
+
+    @Override
+    public void setDateHeader(String key, long value) {
+        if (!hasFixedRobotsHeader(key)) {
+            super.setDateHeader(key, value);
+        }
+    }
+
+    @Override
+    public void addDateHeader(String key, long value) {
+        if (!hasFixedRobotsHeader(key)) {
+            super.addDateHeader(key, value);
+        }
+    }
+
     // A download or redirect can commit before the filter reapplies its fixed headers.
     private boolean hasFixedRobotsHeader(String key) {
         return ResponseDefaultsFilter.isRobotsHeader(key) && containsHeader(key);

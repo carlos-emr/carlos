@@ -713,8 +713,11 @@ class TestCrawlerPolicy(unittest.TestCase):
         server = https_server()
         for block in [server, *blocks(server)]:
             # A local add_header stops nginx inheriting the server's headers.
-            if block is server or directives(block, "add_header"):
-                self.assertEqual(includes(block).count("/etc/nginx/snippets/carlos-emr-headers.conf"), 1)
+            local = directives(block, "add_header")
+            copies = includes(block).count("/etc/nginx/snippets/carlos-emr-headers.conf")
+            if block is server or local or copies:
+                self.assertEqual(copies, 1)
+                self.assertFalse(any(args[0].lower() == "x-robots-tag" for args in local))
         # A nested location such as CDS download inherits proxy_hide_header from its parent.
         for name, _, block in server:
             if name == "location" and directives(block, "proxy_pass"):

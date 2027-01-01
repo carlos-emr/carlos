@@ -62,6 +62,17 @@ class ResponseDefaultsFilterUnitTest {
             assertThat(http.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
             http.setHeader("x-robots-tag", "index");
             http.addHeader("X-ROBOTS-TAG", "follow");
+            http.setIntHeader("X-Robots-Tag", 1);
+            http.addIntHeader("x-robots-tag", 2);
+            http.setDateHeader("X-ROBOTS-TAG", 0L);
+            http.addDateHeader("X-Robots-Tag", 1000L);
+            http.setIntHeader("X-Count", 2);
+            http.addIntHeader("X-Count", 3);
+            http.setDateHeader("Expires", 0L);
+            http.addDateHeader("Expires", 1000L);
+            assertThat(http.getHeaders("X-Count")).containsExactly("2", "3");
+            assertThat(http.getHeaders("Expires")).containsExactly(
+                    "Thu, 01 Jan 1970 00:00:00 GMT", "Thu, 01 Jan 1970 00:00:01 GMT");
             http.sendRedirect(context + "/login.jsp");
         });
 
