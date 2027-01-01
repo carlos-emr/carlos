@@ -111,6 +111,8 @@ APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES = {
 }
 
 JDBC_REQUIRED_CASES = {
+    "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[1]",
+    "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[2]",
     "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
     "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
     "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
@@ -555,8 +557,18 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
             'shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain',
             'shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow',
         }
+        self.assert_ontario_flyway_cases(family, names)
+
+    def test_inpatient_form_requires_every_case_on_the_ontario_flyway_schema(self):
+        self.assert_ontario_flyway_cases('BillingOnFormInpatientMariaDbIntegrationTest', {
+            'shouldUseGeneralPractice_whenOntarioSeedHasNoInpatientForm',
+            'shouldUseGeneralPractice_whenInpatientShortcutsAreDisabled',
+            'shouldUseClinicLayoutOnlyForInpatientVisits_whenInpatientShortcutsAreActive',
+        })
+
+    def assert_ontario_flyway_cases(self, family, names):
         root = Path(__file__).resolve().parents[2]
-        source = (root / 'src/test/java/io/github/carlos_emr/carlos/commn/dao' / f'{family}.java').read_text()
+        source = (root / 'src/test/java' / (MODULE.BOUND_FAMILIES[family].replace('.', '/') + '.java')).read_text()
         self.assertEqual(set(re.findall(r'@Test\s+void (\w+)\(', source)), names)
         plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
         checks = {check['id']: check for check in plan['checks']}
