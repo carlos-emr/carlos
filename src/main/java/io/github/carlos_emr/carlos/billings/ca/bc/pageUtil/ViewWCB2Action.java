@@ -86,12 +86,15 @@ public class ViewWCB2Action extends ActionSupport {
         try {
             patient = Integer.parseInt(demoNo);
             int source = Integer.parseInt(formId);
-            if (!Integer.toString(patient).equals(demoNo) || !Integer.toString(source).equals(formId)) {
+            if (patient <= 0 || source < 0 || !Integer.toString(patient).equals(demoNo) || !Integer.toString(source).equals(formId)) {
                 throw new IllegalArgumentException("Expected canonical WCB identifiers");
             }
         } catch (RuntimeException failed) {
             LegacyFormRefusal.reject(request, response, failed);
             return NONE;
+        }
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", patient)) {
+            throw new SecurityException("missing required sec object (_billing)");
         }
         // formwcb.jsp reads its fields from this bean (request attribute "WCBForm"); nothing set it since the
         // page left Struts 1, so every open of the page failed on a null bean (#4864).

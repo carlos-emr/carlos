@@ -221,8 +221,8 @@ public final class BcBillStaging {
     /** Compare the editor with the copy read by Continue, then compare that copy under the store lock. */
     static boolean saveEditor(HttpServletRequest request, BillingSessionBean bill) {
         String posted = request.getParameter(REVISION_PARAMETER);
-        // Pages opened before this change carry only a key.
-        return (posted == null || posted.equals(revision(request))) && saveCurrent(request, bill);
+        // A key alone cannot establish which version the user saw. Reopen pre-deployment pages.
+        return revision(request).equals(posted) && saveCurrent(request, bill);
     }
 
     /** A validation return must not overwrite edits made since Continue stored its copy either. */

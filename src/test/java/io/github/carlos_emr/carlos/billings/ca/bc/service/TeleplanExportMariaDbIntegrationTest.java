@@ -464,7 +464,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
                     org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
             when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
-                    org.mockito.ArgumentMatchers.eq("r"),org.mockito.ArgumentMatchers.eq(985560))).thenReturn(true);
+                    org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.eq(985560))).thenReturn(true);
             org.springframework.test.util.ReflectionTestUtils.setField(action,"securityInfoManager",security);
             // A browser submits empty text controls too; leave none of the form's String
             // fields null merely because this integration fixture binds without a browser.

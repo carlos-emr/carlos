@@ -82,6 +82,8 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
     void wire() {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("w"),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         lenient().doAnswer(call -> {
             WCB report = call.getArgument(0);

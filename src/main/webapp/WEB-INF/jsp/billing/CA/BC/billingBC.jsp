@@ -153,67 +153,15 @@
         targetProvider = "none";
     }
 
-    /* Billing settings:
-     * 1. load the selected users preferences (targetProvider)
-     * 2. if no selected user load the logged-in users preferences
-     * 3. load system default preferences if no selected user and logged in user has no preferences (system default)
-     */
-
-
-    /* sort out which Billing form to use based on global and providers settings.
-     * 1. Default value set in the properties file
-     */
-    String defaultBillingForm = CarlosProperties.getInstance().getProperty("default_view");
-    if (defaultBillingForm != null) {
-        defaultBillingForm = defaultBillingForm.trim();
+    String configuredBillingForm;
+    if (request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF) != null) {
+        // This is the draft's original, resolved fee sheet even after a preference change.
+        configuredBillingForm = bean.getBillForm();
+    } else {
+        configuredBillingForm = BillingBCSetup2Action.configuredForm(propertyDao, targetProvider);
+        String selectedForm = "none".equals(targetProvider) ? bean.getBillForm() : configuredBillingForm;
+        bean.setBillForm(billform.resolveBillingForm(selectedForm));
     }
-
-    // 2. Default value set in Billing Settings
-    List<Property> defaultBillingFormPropertyList = propertyDao.findGlobalByName(Property.PROPERTY_KEY.default_billing_form.name());
-    if (defaultBillingFormPropertyList != null && !defaultBillingFormPropertyList.isEmpty()) {
-        Property defaultBillingFormProperty = defaultBillingFormPropertyList.get(0);
-        String billingForm = null;
-        if (defaultBillingFormProperty != null) {
-            billingForm = defaultBillingFormProperty.getValue();
-        }
-        if (billingForm != null && !billingForm.isEmpty()
-                && !Property.PROPERTY_VALUE.clinicdefault.name().equalsIgnoreCase(billingForm)) {
-            defaultBillingForm = billingForm;
-        }
-    }
-
-    // 3. individual providers billing preferences.
-    List<Property> userSetDefaultBillingFormPropertyList = propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_form, targetProvider);
-    if (userSetDefaultBillingFormPropertyList != null && !userSetDefaultBillingFormPropertyList.isEmpty()) {
-        Property userSetDefaultBillingFormProperty = userSetDefaultBillingFormPropertyList.get(0);
-        String userSetBillingForm = null;
-        if (userSetDefaultBillingFormProperty != null) {
-            userSetBillingForm = userSetDefaultBillingFormProperty.getValue();
-        }
-        if (userSetBillingForm != null && !userSetBillingForm.isEmpty()
-                && !Property.PROPERTY_VALUE.clinicdefault.name().equalsIgnoreCase(userSetBillingForm.trim())) {
-            // override the billingform preset/default in session with the providers preference.
-            defaultBillingForm = userSetBillingForm;
-        }
-    }
-
-    // The configured default, before step 4 can replace it with the bill's own form (read by 3.a below).
-    String configuredBillingForm = defaultBillingForm;
-
-    // 4. logged in user is overriding billing form preference during billing process.
-    /* horrible hack. Do not repeat.
-     * If the targetProvider is set to "none" then this indicates that the
-     * Billing sheet selection has been overridden from the billing form.
-     * The strange part is that the billing form selection has already been
-     * set into the "bean" object before reaching this point.
-     * Normally not a big deal - but - in this case the billing sheet is loaded
-     * into the billing interface dynamically.
-     */
-    if ("none".equals(targetProvider)) {
-        defaultBillingForm = bean.getBillForm();
-    }
-
-    bean.setBillForm(billform.resolveBillingForm(defaultBillingForm));
 
     // 3.a. in some situations if the default billing form is set as Private it may be possible
     // to set the Billing Type to private as well

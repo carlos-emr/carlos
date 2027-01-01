@@ -136,6 +136,9 @@ public class WCBAction22Action extends ActionSupport {
         final Operation operation;
         final String handoff;
         try (var claim = attempt.claim()) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", patient)) {
+                throw new SecurityException("missing required sec object (_billing)");
+            }
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
             operation = operation();

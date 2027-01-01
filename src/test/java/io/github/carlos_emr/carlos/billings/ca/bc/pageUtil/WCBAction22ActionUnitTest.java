@@ -86,6 +86,8 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     void wire() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("w"),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("r"), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         lenient().doAnswer(call -> {
@@ -261,6 +263,14 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(postedForm().execute()).isEqualTo("submissionRefused");
         assertThat(request.getAttribute("WCBFormId")).isNull();
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+    }
+
+    @Test
+    void shouldNotSave_whenPatientWriteAccessWasRevokedAfterOpening() {
+        request.setMethod("POST");
+        when(security.hasPrivilege(any(), eq("_billing"), eq("w"), eq(42))).thenReturn(false);
+        assertThatThrownBy(postedForm()::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(billingmasterDao);
     }
 
     @Test

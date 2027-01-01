@@ -120,6 +120,10 @@ public class BillingCreateBilling2Action extends ActionSupport {
             return NONE;
         }
         Demographic demo = new DemographicData().getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
+        if (request.getParameter("WCBid") != null
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demo.getDemographicNo().intValue())) {
+            throw new SecurityException("missing required sec object (_billing)");
+        }
         this.patientDX = vldt.getPatientDxCodes(demo.getDemographicNo().toString());
         ArrayList<BillingItem> billItem;
         String codeWithoutPrice = null;

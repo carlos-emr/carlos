@@ -96,6 +96,10 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         patient.setLastName("FAKE-Canonical"); patient.setFirstName("Patient");
         when(patients.getDemographic(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(patient);
         properties = createAndRegisterMock(PropertyDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
+        var forms = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao.class);
+        org.mockito.Mockito.lenient().when(forms.getAllServiceTypes()).thenReturn(List.of(
+                new Object[] {"General", "GP"}, new Object[] {"Emergency", "ER"}));
         security = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -337,6 +341,45 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheClinicSheet_whenTheProviderHasNoOverride() {
+        Property clinic = new Property();
+        clinic.setValue("GP");
+        var key = Property.PROPERTY_KEY.default_billing_form;
+        when(properties.findGlobalByName(key.name())).thenReturn(List.of(clinic));
+        Property value = new Property();
+        when(properties.findByNameAndProvider(key, "222")).thenReturn(null, java.util.Collections.singletonList(null),
+                List.of(value), List.of(value));
+        for (String setting : new String[]{"", "", "", "clinicdefault"}) {
+            value.setValue(setting);
+            assertThat(BillingBCSetup2Action.configuredForm(properties, "222")).isEqualTo("GP");
+        }
+    }
+
+    @Test
+    void shouldNotEraseNewerEdits_whenACopyClearsOldMessages() throws Exception {
+        String key = openBill("101", "11");
+        var bill = (BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE);
+        bill.holdRefusal(List.of("FAKE"), List.of("required"));
+        BcBillStaging.save(request, bill);
+        var newer = request;
+        request = new MockHttpServletRequest() {
+            @Override
+            public void setAttribute(String name, Object value) {
+                super.setAttribute(name, value);
+                if ("WCBFormNeeds".equals(name)) {
+                    bill.setBillingProvider("333");
+                    BcBillStaging.save(newer, bill);
+                }
+            }
+        };
+        request.setSession(session);
+        request.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(BcBillStaging.resume(request).getBillingProvider()).isEqualTo("333");
+    }
+
+    @Test
     void shouldStageJustOneDraft_whenSaveAndBillForwardsOverlap() throws Exception {
         var opening = new CountDownLatch(1);
         var replayReadGuard = new CountDownLatch(1);
@@ -371,9 +414,9 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         var repeat = new MockHttpServletRequest();
         repeat.setSession(shared);
         try (var pool = Executors.newSingleThreadExecutor()) {
-            var opened = pool.submit(() -> BillingBCSetup2Action.openReportBill(first, token, 7, new BillingSessionBean()));
+            var opened = pool.submit(() -> BillingBCSetup2Action.openReportBill(first, token, 7, BillingSessionBean::new));
             assertThat(opening.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(BillingBCSetup2Action.openReportBill(repeat, token, 7, new BillingSessionBean())).isTrue();
+            assertThat(BillingBCSetup2Action.openReportBill(repeat, token, 7, BillingSessionBean::new)).isTrue();
             assertThat(opened.get()).isTrue();
             assertThat(repeat.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNotNull()
                     .isEqualTo(first.getAttribute(BcBillStaging.KEY_ATTRIBUTE));
@@ -420,6 +463,9 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("providerview", "111");
         Property preferred = new Property();
         preferred.setValue("222");
+        Property sheet = new Property();
+        sheet.setValue("ER");
+        when(properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_form, "222")).thenReturn(List.of(sheet));
         when(properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, "999998"))
                 .thenReturn(List.of(preferred));
         assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
@@ -428,10 +474,12 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         forwardReport(token);
         request.setParameter("billKey", "unrelated");
         preferred.setValue("333");
+        sheet.setValue("GP");
         assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNotNull().isEqualTo(key);
         assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getProviderView()).isEqualTo("111");
         assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getBillingProvider()).isEqualTo("222");
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getBillForm()).isEqualTo("ER");
         BcBillStaging.finish(request);
 
         forwardReport(token);

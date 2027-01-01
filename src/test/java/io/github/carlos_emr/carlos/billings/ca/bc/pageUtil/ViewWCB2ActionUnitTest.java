@@ -78,6 +78,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
+    private SecurityInfoManager security;
     private MockedStatic<ServletActionContext> servlet;
     private DemographicManager demographics;
     private BillingmasterDAO billingmasterDao;
@@ -96,8 +97,9 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
 
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), any())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq(42))).thenReturn(true);
         demographics = createAndRegisterMock(DemographicManager.class);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         // The new-form branch asks BillingFormData for the Side list (empty here).
@@ -149,7 +151,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"042,0", "42,07", "42,invalid", "invalid,0"})
+    @CsvSource({"0,0", "42,-1", "042,0", "42,07", "42,invalid", "invalid,0"})
     void shouldRejectInvalidIdentifiers_beforeLoadingAForm(String patientNumber, String formId) {
         prepareRequest(formId);
         request.setParameter("demographic_no", patientNumber);
@@ -158,6 +160,14 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.isCommitted()).isTrue();
         assertThat(request.getAttribute("WCBForm")).isNull();
         verifyNoInteractions(demographics, billingmasterDao, providerDao);
+    }
+
+    @Test
+    void shouldNotLoadTheSavedReport_whenThePatientDeniesBillingAccess() {
+        prepareRequest("2147483647");
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq(42))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(new ViewWCB2Action()::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(billingmasterDao);
     }
 
     @Test

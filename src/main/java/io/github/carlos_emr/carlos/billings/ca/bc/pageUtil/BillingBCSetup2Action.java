@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import jakarta.servlet.ServletException;
@@ -35,6 +36,8 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -170,9 +173,13 @@ public final class BillingBCSetup2Action extends ActionSupport {
 
             if (request.getAttribute(WCB_HANDOFF) instanceof String token) {
                 int report = (Integer) request.getAttribute("WCBFormId");
-                bean.setBillingProvider(defaultProvider(SpringUtils.getBean(PropertyDao.class),
-                        loggedInInfo.getLoggedInProviderNo(), request.getParameter("xml_provider")));
-                if (!openReportBill(request, token, report, bean)) {
+                if (!openReportBill(request, token, report, () -> {
+                    PropertyDao properties = SpringUtils.getBean(PropertyDao.class);
+                    String provider = defaultProvider(properties, loggedInInfo.getLoggedInProviderNo(), request.getParameter("xml_provider"));
+                    bean.setBillingProvider(provider);
+                    bean.setBillForm(new BillingFormData().resolveBillingForm(configuredForm(properties, provider)));
+                    return bean;
+                })) {
                     return WCBAction22Action.showSavedReport(request, response, Integer.parseInt(demoNo), report);
                 }
             } else if (RequestNegotiation.isAjax(request)) {
@@ -211,7 +218,10 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 BillingSaveBilling2Action.rejectExpiredBillingSession(request, response);
                 return NONE;
             }
-            showHeldRefusal(request, resumed);
+            if (!showHeldRefusal(request, resumed)) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
         }
         return SUCCESS;
     }
@@ -227,13 +237,28 @@ public final class BillingBCSetup2Action extends ActionSupport {
         return provider;
     }
 
+    /** The provider's preferred sheet, falling back to clinic settings and then default_view. */
+    public static String configuredForm(PropertyDao properties, String provider) {
+        var key = Property.PROPERTY_KEY.default_billing_form;
+        String system = org.apache.commons.lang3.StringUtils.trim(CarlosProperties.getInstance().getProperty("default_view"));
+        String clinic = preferredForm(properties.findGlobalByName(key.name()), system);
+        return preferredForm(properties.findByNameAndProvider(key, provider), clinic);
+    }
+
+    private static String preferredForm(List<Property> choices, String fallback) {
+        if (choices == null || choices.isEmpty() || choices.getFirst() == null) return fallback;
+        String value = choices.getFirst().getValue();
+        return org.apache.commons.lang3.StringUtils.isBlank(value) || "clinicdefault".equalsIgnoreCase(value.trim())
+                ? fallback : value;
+    }
+
     /** Only the first forward opens a bill. Never replace a closed, evicted or subsequently edited draft. */
-    static boolean openReportBill(HttpServletRequest request, String token, int report, BillingSessionBean bean) {
+    static boolean openReportBill(HttpServletRequest request, String token, int report, Supplier<BillingSessionBean> draft) {
         var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.WCB_BILL_OPEN,
                 Integer.toString(report), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.PROCEED) {
             try (var claim = attempt.claim()) {
-                claim.saved(BcBillStaging.open(request, bean));
+                claim.saved(BcBillStaging.open(request, draft.get()));
                 return true;
             }
         }
@@ -265,17 +290,17 @@ public final class BillingBCSetup2Action extends ActionSupport {
      * item 10, finding 432). They are shown on this render and cleared, so a reload or a later Go
      * Back does not show them again.
      */
-    private void showHeldRefusal(HttpServletRequest request, BillingSessionBean bill) {
+    private boolean showHeldRefusal(HttpServletRequest request, BillingSessionBean bill) {
         List<String> messages = bill.takeRefusalMessages();
         List<String> wcbFormNeeds = bill.takeWcbFormNeeds();
         if (messages.isEmpty() && wcbFormNeeds.isEmpty()) {
-            return;
+            return true;
         }
         messages.forEach(this::addActionError);
         if (!wcbFormNeeds.isEmpty()) {
             request.setAttribute("WCBFormNeeds", wcbFormNeeds);
         }
-        BcBillStaging.save(request, bill);
+        return BcBillStaging.saveCurrent(request, bill);
     }
 
     private void fillBean(HttpServletRequest request, BillingSessionBean bean) {
