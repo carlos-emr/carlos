@@ -1148,4 +1148,86 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         verify(transactions).rollback(transaction);
         assertThat(billingHistoryConstruction.constructed()).isEmpty();
     }
+
+    @ParameterizedTest(name = "{0} with invalid form")
+    @ValueSource(strings = {SAVE, SETTLE})
+    void shouldRefuseBeforeValidation_whenRightIsMissingAndFormIsInvalid(String address) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(false);
+        correction(address);
+        field("id", "41x");
+        field("w_rphysician", "Y");
+        field("w_duration", "");
+
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(transactions, mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao,
+                mockDemographicManager);
+    }
+
+    @Test
+    void shouldCheckFormValidity_beforeDependentAnswers() throws Exception {
+        correction(SAVE);
+        field("id", "41x");
+        field("w_rphysician", "Y");
+        field("w_duration", "");
+        field("w_rehab", "Y");
+        field("w_rehabtype", "");
+
+        send();
+
+        assertRefusedBeforeAnyWrite("check");
+    }
+
+    @Test
+    void shouldAskForDurationFirst_whenBothDependentAnswersAreMissing() throws Exception {
+        correction(SAVE);
+        field("w_rphysician", "Y");
+        field("w_duration", "");
+        field("w_rehab", "Y");
+        field("w_rehabtype", "");
+
+        send();
+
+        assertRefusedBeforeAnyWrite("duration");
+    }
+
+    @Test
+    void shouldSave_whenBothDependentAnswersAreProvided() throws Exception {
+        correction(SAVE);
+        field("w_rphysician", "Y");
+        field("w_duration", "2");
+        field("w_rehab", "Y");
+        field("w_rehabtype", "C");
+
+        Wcb saved = saveInvoiceClaim();
+
+        assertThat(saved.getDuration()).isEqualTo(2);
+        assertThat(saved.getRehabType()).isEqualTo("C");
+    }
+
+    @Test
+    void shouldRejectAdjustment_whenDebitSignMakesItExceedColumnWidth() throws Exception {
+        correction(SAVE);
+        field("adjAmount", "9999999.99");
+        field("adjType", "1");
+
+        send();
+
+        assertRefusedBeforeAnyWrite("check");
+    }
+
+    @Test
+    void shouldAcceptAdjustment_whenCreditFitsTenCharacterColumnWidth() throws Exception {
+        correction(SAVE);
+        field("adjAmount", "9999999.99");
+        field("adjType", "0");
+
+        send();
+
+        assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
+                verify(history).createBillingHistoryArchive("41", 9999999.99, MSPReconcile.PAYTYPE_IA));
+        verify(transactions).commit(transaction);
+        assertThat(response.getStatus()).isEqualTo(302);
+    }
 }

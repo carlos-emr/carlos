@@ -91,9 +91,9 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
     /** The three texts of a type, each with its name on the page and in the form. */
     private enum TextField {
-        DESCRIPTION("The type description ", "typeDesc", MeasurementType::getTypeDescription),
-        DISPLAY_NAME("The display name ", "typeDisplayName", MeasurementType::getTypeDisplayName),
-        MEASURING_INSTRUCTION("The measuring instruction ", "measuringInstrc", MeasurementType::getMeasuringInstruction);
+        DESCRIPTION("Type Description", "typeDesc", MeasurementType::getTypeDescription),
+        DISPLAY_NAME("Display Name", "typeDisplayName", MeasurementType::getTypeDisplayName),
+        MEASURING_INSTRUCTION("Measuring Instruction", "measuringInstrc", MeasurementType::getMeasuringInstruction);
 
         private final String label;
         private final String field;
@@ -357,7 +357,8 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
         add();
 
         // Only the length: every character is one that the form accepts.
-        assertThat(errors()).isEqualTo(List.of(tooLong(field.label + value, COLUMN_WIDTH)));
+        assertThat(errors()).isEqualTo(List.of(tooLong(field.label, COLUMN_WIDTH)));
+        assertThat(errors().toString()).doesNotContain(value);
         assertNothingWritten();
     }
 
@@ -370,22 +371,21 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
         add();
 
-        assertThat(errors()).isEqualTo(List.of(tooLong(TextField.DESCRIPTION.label + value, COLUMN_WIDTH),
-                tooLong(TextField.DISPLAY_NAME.label + value, COLUMN_WIDTH),
-                tooLong(TextField.MEASURING_INSTRUCTION.label + value, COLUMN_WIDTH)));
+        assertThat(errors()).isEqualTo(List.of(tooLong(TextField.DESCRIPTION.label, COLUMN_WIDTH),
+                tooLong(TextField.DISPLAY_NAME.label, COLUMN_WIDTH),
+                tooLong(TextField.MEASURING_INSTRUCTION.label, COLUMN_WIDTH)));
         assertNothingWritten();
     }
 
     @Test
-    void shouldKeepTheSubmittedTextAsTyped_whenReportingAnOverlongField() throws Exception {
+    void shouldNotEchoRawValue_whenATextFieldContainsInvalidCharacters() throws Exception {
         String value = "<b>" + permittedText(COLUMN_WIDTH - 2);
         form.put("typeDesc", value);
 
         add();
 
-        // The page encodes each error, so the submitted text must not arrive encoded already.
-        assertThat(errors()).isEqualTo(List.of(TextField.DESCRIPTION.label + value + " is invalid",
-                tooLong(TextField.DESCRIPTION.label + value, COLUMN_WIDTH)));
+        assertThat(errors()).isEqualTo(List.of("Type Description is invalid"));
+        assertThat(errors().toString()).doesNotContain("<b>").doesNotContain(value);
         assertNothingWritten();
     }
 
@@ -397,7 +397,7 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
         add();
 
-        assertThat(errors()).isEqualTo(List.of(tooLong(TextField.DISPLAY_NAME.label + value, COLUMN_WIDTH)));
+        assertThat(errors()).isEqualTo(List.of(tooLong(TextField.DISPLAY_NAME.label, COLUMN_WIDTH)));
         assertNothingWritten();
     }
 
@@ -411,9 +411,32 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
         add();
 
-        assertThat(errors()).isEqualTo(List.of("The type " + code + " is invalid", tooLong("The type " + code, 50),
-                "The type description Description! is invalid", "The display name Display name! is invalid",
-                "The measuring instruction Instruction! is invalid"));
+        assertThat(errors()).isEqualTo(List.of("Type is invalid", "Type Description is invalid",
+                "Display Name is invalid", "Measuring Instruction is invalid"));
+        assertThat(errors().toString()).doesNotContain(code, "Description!", "Display name!", "Instruction!");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldAcceptCode_whenTrimmedCodeFillsItsColumn() throws Exception {
+        String code = "a".repeat(50);
+        form.put("type", "  " + code + "  ");
+
+        add();
+
+        assertThat(errors()).isEmpty();
+        assertThat(stored().getType()).isEqualTo(code.toUpperCase(Locale.ROOT));
+    }
+
+    @Test
+    void shouldReportCodeWithoutEchoing_whenTrimmedCodeExceedsItsColumn() throws Exception {
+        String code = "a".repeat(51);
+        form.put("type", "  " + code + "  ");
+
+        add();
+
+        assertThat(errors()).isEqualTo(List.of(tooLong("Type", 50)));
+        assertThat(errors().toString()).doesNotContain(code);
         assertNothingWritten();
     }
 
@@ -426,20 +449,20 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
         add();
 
-        assertThat(errors()).isEqualTo(List.of("The type description is required", "The display name is required"));
+        assertThat(errors()).isEqualTo(List.of("Type Description is required", "Display Name is required"));
         assertNothingWritten();
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" \t "})
-    void shouldAskForTheCodeOnly_whenItIsMissing(String value) throws Exception {
+    void shouldReportRequiredFieldsWithoutWriting_whenCodeAndDescriptionAreMissing(String value) throws Exception {
         form.put("type", value);
         form.put("typeDesc", null);
 
         add();
 
-        assertThat(errors()).isEqualTo(List.of("Measurement type is required is invalid"));
+        assertThat(errors()).isEqualTo(List.of("Type is required", "Type Description is required"));
         verifyNoInteractions(types, inCharts);
     }
 
@@ -463,7 +486,7 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
         add();
 
-        assertThat(errors()).isEqualTo(List.of("The validation is required"));
+        assertThat(errors()).isEqualTo(List.of("Validation is required"));
         assertNothingWritten();
     }
 
@@ -474,8 +497,20 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
         add();
 
-        assertThat(errors()).isEqualTo(List.of("The validation " + value + " is invalid",
-                tooLong("The validation " + value, 100)));
+        assertThat(errors()).isEqualTo(List.of("Validation is invalid"));
+        assertThat(errors().toString()).doesNotContain(value);
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldReportTheRuleWithoutEchoing_whenItExceedsItsColumn() throws Exception {
+        String value = "1".repeat(101);
+        form.put("validation", value);
+
+        add();
+
+        assertThat(errors()).isEqualTo(List.of(tooLong("Validation", 100)));
+        assertThat(errors().toString()).doesNotContain(value);
         assertNothingWritten();
     }
 
@@ -515,8 +550,8 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreNothing_whenNoTypeHasTheDisplayName() throws Exception {
         addInstruction();
 
-        assertThat(errors()).isEqualTo(List.of(
-                "The display name Synthetic display name (no matching measurement type found) is invalid"));
+        assertThat(errors()).isEqualTo(List.of("Display Name is invalid"));
+        assertThat(errors().toString()).doesNotContain("Synthetic display name");
         assertNothingWritten();
     }
 
@@ -533,13 +568,27 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @NullAndEmptySource
-    void shouldAskForBoth_whenTheNameOrTheInstructionIsMissing(String value) throws Exception {
+    void shouldAskForEachMissingField_whenTheNameOrTheInstructionIsMissing(String value) throws Exception {
+        Map<String, String> expected = Map.of(
+                "typeDisplayName", "Display Name is required",
+                "measuringInstrc", "Measuring Instruction is required");
         for (String field : List.of("typeDisplayName", "measuringInstrc")) {
             String typed = form.put(field, value);
             addInstruction();
-            assertThat(errors()).isEqualTo(List.of("Display name and measuring instruction are required is invalid"));
+            assertThat(errors()).isEqualTo(List.of(expected.get(field)));
             form.put(field, typed);
         }
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldAskForBothFields_whenTheNameAndTheInstructionAreEmpty() throws Exception {
+        form.put("typeDisplayName", "");
+        form.put("measuringInstrc", "");
+
+        addInstruction();
+
+        assertThat(errors()).isEqualTo(List.of("Display Name is required", "Measuring Instruction is required"));
         assertNothingWritten();
     }
 
@@ -550,8 +599,20 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
         addInstruction();
 
-        assertThat(errors()).isEqualTo(List.of(TextField.MEASURING_INSTRUCTION.label + value + " is invalid",
-                tooLong(TextField.MEASURING_INSTRUCTION.label + value, COLUMN_WIDTH)));
+        assertThat(errors()).isEqualTo(List.of("Measuring Instruction is invalid"));
+        assertThat(errors().toString()).doesNotContain(value);
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldReportInstructionWithoutEchoing_whenItExceedsItsColumn() throws Exception {
+        String value = permittedText(COLUMN_WIDTH + 1);
+        form.put("measuringInstrc", value);
+
+        addInstruction();
+
+        assertThat(errors()).isEqualTo(List.of(tooLong("Measuring Instruction", COLUMN_WIDTH)));
+        assertThat(errors().toString()).doesNotContain(value);
         assertNothingWritten();
     }
 

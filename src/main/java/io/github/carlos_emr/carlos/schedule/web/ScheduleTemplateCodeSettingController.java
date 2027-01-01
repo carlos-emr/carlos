@@ -22,15 +22,18 @@
 package io.github.carlos_emr.carlos.schedule.web;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateCodeService;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import java.io.IOException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,16 +69,18 @@ public class ScheduleTemplateCodeSettingController {
 
     /** Changes the code with this letter, or adds it. */
     @PostMapping("/schedule/TemplateCodeSettingSave")
-    public String save(@ModelAttribute ScheduleTemplateCodeForm form, HttpServletResponse response, Model model)
-            throws IOException {
-        if (!isLetter(form.code()) || form.bookinglimit() == null || form.bookinglimit() < 0) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return null;
-        }
-        if (!ScheduleTemplateCodeColour.validColour(form.color())) {
-            // A mistyped colour is an ordinary form error: the page comes again with the hint.
+    public String save(@Valid @ModelAttribute ScheduleTemplateCodeForm form, BindingResult problems,
+                       PageMessages messages, HttpServletResponse response, Model model) {
+        if (problems.hasErrors()) {
+            // Preserve the page, hints, and validation order instead of sending a bare 400 error.
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            model.addAttribute("colourRefused", true);
+            messages.addErrors(problems);
+            if (!problems.hasFieldErrors("code") && !problems.hasFieldErrors("bookinglimit")
+                    && problems.hasFieldErrors("color")) {
+                model.addAttribute("colourRefused", true);
+            }
+            model.addAttribute("scheduleTemplateCodeForm", form);
+            model.addAttribute("saveRefused", true);
             return page(null, model);
         }
         changes.save(form.code().charAt(0), form, ScheduleTemplateCodeColour.normalizedColour(form.color()));

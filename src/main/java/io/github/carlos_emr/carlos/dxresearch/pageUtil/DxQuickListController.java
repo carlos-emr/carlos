@@ -31,7 +31,8 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import java.util.List;
 
-import org.apache.commons.lang3.EnumUtils;
+import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -44,7 +45,6 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService;
@@ -87,25 +87,20 @@ public class DxQuickListController {
     /** Adds the codes that were typed. One that does not exist gets a message, and the others are added all the same. */
     @PostMapping("/oscarResearch/oscarDxResearch/dxResearchAddQuickListItems")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String addItems(@ModelAttribute DxQuickListItemsForm form, LoggedInInfo user, PageMessages messages) {
-        requireName(form.quickListName());
-        if (!EnumUtils.isValidEnum(AbstractCodeSystemDao.codingSystem.class, form.selectedCodingSystem())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
+    public String addItems(@Valid @ModelAttribute DxQuickListItemsForm form, LoggedInInfo user, PageMessages messages) {
         quickLists.add(user, form.quickListName(), form.items())
                 .forEach(unknown -> messages.addError("errors.codeNotFound", unknown.code(), unknown.codingSystem()));
         return SHOW_ITEMS;
     }
 
-    /** @param quickListItems the marked lines, each a {@link CodedDiagnosis}; {@code null} if none is marked */
+    /** Removes the marked lines from the quick list, or shows the list unchanged when none is marked. */
     @PostMapping("/oscarResearch/oscarDxResearch/dxResearchRemoveQuickListItems")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String removeItems(@RequestParam String quickListName,
-            @RequestParam(required = false) List<String> quickListItems) {
-        requireName(quickListName);
-        if (quickListItems != null) {
-            quickLists.remove(quickListName, CodedDiagnosis.checked(quickListItems).stream()
-                    .map(marked -> new Item(marked.codingSystem(), marked.code())).toList());
+    public String removeItems(@Valid @ModelAttribute DxQuickListRemoveForm form) {
+        List<CodedDiagnosis> marked = form.getItems();
+        if (!marked.isEmpty()) {
+            quickLists.remove(form.quickListName(),
+                    marked.stream().map(entry -> new Item(entry.codingSystem(), entry.code())).toList());
         }
         return SHOW_ITEMS;
     }

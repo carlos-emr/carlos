@@ -30,8 +30,10 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 /**
  * One more measuring instruction for a type of measurements.
@@ -39,15 +41,18 @@ import org.apache.commons.lang3.StringUtils;
  * @param typeDisplayName the name of the type
  * @param validation      the number of the rule that the values are checked with
  */
-public record MeasuringInstructionForm(String typeDisplayName, String measuringInstrc, String validation) {
+public record MeasuringInstructionForm(
+        @Label("encounter.oscarMeasurements.Measurements.headingDisplayName")
+        @NotEmpty(message = "errors.required")
+        String typeDisplayName,
 
-    private static final int LONGEST_INSTRUCTION = 255;
+        @Label("encounter.oscarMeasurements.Measurements.headingMeasuringInstrc")
+        @NotEmpty(message = "errors.required")
+        @Pattern(regexp = MeasurementText.ACCEPTED_PATTERN, message = "errors.invalid")
+        @Size(max = MeasuringInstructionForm.LONGEST_INSTRUCTION, message = "errors.maxlength")
+        String measuringInstrc,
 
-    void check(PageMessages messages) {
-        if (StringUtils.isAnyEmpty(typeDisplayName, measuringInstrc)) {
-            messages.addError("errors.invalid", "Display name and measuring instruction are required");
-        } else {
-            MeasurementText.check(messages, "The measuring instruction", measuringInstrc, LONGEST_INSTRUCTION);
-        }
-    }
+        String validation) {
+
+    static final int LONGEST_INSTRUCTION = 255;
 }

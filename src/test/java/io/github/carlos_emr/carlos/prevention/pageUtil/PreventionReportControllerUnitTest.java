@@ -6,7 +6,15 @@
  */
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Hashtable;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -23,6 +31,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -33,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 
@@ -247,5 +259,106 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> DeclaredRights.check(action, "show", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_report");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-date", "2026-13-01", "2026-02-30", "2026-02-29", "0000-01-01", "-0001-01-01",
+            "2026-11-01 extra"})
+    void shouldNormalizeInvalidAsOfDateToToday_whenAsOfDateIsMalformed(String typed) throws Exception {
+        request.addParameter("patientSet", "1");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", typed);
+        Hashtable<String, Object> ran = new Hashtable<>();
+        ran.put("returnReport", new ArrayList<PreventionReportDisplay>());
+        AtomicReference<Date> asOfSeen = new AtomicReference<>();
+        PreventionReport report = (user, rows, asOf) -> {
+            asOfSeen.set(asOf);
+            return ran;
+        };
+        LocalDate before = LocalDate.now(ZoneId.systemDefault());
+
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            assertThat(show()).isEqualTo(PAGE);
+        }
+
+        LocalDateTime asOf = LocalDateTime.ofInstant(asOfSeen.get().toInstant(), ZoneId.systemDefault());
+        assertThat(asOf.toLocalTime()).isEqualTo(LocalTime.MIDNIGHT);
+        assertThat(asOf.toLocalDate()).isBetween(before, LocalDate.now(ZoneId.systemDefault()));
+        assertThat(request.getAttribute("asDate")).isEqualTo(asOfSeen.get());
+        ArgumentCaptor<RptDemographicReport2Form> queryCaptor = ArgumentCaptor.forClass(RptDemographicReport2Form.class);
+        verify(patients).rows(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().getAsofDate()).isEqualTo(asOf.toLocalDate().toString());
+    }
+
+    @Test
+    void shouldAcceptLeapDay_whenAsOfDateIs2024LeapDay() throws Exception {
+        request.addParameter("patientSet", "1");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", "2024-02-29");
+        Hashtable<String, Object> ran = new Hashtable<>();
+        ran.put("returnReport", new ArrayList<PreventionReportDisplay>());
+        AtomicReference<Date> asOfSeen = new AtomicReference<>();
+        PreventionReport report = (user, rows, asOf) -> {
+            asOfSeen.set(asOf);
+            return ran;
+        };
+
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            assertThat(show()).isEqualTo(PAGE);
+        }
+
+        LocalDateTime asOf = LocalDateTime.ofInstant(asOfSeen.get().toInstant(), ZoneId.systemDefault());
+        assertThat(asOf).isEqualTo(LocalDateTime.of(2024, 2, 29, 0, 0));
+        ArgumentCaptor<RptDemographicReport2Form> queryCaptor = ArgumentCaptor.forClass(RptDemographicReport2Form.class);
+        verify(patients).rows(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().getAsofDate()).isEqualTo("2024-02-29");
+    }
+
+    @Test
+    void shouldPassNormalizedAsOfDate_whenAsOfDateHasSurroundingWhitespace() throws Exception {
+        request.addParameter("patientSet", "1");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", " 2026-11-01 ");
+        Hashtable<String, Object> ran = new Hashtable<>();
+        ran.put("returnReport", new ArrayList<PreventionReportDisplay>());
+        AtomicReference<Date> asOfSeen = new AtomicReference<>();
+        PreventionReport report = (user, rows, asOf) -> {
+            asOfSeen.set(asOf);
+            return ran;
+        };
+
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            assertThat(show()).isEqualTo(PAGE);
+        }
+
+        LocalDateTime asOf = LocalDateTime.ofInstant(asOfSeen.get().toInstant(), ZoneId.systemDefault());
+        assertThat(asOf).isEqualTo(LocalDateTime.of(2026, 11, 1, 0, 0));
+        ArgumentCaptor<RptDemographicReport2Form> queryCaptor = ArgumentCaptor.forClass(RptDemographicReport2Form.class);
+        verify(patients).rows(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().getAsofDate()).isEqualTo("2026-11-01");
+    }
+
+    @Test
+    void shouldNormalizePatientSetModelAttribute_whenPatientSetHasLeadingZeros() throws Exception {
+        request.addParameter("patientSet", "001");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", "2026-11-01");
+        Hashtable<String, Object> ran = new Hashtable<>();
+        ran.put("returnReport", new ArrayList<PreventionReportDisplay>());
+        PreventionReport report = (user, rows, asOf) -> ran;
+
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            assertThat(show()).isEqualTo(PAGE);
+        }
+
+        assertThat(request.getAttribute("patientSet")).isEqualTo("1");
     }
 }

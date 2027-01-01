@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,10 +19,12 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.HScheduleDate;
 import io.github.carlos_emr.RscheduleBean;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.RSchedule;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleHolidayService;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateService;
@@ -40,6 +43,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -54,6 +58,7 @@ class ScheduleCreateDateControllerUnitTest {
     private static final String OTHER_PROVIDER = "999996";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final SiteDao sites = mock(SiteDao.class);
     private final ScheduleTemplateService templates = mock(ScheduleTemplateService.class);
     private final ScheduleDateDao dates = mock(ScheduleDateDao.class);
     private final MockHttpSession session = new MockHttpSession();
@@ -64,7 +69,7 @@ class ScheduleCreateDateControllerUnitTest {
         when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         shouldFind(new ScheduleTemplateService.Result(true, false, false));
         servlet = PageServletFixture.with(rights, ScheduleCreateDateController.class,
-                () -> new ScheduleCreateDateController(rights, mock(SiteDao.class), templates, dates,
+                () -> new ScheduleCreateDateController(rights, sites, templates, dates,
                         mock(ScheduleHolidayService.class)));
     }
 
@@ -199,12 +204,65 @@ class ScheduleCreateDateControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"sday,30", "sday,''", "emonth,13", "eyear,2031", "available,''"})
+    @CsvSource(value = {"sday,30", "sday,''", "sday,0", "sday,32", "sday,abc", "smonth,0", "smonth,13", "syear,xyz",
+            "emonth,13", "eday,abc", "eyear,2031", "available,''", "available,'   '"},
+            ignoreLeadingAndTrailingWhitespace = false)
     void shouldApplyNothing_withoutAPeriodFromADateToALaterDate(String field, String value) throws Exception {
         MockHttpServletRequest request = weekSetting(storedRule(PROVIDER));
         request.setParameter(field, value);
 
         shouldRefuse(request, 400, "error.refusal.scheduleDateInvalid");
+        verifyNoInteractions(templates, dates);
+    }
+
+    @Test
+    void shouldApplyNothing_whenDayOfWeekIsMissing() throws Exception {
+        MockHttpServletRequest request = weekSetting(storedRule(PROVIDER));
+        request.removeParameter("day_of_week");
+
+        shouldRefuse(request, 400, "error.refusal.scheduleDateInvalid");
+        verifyNoInteractions(templates, dates);
+    }
+
+    @Test
+    void shouldRefuseWithConflict_whenPeriodWasNotOpenedEvenWithUnreadableDate() throws Exception {
+        MockHttpServletRequest request = weekSetting(storedRule(PROVIDER));
+        request.setParameter("templateSelection", "FAKE");
+        request.setParameter("sday", "abc");
+
+        shouldRefuse(request, 409, "error.refusal.scheduleTemplateChanged");
+        verifyNoInteractions(templates, dates);
+    }
+
+    @Test
+    void shouldRefuseInvalidWeekSetting_withoutTheRightToWrite() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("r"), isNull())).thenReturn(true);
+        MockHttpServletRequest request = weekSetting(storedRule(PROVIDER));
+        request.setParameter("sday", "abc");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(403);
+        verifyNoInteractions(templates, dates);
+    }
+
+    @Test
+    void shouldEnforceSiteAccess_beforeValidationWhenDateIsUnreadable() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_site_access_privacy"), eq("r"), isNull())).thenReturn(true);
+        Site clinicA = new Site("Clinic A", "A", "#ffffff", (byte) 1);
+        clinicA.setSiteId(1);
+        Site clinicB = new Site("Clinic B", "B", "#eeeeee", (byte) 1);
+        clinicB.setSiteId(2);
+        when(sites.getActiveSitesByProviderNo("999998")).thenReturn(List.of(clinicA));
+        when(sites.getActiveSitesByProviderNo(OTHER_PROVIDER)).thenReturn(List.of(clinicB));
+        MockHttpServletRequest request = weekSetting(storedRule(OTHER_PROVIDER));
+        request.setParameter("provider_no", OTHER_PROVIDER);
+        request.setParameter("sday", "abc");
+
+        try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+            props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+
+            assertThat(servlet.send(request).getStatus()).isEqualTo(403);
+        }
         verifyNoInteractions(templates, dates);
     }
 

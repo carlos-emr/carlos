@@ -28,12 +28,13 @@
  */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
-import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+
+import jakarta.validation.constraints.AssertTrue;
 
 import org.springframework.web.bind.annotation.BindParam;
 
@@ -55,27 +56,37 @@ public record ManualLabForm(String labname, String accession, @BindParam("lab_re
     private static final String DAY = "yyyy-MM-dd";
     private static final String DAY_AND_TIME = "yyyy-MM-dd HH:mm";
 
-    /** @return the keys of the texts that tell the user what to repair */
-    List<String> problems(List<ManualLabTestInput> tests) {
-        List<String> problems = new ArrayList<>();
-        if (readDate(DAY_AND_TIME, requestedOn) == null) {
-            problems.add("oscarMDS.createLab.validation.labReqDate");
-        }
-        if (readDate(DAY, dob) == null) {
-            problems.add("oscarMDS.createLab.validation.dob");
-        }
-        if (tests.isEmpty()) {
-            problems.add("oscarMDS.createLab.validation.requireTest");
-        } else if (testCount != null && !testCount.equals(Integer.toString(tests.size()))) {
-            problems.add(ManualLabTestInput.INVALID);
-        } else {
-            tests.stream().map(ManualLabTestInput::problem).filter(Objects::nonNull).findFirst()
-                    .ifPresent(problems::add);
-        }
-        return problems;
+    // FormValidator checks @AssertTrue properties alphabetically, so labReqDateValid runs before patientDobValid.
+    /** @return {@code true} when {@code lab_req_date} parses strictly as {@code yyyy-MM-dd HH:mm} */
+    @AssertTrue(message = "oscarMDS.createLab.validation.labReqDate")
+    public boolean isLabReqDateValid() {
+        return readDate(DAY_AND_TIME, requestedOn) != null;
     }
 
-    /** @param tests in the order of the page; neither they nor the form may have {@link #problems} */
+    /** @return {@code true} when {@code dob} parses strictly as {@code yyyy-MM-dd} */
+    @AssertTrue(message = "oscarMDS.createLab.validation.dob")
+    public boolean isPatientDobValid() {
+        return readDate(DAY, dob) != null;
+    }
+
+    /**
+     * Checks the numbered test rows read separately from the request and their count against {@code test_num}.
+     *
+     * @param tests in the order of the page
+     * @return the keys of the texts that tell the user what to repair in the test rows
+     */
+    List<String> testProblems(List<ManualLabTestInput> tests) {
+        if (tests.isEmpty()) {
+            return List.of("oscarMDS.createLab.validation.requireTest");
+        }
+        if (testCount != null && !testCount.equals(Integer.toString(tests.size()))) {
+            return List.of(ManualLabTestInput.INVALID);
+        }
+        return tests.stream().map(ManualLabTestInput::problem).filter(Objects::nonNull).findFirst()
+                .map(List::of).orElse(List.of());
+    }
+
+    /** @param tests in the order of the page; the form must be valid and {@link #testProblems} must be empty */
     Lab toLab(List<ManualLabTestInput> tests) {
         Lab lab = new Lab();
         lab.setLabName(labname);
@@ -101,13 +112,15 @@ public record ManualLabForm(String labname, String accession, @BindParam("lab_re
     }
 
     private static Date readDate(String pattern, String text) {
+        if (text == null) {
+            return null;
+        }
         SimpleDateFormat format = new SimpleDateFormat(pattern);
         // Otherwise 30 February is stored as 2 March.
         format.setLenient(false);
-        try {
-            return text == null ? null : format.parse(text);
-        } catch (ParseException unreadable) {
-            return null;
-        }
+        ParsePosition pos = new ParsePosition(0);
+        Date parsed = format.parse(text, pos);
+        // Require the full input to be consumed so trailing text is rejected.
+        return (parsed != null && pos.getErrorIndex() < 0 && pos.getIndex() == text.length()) ? parsed : null;
     }
 }

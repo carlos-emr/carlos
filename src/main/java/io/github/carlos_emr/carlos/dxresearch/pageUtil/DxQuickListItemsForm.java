@@ -32,16 +32,29 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 import java.util.List;
 import java.util.stream.Stream;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+
 import org.apache.commons.lang3.StringUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
+import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService.Item;
 
 /** What the editor of a quick list sends to add diagnoses. The window that searches for codes fills the five fields. */
-public record DxQuickListItemsForm(String quickListName, String selectedCodingSystem, String xml_research1,
-        String xml_research2, String xml_research3, String xml_research4, String xml_research5) {
+public record DxQuickListItemsForm(
+        @Label("oscarResearch.oscarDxResearch.quickList") @NotNull(message = "errors.required")
+        @Pattern(regexp = "[^\\p{Cntrl}]{1,100}", message = "errors.invalid") String quickListName,
+        @Label("oscarResearch.oscarDxResearch.codingSystem") @NotNull(message = "errors.required")
+        AbstractCodeSystemDao.codingSystem selectedCodingSystem,
+        String xml_research1,
+        String xml_research2,
+        String xml_research3,
+        String xml_research4,
+        String xml_research5) {
 
     List<Item> items() {
         return Stream.of(xml_research1, xml_research2, xml_research3, xml_research4, xml_research5)
-                .filter(StringUtils::isNotEmpty).map(code -> new Item(selectedCodingSystem, code)).toList();
+                .filter(StringUtils::isNotEmpty).map(code -> new Item(selectedCodingSystem.name(), code)).toList();
     }
 }

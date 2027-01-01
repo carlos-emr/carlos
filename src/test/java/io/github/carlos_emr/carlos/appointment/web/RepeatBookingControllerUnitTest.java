@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -238,6 +240,178 @@ class RepeatBookingControllerUnitTest {
     void shouldAnswer400_forANumberThatIsNone() throws Exception {
         MockHttpServletRequest request = filled("Delete");
         request.setParameter("appointment_no", "61 OR 1=1");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(400);
+        verifyNoInteractions(repeats);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1.5", "99999999999", "1,2", "2days"})
+    void shouldShowTheFormAgain_whenEveryNumCannotBeRead(String badEveryNum) throws Exception {
+        MockHttpServletRequest request = filled("Add");
+        request.setParameter("everyNum", badEveryNum);
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(VIEW);
+        String expected = "The value in the field \"Every\" could not be read.";
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of("everyNum", List.of(expected)));
+        assertThat(request.getAttribute("message")).isEqualTo(expected);
+        assertThat(request.getAttribute("fieldErrors").toString()).doesNotContain(badEveryNum);
+        assertThat(request.getAttribute("stored")).isEqualTo(true);
+        assertThat(request.getAttribute("everyNum")).isNull();
+        assertThat(request.getAttribute("everyUnit")).isEqualTo("week");
+        assertThat(request.getAttribute("endDate")).isEqualTo("14/03/2031");
+        assertThat(request.getAttribute("applied")).isNull();
+        verifyNoInteractions(repeats);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void shouldShowTheFormAgain_whenEveryNumIsMissing(String missingEveryNum) throws Exception {
+        MockHttpServletRequest request = filled("Add");
+        if (missingEveryNum == null) {
+            request.removeParameter("everyNum");
+        } else {
+            request.setParameter("everyNum", missingEveryNum);
+        }
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(VIEW);
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of("everyNum", List.of("Every is required")));
+        assertThat(request.getAttribute("message")).isEqualTo("Every is required");
+        assertThat(request.getAttribute("everyNum")).isNull();
+        assertThat(request.getAttribute("everyUnit")).isEqualTo("week");
+        assertThat(request.getAttribute("endDate")).isEqualTo("14/03/2031");
+        verifyNoInteractions(repeats);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "0", "12"})
+    void shouldShowTheFormAgain_whenEveryNumIsOutOfRange(String outOfRange) throws Exception {
+        MockHttpServletRequest request = filled("Update");
+        request.setParameter("everyNum", outOfRange);
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(VIEW);
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of("everyNum", List.of("Every is invalid")));
+        assertThat(request.getAttribute("message")).isEqualTo("Every is invalid");
+        assertThat(request.getAttribute("everyNum")).isEqualTo(Integer.valueOf(outOfRange));
+        assertThat(request.getAttribute("everyUnit")).isEqualTo("week");
+        assertThat(request.getAttribute("endDate")).isEqualTo("14/03/2031");
+        assertThat(request.getAttribute("stored")).isEqualTo(true);
+        assertThat(request.getAttribute("applied")).isNull();
+        verifyNoInteractions(repeats);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "NULL,How often? is required",
+            "'',How often? is required",
+            "'   ',How often? is required",
+            "fortnight,How often? is invalid",
+            "DAY,How often? is invalid"
+    }, nullValues = "NULL")
+    void shouldShowTheFormAgain_whenEveryUnitIsMissingOrUnknown(String everyUnit, String expected) throws Exception {
+        MockHttpServletRequest request = filled("Add");
+        if (everyUnit == null) {
+            request.removeParameter("everyUnit");
+        } else {
+            request.setParameter("everyUnit", everyUnit);
+        }
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(VIEW);
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of("everyUnit", List.of(expected)));
+        assertThat(request.getAttribute("message")).isEqualTo(expected);
+        assertThat(request.getAttribute("everyNum")).isEqualTo(2);
+        assertThat(request.getAttribute("endDate")).isEqualTo("14/03/2031");
+        verifyNoInteractions(repeats);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "NULL,End on is required",
+            "'',End on is required",
+            "'   ',End on is required",
+            "2031-03-14,The date of End on is invalid",
+            "soon,The date of End on is invalid",
+            "1/3/2031,The date of End on is invalid"
+    }, nullValues = "NULL")
+    void shouldShowTheFormAgain_whenEndDateIsMissingOrMalformed(String endDate, String expected) throws Exception {
+        MockHttpServletRequest request = filled("Add");
+        if (endDate == null) {
+            request.removeParameter("endDate");
+        } else {
+            request.setParameter("endDate", endDate);
+        }
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(VIEW);
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of("endDate", List.of(expected)));
+        assertThat(request.getAttribute("message")).isEqualTo(expected);
+        assertThat(request.getAttribute("everyNum")).isEqualTo(2);
+        assertThat(request.getAttribute("everyUnit")).isEqualTo("week");
+        verifyNoInteractions(repeats);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Add", "Update", "Cancel"})
+    void shouldAnswer403BeforeValidating_whenTheUserLacksTheUpdateRight(String operation) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("u"), isNull())).thenReturn(false);
+        MockHttpServletRequest request = filled(operation);
+        request.setParameter("everyNum", "abc");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(403);
+        assertThat(request.getAttribute("fieldErrors")).isNull();
+        assertThat(request.getAttribute("message")).isNull();
+        verifyNoInteractions(repeats);
+    }
+
+    @Test
+    void shouldAnswer403BeforeValidating_whenTheUserLacksTheDeleteRight() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("d"), isNull())).thenReturn(false);
+        MockHttpServletRequest request = filled("Delete");
+        request.setParameter("everyNum", "abc");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(403);
+        assertThat(request.getAttribute("fieldErrors")).isNull();
+        assertThat(request.getAttribute("message")).isNull();
+        verifyNoInteractions(repeats);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,day", "11,year"})
+    void shouldApplyTheOperation_atTheRecurrenceBoundaries(String everyNum, String everyUnit) throws Exception {
+        MockHttpServletRequest request = filled("Add");
+        request.removeParameter("appointment_no");
+        request.setParameter("everyNum", everyNum);
+        request.setParameter("everyUnit", everyUnit);
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("u"), isNull())).thenReturn(false);
+        when(repeats.apply(any(), any(), any(), any(), anyInt())).thenReturn(2);
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.getAttribute("applied")).isEqualTo(true);
+        verify(repeats).apply(any(LoggedInInfo.class), eq(Operation.ADD), any(AppointmentForm.class),
+                eq(new RecurrenceForm(Integer.valueOf(everyNum), everyUnit, "14/03/2031")), eq(0));
+    }
+
+    @Test
+    void shouldAnswer400_whenOpeningThePageWithAnUnreadableEveryNum() throws Exception {
+        MockHttpServletRequest request = request("GET", PAGE);
+        request.setParameter("everyNum", "abc");
 
         assertThat(servlet.send(request).getStatus()).isEqualTo(400);
         verifyNoInteractions(repeats);

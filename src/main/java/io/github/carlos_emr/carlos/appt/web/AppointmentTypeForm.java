@@ -27,6 +27,12 @@
 
 package io.github.carlos_emr.carlos.appt.web;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
 import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
@@ -38,8 +44,30 @@ import io.github.carlos_emr.carlos.commn.model.AppointmentType;
  * @param duration the length in minutes
  * @since 2026-12-29
  */
-public record AppointmentTypeForm(Integer id, String name, Integer duration, String reason, String notes, String location,
-                                  String resources) {
+public record AppointmentTypeForm(
+        Integer id,
+        @NotBlank(message = "appointment.type.name.error")
+        @Size(max = AppointmentTypeForm.NAME_MAX_LENGTH, message = "appointment.type.name.error")
+        String name,
+        @NotNull(message = "appointment.type.duration.error")
+        @Min(value = 1, message = "appointment.type.duration.error")
+        @Max(value = AppointmentTypeForm.DURATION_MAX_MINUTES, message = "appointment.type.duration.error")
+        Integer duration,
+        @Size(max = AppointmentTypeForm.TEXT_MAX_LENGTH, message = "appointment.type.reason.length.error")
+        String reason,
+        @Size(max = AppointmentTypeForm.TEXT_MAX_LENGTH, message = "appointment.type.notes.length.error")
+        String notes,
+        @Size(max = AppointmentTypeForm.LOCATION_MAX_LENGTH, message = "appointment.type.location.length.error")
+        String location,
+        @Size(max = AppointmentTypeForm.RESOURCES_MAX_LENGTH, message = "appointment.type.resources.length.error")
+        String resources) {
+
+    static final int NAME_MAX_LENGTH = 50;
+    static final int TEXT_MAX_LENGTH = 80;
+    static final int LOCATION_MAX_LENGTH = 255;
+    static final int RESOURCES_MAX_LENGTH = 10;
+    /** An appointment ends on the day on which it begins. */
+    static final int DURATION_MAX_MINUTES = 1440;
 
     public AppointmentTypeForm {
         name = StringUtils.trim(name);

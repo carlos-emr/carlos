@@ -24,8 +24,10 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.model.Site;
+import jakarta.validation.constraints.NotBlank;
 
 /**
  * What the page {@code admin/sitesAdminDetail} sends.
@@ -35,9 +37,26 @@ import io.github.carlos_emr.carlos.commn.model.Site;
  * @param providerIdFrom sent like {@code providerIdTo} only while the provider numbers of a site have a range
  * @since 2026-12-31
  */
-public record SiteForm(Integer siteId, String name, String shortName, String bgColor, Integer status, String phone,
-                       String fax, String address, String city, String province, String postal, Integer providerIdFrom,
-                       Integer providerIdTo) {
+public record SiteForm(
+        Integer siteId,
+        @Label("admin.sitesAdminDetail.label.siteName")
+        @NotBlank(message = "errors.required")
+        String name,
+        @Label("admin.sitesAdminDetail.label.shortName")
+        @NotBlank(message = "errors.required")
+        String shortName,
+        @Label("admin.sitesAdminDetail.label.themeColor")
+        @NotBlank(message = "errors.required")
+        String bgColor,
+        Integer status,
+        String phone,
+        String fax,
+        String address,
+        String city,
+        String province,
+        String postal,
+        Integer providerIdFrom,
+        Integer providerIdTo) {
 
     /** Everything but the numbers, which are checked before they are stored. What the page does not show stays. */
     void copyTo(Site site) {

@@ -49,6 +49,10 @@ class PreventionReportingJspIntegrationTest {
             assertThat(rows).hasSize(2);
             assertThat(rows.getFirst().select("td:has(.badge)").text()).isEqualTo("Up to date Result pending");
             assertThat(rows.getLast().select("td:has(.badge)").text()).isEqualTo("Up to date");
+            var batchBillForm = page.selectFirst("form[name=frmBatchBill]");
+            assertThat(batchBillForm).isNotNull();
+            assertThat(batchBillForm.attr("method")).isEqualToIgnoringCase("get");
+            assertThat(batchBillForm.select("input[name=_csrf]")).isEmpty();
         }
     }
 

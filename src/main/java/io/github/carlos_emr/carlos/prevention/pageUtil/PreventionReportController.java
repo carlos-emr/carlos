@@ -36,18 +36,25 @@
 
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.format.SignStyle;
+import java.time.temporal.ChronoField;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
-import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -65,7 +72,6 @@ import io.github.carlos_emr.carlos.prevention.reports.PreventionReportFactory;
 import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
 import io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService;
 import io.github.carlos_emr.carlos.report.service.DemographicReportLoader;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -75,6 +81,14 @@ public class PreventionReportController {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String PAGE = "prevention/PreventionReporting";
+    private static final DateTimeFormatter AS_OF_DATE_FORMAT = new DateTimeFormatterBuilder()
+            .appendValue(ChronoField.YEAR, 4, 4, SignStyle.NEVER)
+            .appendLiteral('-')
+            .appendValue(ChronoField.MONTH_OF_YEAR, 2)
+            .appendLiteral('-')
+            .appendValue(ChronoField.DAY_OF_MONTH, 2)
+            .toFormatter(Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final DemographicReportFavouriteService patientSets;
     private final DemographicReportLoader patients;
@@ -97,14 +111,16 @@ public class PreventionReportController {
         if (patientSet <= 0 || report == null) {
             return PAGE;
         }
-        Date day = day(form.asofDate());
+        LocalDate asOf = parseAsOfDate(form.asofDate());
+        Date day = Date.from(asOf.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        String normalizedAsofDate = asOf.format(AS_OF_DATE_FORMAT);
         model.addAttribute("asDate", day);
         if ("ChildImmunizations".equals(form.prevention())) {
             model.addAttribute("ReportType", form.prevention());
         }
         Map<?, ?> found;
         try {
-            found = report.runReport(user, rows(patientSet, form.asofDate()), day);
+            found = report.runReport(user, rows(patientSet, normalizedAsofDate), day);
         } catch (PreventionDatePrecisionException _) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             model.addAttribute("preventionDateReview", true);
@@ -117,19 +133,28 @@ public class PreventionReportController {
         model.addAttribute("preventionEligibilityReview", count(found, PreventionReport.ELIGIBILITY_REVIEW_COUNT) > 0);
         showRecords(found, user, model);
         model.addAttribute("prevType", form.prevention());
-        model.addAttribute("patientSet", form.patientSet());
+        model.addAttribute("patientSet", String.valueOf(patientSet));
         model.addAttribute("prevention", form.prevention());
         return PAGE;
     }
 
     /**
-     * No day means today, as a day like a typed one. The reports derive their due and cutoff days from it and
-     * compare them with prevention dates of midnight, so the time of this moment would turn a test on the cutoff day
-     * into "Overdue".
+     * Parses a strict ISO calendar date with a positive 4-digit year, or returns today when blank or invalid.
+     * Converting through {@link LocalDate} keeps the report cutoff at midnight and prevents raw or rolled-over dates
+     * from reaching the demographic query.
      */
-    private static Date day(String typed) {
-        Date day = UtilDateUtilities.getDateFromString(StringUtils.defaultString(typed), "yyyy-MM-dd");
-        return day == null ? DateUtils.truncate(new Date(), Calendar.DAY_OF_MONTH) : day;
+    private static LocalDate parseAsOfDate(String typed) {
+        if (StringUtils.isNotBlank(typed)) {
+            try {
+                LocalDate parsed = LocalDate.parse(typed.strip(), AS_OF_DATE_FORMAT);
+                if (parsed.getYear() >= 1) {
+                    return parsed;
+                }
+            } catch (DateTimeParseException _) {
+                // Fall back to today when the requested date is malformed or out of range.
+            }
+        }
+        return LocalDate.now(ZoneId.systemDefault());
     }
 
     /** The patients of the saved set now, whoever was their provider on the day of the report. */

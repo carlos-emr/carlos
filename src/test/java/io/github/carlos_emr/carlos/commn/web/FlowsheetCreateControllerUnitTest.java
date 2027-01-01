@@ -173,6 +173,31 @@ class FlowsheetCreateControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReportTriggersFirst_whenBothTriggersAndDisplayNameAreBlank() throws Exception {
+        MockHttpServletResponse response = create(Map.of("displayName", "   ", "dxcodeTriggers", "   "));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo(FORM);
+        assertThat(request.getAttribute("errorMessage"))
+                .isEqualTo("Diagnosis code triggers are required to create a flowsheet.");
+        verifyNoInteractions(stored);
+        verify(known, never()).addFlowsheet(any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"dxcodeTriggers,Diagnosis code triggers are required to create a flowsheet.",
+            "displayName,A display name is required to create a flowsheet."})
+    void shouldShowTheFormAgain_whenAValueIsUnicodeWhitespace(String field, String message) throws Exception {
+        MockHttpServletResponse response = create(Map.of(field, "\u3000"));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo(FORM);
+        assertThat(request.getAttribute("errorMessage")).isEqualTo(message);
+        verifyNoInteractions(stored);
+        verify(known, never()).addFlowsheet(any(), any());
+    }
+
+    @Test
     void shouldNotMakeTheFlowsheetKnown_whenItCannotBeStored() throws Exception {
         doThrow(new IllegalStateException("FAKE failure")).when(stored).persist(any(FlowSheetUserCreated.class));
 

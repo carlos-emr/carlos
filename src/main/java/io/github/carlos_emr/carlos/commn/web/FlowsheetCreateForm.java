@@ -30,12 +30,23 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import jakarta.validation.constraints.NotBlank;
+
 import org.apache.commons.lang3.StringUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
 import io.github.carlos_emr.carlos.commn.service.FlowsheetCreationService;
 
 /** The form for a new flowsheet. */
-public record FlowsheetCreateForm(String displayName, String dxcodeTriggers, String warningColour, String recommendationColour) {
+public record FlowsheetCreateForm(
+        @Label("encounter.oscarMeasurements.Measurements.headingDisplayName")
+        @NotBlank(message = "errors.required")
+        String displayName,
+        @Label("admin.manageFlowsheets.table.dxTriggers")
+        @NotBlank(message = "errors.required")
+        String dxcodeTriggers,
+        String warningColour,
+        String recommendationColour) {
 
     FlowsheetCreationService.Entry entry() {
         return new FlowsheetCreationService.Entry(StringUtils.trimToEmpty(displayName), StringUtils.trimToEmpty(dxcodeTriggers),

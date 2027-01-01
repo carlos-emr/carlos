@@ -36,9 +36,11 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementT
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypePersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.validation.Valid;
 import org.apache.commons.collections4.ListUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -84,15 +86,17 @@ public class MeasurementTypeController {
     /** Stores a type or says what is wrong with it. The form is shown again either way, for the next type. */
     @PostMapping("/encounter/oscarMeasurements/AddMeasurementType")
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
-    public String add(@ModelAttribute MeasurementTypeForm form, Model model, PageMessages messages) {
-        form.check(messages);
-        if (!messages.hasErrors()) {
-            if (persister.add(form.toType())) {
-                useInCharts();
-                messages.addNote("encounter.oscarMeasurements.AddMeasurementType.successful");
-            } else {
-                messages.addError("error.encounter.Measurements.duplicateTypeName");
-            }
+    public String add(@Valid @ModelAttribute MeasurementTypeForm form, BindingResult problems, Model model,
+            PageMessages messages) {
+        if (problems.hasErrors()) {
+            addActionErrors(messages, problems);
+            return showAddForm(model);
+        }
+        if (persister.add(form.toType())) {
+            useInCharts();
+            messages.addNote("encounter.oscarMeasurements.AddMeasurementType.successful");
+        } else {
+            messages.addError("error.encounter.Measurements.duplicateTypeName");
         }
         return showAddForm(model);
     }
@@ -100,18 +104,20 @@ public class MeasurementTypeController {
     /** Stores one more instruction for a type or says what is wrong with it. The form is shown again either way. */
     @PostMapping("/encounter/oscarMeasurements/AddMeasuringInstruction")
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
-    public String addInstruction(@ModelAttribute MeasuringInstructionForm form, Model model, PageMessages messages) {
-        form.check(messages);
-        if (!messages.hasErrors()) {
-            switch (persister.addInstruction(form.typeDisplayName(), form.measuringInstrc(), form.validation())) {
-                case ADDED -> {
-                    useInCharts();
-                    messages.addNote("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
-                }
-                case EXISTS -> messages.addError("error.encounter.Measurements.duplicateTypeName");
-                default -> messages.addError("errors.invalid",
-                        "The display name " + form.typeDisplayName() + " (no matching measurement type found)");
+    public String addInstruction(@Valid @ModelAttribute MeasuringInstructionForm form, BindingResult problems,
+            Model model, PageMessages messages) {
+        if (problems.hasErrors()) {
+            addActionErrors(messages, problems);
+            return showInstructionForm(model);
+        }
+        switch (persister.addInstruction(form.typeDisplayName(), form.measuringInstrc(), form.validation())) {
+            case ADDED -> {
+                useInCharts();
+                messages.addNote("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
             }
+            case EXISTS -> messages.addError("error.encounter.Measurements.duplicateTypeName");
+            default -> messages.addError("errors.invalid",
+                    messages.text("encounter.oscarMeasurements.Measurements.headingDisplayName"));
         }
         return showInstructionForm(model);
     }
@@ -123,6 +129,12 @@ public class MeasurementTypeController {
         persister.delete(ListUtils.emptyIfNull(deleteCheckbox));
         useInCharts();
         return "redirect:" + LIST;
+    }
+
+    /** Mirrors resolved field errors into actionErrors because the measurement type JSPs render only actionErrors. */
+    private static void addActionErrors(PageMessages messages, BindingResult problems) {
+        messages.addErrors(problems);
+        messages.fieldErrors().values().forEach(texts -> texts.forEach(messages::addErrorText));
     }
 
     /** The charts read the types from a list in memory. */

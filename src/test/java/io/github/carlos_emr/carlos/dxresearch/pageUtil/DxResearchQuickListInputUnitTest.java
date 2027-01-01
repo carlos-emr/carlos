@@ -46,13 +46,14 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
     private static final String EDITOR = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp";
     private static final String NAME = "FAKE diagnosis list";
 
+    private SecurityInfoManager rights;
     private QuickListDao lists;
     private Icd9Dao icd9;
     private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        SecurityInfoManager rights = createAndRegisterMock(SecurityInfoManager.class);
+        rights = createAndRegisterMock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_dxresearch"), anyString(), isNull(String.class))).thenReturn(true);
         lists = createAndRegisterMock(QuickListDao.class);
         icd9 = createAndRegisterMock(Icd9Dao.class);
@@ -131,6 +132,87 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(OPEN);
         verify(lists).remove(7);
         verifyNoInteractions(icd9);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"FAKE\nname"})
+    void shouldRejectAnInvalidName_whenAddingOrRemoving(String name) throws Exception {
+        MockHttpServletRequest addRequest = add("icd9");
+        MockHttpServletRequest removeRequest = pages.signedIn("POST", REMOVE);
+        removeRequest.setParameter("quickListItems", "icd9,401");
+        if (name == null) {
+            addRequest.removeParameter("quickListName");
+        } else {
+            addRequest.setParameter("quickListName", name);
+            removeRequest.setParameter("quickListName", name);
+        }
+
+        assertThat(pages.send(addRequest).getStatus()).isEqualTo(400);
+        assertThat(pages.send(removeRequest).getStatus()).isEqualTo(400);
+        verifyNoInteractions(lists, icd9);
+    }
+
+    @Test
+    void shouldRejectANameLongerThanOneHundredCharacters_whenAddingOrRemoving() throws Exception {
+        String tooLong = "a".repeat(101);
+        MockHttpServletRequest addRequest = add("icd9");
+        addRequest.setParameter("quickListName", tooLong);
+        MockHttpServletRequest removeRequest = pages.signedIn("POST", REMOVE);
+        removeRequest.setParameter("quickListName", tooLong);
+        removeRequest.setParameter("quickListItems", "icd9,401");
+
+        assertThat(pages.send(addRequest).getStatus()).isEqualTo(400);
+        assertThat(pages.send(removeRequest).getStatus()).isEqualTo(400);
+        verifyNoInteractions(lists, icd9);
+    }
+
+    @Test
+    void shouldAcceptANameOfOneHundredCharacters_whenAdding() throws Exception {
+        String maxName = "a".repeat(100);
+        doReturn(new Icd9()).when(icd9).findByCode("401");
+        MockHttpServletRequest addRequest = add("icd9");
+        addRequest.setParameter("quickListName", maxName);
+
+        assertThat(pages.send(addRequest).getForwardedUrl()).isEqualTo(OPEN);
+
+        ArgumentCaptor<QuickList> saved = ArgumentCaptor.forClass(QuickList.class);
+        verify(lists).persist(saved.capture());
+        assertThat(saved.getValue().getQuickListName()).isEqualTo(maxName);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "icd9", "icd9,", ",401", " ,401", "icd9,\t", "icd9,401,250", ","})
+    void shouldRejectAMalformedPair_whenRemoving(String pair) throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", REMOVE);
+        request.setParameter("quickListName", NAME);
+        request.setParameter("quickListItems", "icd9,401", pair);
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        verifyNoInteractions(lists, icd9);
+    }
+
+    @Test
+    void shouldRefuseBeforeValidation_whenWriteRightIsMissing() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_dxresearch"), eq("w"), isNull(String.class))).thenReturn(false);
+        MockHttpServletRequest invalidAdd = add("INVALID");
+        invalidAdd.setParameter("quickListName", "FAKE\nname");
+        MockHttpServletRequest invalidRemove = pages.signedIn("POST", REMOVE);
+        invalidRemove.setParameter("quickListName", "FAKE\nname");
+        invalidRemove.setParameter("quickListItems", "icd9,");
+
+        assertThat(pages.send(invalidAdd).getStatus()).isEqualTo(403);
+        assertThat(pages.send(invalidRemove).getStatus()).isEqualTo(403);
+        verifyNoInteractions(lists, icd9);
+    }
+
+    @Test
+    void shouldDoNothing_whenRemovingWithNoSelectedItems() throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", REMOVE);
+        request.setParameter("quickListName", NAME);
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(OPEN);
+        verifyNoInteractions(lists, icd9);
     }
 
     private MockHttpServletRequest add(String system) {

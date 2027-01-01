@@ -37,13 +37,18 @@ import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateCodeService;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -174,10 +179,9 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"Save|code|", "Save|code|QQ", "Save|code|\t", "Save|bookinglimit|", "Save|bookinglimit|two",
-            "Save|bookinglimit|-1", "Delete|code|", "Delete|code|QQ"}, delimiter = '|', ignoreLeadingAndTrailingWhitespace = false)
-    void shouldRefuseTheRequest_withoutAUsableValue(String operation, String field, String value) throws Exception {
-        MockHttpServletRequest request = form("POST", operation, "white");
+    @CsvSource(value = {"code|", "code|QQ"}, delimiter = '|', ignoreLeadingAndTrailingWhitespace = false)
+    void shouldRefuseDelete_withoutAUsableCode(String field, String value) throws Exception {
+        MockHttpServletRequest request = form("POST", "Delete", "white");
         request.removeParameter(field);
         if (value != null) {
             request.setParameter(field, value);
@@ -185,6 +189,123 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
 
         assertThat(servlet.send(request).getStatus()).isEqualTo(400);
         verifyNoInteractions(codes);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidSaveFields")
+    void shouldShowThePageAgain_whenSaveFieldIsInvalid(String field, String value, String message) throws Exception {
+        MockHttpServletRequest request = save("white");
+        request.removeParameter(field);
+        if (value != null) {
+            request.setParameter(field, value);
+        }
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute("saveRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("colourRefused")).isNull();
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of(field, List.of(message)));
+        verifyNoWrites();
+    }
+
+    private static Stream<Arguments> invalidSaveFields() {
+        return Stream.of(
+                Arguments.of("code", "", "Code is required"),
+                Arguments.of("code", "QQ", "Code is invalid"),
+                Arguments.of("code", "\t", "Code is invalid"),
+                Arguments.of("code", "\uD83D\uDE00", "Code is invalid"),
+                Arguments.of("bookinglimit", "", "Booking Limit is required"),
+                Arguments.of("bookinglimit", "-1", "Booking Limit is invalid"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"two", "2.5"})
+    void shouldShowThePageAgain_whenBookingLimitIsUnreadable(String value) throws Exception {
+        MockHttpServletRequest request = save("white");
+        request.setParameter("bookinglimit", value);
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute("saveRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("colourRefused")).isNull();
+        assertThat(request.getAttribute("fieldErrors"))
+                .isEqualTo(Map.of("bookinglimit", List.of("The value in the field \"Booking Limit\" could not be read.")));
+        verifyNoWrites();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"code|Code is required", "bookinglimit|Booking Limit is required"}, delimiter = '|')
+    void shouldShowThePageAgain_whenSaveFieldIsOmitted(String field, String message) throws Exception {
+        MockHttpServletRequest request = save("white");
+        request.removeParameter(field);
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute("saveRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("colourRefused")).isNull();
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of(field, List.of(message)));
+        verifyNoWrites();
+    }
+
+    @Test
+    void shouldShowThePageAgain_whenColourIsOmitted() throws Exception {
+        MockHttpServletRequest request = save("white");
+        request.removeParameter("color");
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute("saveRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("colourRefused")).isEqualTo(true);
+        verifyNoWrites();
+    }
+
+    @Test
+    void shouldNotSetColourRefused_whenCodeAndColourAreBothInvalid() throws Exception {
+        MockHttpServletRequest request = save("url(x)");
+        request.setParameter("code", "QQ");
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute("saveRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("colourRefused")).isNull();
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of(
+                "code", List.of("Code is invalid"),
+                "color", List.of("Color: html code for background color.")));
+        verifyNoWrites();
+    }
+
+    @Test
+    void shouldRefuseInvalidSave_withoutTheRightToWrite() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("r"), isNull())).thenReturn(true);
+        MockHttpServletRequest request = save("url(x)");
+        request.setParameter("code", "QQ");
+        request.setParameter("bookinglimit", "two");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(403);
+        verifyNoInteractions(codes);
+    }
+
+    @Test
+    void shouldAddTheCode_whenBookingLimitIsZero() throws Exception {
+        MockHttpServletRequest request = save("white");
+        request.setParameter("bookinglimit", "0");
+
+        assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
+
+        ArgumentCaptor<ScheduleTemplateCode> added = ArgumentCaptor.captor();
+        verify(codes).persist(added.capture());
+        assertThat(added.getValue().getBookinglimit()).isZero();
     }
 
     @ParameterizedTest
@@ -197,8 +318,18 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
         assertThat(request.getAttribute("colourRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("saveRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("fieldErrors"))
+                .isEqualTo(Map.of("color", List.of("Color: html code for background color.")));
+        verifyNoWrites();
+    }
+
+    private void verifyNoWrites() {
         verify(codes, never()).findByCodeUncached(anyChar());
         verify(codes, never()).persist(any());
+        verify(codes, never()).merge(any());
+        verify(codes, never()).remove(any(Object.class));
+        verify(codes, never()).remove(any(ScheduleTemplateCode.class));
     }
 
     /** The hint at the field offers names, and the Ontario data have hex numbers without the sign, and "green". */

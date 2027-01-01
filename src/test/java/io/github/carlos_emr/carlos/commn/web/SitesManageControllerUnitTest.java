@@ -200,6 +200,27 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should return to the form when a required field contains only Unicode whitespace")
+    void shouldReturnToForm_whenSiteNameIsUnicodeWhitespace() throws Exception {
+        MockHttpServletResponse response = send("POST", SAVE, Map.of("name", "\u3000", "shortName", "FNORTH",
+                "bgColor", "#C0FFEE"));
+
+        assertThat(response.getForwardedUrl()).isEqualTo(DETAILS);
+        assertThat(request.getAttribute("missingFields")).isEqualTo(List.of("admin.sitesAdminDetail.label.siteName"));
+        verify(siteDao, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("should answer 400 and store nothing when provider id range start is unreadable")
+    void shouldRefuseSave_whenProviderIdFromIsUnreadable() throws Exception {
+        MockHttpServletResponse response = send("POST", SAVE, Map.of("name", "FAKE North", "shortName", "FNORTH",
+                "bgColor", "#C0FFEE", "providerIdFrom", "abc"));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(siteDao, never()).save(any());
+    }
+
+    @Test
     @DisplayName("should update the stored site and keep fields the form does not carry")
     void shouldKeepStoredFields_whenUpdatingSite() throws Exception {
         Site stored = stored();

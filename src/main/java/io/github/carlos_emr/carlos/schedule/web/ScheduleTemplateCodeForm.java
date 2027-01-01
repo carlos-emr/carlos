@@ -49,7 +49,36 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
 /** A template code as the administrator types it. */
-public record ScheduleTemplateCodeForm(String code, String description, String duration, String color, String confirm,
-                                       Integer bookinglimit) {
+public record ScheduleTemplateCodeForm(
+        @Label("schedule.scheduletemplatecodesetting.formCode")
+        @NotEmpty(message = "errors.required")
+        @Size(max = 1, message = "errors.invalid")
+        @Pattern(regexp = "[^\\x00-\\x1F\\x7F-\\x9F]", message = "errors.invalid")
+        String code,
+
+        String description,
+
+        String duration,
+
+        // Matches ScheduleTemplateCodeColour.validColour: empty, CSS/bare hex (3 or 6 digits), or 3-10 ASCII letters.
+        @Label("schedule.scheduletemplatecodesetting.formColor")
+        @NotNull(message = "schedule.scheduletemplatecodesetting.msgColor")
+        @Pattern(regexp = "(?:[a-zA-Z]{3,10}|#?(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6}))?",
+                message = "schedule.scheduletemplatecodesetting.msgColor")
+        String color,
+
+        String confirm,
+
+        @Label("schedule.scheduletemplatecodesetting.formBookingLimit")
+        @NotNull(message = "errors.required")
+        @Min(value = 0, message = "errors.invalid")
+        Integer bookinglimit) {
 }

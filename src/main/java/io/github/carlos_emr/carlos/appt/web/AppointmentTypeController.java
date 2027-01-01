@@ -31,11 +31,13 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,13 +63,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 @Controller
 @RequiresPrivilege(value = {"_admin.schedule", "_admin"}, level = SecurityInfoManager.WRITE)
 public class AppointmentTypeController {
-
-    private static final int NAME_MAX_LENGTH = 50;
-    private static final int TEXT_MAX_LENGTH = 80;
-    private static final int LOCATION_MAX_LENGTH = 255;
-    private static final int RESOURCES_MAX_LENGTH = 10;
-    /** An appointment ends on the day on which it begins. */
-    private static final int DURATION_MAX_MINUTES = 1440;
 
     /** What a change has to say on the list that follows it. The list shows it once. */
     private static final String NOTICE = AppointmentTypeController.class.getName() + ".notice";
@@ -103,19 +98,23 @@ public class AppointmentTypeController {
     }
 
     @PostMapping("/appointment/appointmentTypeSave")
-    public String saveType(@ModelAttribute AppointmentTypeForm form, BindingResult problems, HttpServletRequest request,
-                           Model model, PageMessages messages) {
+    public String saveType(@Valid @ModelAttribute AppointmentTypeForm form, BindingResult problems,
+                           HttpServletRequest request, Model model, PageMessages messages) {
         AppointmentType stored = form.id() == null ? null : types.find(form.id());
         if (problems.hasFieldErrors("id") || form.id() != null && stored == null) {
             messages.addError("appointment.type.notfound.error");
         } else {
-            check(form, stored == null ? null : stored.getLocation(), messages);
-            if (!messages.hasErrors() && !changes.save(form)) {
+            addErrors(form, problems, stored == null ? null : stored.getLocation(), messages);
+            if (!problems.hasErrors() && !messages.hasErrors() && !changes.save(form)) {
                 messages.addError("appointment.type.notfound.error");
             }
         }
-        if (messages.hasErrors()) {
-            Object typed = problems.hasFieldErrors("duration") ? problems.getFieldValue("duration") : form.duration();
+        if (problems.hasErrors() || messages.hasErrors()) {
+            // FormValidator leaves rejectedValue null on constraint failures, so read form.duration() unless binding failed.
+            FieldError durationError = problems.getFieldError("duration");
+            Object typed = durationError != null && durationError.isBindingFailure()
+                    ? problems.getFieldValue("duration")
+                    : form.duration();
             return showPage(form, typed, model);
         }
         return showList("appointment.type.saved.message", request);
@@ -135,25 +134,27 @@ public class AppointmentTypeController {
         return showPage(null, null, model);
     }
 
-    private void check(AppointmentTypeForm form, String storedLocation, PageMessages messages) {
-        if (StringUtils.isEmpty(form.name()) || form.name().length() > NAME_MAX_LENGTH) {
-            messages.addError("appointment.type.name.error");
-        }
-        checkLength(form.reason(), TEXT_MAX_LENGTH, "appointment.type.reason.length.error", messages);
-        checkLength(form.notes(), TEXT_MAX_LENGTH, "appointment.type.notes.length.error", messages);
-        checkLength(form.location(), LOCATION_MAX_LENGTH, "appointment.type.location.length.error", messages);
-        checkLength(form.resources(), RESOURCES_MAX_LENGTH, "appointment.type.resources.length.error", messages);
+    /** Preserves the legacy error order and routes constraint and binding errors into actionErrors. */
+    private void addErrors(AppointmentTypeForm form, BindingResult problems, String storedLocation,
+                           PageMessages messages) {
+        addFieldErrors("name", problems, messages);
+        addFieldErrors("reason", problems, messages);
+        addFieldErrors("notes", problems, messages);
+        addFieldErrors("location", problems, messages);
         if (!isAllowedLocation(form.location(), storedLocation)) {
             messages.addError("appointment.type.location.error");
         }
-        if (form.duration() == null || form.duration() < 1 || form.duration() > DURATION_MAX_MINUTES) {
+        addFieldErrors("resources", problems, messages);
+        if (problems.hasFieldErrors("duration")) {
             messages.addError("appointment.type.duration.error");
         }
     }
 
-    private static void checkLength(String text, int longest, String error, PageMessages messages) {
-        if (StringUtils.length(text) > longest) {
-            messages.addError(error);
+    private static void addFieldErrors(String field, BindingResult problems, PageMessages messages) {
+        for (FieldError error : problems.getFieldErrors(field)) {
+            if (!error.isBindingFailure() && error.getCode() != null) {
+                messages.addError(error.getCode());
+            }
         }
     }
 

@@ -120,7 +120,8 @@ class MeasurementTypePagesJspIntegrationTest {
                 .parameter("typeDesc", "FAKE <b>text</b>").parameter("typeDisplayName", "FAKE").parameter("validation", "4"));
 
         assertThat(page.select(".action-errors li").eachText())
-                .containsExactly("The type description FAKE <b>text</b> is invalid");
+                .containsExactly("Type Description is invalid");
+        assertThat(page.select(".action-errors").text()).doesNotContain("FAKE <b>text</b>");
         assertThat(page.select(".actionMessage")).isEmpty();
         assertThat(offered(page, "validation")).hasSize(2);
     }
@@ -140,7 +141,7 @@ class MeasurementTypePagesJspIntegrationTest {
         Document page = render(server.open(AREA + "AddMeasuringInstruction").post().parameter("typeDisplayName", WEIGHT));
 
         assertThat(page.select(".action-errors li").eachText())
-                .containsExactly("Display name and measuring instruction are required is invalid");
+                .containsExactly("Measuring Instruction is required");
         assertThat(offered(page, "typeDisplayName")).hasSize(2);
     }
 }

@@ -34,22 +34,22 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
-/** The registry sends each checked diagnosis as a pair such as {@code icd9,250}. */
-record CodedDiagnosis(String codingSystem, String code) {
+import org.apache.commons.lang3.StringUtils;
 
-    /** Parse the whole selection before the first write, keeping the submitted order. */
-    static List<CodedDiagnosis> checked(List<String> selections) {
-        return selections.stream().map(CodedDiagnosis::parse).toList();
-    }
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
 
-    static CodedDiagnosis parse(String sent) {
-        String[] systemAndCode = sent.split(",", -1);
-        if (systemAndCode.length != 2 || systemAndCode[0].isBlank() || systemAndCode[1].isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        return new CodedDiagnosis(systemAndCode[0], systemAndCode[1]);
+/** A diagnosis to add or remove. The rules are for the ones that a page sends as a pair such as {@code icd9,250}. */
+record CodedDiagnosis(
+        @Label("oscarResearch.oscarDxResearch.codingSystem") @NotBlank(message = "errors.required") String codingSystem,
+        @Label("oscarResearch.oscarDxResearch.dxResearch.msgCode") @NotBlank(message = "errors.required")
+        @Pattern(regexp = "[^,]*", message = "errors.invalid") String code) {
+
+    /** Takes the pairs apart, in the order in which they were sent. A text that is no pair breaks a rule. */
+    static List<CodedDiagnosis> of(List<String> pairs) {
+        return pairs.stream().map(pair ->
+                new CodedDiagnosis(StringUtils.substringBefore(pair, ","), StringUtils.substringAfter(pair, ","))).toList();
     }
 }

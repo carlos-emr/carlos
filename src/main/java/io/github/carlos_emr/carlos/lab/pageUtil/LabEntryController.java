@@ -33,10 +33,12 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -99,19 +101,21 @@ public class LabEntryController {
 
     /** Stores the report, or shows the form again with everything typed and the reason. */
     @PostMapping("/oscarMDS/SaveManualLab")
-    public String submit(@ModelAttribute ManualLabForm form, LoggedInInfo user, HttpServletRequest request,
-                         HttpServletResponse response, Model model, PageMessages messages) {
+    public String submit(@Valid @ModelAttribute ManualLabForm form, BindingResult problems, LoggedInInfo user,
+                         HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages) {
         List<ManualLabTestInput> tests = ManualLabTestInput.read(request);
-        List<String> problems = form.problems(tests);
-        if (problems.isEmpty()) {
+        List<String> testProblems = form.testProblems(tests);
+        if (!problems.hasErrors() && testProblems.isEmpty()) {
             ManualLabEntryService.Result result = labs.submit(form.toLab(tests), user, request.getRemoteAddr());
             if (result.outcome() != null) {
                 showResultInEmptyForm(result.outcome(), request, response);
                 return null;
             }
-            problems = List.of(result.problem());
+            messages.addError(result.problem());
+        } else {
+            messages.addErrors(problems);
+            testProblems.forEach(messages::addError);
         }
-        problems.forEach(messages::addError);
         // The page fills its boxes from the request; it only has to know which tests to draw.
         model.addAttribute("submittedLabRows", tests.stream().map(ManualLabTestInput::row).toList());
         model.addAttribute("lastSubmittedLabRow", tests.isEmpty() ? 0 : tests.getLast().row());

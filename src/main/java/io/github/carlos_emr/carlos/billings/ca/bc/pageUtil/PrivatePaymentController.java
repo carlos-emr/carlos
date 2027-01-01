@@ -36,9 +36,11 @@ import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -87,8 +89,8 @@ public class PrivatePaymentController {
      */
     @PostMapping("/billing/CA/BC/receivePaymentAction")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String receive(@ModelAttribute PrivatePaymentForm form, PageMessages messages, HttpServletRequest request,
-            HttpServletResponse response, Model model) {
+    public String receive(@Valid @ModelAttribute PrivatePaymentForm form, BindingResult problems, PageMessages messages,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
         String token = request.getParameter(FormSubmissionGuard.PARAMETER);
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(), token,
                 FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, form.billNo() + ":" + form.billingmasterNo(),
@@ -97,7 +99,7 @@ public class PrivatePaymentController {
             case ALREADY_SAVED -> confirm(form, attempt.result(), model);
             case PROCEED -> {
                 try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-                    String problem = problemOf(form);
+                    String problem = problemOf(form, problems);
                     if (problem == null) problem = record(form, claim);
                     if (problem == null) yield confirm(form, String.valueOf(form.amount()), model);
                     messages.addErrorText(problem);
@@ -111,11 +113,11 @@ public class PrivatePaymentController {
         };
     }
 
-    private String problemOf(PrivatePaymentForm form) {
-        if (!form.isComplete()) {
+    private String problemOf(PrivatePaymentForm form, BindingResult problems) {
+        if (problems.hasFieldErrors()) {
             return "Enter an amount such as 25.00 and choose a payment method.";
         }
-        if (!form.isAmountWithinLimits()) {
+        if (problems.hasGlobalErrors()) {
             return "Enter a payment between 0.01 and 9999.99 (a refund up to 999.99).";
         }
         if (payments.paymentMethods().stream().noneMatch(offered -> offered.getId().toString().equals(form.paymentMethod()))) {

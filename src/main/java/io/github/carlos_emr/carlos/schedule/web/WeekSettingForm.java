@@ -52,6 +52,12 @@ package io.github.carlos_emr.carlos.schedule.web;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
 import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.RscheduleBean;
@@ -68,9 +74,29 @@ import io.github.carlos_emr.RscheduleBean;
  * @param avail_hourB  the templates of the second week
  * @since 2026-12-31
  */
-record WeekSettingForm(String provider_no, String provider_name, String alternate, Integer syear, Integer smonth,
-                       Integer sday, Integer eyear, Integer emonth, Integer eday, String available, String day_of_week,
-                       String avail_hour, String day_of_weekB, String avail_hourB) {
+record WeekSettingForm(
+        String provider_no,
+        String provider_name,
+        String alternate,
+        @NotNull(message = "error.refusal.scheduleDateInvalid") Integer syear,
+        @NotNull(message = "error.refusal.scheduleDateInvalid")
+        @Min(value = 1, message = "error.refusal.scheduleDateInvalid")
+        @Max(value = 12, message = "error.refusal.scheduleDateInvalid") Integer smonth,
+        @NotNull(message = "error.refusal.scheduleDateInvalid")
+        @Min(value = 1, message = "error.refusal.scheduleDateInvalid")
+        @Max(value = 31, message = "error.refusal.scheduleDateInvalid") Integer sday,
+        @NotNull(message = "error.refusal.scheduleDateInvalid") Integer eyear,
+        @NotNull(message = "error.refusal.scheduleDateInvalid")
+        @Min(value = 1, message = "error.refusal.scheduleDateInvalid")
+        @Max(value = 12, message = "error.refusal.scheduleDateInvalid") Integer emonth,
+        @NotNull(message = "error.refusal.scheduleDateInvalid")
+        @Min(value = 1, message = "error.refusal.scheduleDateInvalid")
+        @Max(value = 31, message = "error.refusal.scheduleDateInvalid") Integer eday,
+        @NotBlank(message = "error.refusal.scheduleDateInvalid") String available,
+        @NotNull(message = "error.refusal.scheduleDateInvalid") String day_of_week,
+        String avail_hour,
+        String day_of_weekB,
+        String avail_hourB) {
 
     /** @return null if the form has no such date */
     LocalDate start() {
@@ -82,9 +108,12 @@ record WeekSettingForm(String provider_no, String provider_name, String alternat
         return date(eyear, emonth, eday);
     }
 
-    boolean isComplete() {
-        return StringUtils.isNotBlank(available) && day_of_week != null && start() != null && end() != null
-                && !end().isBefore(start());
+    @AssertTrue(message = "error.refusal.scheduleDateInvalid")
+    public boolean isComplete() {
+        LocalDate start = start();
+        LocalDate end = end();
+        return StringUtils.isNotBlank(available) && day_of_week != null && start != null && end != null
+                && !end.isBefore(start);
     }
 
     RscheduleBean rule(String creator) {

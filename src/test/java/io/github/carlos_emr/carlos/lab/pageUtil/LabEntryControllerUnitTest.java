@@ -235,6 +235,38 @@ class LabEntryControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReportAllDateAndTestErrorsInOrder_whenMultipleChecksFail() throws Exception {
+        MockHttpServletRequest request = typedReport();
+        request.setParameter("lab_req_date", "bad-date");
+        request.setParameter("dob", "1990-02-30");
+        request.removeParameter("test_1.id");
+        request.setParameter("test_num", "0");
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute(ERRORS)).isEqualTo(List.of(
+                "Please enter a lab request date.",
+                "Please enter a date of birth.",
+                "Add at least one test before submitting the lab."));
+        assertThat(request.getAttribute("submittedLabRows")).isEqualTo(List.of());
+        assertThat(request.getAttribute("lastSubmittedLabRow")).isEqualTo(0);
+        verifyNoInteractions(labs);
+    }
+
+    @Test
+    void shouldAllowSubmission_whenTestCountIsOmitted() throws Exception {
+        when(labs.submit(any(), any(), any())).thenReturn(new Result(Outcome.STORED, null));
+        MockHttpServletRequest request = typedReport();
+        request.removeParameter("test_num");
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(submitted().getTests()).hasSize(1);
+    }
+
+    @Test
     void shouldKeepEverythingTyped_whenTheReportIsNotStored() throws Exception {
         when(labs.submit(any(), any(), any())).thenReturn(new Result(null, "oscarMDS.createLab.submitError"));
 

@@ -112,4 +112,46 @@ class ScheduleTemplateCodeSettingJspIntegrationTest {
                 .parameter("bookinglimit", "1").parameter("color", "url(x)").render(_ -> {}).document()
                 .select("[role=alert]")).hasSize(1);
     }
+
+    @Test
+    void shouldShowMessageAndEnteredValues_whenBookingLimitIsUnreadable() throws Exception {
+        JspRenderServer.RenderedPage page = server.open("/schedule/TemplateCodeSettingSave").post()
+                .header("Accept-Language", "en")
+                .parameter("code", "Q")
+                .parameter("description", "FAKE quick")
+                .parameter("duration", "15")
+                .parameter("color", "#abc")
+                .parameter("confirm", "Day")
+                .parameter("bookinglimit", "two")
+                .render(_ -> {});
+        Document document = page.document();
+
+        assertThat(page.status()).isEqualTo(400);
+        assertThat(document.select("[role=alert]")).singleElement()
+                .satisfies(alert -> assertThat(alert.text())
+                        .contains("The value in the field \"Booking Limit\" could not be read."));
+        assertThat(document.select("form[name=addtemplatecode] input[type=text]").eachAttr("value"))
+                .containsExactly("Q", "FAKE quick", "15", "#abc", "");
+        assertThat(document.selectFirst("#color").attr("style")).isEqualTo("background-color:white;");
+        assertThat(document.select("input[name=confirm][checked]").eachAttr("value")).containsExactly("Day");
+    }
+
+    @Test
+    void shouldShowMessageAndEnteredValue_whenBookingLimitIsNegative() throws Exception {
+        JspRenderServer.RenderedPage page = server.open("/schedule/TemplateCodeSettingSave").post()
+                .header("Accept-Language", "en")
+                .parameter("code", "Q")
+                .parameter("description", "FAKE quick")
+                .parameter("duration", "15")
+                .parameter("color", "#abc")
+                .parameter("confirm", "Day")
+                .parameter("bookinglimit", "-1")
+                .render(_ -> {});
+        Document document = page.document();
+
+        assertThat(page.status()).isEqualTo(400);
+        assertThat(document.select("[role=alert]")).singleElement()
+                .satisfies(alert -> assertThat(alert.text()).contains("Booking Limit is invalid"));
+        assertThat(document.selectFirst("#bookinglimit").attr("value")).isEqualTo("-1");
+    }
 }

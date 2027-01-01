@@ -32,6 +32,12 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
+
 /**
  * What the registry page sends to change one diagnosis.
  *
@@ -40,5 +46,12 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
  * @param startdate the day on which it began; the year or the month alone is enough
  * @since 2026-12-29
  */
-public record DxResearchUpdateForm(Integer did, Integer demographicNo, String providerNo, String status, String startdate) {
+public record DxResearchUpdateForm(
+        @Label("oscarResearch.oscarDxResearch.dxResearch.msgDiagnosis") @NotNull(message = "errors.required")
+        @Min(value = 1, message = "errors.invalid") Integer did,
+        @Label("billing.patient") @NotNull(message = "errors.required") @Min(value = 1, message = "errors.invalid")
+        Integer demographicNo,
+        @Label("SelectReason.table.provider") @Pattern(regexp = "\\d*", message = "errors.invalid") String providerNo,
+        String status,
+        String startdate) {
 }

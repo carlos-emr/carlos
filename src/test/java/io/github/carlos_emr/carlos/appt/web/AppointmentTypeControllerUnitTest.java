@@ -136,6 +136,37 @@ class AppointmentTypeControllerUnitTest {
         assertRefused(save("name", name, "duration", "15"), "Appointment type name is not correct");
     }
 
+    @Test
+    void shouldRefuseType_whenNameIsUnicodeWhitespace() throws Exception {
+        assertRefused(save("name", "\u3000", "duration", "15"), "Appointment type name is not correct");
+    }
+
+    @Test
+    void shouldPreserveErrorOrder_whenMultipleFieldsAreInvalid() throws Exception {
+        openSites("FAKE Open Site");
+
+        MockHttpServletResponse response = save("name", "", "reason", "r".repeat(81), "notes", "n".repeat(81),
+                "location", "l".repeat(256), "resources", "x".repeat(11), "duration", "0");
+
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
+                "Appointment type name is not correct",
+                "Reason must be 80 characters or fewer.",
+                "Notes must be 80 characters or fewer.",
+                "Location must be 255 characters or fewer.",
+                "Appointment type location should be one of the site locations",
+                "Resources must be 10 characters or fewer.",
+                "Duration must be a whole number of minutes between 1 and 1440."));
+        assertThat(request.getAttribute("duration")).isEqualTo(0);
+        verify(types, never()).persist(any());
+        verify(types, never()).merge(any());
+    }
+
+    @Test
+    void shouldKeepUnknownIdErrorOnly_whenIdIsInvalidAndOtherFieldsAreInvalid() throws Exception {
+        assertRefused(save("id", "invalid", "name", "", "duration", "abc"), "Appointment type does not exist");
+    }
+
     @ParameterizedTest
     @CsvSource({",''", ",' '", ",FAKE Open Site", "42,FAKE Closed Site"})
     void shouldAcceptTheLocation_whenItIsOpenOrTheStoredOneOrMissing(String id, String location) throws Exception {

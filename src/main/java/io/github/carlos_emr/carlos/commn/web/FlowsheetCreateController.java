@@ -31,11 +31,15 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.service.FlowsheetCreationService;
@@ -63,8 +67,8 @@ public class FlowsheetCreateController {
      */
     @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
-    public String create(@ModelAttribute FlowsheetCreateForm form, HttpServletRequest request, HttpServletResponse response,
-                         LoggedInInfo user, Model model) {
+    public String create(@Valid @ModelAttribute FlowsheetCreateForm form, BindingResult problems,
+                         HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.FLOWSHEET_CREATE,
                 null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
@@ -81,13 +85,17 @@ public class FlowsheetCreateController {
             return "common/formSubmissionRefused";
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            FlowsheetCreationService.Entry entry = form.entry();
-            if (entry.dxcodeTriggers().isEmpty()) {
+            // Preserve the legacy check order (dxcodeTriggers before displayName) and messages for NewFlowsheet.jsp.
+            if (problems.hasFieldErrors("dxcodeTriggers")) {
                 return refused("Diagnosis code triggers are required to create a flowsheet.", response, model);
             }
-            if (entry.displayName().isEmpty()) {
+            if (problems.hasFieldErrors("displayName")) {
                 return refused("A display name is required to create a flowsheet.", response, model);
             }
+            if (problems.hasErrors()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
+            FlowsheetCreationService.Entry entry = form.entry();
             String name = flowsheets.create(entry, () -> {
                 if (claim != null) claim.storageStarted();
             });

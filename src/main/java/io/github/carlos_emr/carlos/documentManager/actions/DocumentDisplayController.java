@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -119,9 +120,10 @@ public class DocumentDisplayController {
             send(document, request, response);
             return;
         }
+        String filename = requireStoredFilename(document);
         byte[] picture = draw(document, curPage, DocumentPageCache.DEFAULT_RENDER_DPI);
         response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(
-                document.getDocfilename() + "_" + curPage + ".png", "document.png"));
+                filename + "_" + curPage + ".png", "document.png"));
         send(picture, response);
     }
 
@@ -135,7 +137,9 @@ public class DocumentDisplayController {
     public void showPage(@RequestParam("doc_no") int documentNo, @RequestParam int page,
             @RequestParam(required = false) String dpi, LoggedInInfo user, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        send(draw(find(documentNo, user, request, response), page, resolution(dpi)), response);
+        Document document = find(documentNo, user, request, response);
+        requireStoredFilename(document);
+        send(draw(document, page, resolution(dpi)), response);
     }
 
     /** All places to draw a page are taken. The browser asks again by itself. */
@@ -152,7 +156,17 @@ public class DocumentDisplayController {
     }
 
     private static boolean isPdf(Document document) {
-        return "application/pdf".equals(document.getContenttype()) || document.getDocfilename().endsWith(".pdf");
+        String filename = document.getDocfilename();
+        return "application/pdf".equals(document.getContenttype())
+                || (filename != null && filename.endsWith(".pdf"));
+    }
+
+    private static String requireStoredFilename(Document document) {
+        String filename = document.getDocfilename();
+        if (StringUtils.isBlank(filename)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return filename;
     }
 
     /** The document, if there is one and the user may read it. The view is in the log then. */
@@ -184,12 +198,19 @@ public class DocumentDisplayController {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     private static void send(Document document, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
+        if (StringUtils.isBlank(document.getDocfilename())) {
+            if (StoredDocumentResponse.hasTextOfItsOwn(document)) {
+                StoredDocumentResponse.write(document, null, request, response);
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         File directory = PathValidationUtils.resolveConfiguredDirectory(
                 CarlosProperties.getInstance().getDocumentDirectory(), "DOCUMENT_DIR");
         Path file = PathValidationUtils.validateExistingPath(new File(directory, document.getDocfilename()), directory)
                 .toPath();
         byte[] content = null;
-        if (Files.exists(file)) {
+        if (Files.isRegularFile(file)) {
             content = Files.readAllBytes(file);
         } else if (!StoredDocumentResponse.hasTextOfItsOwn(document)) {
             throw new IllegalStateException("Local document file is missing");

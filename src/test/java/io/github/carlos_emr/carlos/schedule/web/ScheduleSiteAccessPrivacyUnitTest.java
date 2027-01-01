@@ -44,6 +44,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.RscheduleBean;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -149,8 +150,8 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
                     mockResponse, new ExtendedModelMap()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
-            assertThatThrownBy(() -> calendar().apply(weekSettingOf(OTHER_SITE_PROVIDER), mockLoggedInInfo, mockRequest,
-                    mockResponse, new ExtendedModelMap()))
+            assertThatThrownBy(() -> calendar().apply(weekSettingOf(OTHER_SITE_PROVIDER), PageRequests.noProblems(),
+                    mockLoggedInInfo, mockRequest, mockResponse, new ExtendedModelMap()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
@@ -193,7 +194,8 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
             assertThat(weekSetting().show(SAME_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
-            calendar().apply(weekSettingOf(SAME_SITE_PROVIDER), mockLoggedInInfo, mockRequest, mockResponse, new ExtendedModelMap());
+            calendar().apply(weekSettingOf(SAME_SITE_PROVIDER), PageRequests.noProblems(), mockLoggedInInfo,
+                    mockRequest, mockResponse, new ExtendedModelMap());
             assertThat(mockRequest.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).as("past the check of the site")
                     .isEqualTo("error.refusal.scheduleTemplateChanged");
             assertThat(new ScheduleDatePopupController(mockSecurityInfoManager, mockSiteDao)

@@ -253,8 +253,7 @@
             <fmt:message key="prevention.reporting.eligibilityReviewNotice"/>
         </div>
         <% } %>
-        <form name="frmBatchBill" action="" method="post">
-            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
+        <form name="frmBatchBill" action="" method="get">
             <input type="hidden" name="clinic_view" value="<%=CarlosProperties.getInstance().getProperty("clinic_view","")%>">
 
             <div style="background:#f5f5f5; padding:8px 15px; border:1px solid #ddd; border-radius:3px; margin-bottom:10px;">

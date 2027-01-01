@@ -671,9 +671,13 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         Query query = entityManager.createNativeQuery(sql.toString());
         params.forEach(query::setParameter);
         if (isPaged) {
-            int safePage = page == null ? 0 : page;
-            int safePageSize = pageSize == null ? 20 : pageSize;
-            query.setFirstResult(safePage * safePageSize);
+            int safePage = page == null ? 0 : Math.max(page, 0);
+            int safePageSize = pageSize == null ? 20 : Math.max(pageSize, 1);
+            long offset = (long) safePage * (long) safePageSize;
+            if (offset > Integer.MAX_VALUE) {
+                return List.of();
+            }
+            query.setFirstResult((int) offset);
             query.setMaxResults(safePageSize);
         }
         return query.getResultList();

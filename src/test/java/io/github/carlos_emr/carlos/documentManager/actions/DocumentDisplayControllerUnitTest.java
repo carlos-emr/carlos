@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -197,6 +198,78 @@ class DocumentDisplayControllerUnitTest extends StoredDocumentReadTestBase {
         assertThat(answer.getStatus()).isEqualTo(500);
         assertThat(answer.getHeader("Content-Disposition")).isNull();
         assertThat(answer.getContentType()).doesNotStartWith(type);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void shouldRefuseDisplay_whenStoredFilenameIsNullOrBlank(String filename) throws Exception {
+        store(filename, "application/pdf", null, null);
+
+        assertBlankFilenameRefused(get("ManageDocumentDisplay", "doc_no", "42"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({",application/pdf", "'',application/pdf", "'   ',application/pdf",
+            ",image/png", "'',image/png", "'   ',image/png"})
+    void shouldRefuseViewPage_whenStoredFilenameIsNullOrBlank(String filename, String contentType) throws Exception {
+        store(filename, contentType, null, null);
+
+        assertBlankFilenameRefused(get("ManageDocumentViewPage", "doc_no", "42", "curPage", "1"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void shouldRefuseShowPage_whenStoredFilenameIsNullOrBlank(String filename) throws Exception {
+        store(filename, "application/pdf", null, null);
+
+        assertBlankFilenameRefused(get("ManageDocumentShowPage", "doc_no", "42", "page", "1"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ManageDocumentDisplay,", "ManageDocumentDisplay,''", "ManageDocumentDisplay,'   '",
+            "ManageDocumentViewPage,", "ManageDocumentViewPage,''", "ManageDocumentViewPage,'   '"})
+    void shouldShowStoredTextInFrame_whenDocumentHasTextWithoutFilename(String address, String filename)
+            throws Exception {
+        store(filename, "text/html", "<html><body><script>alert(1)</script><p>Body</p></body></html>", null);
+
+        try (PageServletFixture pages = pages(address)) {
+            sent = request(pages, address, "doc_no", "42", "curPage", "1");
+            assertInFrame(pages.send(sent));
+        }
+        verifyNoInteractions(pictures);
+    }
+
+    @Test
+    void shouldRefuseBeforeCheckingFilename_whenUserMayNotOpenPatientRecord() throws Exception {
+        fileUnder(42, 10);
+
+        MockHttpServletResponse answer = get("ManageDocumentDisplay", "doc_no", "42");
+
+        assertThat(answer.getStatus()).isEqualTo(403);
+        assertThat(answer.getHeader("Cache-Control")).contains("no-store");
+        verify(documents, never()).getDocument("42");
+        verifyNoInteractions(pictures);
+    }
+
+    @Test
+    void shouldFail_whenStoredFilenamePointsToDirectory() throws Exception {
+        store(".", "application/pdf", null, null);
+
+        MockHttpServletResponse answer = get("ManageDocumentDisplay", "doc_no", "42");
+
+        assertThat(answer.getStatus()).isEqualTo(500);
+        assertThat(answer.getHeader("Content-Disposition")).isNull();
+        assertThat(answer.getContentType()).doesNotStartWith("application/pdf");
+    }
+
+    private void assertBlankFilenameRefused(MockHttpServletResponse answer) throws Exception {
+        assertThat(answer.getStatus()).isEqualTo(400);
+        assertThat(answer.getHeader("Cache-Control")).contains("no-store");
+        assertThat(answer.getHeader("Content-Disposition")).isNull();
+        assertThat(answer.getContentAsString()).doesNotContain("FAKE-DESCRIPTION");
+        verifyNoInteractions(pictures);
     }
 
     // --- files -------------------------------------------------------------------------------------------------------

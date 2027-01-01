@@ -27,9 +27,11 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -93,14 +95,14 @@ public class ScheduleCreateDateController {
 
     /** Makes the scheduled dates of the week setting. The days that were set by hand stay as they are. */
     @PostMapping("/schedule/CreateDate")
-    public String apply(@ModelAttribute WeekSettingForm form, LoggedInInfo user, HttpServletRequest request,
-                        HttpServletResponse response, Model model) throws IOException {
+    public String apply(@Valid @ModelAttribute WeekSettingForm form, BindingResult problems, LoggedInInfo user,
+                        HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
         ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, form.provider_no(), false);
         ScheduleCalendarCache.TemplatePeriod opened = ScheduleCalendarCache.templateForApply(request, form.provider_no());
         if (opened == null) {
             return refuseChangedPeriod(request, response);
         }
-        if (!form.isComplete()) {
+        if (problems.hasErrors()) {
             return refuse(request, response, HttpServletResponse.SC_BAD_REQUEST, "error.refusal.scheduleDateInvalid",
                     "The schedule date is not a calendar date.");
         }

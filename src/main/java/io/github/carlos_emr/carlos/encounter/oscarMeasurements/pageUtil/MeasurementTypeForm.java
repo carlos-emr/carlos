@@ -31,9 +31,11 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
-import org.apache.commons.lang3.StringUtils;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.util.Locale;
 
@@ -42,23 +44,42 @@ import java.util.Locale;
  *
  * @param validation the number of the rule that its values are checked with
  */
-public record MeasurementTypeForm(String type, String typeDesc, String typeDisplayName, String measuringInstrc,
+public record MeasurementTypeForm(
+        @Label("encounter.oscarMeasurements.Measurements.headingType")
+        @NotBlank(message = "errors.required")
+        @Pattern(regexp = MeasurementText.ACCEPTED_PATTERN, message = "errors.invalid")
+        @Size(max = MeasurementTypeForm.LONGEST_CODE, message = "errors.maxlength")
+        String type,
+
+        @Label("encounter.oscarMeasurements.Measurements.headingTypeDesc")
+        @NotBlank(message = "errors.required")
+        @Pattern(regexp = MeasurementText.ACCEPTED_PATTERN, message = "errors.invalid")
+        @Size(max = MeasurementTypeForm.LONGEST_TEXT, message = "errors.maxlength")
+        String typeDesc,
+
+        @Label("encounter.oscarMeasurements.Measurements.headingDisplayName")
+        @NotBlank(message = "errors.required")
+        @Pattern(regexp = MeasurementText.ACCEPTED_PATTERN, message = "errors.invalid")
+        @Size(max = MeasurementTypeForm.LONGEST_TEXT, message = "errors.maxlength")
+        String typeDisplayName,
+
+        @Label("encounter.oscarMeasurements.Measurements.headingMeasuringInstrc")
+        @Pattern(regexp = MeasurementText.ACCEPTED_PATTERN, message = "errors.invalid")
+        @Size(max = MeasurementTypeForm.LONGEST_TEXT, message = "errors.maxlength")
+        String measuringInstrc,
+
+        @Label("encounter.oscarMeasurements.Measurements.headingValidation")
+        @NotBlank(message = "errors.required")
+        @Pattern(regexp = MeasurementText.ACCEPTED_PATTERN, message = "errors.invalid")
+        @Size(max = MeasurementTypeForm.LONGEST_RULE, message = "errors.maxlength")
         String validation) {
 
-    private static final int LONGEST_CODE = 50;
-    private static final int LONGEST_TEXT = 255;
-    private static final int LONGEST_RULE = 100;
+    static final int LONGEST_CODE = 50;
+    static final int LONGEST_TEXT = 255;
+    static final int LONGEST_RULE = 100;
 
-    void check(PageMessages messages) {
-        if (StringUtils.isBlank(type)) {
-            messages.addError("errors.invalid", "Measurement type is required");
-            return;
-        }
-        MeasurementText.check(messages, "The type", type.trim(), LONGEST_CODE);
-        MeasurementText.checkRequired(messages, "The type description", typeDesc, LONGEST_TEXT);
-        MeasurementText.checkRequired(messages, "The display name", typeDisplayName, LONGEST_TEXT);
-        MeasurementText.check(messages, "The measuring instruction", measuringInstrc, LONGEST_TEXT);
-        MeasurementText.checkRequired(messages, "The validation", validation, LONGEST_RULE);
+    public MeasurementTypeForm {
+        type = type == null ? null : type.trim();
     }
 
     /** The type as it is stored. Its code is in capital letters; the measurements of the patients refer to it by that. */
@@ -67,7 +88,7 @@ public record MeasurementTypeForm(String type, String typeDesc, String typeDispl
             justification = "one stored form of the code, not a decision about access; only ASCII codes are stored")
     MeasurementType toType() {
         MeasurementType added = new MeasurementType();
-        added.setType(type.trim().toUpperCase(Locale.ROOT));
+        added.setType(type.toUpperCase(Locale.ROOT));
         added.setTypeDescription(typeDesc);
         added.setTypeDisplayName(typeDisplayName);
         added.setMeasuringInstruction(measuringInstrc);

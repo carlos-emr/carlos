@@ -23,21 +23,25 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 
-import org.apache.commons.lang3.StringUtils;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
@@ -83,9 +87,18 @@ public class SitesManageController {
 
     /** Without a name, a short name or a colour nothing is stored, and the form comes back with what was typed. */
     @PostMapping("/admin/ManageSitesSave")
-    public String save(@ModelAttribute SiteForm form, HttpServletRequest request, Model model) {
-        List<String> missing = missingLabels(form);
-        if (!missing.isEmpty()) {
+    public String save(@Valid @ModelAttribute SiteForm form, BindingResult problems, PageMessages messages,
+                       HttpServletRequest request, Model model) {
+        if (problems.hasErrors()) {
+            // sitesAdminDetail.jsp only renders missingFields with errors.required, so keep 400 for unreadable numbers.
+            if (problems.getFieldErrors().stream().anyMatch(FieldError::isBindingFailure)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
+            List<String> missing = missingLabelKeys(problems);
+            if (missing.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            }
+            messages.addErrors(problems);
             model.addAttribute("missingFields", missing);
             model.addAttribute("site", form.typed());
             return DETAILS;
@@ -99,18 +112,22 @@ public class SitesManageController {
         return "redirect:/admin/ManageSites";
     }
 
-    private static List<String> missingLabels(SiteForm form) {
-        List<String> labels = new ArrayList<>();
-        if (StringUtils.isBlank(form.name())) {
-            labels.add("admin.sitesAdminDetail.label.siteName");
+    private static List<String> missingLabelKeys(BindingResult problems) {
+        return problems.getFieldErrors().stream()
+                .filter(error -> "errors.required".equals(error.getCode()))
+                .map(SitesManageController::labelKey)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private static String labelKey(FieldError error) {
+        Object[] arguments = error.getArguments();
+        if (arguments != null && arguments.length > 0
+                && arguments[0] instanceof MessageSourceResolvable label
+                && label.getCodes() != null && label.getCodes().length > 0) {
+            return label.getCodes()[0];
         }
-        if (StringUtils.isBlank(form.shortName())) {
-            labels.add("admin.sitesAdminDetail.label.shortName");
-        }
-        if (StringUtils.isBlank(form.bgColor())) {
-            labels.add("admin.sitesAdminDetail.label.themeColor");
-        }
-        return labels;
+        return null;
     }
 
     private static ResponseStatusException noSuchSite() {

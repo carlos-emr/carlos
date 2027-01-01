@@ -77,12 +77,19 @@
         <fmt:message key="schedule.scheduletemplatecodesetting.msgColor"/><br>
         <fmt:message key="schedule.scheduletemplatecodesetting.msgBookingLimit"/><br>
     </div>
-    <c:if test="${colourRefused}">
+    <c:choose>
+    <c:when test="${colourRefused}">
     <div class="alert alert-danger" role="alert">
         <fmt:message key="schedule.scheduletemplatecodesetting.msgColor"/>
         <fmt:message key="schedule.scheduletemplatecodesetting.msgColorExample"/>
     </div>
-    </c:if>
+    </c:when>
+    <c:when test="${not empty actionErrors or not empty fieldErrors}">
+    <div class="alert alert-danger" role="alert">
+        <carlos:messages value="${actionErrors}" fields="${fieldErrors}" cssClass="mb-0"/>
+    </div>
+    </c:when>
+    </c:choose>
     <div style="text-align: center; background-color: #CCFFCC;">
         <form name="deletetemplatecode" method="post" action="${pageContext.request.contextPath}/schedule/TemplateCodeSettingEdit">
             <fmt:message key="schedule.scheduletemplatecodesetting.formTemplateCode"/>:
@@ -103,14 +110,14 @@
                 <label class="form-label" for="code"><fmt:message key="schedule.scheduletemplatecodesetting.formCode"/>:</label>
                 <div>
                     <input type="text" name="code" id="code" maxlength="1"
-                            value="${carlos:forHtmlAttribute(opened.code)}">
+                            value="${carlos:forHtmlAttribute(saveRefused ? scheduleTemplateCodeForm.code : opened.code)}">
                 </div>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="description"><fmt:message key="schedule.scheduletemplatecodesetting.formDescription"/>:</label>
                 <div>
                     <input type="text" name="description" id="description" maxlength="40"
-                            value="${carlos:forHtmlAttribute(opened.description)}">
+                            value="${carlos:forHtmlAttribute(saveRefused ? scheduleTemplateCodeForm.description : opened.description)}">
                 </div>
             </div>
             <div class="mb-3">
@@ -118,7 +125,7 @@
                 <div>
                     <input type="text" name="duration" id="duration" maxlength="3"
                            placeholder="<fmt:message key="schedule.scheduletemplatecodesetting.msgDuration"/>"
-                            value="${carlos:forHtmlAttribute(opened.duration)}">
+                            value="${carlos:forHtmlAttribute(saveRefused ? scheduleTemplateCodeForm.duration : opened.duration)}">
                 </div>
             </div>
             <div class="mb-3">
@@ -129,7 +136,7 @@
                                class="form-control"
                                style="background-color:${carlos:forHtmlAttribute(empty opened ? 'white' : colour)};"
                                placeholder="<fmt:message key="schedule.scheduletemplatecodesetting.msgColorExample"/>"
-                               value="${carlos:forHtmlAttribute(colour)}">
+                               value="${carlos:forHtmlAttribute(saveRefused ? scheduleTemplateCodeForm.color : colour)}">
                         <input type="color" id="colorSwatch" class="form-control form-control-color"
                                aria-label="<fmt:message key="schedule.scheduletemplatecodesetting.formColor"/>"
                                title="<fmt:message key="schedule.scheduletemplatecodesetting.formColor"/>">
@@ -140,13 +147,14 @@
                 <label class="form-label" for="bookingLimit"><fmt:message key="schedule.scheduletemplatecodesetting.formBookingLimit"/>:</label>
                 <div>
                     <input type="text" id="bookinglimit" name="bookinglimit"
-                            value="${empty opened ? 1 : opened.bookinglimit}">
+                            value="${carlos:forHtmlAttribute(saveRefused ? (empty scheduleTemplateCodeForm.bookinglimit ? '' : scheduleTemplateCodeForm.bookinglimit) : (empty opened ? '1' : opened.bookinglimit))}">
                 </div>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="limitType"><fmt:message key="schedule.scheduletemplatecodesetting.formLimitType"/>:</label>
                 <div>
-                    <c:set var="limit" value="${empty opened.confirm ? 'No' : opened.confirm}"/>
+                    <c:set var="selectedConfirm" value="${saveRefused ? scheduleTemplateCodeForm.confirm : opened.confirm}"/>
+                    <c:set var="limit" value="${empty selectedConfirm ? 'No' : selectedConfirm}"/>
                     <input type="radio" name="confirm" value="No" <c:if test="${limit.startsWith('N')}">checked</c:if>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitOff"/>
                     <input type="radio" name="confirm" value="Yes" <c:if test="${limit eq 'Yes'}">checked</c:if>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitWarning"/>
                     <br>

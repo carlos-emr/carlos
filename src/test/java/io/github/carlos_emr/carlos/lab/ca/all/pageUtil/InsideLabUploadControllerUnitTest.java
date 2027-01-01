@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.FirstUpload;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController.UploadedFile;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService;
@@ -205,6 +206,28 @@ class InsideLabUploadControllerUnitTest {
             assertThat(UUID.fromString(reference).version()).isEqualTo(4);
             assertThat(logged).containsExactly(reference, reference);
             assertThat(ThreadContext.get(REFERENCE_KEY)).isEqualTo("outer");
+        }
+    }
+
+    @Test
+    void shouldUseCurrentRequestNumber_whenRequestHasOne() throws Exception {
+        String requestNumber = "00000000-0000-4000-8000-000000000042";
+        List<String> logged = new ArrayList<>();
+        when(labFiles.importFile(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            logged.add(ThreadContext.get(REFERENCE_KEY));
+            return new Result(Outcome.FAILED, null, null);
+        });
+        MockHttpServletRequest request = upload(PostedForm.text("type", "HL7"), file("one.hl7"), file("two.hl7"));
+        request.addHeader(REFERENCE_HEADER, "FAKE-reference-of-the-sender");
+
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, requestNumber);
+                var _ = CloseableThreadContext.put(REFERENCE_KEY, "outer")) {
+            String reference = pages.send(request).getHeader(REFERENCE_HEADER);
+
+            assertThat(reference).isEqualTo(requestNumber);
+            assertThat(logged).containsExactly(requestNumber, requestNumber);
+            assertThat(ThreadContext.get(REFERENCE_KEY)).isEqualTo("outer");
+            assertThat(ThreadContext.get(RequestNumber.KEY)).isEqualTo(requestNumber);
         }
     }
 

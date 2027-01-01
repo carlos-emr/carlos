@@ -46,10 +46,13 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.util.List;
 
+import jakarta.validation.Valid;
+
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -84,8 +87,8 @@ public class DxResearchController {
     public String show(@RequestParam Integer demographicNo, @RequestParam(required = false) String providerNo,
             @RequestParam(required = false) String quickList, LoggedInInfo user, Model model) {
         int patient = recordNumber(demographicNo);
-        String provider = provider(providerNo, user);
         requireRegistry(user, patient, SecurityInfoManager.READ);
+        String provider = provider(providerNo, user);
         if (StringUtils.isNotEmpty(quickList) && !quickListDao.findDistinct().contains(quickList)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -106,10 +109,12 @@ public class DxResearchController {
     /** Adds the diagnosis that was clicked in the quick list, or those that were ticked, or the codes that were typed. */
     @PostMapping(path = "/oscarResearch/oscarDxResearch/dxResearch", params = "!forwardTo")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String add(@ModelAttribute DxResearchForm form, LoggedInInfo user, PageMessages messages) {
+    public String add(@Valid @ModelAttribute DxResearchForm form, BindingResult problems, LoggedInInfo user,
+            PageMessages messages) {
         int patient = recordNumber(form.demographicNo());
-        String provider = provider(form.providerNo(), user);
         requireRegistry(user, patient, SecurityInfoManager.WRITE);
+        refuseIfMalformed(problems);
+        String provider = providerOrCurrent(form.providerNo(), user);
         addAll(user, patient, form.diagnoses(), messages);
         return messages.hasErrors() ? SHOW_AGAIN : "redirect:" + registryOf(patient, provider);
     }
@@ -117,17 +122,15 @@ public class DxResearchController {
     /**
      * Adds the diagnoses that were ticked in the quick code list of the Ontario billing review. The script of that page
      * puts the answer in the place of the list.
-     *
-     * @param ticked each a {@link CodedDiagnosis}
      */
     @PostMapping("/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String addFromQuickCodeList(@RequestParam Integer demographicNo,
-            @RequestParam("xml_research") List<String> ticked, LoggedInInfo user, PageMessages messages) {
-        int patient = recordNumber(demographicNo);
-        List<CodedDiagnosis> diagnoses = CodedDiagnosis.checked(ticked);
+    public String addFromQuickCodeList(@Valid @ModelAttribute DxResearchQuickCodeListForm form, BindingResult problems,
+            LoggedInInfo user, PageMessages messages) {
+        int patient = recordNumber(form.demographicNo());
         requireRegistry(user, patient, SecurityInfoManager.WRITE);
-        addAll(user, patient, diagnoses, messages);
+        refuseIfMalformed(problems);
+        addAll(user, patient, form.getDiagnoses(), messages);
         return messages.hasErrors() ? SHOW_AGAIN : "redirect:"
                 + LocalAddress.of("/oscarResearch/oscarDxResearch/ViewQuickCodeList").with("demographicNo", patient);
     }
@@ -135,12 +138,13 @@ public class DxResearchController {
     /** Resolves or deletes a diagnosis, or corrects when it began. */
     @PostMapping("/oscarResearch/oscarDxResearch/dxResearchUpdate")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.UPDATE)
-    public String update(@ModelAttribute DxResearchUpdateForm form, LoggedInInfo user, PageMessages messages) {
+    public String update(@Valid @ModelAttribute DxResearchUpdateForm form, BindingResult problems, LoggedInInfo user,
+            PageMessages messages) {
         int patient = recordNumber(form.demographicNo());
-        int diagnosis = recordNumber(form.did());
-        String provider = provider(form.providerNo(), user);
         requireRight(user, patient, "_dxresearch", SecurityInfoManager.UPDATE);
-        return switch (registry.change(user, patient, diagnosis, form.status(), form.startdate())) {
+        refuseIfMalformed(problems);
+        String provider = providerOrCurrent(form.providerNo(), user);
+        return switch (registry.change(user, patient, form.did(), form.status(), form.startdate())) {
             case SAVED -> "redirect:" + registryOf(patient, provider);
             case NOT_FOUND -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             case UNREADABLE_DATE -> {
@@ -173,6 +177,17 @@ public class DxResearchController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         return sent;
+    }
+
+    /** No page sends a malformed form. It is refused after the question whether the user may see this patient. */
+    private static void refuseIfMalformed(BindingResult problems) {
+        if (problems.hasErrors()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private static String providerOrCurrent(String sent, LoggedInInfo user) {
+        return StringUtils.defaultIfEmpty(sent, user.getLoggedInProviderNo());
     }
 
     private static String provider(String sent, LoggedInInfo user) {

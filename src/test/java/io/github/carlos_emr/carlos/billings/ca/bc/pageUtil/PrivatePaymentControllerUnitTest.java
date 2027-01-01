@@ -382,4 +382,91 @@ class PrivatePaymentControllerUnitTest {
         assertThat(send("POST", RECEIVE, payment(token)).getStatus()).isEqualTo(403);
         verifyNoPayment();
     }
+
+    @Test
+    void shouldAnswer403_whenTheUserMayOnlyReadAndFormIsInvalid() throws Exception {
+        String token = open();
+        when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(false);
+        Map<String, String> invalid = payment(token, "amountReceived", "");
+        invalid.put("paymentMethod", "bad");
+
+        assertThat(send("POST", RECEIVE, invalid).getStatus()).isEqualTo(403);
+        // open() called paymentMethods() once; receive() must return 403 before calling it.
+        verify(payments, org.mockito.Mockito.times(1)).paymentMethods();
+        verifyNoPayment();
+    }
+
+    @Test
+    void shouldRecordSmallestPayment_whenAmountIsOneCent() throws Exception {
+        assertReceived(send("POST", RECEIVE, payment(open(), "amountReceived", "0.01")), "$0.01");
+        verifyPayments(1, 0.01);
+    }
+
+    @ParameterizedTest(name = "refund {0}")
+    @CsvSource(delimiter = '|', value = {"0.01|-0.01|-$0.01", "999.99|-999.99|-$999.99", "1000|-1000.0|-$1,000.00"})
+    void shouldRecordRefund_whenAmountFitsHistoryWidth(String entered, double expected, String formatted)
+            throws Exception {
+        Map<String, String> refund = payment(open(), "amountReceived", entered);
+        refund.put("isRefund", "true");
+
+        assertReceived(send("POST", RECEIVE, refund), formatted);
+        verifyPayments(1, expected);
+    }
+
+    @Test
+    void shouldStoreNothing_whenRefundExceedsHistoryWidth() throws Exception {
+        String token = open();
+        Map<String, String> refund = payment(token, "amountReceived", "1000.01");
+        refund.put("isRefund", "true");
+
+        assertAskedAgain(send("POST", RECEIVE, refund), token,
+                "Enter a payment between 0.01 and 9999.99 (a refund up to 999.99).");
+        verifyNoPayment();
+    }
+
+    @Test
+    void shouldReportIncompleteFormBeforeCheckingMethods_whenAmountIsInvalidAndMethodIsUnknown() throws Exception {
+        String token = open();
+        Map<String, String> values = payment(token, "amountReceived", "abc");
+        values.put("paymentMethod", "99");
+
+        assertAskedAgain(send("POST", RECEIVE, values), token,
+                "Enter an amount such as 25.00 and choose a payment method.");
+        verifyNoPayment();
+    }
+
+    @Test
+    void shouldReportAmountLimitsBeforeCheckingMethods_whenAmountIsZeroAndMethodIsUnknown() throws Exception {
+        String token = open();
+        Map<String, String> values = payment(token, "amountReceived", "0");
+        values.put("paymentMethod", "99");
+
+        assertAskedAgain(send("POST", RECEIVE, values), token,
+                "Enter a payment between 0.01 and 9999.99 (a refund up to 999.99).");
+        verifyNoPayment();
+    }
+
+    @ParameterizedTest(name = "{0}=1234567890")
+    @ValueSource(strings = {"billNo", "billingmasterNo", "paymentMethod"})
+    void shouldStoreNothing_whenIdentifierExceedsNineDigits(String fieldName) throws Exception {
+        Map<String, String> values = payment("", fieldName, "1234567890");
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BILLING_BC_PAYMENT,
+                values.get("billNo") + ":" + values.get("billingmasterNo"));
+        values.put(FormSubmissionGuard.PARAMETER, token);
+
+        assertAskedAgain(send("POST", RECEIVE, values), token,
+                "Enter an amount such as 25.00 and choose a payment method.");
+        verifyNoPayment();
+    }
+
+    @ParameterizedTest(name = "{0} with trailing newline")
+    @ValueSource(strings = {"amountReceived", "paymentMethod"})
+    void shouldStoreNothing_whenAmountOrMethodHasTrailingNewline(String fieldName) throws Exception {
+        String token = open();
+        String validValue = "amountReceived".equals(fieldName) ? "25.00" : "3";
+
+        assertAskedAgain(send("POST", RECEIVE, payment(token, fieldName, validValue + "\n")), token,
+                "Enter an amount such as 25.00 and choose a payment method.");
+        verifyNoPayment();
+    }
 }

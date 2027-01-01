@@ -215,6 +215,44 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(inbox);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            LIST + ",-2147483648,1",
+            LIST + ",-5,1",
+            LIST + ",0,1",
+            LIST + ",20,20",
+            LIST + ",100,100",
+            LIST + ",200,200",
+            LIST + ",201,200",
+            LIST + ",9000,200",
+            LIST + ",2147483647,200",
+            PREVIEW + ",-2147483648,1",
+            PREVIEW + ",-5,1",
+            PREVIEW + ",0,1",
+            PREVIEW + ",201,200",
+            PREVIEW + ",9000,200",
+            PREVIEW + ",2147483647,200"
+    })
+    void shouldCapPageSize_withinAllowedBounds(String address, int requested, int expected) throws Exception {
+        send("POST", address, "page=1", "pageSize=" + requested);
+
+        assertThat(search().getPageSize()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldClampPageAndPageSize_whenFormConstructedDirectly() {
+        InboxhubPageForm defaults = new InboxhubPageForm(null, null, null, null, null);
+        InboxhubPageForm tooLow = new InboxhubPageForm(-3, -10, null, null, null);
+        InboxhubPageForm tooHigh = new InboxhubPageForm(2, 500, null, null, null);
+
+        assertThat(defaults.page()).isEqualTo(1);
+        assertThat(defaults.pageSize()).isEqualTo(20);
+        assertThat(tooLow.page()).isEqualTo(1);
+        assertThat(tooLow.pageSize()).isEqualTo(1);
+        assertThat(tooHigh.page()).isEqualTo(2);
+        assertThat(tooHigh.pageSize()).isEqualTo(InboxhubPageForm.MAX_PAGE_SIZE);
+    }
+
     /** 28 patients: the first has a hospital report, the second a document, the others laboratory reports. */
     private static List<PatientInfo> patients() {
         return IntStream.rangeClosed(1, 28).mapToObj(number -> {

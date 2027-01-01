@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import org.apache.logging.log4j.CloseableThreadContext;
 import org.springframework.stereotype.Controller;
@@ -44,6 +43,7 @@ import org.springframework.web.multipart.MultipartFile;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.FirstUpload;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService;
 import io.github.carlos_emr.carlos.lab.service.LabFileImportService.Outcome;
@@ -112,7 +112,7 @@ public class InsideLabUploadController {
             return PAGE;
         }
 
-        String reference = UUID.randomUUID().toString();
+        String reference = RequestNumber.current();
         response.setHeader(UPLOAD_REFERENCE_HEADER, reference);
         List<UploadedFile> uploaded = new ArrayList<>();
         try (var _ = CloseableThreadContext.put(UPLOAD_LOG_CONTEXT, reference)) {

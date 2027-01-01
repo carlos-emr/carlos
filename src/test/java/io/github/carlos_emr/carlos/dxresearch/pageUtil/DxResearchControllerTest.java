@@ -174,14 +174,38 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {ADD, ADD_FROM_QUICK_CODE_LIST})
-    void shouldRejectAnIncompleteCheckedPair_beforeWritingAnyDiagnosis(String address) throws Exception {
-        MockHttpServletRequest request = request(address);
-        for (String incomplete : List.of("icd9,", "icd9", "", ",", ",401", "icd9,401,250")) {
-            request.setParameter("xml_research", "icd9,401", incomplete);
-
+    @ValueSource(strings = {"icd9,", "icd9", ",401", " ,401", "icd9,\t", "icd9,401,", "icd9,401,250", ",", "FAKE", ""})
+    void shouldRejectAnIncompleteCheckedPair_beforeWritingAnyDiagnosis(String incomplete) throws Exception {
+        MockHttpServletRequest ticked = request(ADD_FROM_QUICK_CODE_LIST);
+        ticked.setParameter("xml_research", "icd9,401", incomplete);
+        for (MockHttpServletRequest request : List.of(checked("icd9,401", incomplete), ticked)) {
             assertThat(pages.send(request).getStatus()).as(incomplete).isEqualTo(400);
         }
+
+        verifyNoInteractions(registry);
+    }
+
+    @Test
+    void shouldIgnoreAnIncompleteCheckedPair_whenACodeWasClicked() throws Exception {
+        MockHttpServletRequest request = checked("icd9,");
+        request.setParameter("forward", "401");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(302);
+
+        verifyAdded("icd9", "401");
+        verifyNoMoreInteractions(registry);
+    }
+
+    @Test
+    void shouldRejectMissingOrEmptyTickedDiagnoses_fromTheQuickCodeList() throws Exception {
+        MockHttpServletRequest empty = request(ADD_FROM_QUICK_CODE_LIST);
+        empty.setParameter("xml_research", "");
+        MockHttpServletRequest missing = request(ADD_FROM_QUICK_CODE_LIST);
+        missing.removeParameter("xml_research");
+
+        assertThat(pages.send(empty).getStatus()).isEqualTo(400);
+        assertThat(pages.send(missing).getStatus()).isEqualTo(400);
+
         verifyNoInteractions(registry);
     }
 
@@ -281,7 +305,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         PageMessages messages = PageRequests.messages();
 
         String answer = controller.add(new DxResearchForm(PATIENT, "101", "icd9", "NO-SUCH-CODE", "401", "", "", "", "", null),
-                user, messages);
+                PageRequests.noProblems(), user, messages);
 
         assertThat(answer).isEqualTo("forward:" + SHOW);
         assertThat(messages.errors()).containsExactly("NO-SUCH-CODE is an invalid icd9 code");
@@ -309,7 +333,8 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         when(registry.change(user, PATIENT, 11, "", " 15-06-2019")).thenReturn(Result.UNREADABLE_DATE);
         PageMessages messages = PageRequests.messages(Locale.forLanguageTag(language));
 
-        String answer = controller.update(new DxResearchUpdateForm(11, PATIENT, "101", "", " 15-06-2019"), user, messages);
+        String answer = controller.update(new DxResearchUpdateForm(11, PATIENT, "101", "", " 15-06-2019"),
+                PageRequests.noProblems(), user, messages);
 
         assertThat(answer).isEqualTo("forward:" + SHOW);
         assertThat(messages.errors()).singleElement().asString().contains("15-06-2019").doesNotContain("{0}").doesNotContain("''");
@@ -382,12 +407,25 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {SHOW, ADD, UPDATE})
     void shouldAnswer400_forANumberThatIsNoProvider(String address) throws Exception {
-        MockHttpServletRequest request = request(address);
-        request.setParameter("providerNo", "<script>");
+        for (String provider : List.of("<script>", "   ", "101\n")) {
+            MockHttpServletRequest request = request(address);
+            request.setParameter("providerNo", provider);
 
-        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+            assertThat(pages.send(request).getStatus()).as(provider).isEqualTo(400);
+        }
 
         verifyNoInteractions(registry, quickLists);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "-1", "1.0", "2147483648", "11<script>"})
+    void shouldAnswer400_forANumberThatIsNoDiagnosis(String diagnosis) throws Exception {
+        MockHttpServletRequest request = request(UPDATE);
+        request.setParameter("did", diagnosis);
+
+        assertThat(pages.send(request).getStatus()).as(diagnosis).isEqualTo(400);
+
+        verifyNoInteractions(registry);
     }
 
     @ParameterizedTest
@@ -405,12 +443,60 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({SHOW + ", _dxresearch, r", SHOW + ", _demographic, r",
+            ADD + ", _dxresearch, w", ADD + ", _demographic, r",
+            ADD_FROM_QUICK_CODE_LIST + ", _dxresearch, w", ADD_FROM_QUICK_CODE_LIST + ", _demographic, r",
+            UPDATE + ", _dxresearch, u"})
+    void shouldRefuseBeforeValidation_whenPatientRightIsMissing(String address, String object, String right)
+            throws Exception {
+        when(rights.hasPrivilege(any(), eq(object), eq(right), eq(String.valueOf(PATIENT)))).thenReturn(false);
+
+        assertMalformedAreRefusedWith403(address);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {SHOW, ADD, ADD_FROM_QUICK_CODE_LIST, UPDATE})
     void shouldRefuse_whenThePatientRecordIsRestricted(String address) throws Exception {
         when(rights.isAllowedAccessToPatientRecord(any(), eq(PATIENT))).thenReturn(false);
 
         assertThat(pages.send(request(address)).getStatus()).isEqualTo(403);
+        assertMalformedAreRefusedWith403(address);
+    }
 
+    private void assertMalformedAreRefusedWith403(String address) throws Exception {
+        switch (address) {
+            case SHOW -> {
+                MockHttpServletRequest badProvider = request(SHOW);
+                badProvider.setParameter("providerNo", "<script>");
+                assertThat(pages.send(badProvider).getStatus()).isEqualTo(403);
+            }
+            case ADD -> {
+                MockHttpServletRequest badProvider = request(ADD);
+                badProvider.setParameter("providerNo", "<script>");
+                assertThat(pages.send(checked("icd9,")).getStatus()).isEqualTo(403);
+                assertThat(pages.send(badProvider).getStatus()).isEqualTo(403);
+            }
+            case ADD_FROM_QUICK_CODE_LIST -> {
+                MockHttpServletRequest badPair = request(ADD_FROM_QUICK_CODE_LIST);
+                badPair.setParameter("xml_research", "icd9,");
+                MockHttpServletRequest missing = request(ADD_FROM_QUICK_CODE_LIST);
+                missing.removeParameter("xml_research");
+                assertThat(pages.send(badPair).getStatus()).isEqualTo(403);
+                assertThat(pages.send(missing).getStatus()).isEqualTo(403);
+            }
+            case UPDATE -> {
+                MockHttpServletRequest badDiagnosis = request(UPDATE);
+                badDiagnosis.setParameter("did", "0");
+                MockHttpServletRequest badDidText = request(UPDATE);
+                badDidText.setParameter("did", "abc");
+                MockHttpServletRequest badProvider = request(UPDATE);
+                badProvider.setParameter("providerNo", "<script>");
+                assertThat(pages.send(badDiagnosis).getStatus()).isEqualTo(403);
+                assertThat(pages.send(badDidText).getStatus()).isEqualTo(403);
+                assertThat(pages.send(badProvider).getStatus()).isEqualTo(403);
+            }
+            default -> throw new IllegalArgumentException(address);
+        }
         verifyNoInteractions(registry, quickLists);
     }
 }

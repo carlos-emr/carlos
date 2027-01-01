@@ -32,7 +32,14 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 import java.util.List;
 import java.util.stream.Stream;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+
 import org.apache.commons.lang3.StringUtils;
+
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
 
 /**
  * What the registry page sends to add diagnoses.
@@ -40,21 +47,39 @@ import org.apache.commons.lang3.StringUtils;
  * @param forward the code clicked in the quick list
  * @param xml_research checked diagnoses, each with its own coding system
  */
-public record DxResearchForm(Integer demographicNo, String providerNo, String selectedCodingSystem, String xml_research1,
-        String xml_research2, String xml_research3, String xml_research4, String xml_research5, String forward,
+public record DxResearchForm(
+        @Label("billing.patient") @NotNull(message = "errors.required") @Min(value = 1, message = "errors.invalid")
+        Integer demographicNo,
+        @Label("SelectReason.table.provider") @Pattern(regexp = "\\d*", message = "errors.invalid") String providerNo,
+        String selectedCodingSystem,
+        String xml_research1,
+        String xml_research2,
+        String xml_research3,
+        String xml_research4,
+        String xml_research5,
+        String forward,
         List<String> xml_research) {
+
+    /** The checked rows, which do not count when a code was clicked. */
+    public List<@Valid CodedDiagnosis> getChecked() {
+        return xml_research == null || isClicked() ? List.of() : CodedDiagnosis.of(xml_research);
+    }
 
     /** A click takes precedence over checked rows, and checked rows take precedence over typed codes. */
     List<CodedDiagnosis> diagnoses() {
-        if (StringUtils.isNotEmpty(forward)) {
+        if (isClicked()) {
             return List.of(new CodedDiagnosis(selectedCodingSystem, forward));
         }
         if (xml_research != null) {
-            return CodedDiagnosis.checked(xml_research);
+            return getChecked();
         }
         return Stream.of(xml_research1, xml_research2, xml_research3, xml_research4, xml_research5)
                 .filter(StringUtils::isNotEmpty)
                 .map(code -> new CodedDiagnosis(selectedCodingSystem, code))
                 .toList();
+    }
+
+    private boolean isClicked() {
+        return StringUtils.isNotEmpty(forward);
     }
 }
