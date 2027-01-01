@@ -154,6 +154,40 @@ class MessengerDemographicManagerImplUnitTest {
         verifyNoInteractions(links);
     }
 
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void shouldAttachAllPatientsOrNone_whenOneCannotBeAttached(boolean failing) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        MsgDemoMapDao links = mock(MsgDemoMapDao.class);
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        TransactionStatus transaction = mock(TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(transaction);
+        var login = new LoggedInInfo();
+        when(security.hasPrivilege(login, "_msg", SecurityInfoManager.WRITE, 7)).thenReturn(true);
+        when(security.hasPrivilege(login, "_msg", SecurityInfoManager.WRITE, 8)).thenReturn(true);
+        var manager = new MessengerDemographicManagerImpl();
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "msgDemoMapDao", links);
+        var factory = new ProxyFactory(manager);
+        factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        var proxy = (MessengerDemographicManager) factory.getProxy();
+        if (failing) {
+            doThrow(new IllegalStateException("FAKE")).when(links)
+                    .persist(argThat((MsgDemoMap link) -> link.getDemographic_no() == 8));
+
+            assertThatThrownBy(() -> proxy.attachDemographicToMessage(login, 42, new Integer[]{7, 8}))
+                    .isInstanceOf(IllegalStateException.class);
+
+            verify(transactions).rollback(transaction);
+            verify(transactions, never()).commit(any());
+        } else {
+            proxy.attachDemographicToMessage(login, 42, new Integer[]{7, 8});
+
+            verify(transactions).commit(transaction);
+        }
+        verify(transactions).getTransaction(any());
+    }
+
     private static Demographic patient(String lastName, String firstName, String age) {
         var patient = mock(Demographic.class);
         when(patient.getLastName()).thenReturn(lastName);

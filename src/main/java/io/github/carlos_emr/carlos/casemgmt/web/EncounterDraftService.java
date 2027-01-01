@@ -40,6 +40,8 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -66,12 +68,26 @@ public class EncounterDraftService {
     private final SecurityInfoManager securityInfoManager;
     private final CaseManagementManager caseManagementMgr;
     private final CasemgmtNoteLockDao casemgmtNoteLockDao;
+    private final NoteLockLeaseService noteLockLeaseService;
+    private final TransactionTemplate transactionTemplate;
 
+    /**
+     * Creates the encounter draft service.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege and patient record checks
+     * @param caseManagementMgr CaseManagementManager clinical note and draft persistence
+     * @param casemgmtNoteLockDao CasemgmtNoteLockDao lock lookup and session handoff DAO
+     * @param noteLockLeaseService NoteLockLeaseService transactional lock acquisition and renewal
+     * @param transactionManager PlatformTransactionManager transaction manager for atomic first-history writes
+     */
     public EncounterDraftService(SecurityInfoManager securityInfoManager, CaseManagementManager caseManagementMgr,
-            CasemgmtNoteLockDao casemgmtNoteLockDao) {
+            CasemgmtNoteLockDao casemgmtNoteLockDao, NoteLockLeaseService noteLockLeaseService,
+            PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.caseManagementMgr = caseManagementMgr;
         this.casemgmtNoteLockDao = casemgmtNoteLockDao;
+        this.noteLockLeaseService = noteLockLeaseService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -203,9 +219,11 @@ public class EncounterDraftService {
 
     /** A note saved before histories were kept: its own text becomes its first history. */
     void storeFirstHistory(CaseManagementNote note) {
-        note.setHistory(note.getNote());
-        caseManagementMgr.saveNoteSimple(note);
-        caseManagementMgr.addNewNoteLink(note.getId());
+        transactionTemplate.executeWithoutResult(status -> {
+            note.setHistory(note.getNote());
+            caseManagementMgr.saveNoteSimple(note);
+            caseManagementMgr.addNewNoteLink(note.getId());
+        });
     }
 
     /** {@link #ownedNoteLock} for a request that changes the note, which an editor opened by a plain link starts with. */
@@ -235,7 +253,7 @@ public class EncounterDraftService {
             CaseManagementNote newest = StringUtils.isBlank(opened.getUuid()) ? null
                     : caseManagementMgr.getMostRecentNote(opened.getUuid());
             if (newest != null && !Objects.equals(newest.getId(), opened.getId())) return true;
-            CasemgmtNoteLock lock = NoteLockLease.acquire(casemgmtNoteLockDao, selectedId, Integer.valueOf(patient),
+            CasemgmtNoteLock lock = noteLockLeaseService.acquire(selectedId, Integer.valueOf(patient),
                     requireLoggedInInfo(request).getLoggedInProviderNo(), request.getRemoteAddr(), session.getId(),
                     System.currentTimeMillis(), NoteLockLease.timeoutMillis());
             if (lock.isLocked() || !session.getId().equals(lock.getSessionId())) return true;
@@ -278,7 +296,7 @@ public class EncounterDraftService {
                 // still names the window the lock came from, just after the move stored its own. The
                 // row is then this session's and the copy is stale: believe the row and correct the copy.
                 if (ownsNoteLock(stored, patient, selectedId, provider, sessionId)
-                        && NoteLockLease.renew(casemgmtNoteLockDao, stored, now)) {
+                        && noteLockLeaseService.renew(stored, now)) {
                     if (!ownsNoteLock(cached, patient, selectedId, provider, sessionId)) {
                         replaceCachedNoteLockIfCurrent(request.getSession(), "casemgmtNoteLock" + patient,
                                 cached, stored);
@@ -290,7 +308,7 @@ public class EncounterDraftService {
                 // lock cache. Its own database lock remains usable by this same session.
                 for (CasemgmtNoteLock stored : casemgmtNoteLockDao.findBySession(sessionId)) {
                     if (ownsNoteLock(stored, patient, selectedId, provider, sessionId)
-                            && NoteLockLease.renew(casemgmtNoteLockDao, stored, now)) return stored;
+                            && noteLockLeaseService.renew(stored, now)) return stored;
                 }
             }
             if (!autosave || matchesAutosaveSelection(request, patient, selectedId, null)) {

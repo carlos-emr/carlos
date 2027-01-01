@@ -53,14 +53,17 @@ public class ReportForwardingService {
     private final HRMDocumentToDemographicDao hospitalReportPatients;
     private final ProviderDao providers;
     private final ProviderLabRoutingFavoritesDao favorites;
+    private final CommonLabResultWriteService reportWrites;
 
     public ReportForwardingService(SecurityInfoManager securityInfoManager,
             HRMDocumentToDemographicDao hospitalReportPatients, ProviderDao providers,
-            @Qualifier("providerLabRoutingFavoritesDaoImpl") ProviderLabRoutingFavoritesDao favorites) {
+            @Qualifier("providerLabRoutingFavoritesDaoImpl") ProviderLabRoutingFavoritesDao favorites,
+            CommonLabResultWriteService reportWrites) {
         this.securityInfoManager = securityInfoManager;
         this.hospitalReportPatients = hospitalReportPatients;
         this.providers = providers;
         this.favorites = favorites;
+        this.reportWrites = reportWrites;
     }
 
     /**
@@ -82,7 +85,7 @@ public class ReportForwardingService {
                         Integer.parseInt(report[0]));
             }
         }
-        if (!CommonLabResultData.updateLabRouting(new ArrayList<>(reports), recipients.toArray(String[]::new), user)) {
+        if (!reportWrites.updateLabRouting(new ArrayList<>(reports), recipients.toArray(String[]::new), user)) {
             throw new IllegalStateException("The reports were not forwarded");
         }
     }

@@ -149,17 +149,7 @@ public class RxPharmacyController {
                     Map.of("success", false, "errors", request.getAttribute("phoneMessagesByInput")));
             return;
         }
-        phones.save(checked, () -> {
-            pharmacy.setName(form.pharmacyName());
-            pharmacy.setAddress(form.pharmacyAddress());
-            pharmacy.setCity(form.pharmacyCity());
-            pharmacy.setProvince(form.pharmacyProvince());
-            pharmacy.setPostalCode(form.pharmacyPostalCode());
-            pharmacy.setEmail(form.pharmacyEmail());
-            pharmacy.setServiceLocationIdentifier(form.pharmacyServiceLocationId());
-            pharmacy.setNotes(form.pharmacyNotes());
-            pharmacies.savePharmacy(pharmacy);
-        }, pharmacy::getId);
+        pharmacies.savePharmacy(pharmacy, form, phones, checked);
         JsonResponseWriter.write(response, pharmacy);
     }
 

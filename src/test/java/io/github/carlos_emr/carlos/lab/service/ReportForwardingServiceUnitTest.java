@@ -6,22 +6,15 @@ package io.github.carlos_emr.carlos.lab.service;
 
 import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
-import org.mockito.MockedStatic.Verification;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,7 +26,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -45,30 +39,21 @@ class ReportForwardingServiceUnitTest extends CarlosUnitTestBase {
     private final HRMDocumentToDemographicDao hospitalReportPatients = mock(HRMDocumentToDemographicDao.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final CommonLabResultWriteService routing = mock(CommonLabResultWriteService.class);
     private SecurityInfoManager rights;
-    private MockedStatic<CommonLabResultData> routing;
     private ReportForwardingService forwarding;
 
     @BeforeEach
     void open() {
         rights = createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        createAndRegisterMock(ProviderLabRoutingDao.class);
-        createAndRegisterMock(QueueDocumentLinkDao.class);
-        routing = mockStatic(CommonLabResultData.class);
-        routing.when(routed()).thenReturn(true);
+        when(routed(routing)).thenReturn(true);
         when(providers.providerExists("101")).thenReturn(true);
         forwarding = new ReportForwardingService(rights, hospitalReportPatients, providers,
-                mock(ProviderLabRoutingFavoritesDao.class));
+                mock(ProviderLabRoutingFavoritesDao.class), routing);
     }
 
-    @AfterEach
-    void close() {
-        routing.close();
-    }
-
-    private Verification routed() {
-        return () -> CommonLabResultData.updateLabRouting(any(), any(String[].class), eq(user));
+    private boolean routed(CommonLabResultWriteService target) {
+        return target.updateLabRouting(any(), any(String[].class), eq(user));
     }
 
     private void forwardLaboratoryAndHospitalReport() {
@@ -92,8 +77,8 @@ class ReportForwardingServiceUnitTest extends CarlosUnitTestBase {
 
         forwardLaboratoryAndHospitalReport();
 
-        routing.verify(() -> CommonLabResultData.updateLabRouting(argThat(reports -> reports.size() == 2),
-                eq(new String[]{"101"}), eq(user)));
+        verify(routing).updateLabRouting(argThat(reports -> reports.size() == 2),
+                eq(new String[]{"101"}), eq(user));
     }
 
     @Test
@@ -102,14 +87,14 @@ class ReportForwardingServiceUnitTest extends CarlosUnitTestBase {
 
         forwardLaboratoryAndHospitalReport();
 
-        routing.verify(routed());
+        routed(verify(routing));
     }
 
     @Test
     void shouldRouteNothing_withoutTheRightForHospitalReports() {
         assertThatThrownBy(this::forwardLaboratoryAndHospitalReport).isInstanceOf(SecurityException.class);
 
-        routing.verifyNoInteractions();
+        verifyNoInteractions(routing);
     }
 
     @Test
@@ -119,14 +104,14 @@ class ReportForwardingServiceUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(this::forwardLaboratoryAndHospitalReport).isInstanceOf(SecurityException.class);
 
-        routing.verifyNoInteractions();
+        verifyNoInteractions(routing);
     }
 
     @Test
     void shouldRouteALaboratoryReport_withoutTheRightForHospitalReports() {
         forwarding.forward(List.of(new String[]{"12", "HL7"}, new String[]{"13", "DOC"}), List.of("101"), user);
 
-        routing.verify(routed());
+        routed(verify(routing));
     }
 
     @Test
@@ -134,12 +119,12 @@ class ReportForwardingServiceUnitTest extends CarlosUnitTestBase {
         assertThatIllegalArgumentException().isThrownBy(() ->
                 forwarding.forward(List.<String[]>of(new String[]{"12", "HL7"}), List.of("101", "102"), user));
 
-        routing.verifyNoInteractions();
+        verifyNoInteractions(routing);
     }
 
     @Test
     void shouldFail_whenTheRoutingWasUndone() {
-        routing.when(routed()).thenReturn(false);
+        when(routed(routing)).thenReturn(false);
 
         assertThatIllegalStateException().isThrownBy(() ->
                 forwarding.forward(List.<String[]>of(new String[]{"12", "HL7"}), List.of("101"), user));

@@ -14,7 +14,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -22,16 +21,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
 import io.github.carlos_emr.carlos.lab.service.LabMacroService.Outcome;
 import io.github.carlos_emr.carlos.lab.service.LabMacroService.Report;
@@ -55,8 +50,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
-import org.mockito.MockedStatic.Verification;
 
 /** What a macro does to a report and its tickler, also when the audit fails afterwards. */
 @Tag("unit")
@@ -70,18 +63,14 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
 
     private final UserPropertyDAO preferences = mock(UserPropertyDAO.class);
     private final TicklerAttachmentService ticklers = mock(TicklerAttachmentService.class);
+    private final CommonLabResultWriteService reports = mock(CommonLabResultWriteService.class);
     private final LoggedInInfo user = new LoggedInInfo();
-    private final LabMacroService service = new LabMacroService(preferences, ticklers);
-    private MockedStatic<CommonLabResultData> reports;
+    private final LabMacroService service = new LabMacroService(preferences, ticklers, reports);
     private LogCapture log;
 
     @BeforeEach
     void open() {
         user.setLoggedInProvider(new Provider("999998"));
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        createAndRegisterMock(ProviderLabRoutingDao.class);
-        createAndRegisterMock(QueueDocumentLinkDao.class);
-        reports = mockStatic(CommonLabResultData.class);
         log = LogCapture.forLogger(LabMacroService.class);
         doAnswer(call -> {
             call.<Tickler>getArgument(1).setId(77);
@@ -92,7 +81,6 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void close() {
         log.close();
-        reports.close();
     }
 
     private void keep(String... macros) {
@@ -118,12 +106,8 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private void acknowledged(int number, String comment, String type, ReportChainUpdate stored) {
-        reports.when(() -> CommonLabResultData.updateReviewedReportStatus(number, user, 'A', comment, type, false, null))
+        when(reports.updateReviewedReportStatus(number, user, 'A', comment, type, false, null))
                 .thenReturn(stored);
-    }
-
-    private static Verification anyAcknowledgement() {
-        return () -> CommonLabResultData.updateReviewedReportStatus(anyInt(), any(), anyChar(), any(), any(), anyBoolean(), any());
     }
 
     private Tickler stored(Map<DocumentType, Set<String>> attachment) {
@@ -134,7 +118,7 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
 
     private void assertNothingDone(Outcome outcome) {
         assertThat(outcome).isEqualTo(new Outcome(false, false, 0, List.of()));
-        reports.verify(anyAcknowledgement(), never());
+        verify(reports, never()).updateReviewedReportStatus(anyInt(), any(), anyChar(), any(), any(), anyBoolean(), any());
         verify(ticklers, never()).createWithAttachments(any(), any(), any());
         logActionMock.verifyNoInteractions();
     }
@@ -179,7 +163,7 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(run(lab("123"))).isEqualTo(new Outcome(true, false, 0, List.of()));
 
-        reports.verify(anyAcknowledgement(), never());
+        verify(reports, never()).updateReviewedReportStatus(anyInt(), any(), anyChar(), any(), any(), anyBoolean(), any());
         verify(ticklers).requireAttachable(user, 1, THE_LAB);
         Tickler tickler = stored(THE_LAB);
         assertThat(tickler.getDemographicNo()).isEqualTo(1);
@@ -325,7 +309,7 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
         skip.setValue("Yes");
         when(preferences.getProp("999998", UserProperty.LAB_ACK_COMMENT)).thenReturn(skip);
         keep(macro(ACKNOWLEDGE));
-        reports.when(() -> CommonLabResultData.updateReviewedReportStatus(123, user, 'A', "reviewed", "HL7", true, "121,123"))
+        when(reports.updateReviewedReportStatus(123, user, 'A', "reviewed", "HL7", true, "121,123"))
                 .thenReturn(new ReportChainUpdate(2, List.of(121, 123), null));
 
         assertThat(run(new Report("123", "HL7", "1", "121,123")).clearedCount()).isEqualTo(2);
@@ -341,7 +325,7 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(run(lab("123"))).isEqualTo(new Outcome(true, true, 2, List.of(121, 123)));
 
-        reports.verify(anyAcknowledgement(), times(2));
+        verify(reports, times(2)).updateReviewedReportStatus(anyInt(), any(), anyChar(), any(), any(), anyBoolean(), any());
         stored(THE_LAB);
     }
 
@@ -369,6 +353,6 @@ class LabMacroServiceUnitTest extends CarlosUnitTestBase {
         keep("{\"name\": ");
 
         assertThatThrownBy(() -> run(lab("123"))).isInstanceOf(JsonProcessingException.class);
-        reports.verify(anyAcknowledgement(), never());
+        verify(reports, never()).updateReviewedReportStatus(anyInt(), any(), anyChar(), any(), any(), anyBoolean(), any());
     }
 }

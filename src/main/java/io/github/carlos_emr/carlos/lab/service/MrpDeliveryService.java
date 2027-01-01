@@ -74,13 +74,16 @@ public class MrpDeliveryService {
     private final ProviderDao providers;
     private final SecurityInfoManager rights;
     private final HRMDocumentToDemographicDao hospitalReports;
+    private final CommonLabResultWriteService reportWrites;
 
     public MrpDeliveryService(DemographicManager patients, ProviderDao providers, SecurityInfoManager rights,
-                              HRMDocumentToDemographicDao hospitalReports) {
+                              HRMDocumentToDemographicDao hospitalReports,
+                              CommonLabResultWriteService reportWrites) {
         this.patients = patients;
         this.providers = providers;
         this.rights = rights;
         this.hospitalReports = hospitalReports;
+        this.reportWrites = reportWrites;
     }
 
     /**
@@ -113,11 +116,11 @@ public class MrpDeliveryService {
     }
 
     /** The access to a hospital report and its patient are looked at once more there, when its row is locked. */
-    private static Outcome route(String[] report, String provider, int patientNo, LoggedInInfo user) {
+    private Outcome route(String[] report, String provider, int patientNo, LoggedInInfo user) {
         try {
             var reports = new ArrayList<String[]>();
             reports.add(report);
-            return CommonLabResultData.sendToPatientMrp(reports, provider, patientNo, user)
+            return reportWrites.sendToPatientMrp(reports, provider, patientNo, user)
                     ? Outcome.SENT : Outcome.FAILED;
         } catch (HRMReportAccess.NotFiledToPatientException | LabAssignmentReviewService.Changed _) {
             return Outcome.OTHER_PATIENT;

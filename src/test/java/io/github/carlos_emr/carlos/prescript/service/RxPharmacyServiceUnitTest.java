@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -31,16 +32,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyForm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -82,6 +95,42 @@ class RxPharmacyServiceUnitTest {
         when(pharmacyInfoDao.getPharmacies(List.of(7, 8))).thenReturn(new ArrayList<>(List.of(pharmacy(7), pharmacy(8))));
 
         assertThat(pharmacies.getPatientPharmacies(42)).extracting(PharmacyInfo::getId).containsExactly(8, 7);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSavePharmacyFormInTransaction_whenCalledThroughProxy(boolean failing) {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        TransactionStatus status = mock(TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
+        RxPharmacyService target = new RxPharmacyService(pharmacyInfoDao, demographicPharmacyDao,
+                mock(DemographicDao.class), transactions);
+        ProxyFactory factory = new ProxyFactory(target);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        RxPharmacyService proxied = (RxPharmacyService) factory.getProxy();
+        PharmacyInfo pharmacy = new PharmacyInfo();
+        RxPharmacyForm form = new RxPharmacyForm("FAKE Pharmacy", "123 Test St", "Testville", "ON", "A1A1A1",
+                "pharmacy@example.com", "LOC1", "notes");
+        PhoneColumnForm phones = new PhoneColumnForm(new org.springframework.mock.web.MockHttpServletRequest(),
+                "pharmacyInfo", null);
+        PhoneFormResult checked = new PhoneFormResult(Map.of(), Map.of(), Map.of(), null, List.of());
+        if (failing) {
+            doThrow(new IllegalStateException("FAKE failure")).when(pharmacyInfoDao).persist(pharmacy);
+
+            assertThatThrownBy(() -> proxied.savePharmacy(pharmacy, form, phones, checked))
+                    .isInstanceOf(IllegalStateException.class);
+
+            verify(transactions).rollback(status);
+            verify(transactions, never()).commit(any());
+        } else {
+            proxied.savePharmacy(pharmacy, form, phones, checked);
+
+            verify(transactions).commit(status);
+            assertThat(pharmacy.getName()).isEqualTo("FAKE Pharmacy");
+        }
+        verify(transactions).getTransaction(any());
+        verify(pharmacyInfoDao).persist(pharmacy);
     }
 
     private static DemographicPharmacy link(int pharmacyId, int preferredOrder) {

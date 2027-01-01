@@ -122,6 +122,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, "101"), form);
         createAndRegisterMock(ProgramManager.class);
         createAndRegisterMock(AdmissionManager.class);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
         action = newController(CaseManagementEntryController.class, manager, security, locks);
     }
 

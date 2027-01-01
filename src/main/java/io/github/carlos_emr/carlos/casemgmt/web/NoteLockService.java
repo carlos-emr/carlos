@@ -58,18 +58,22 @@ public class NoteLockService {
     private static final Striped<Lock> RELEASE_REFRESH = Striped.lock(256);
 
     private final CasemgmtNoteLockDao casemgmtNoteLockDao;
+    private final NoteLockLeaseService noteLockLeaseService;
 
     /**
      * Creates the note lock service.
      *
      * @param casemgmtNoteLockDao CasemgmtNoteLockDao persistence access for lock rows
+     * @param noteLockLeaseService NoteLockLeaseService stripe-ordered transactional lock acquisition and renewal
      */
-    public NoteLockService(CasemgmtNoteLockDao casemgmtNoteLockDao) {
+    public NoteLockService(CasemgmtNoteLockDao casemgmtNoteLockDao, NoteLockLeaseService noteLockLeaseService) {
         this.casemgmtNoteLockDao = casemgmtNoteLockDao;
+        this.noteLockLeaseService = noteLockLeaseService;
     }
 
     /**
-     * Acquires or inspects the lock on a note using {@link NoteLockLease} rules inside a transaction.
+     * Acquires or inspects the lock on a note using {@link NoteLockLeaseService}, keeping the
+     * per-patient stripe lock held until the database transaction commits.
      *
      * @param noteId Long the note ID, or 0 for an unsaved new note
      * @param demographicNo Integer the patient demographic ID
@@ -78,10 +82,9 @@ public class NoteLockService {
      * @param sessionId String the HTTP session ID
      * @return CasemgmtNoteLock the resulting lock state
      */
-    @Transactional
     public CasemgmtNoteLock acquire(Long noteId, Integer demographicNo, String providerNo,
                                     String ipAddress, String sessionId) {
-        return NoteLockLease.acquire(casemgmtNoteLockDao, noteId, demographicNo,
+        return noteLockLeaseService.acquire(noteId, demographicNo,
                 providerNo, ipAddress, sessionId, System.currentTimeMillis(), NoteLockLease.timeoutMillis());
     }
 

@@ -16,6 +16,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
+import io.github.carlos_emr.carlos.admin.service.VaccineLotService;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao;
@@ -41,7 +42,7 @@ import static org.mockito.Mockito.when;
 class VaccineLotControllerUnitTest {
 
     private final PreventionsLotNrsDao lots = mock(PreventionsLotNrsDao.class);
-    private final VaccineLotController controller = new VaccineLotController(lots);
+    private final VaccineLotController controller = new VaccineLotController(new VaccineLotService(lots));
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final Model model = new ExtendedModelMap();
 

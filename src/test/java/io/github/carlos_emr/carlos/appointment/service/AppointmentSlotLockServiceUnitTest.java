@@ -25,7 +25,9 @@
 package io.github.carlos_emr.carlos.appointment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -46,6 +48,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 
 import io.github.carlos_emr.carlos.appointment.service.AppointmentSlotLockService.Viewer;
 import io.github.carlos_emr.carlos.commn.dao.PageMonitorDao;
@@ -68,12 +72,15 @@ class AppointmentSlotLockServiceUnitTest {
     /** The rows of PageMonitor. */
     private final List<PageMonitor> rows = new CopyOnWriteArrayList<>();
     private final PageMonitorDao monitors = mock(PageMonitorDao.class);
-    private final AppointmentSlotLockService locks = new AppointmentSlotLockService(monitors);
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+    private final TransactionStatus transactionStatus = mock(TransactionStatus.class);
+    private final AppointmentSlotLockService locks = new AppointmentSlotLockService(monitors, transactionManager);
     private final LoggedInInfo booker = user("Booker");
     private final LoggedInInfo other = user("Other");
 
     @BeforeEach
     void setUp() {
+        when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
         when(monitors.findByPageName("addappointment")).thenAnswer(call -> List.copyOf(rows));
         when(monitors.saveEntity(any())).thenAnswer(call -> {
             PageMonitor row = call.getArgument(0);
@@ -160,6 +167,33 @@ class AppointmentSlotLockServiceUnitTest {
 
         locks.release(booker, SLOT);
         verify(monitors).cancelPageIdForProvider("addappointment", SLOT, "Booker");
+    }
+
+    @Test
+    @DisplayName("should commit each refresh inside the monitor lock before the next caller reads")
+    void shouldCommitRefresh_beforeNextCallerReads() {
+        locks.refresh(booker, SLOT, 60);
+        locks.refresh(other, SLOT, 60);
+
+        var order = inOrder(monitors, transactionManager);
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(monitors).saveEntity(any());
+        order.verify(transactionManager).commit(transactionStatus);
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(monitors).findByPageName("addappointment");
+        order.verify(transactionManager).commit(transactionStatus);
+    }
+
+    @Test
+    @DisplayName("should roll back the refresh transaction when saving the lock fails")
+    void shouldRollbackRefresh_whenSaveFails() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("FAKE failure")).when(monitors).saveEntity(any());
+
+        assertThatThrownBy(() -> locks.refresh(booker, SLOT, 60))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(transactionManager).rollback(transactionStatus);
+        verify(transactionManager, never()).commit(any());
     }
 
     private static LoggedInInfo user(String name) {

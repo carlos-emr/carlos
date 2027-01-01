@@ -72,6 +72,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /** Real upload state/files and job admission; only database storage and the outer worker facade are doubles. */
@@ -91,6 +92,7 @@ class CdsUploadSubmissionServiceUnitTest extends CarlosUnitTestBase {
     private CdsImportJobService jobs;
     private CdsUploadSubmissionService service;
     private io.github.carlos_emr.carlos.commn.dao.OscarLogDao audit;
+    private PlatformTransactionManager transactions;
     private LoggedInInfo viewer;
     private final CdsImportActorDto actor =
             new CdsImportActorDto(OPERATOR, "999998", "999998", 42, null, null);
@@ -129,7 +131,7 @@ class CdsUploadSubmissionServiceUnitTest extends CarlosUnitTestBase {
                 .when(storage)
                 .persist(any());
         doAnswer(call -> call.getArgument(0)).when(storage).merge(any());
-        var transactions = mock(PlatformTransactionManager.class);
+        transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
         uploads = spy(new CdsUploadService(storage, admission, configuration, transactions));
 
@@ -159,7 +161,9 @@ class CdsUploadSubmissionServiceUnitTest extends CarlosUnitTestBase {
                 .thenAnswer(call -> jobs.accept(actor, call.getArgument(1)));
         when(viewer.getIp()).thenReturn("192.0.2.10");
         audit = mock(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class);
-        service = new CdsUploadSubmissionService(access, imports, uploads, configuration, audit);
+        service =
+                new CdsUploadSubmissionService(
+                        access, imports, uploads, configuration, audit, transactions);
     }
 
     @Test
@@ -168,7 +172,12 @@ class CdsUploadSubmissionServiceUnitTest extends CarlosUnitTestBase {
         properties.setProperty("cds.import.enabled", "false");
         var disabled =
                 new CdsUploadSubmissionService(
-                        access, imports, uploads, new CdsImportConfigurationService(properties), audit);
+                        access,
+                        imports,
+                        uploads,
+                        new CdsImportConfigurationService(properties),
+                        audit,
+                        transactions);
         assertThatThrownBy(() -> disabled.submit(viewer, options(upload.id(), false, true)))
                 .hasMessage("IMPORT_ADMISSION_DISABLED");
         assertThat(uploads.status(OPERATOR, upload.id()).state()).isEqualTo("COMPLETE");
@@ -259,6 +268,28 @@ class CdsUploadSubmissionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(job.id()).isNotBlank();
         assertThat(uploads.status(OPERATOR, upload.id()).state()).isEqualTo("SUBMITTED");
         verify(uploads, times(1)).submitted(OPERATOR, upload.id(), job.id(), false);
+    }
+
+    @Test
+    void shouldPersistSubmissionAudit_inRequiresNewTransaction() throws Exception {
+        var upload = completedUpload();
+        var auditPropagation = new java.util.concurrent.atomic.AtomicInteger(-1);
+        var lastPropagation = new java.util.concurrent.atomic.AtomicInteger(-1);
+        when(transactions.getTransaction(any())).thenAnswer(call -> {
+            TransactionDefinition def = call.getArgument(0);
+            lastPropagation.set(def.getPropagationBehavior());
+            return new SimpleTransactionStatus();
+        });
+        doAnswer(call -> {
+            auditPropagation.set(lastPropagation.get());
+            return null;
+        }).when(audit).persist(any());
+
+        service.submit(viewer, options(upload.id(), false, true));
+
+        assertThat(auditPropagation.get())
+                .isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        verify(audit, times(1)).persist(any());
     }
 
     @Test

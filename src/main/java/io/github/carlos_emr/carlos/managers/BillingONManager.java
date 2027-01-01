@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.util.DateUtils;
 
 import java.io.InputStream;
@@ -176,11 +177,25 @@ public class BillingONManager {
         // }  
     }
 
+    /**
+     * Appends a localized "printed" comment to the given billing invoice header in a transaction.
+     *
+     * @param invoiceNo Integer the Ontario billing invoice number
+     * @param locale Locale the locale used for message and timestamp formatting
+     */
+    @Transactional
     public void addPrintedBillingComment(Integer invoiceNo, Locale locale) {
         String printedMsg = LocaleUtils.getMessage(locale, "billing.billing3rdInv.msgPrinted");
         addBillingComment(printedMsg, invoiceNo, locale);
     }
 
+    /**
+     * Appends a localized "emailed" comment to the given billing invoice header in a transaction.
+     *
+     * @param invoiceNo Integer the Ontario billing invoice number
+     * @param locale Locale the locale used for message and timestamp formatting
+     */
+    @Transactional
     public void addEmailedBillingComment(Integer invoiceNo, Locale locale) {
         String emailedMsg = LocaleUtils.getMessage(locale, "billing.billing3rdInv.msgEmailed");
         addBillingComment(emailedMsg, invoiceNo, locale);

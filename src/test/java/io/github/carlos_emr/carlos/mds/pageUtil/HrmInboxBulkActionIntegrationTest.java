@@ -33,8 +33,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -45,8 +49,9 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
 import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.lab.service.ReportForwardingService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -57,9 +62,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -73,7 +76,6 @@ import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -111,6 +113,11 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     @Autowired private HRMDocumentToProviderDao routes;
     @Autowired private HRMDocumentToDemographicDao patientLinks;
     @Autowired private ProviderLabRoutingDao labRoutes;
+    @Autowired private PatientLabRoutingDao patientRoutes;
+    @Autowired private QueueDocumentLinkDao documentQueues;
+    @Autowired private DocumentDao documentDao;
+    @Autowired private CtlDocumentDao ctlDocumentDao;
+    @Autowired private HrmProviderRoutingService hrmProviderRoutingService;
     @Autowired private ProviderLabRoutingFavoritesDao favoritesDao;
     @Autowired private ProviderDao providerDao;
     @Autowired private PlatformTransactionManager transactions;
@@ -120,7 +127,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private final Map<String, Object> originals = new LinkedHashMap<>();
+    private CommonLabResultWriteService reportWrites;
     private MockedStatic<LoggedInInfo> sessions;
     private TransactionTemplate tx;
     private Integer reportId;
@@ -147,13 +154,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
                 }
             }
         });
-        // CommonLabResultData resolves these once, when the class loads. A unit test in the same
-        // Surefire fork may have loaded it under a mocked Spring context.
-        for (String field : new String[]{"securityInfoManager", "providerLabRoutingDao"}) {
-            originals.put(field, ReflectionTestUtils.getField(CommonLabResultData.class, field));
-        }
-        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", labRoutes);
+        reportWrites = new CommonLabResultWriteService(
+                patientRoutes, labRoutes, documentQueues, documentDao, ctlDocumentDao,
+                documents, patientLinks, routes, hrmProviderRoutingService, security, transactions);
 
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
@@ -167,7 +170,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     @AfterEach
     void removeFixtures() {
         if (sessions != null) sessions.close();
-        originals.forEach((field, value) -> ReflectionTestUtils.setField(CommonLabResultData.class, field, value));
         if (reportId != null) {
             tx.executeWithoutResult(status -> {
                 for (String entity : new String[]{"HRMDocumentToProvider", "HRMDocumentToDemographic"}) {
@@ -214,7 +216,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     }
 
     private void forward(int report, String providerNo) {
-        new ReportForwardingService(security, patientLinks, providerDao, favoritesDao)
+        new ReportForwardingService(security, patientLinks, providerDao, favoritesDao, reportWrites)
                 .forward(List.<String[]>of(new String[]{String.valueOf(report), "HRM"}), List.of(providerNo), user);
     }
 
@@ -231,7 +233,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
         new InboxReportController(security, mock(SplitViewerViewModelAssembler.class),
-                new MrpDeliveryService(demographics, providerDao, security, patientLinks))
+                new MrpDeliveryService(demographics, providerDao, security, patientLinks, reportWrites))
                 .sendToMostResponsibleProvider(PATIENT, String.valueOf(reportId), "HRM", user, response);
     }
 
@@ -255,7 +257,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + reportId + ":HRM\"]}");
-        newController(FileLabsController.class).fileSelection(user, request, response);
+        newController(FileLabsController.class, reportWrites).fileSelection(user, request, response);
     }
 
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
@@ -439,7 +441,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
 
-        newController(FileLabsController.class).fileSelection(user, request, response);
+        newController(FileLabsController.class, reportWrites).fileSelection(user, request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();

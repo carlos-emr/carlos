@@ -33,6 +33,9 @@ import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Resolves upload options without claiming bytes; job acceptance alone owns the durable claim and acknowledgement. */
 @Service
@@ -43,14 +46,28 @@ public class CdsUploadSubmissionService {
     private final CdsUploadService uploads;
     private final CdsImportConfigurationService configuration;
     private final OscarLogDao audit;
+    private final TransactionTemplate auditTransaction;
 
+    /**
+     * Creates the upload submission service.
+     *
+     * @param access CdsImportAccessService operator session and authorization checks
+     * @param imports CdsImportService import job acceptance facade
+     * @param uploads CdsUploadService staged upload tracking
+     * @param configuration CdsImportConfigurationService enabled/source configuration
+     * @param audit OscarLogDao submission audit persistence
+     * @param transactionManager PlatformTransactionManager used to persist submission audits in {@code REQUIRES_NEW}
+     */
     public CdsUploadSubmissionService(CdsImportAccessService access, CdsImportService imports,
-            CdsUploadService uploads, CdsImportConfigurationService configuration, OscarLogDao audit) {
+            CdsUploadService uploads, CdsImportConfigurationService configuration, OscarLogDao audit,
+            PlatformTransactionManager transactionManager) {
         this.access = Objects.requireNonNull(access);
         this.imports = Objects.requireNonNull(imports);
         this.uploads = Objects.requireNonNull(uploads);
         this.configuration = Objects.requireNonNull(configuration);
         this.audit = Objects.requireNonNull(audit);
+        this.auditTransaction = new TransactionTemplate(Objects.requireNonNull(transactionManager));
+        this.auditTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public CdsImportJobDto submit(LoggedInInfo actor, CdsUploadImportCommand requested) throws IOException {
@@ -88,16 +105,18 @@ public class CdsUploadSubmissionService {
      */
     private void auditSubmission(LoggedInInfo actor, CdsImportJobDto job, boolean dryRun) {
         try {
-            var entry = new OscarLog();
-            entry.setProviderNo(actor.getLoggedInProviderNo());
-            if (actor.getLoggedInSecurity() != null)
-                entry.setSecurityId(actor.getLoggedInSecurity().getSecurityNo());
-            entry.setAction(LogConst.IMPORT);
-            entry.setContent(LogConst.CON_CDS_IMPORT);
-            entry.setContentId(job.id());
-            entry.setIp(actor.getIp());
-            entry.setData("CDS_IMPORT_SUBMITTED run=" + job.id() + (dryRun ? " dryRun=true" : ""));
-            audit.persist(entry);
+            auditTransaction.executeWithoutResult(status -> {
+                var entry = new OscarLog();
+                entry.setProviderNo(actor.getLoggedInProviderNo());
+                if (actor.getLoggedInSecurity() != null)
+                    entry.setSecurityId(actor.getLoggedInSecurity().getSecurityNo());
+                entry.setAction(LogConst.IMPORT);
+                entry.setContent(LogConst.CON_CDS_IMPORT);
+                entry.setContentId(job.id());
+                entry.setIp(actor.getIp());
+                entry.setData("CDS_IMPORT_SUBMITTED run=" + job.id() + (dryRun ? " dryRun=true" : ""));
+                audit.persist(entry);
+            });
         } catch (RuntimeException failure) {
             LOG.error("CDS import submission audit row was not written ({})",
                     failure.getClass().getSimpleName());

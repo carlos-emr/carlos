@@ -23,10 +23,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -66,5 +76,41 @@ class BillingONManagerUnitTest extends CarlosUnitTestBase {
                 .containsEntry("billing_invoice_subject", "Invoice Enclosed")
                 .containsEntry("clinic_open_hour", "8AM")
                 .containsEntry("clinic_close_hour", "2PM");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"printed,false", "printed,true", "emailed,false", "emailed,true"})
+    void shouldWrapCommentUpdateInTransaction_forPrintedAndEmailedEntries(String kind, boolean failing) {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        TransactionStatus status = mock(TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        when(billingONCHeader1Dao.find((Object) 42)).thenReturn(header);
+        if (failing) {
+            doThrow(new IllegalStateException("FAKE failure")).when(billingONCHeader1Dao).merge(header);
+        }
+        ProxyFactory factory = new ProxyFactory(manager);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        BillingONManager proxied = (BillingONManager) factory.getProxy();
+
+        if (failing) {
+            assertThatThrownBy(() -> addComment(proxied, kind))
+                    .isInstanceOf(IllegalStateException.class);
+            verify(transactions).rollback(status);
+            verify(transactions, never()).commit(any());
+        } else {
+            addComment(proxied, kind);
+            verify(transactions).commit(status);
+        }
+        verify(transactions).getTransaction(any());
+    }
+
+    private static void addComment(BillingONManager target, String kind) {
+        if ("printed".equals(kind)) {
+            target.addPrintedBillingComment(42, Locale.CANADA);
+        } else {
+            target.addEmailedBillingComment(42, Locale.CANADA);
+        }
     }
 }

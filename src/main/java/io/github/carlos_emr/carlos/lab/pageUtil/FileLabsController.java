@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
 import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -61,9 +62,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class FileLabsController {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final LabFilingService filing;
+    private final CommonLabResultWriteService reportWrites;
 
-    public FileLabsController(LabFilingService filing) {
+    public FileLabsController(LabFilingService filing, CommonLabResultWriteService reportWrites) {
         this.filing = filing;
+        this.reportWrites = reportWrites;
     }
 
     /** Files the ticked rows of the inbox, sent as {@code flaggedLabs={"files": ["42:DOC", "43:HL7"]}}. */
@@ -87,7 +90,7 @@ public class FileLabsController {
         }
         boolean success;
         try {
-            success = CommonLabResultData.fileLabs(selection, user);
+            success = reportWrites.fileLabs(selection, user);
         } catch (RuntimeException failure) { writeFailure(response, failure, null); return; }
         writeOutcome(response, success ? 200 : 500, success, true, null, files);
     }
@@ -105,7 +108,7 @@ public class FileLabsController {
             if (LabResultData.DOCUMENT.equals(type)) document = Integer.valueOf(id);
             ArrayList<String[]> selection = new ArrayList<>();
             selection.add(new String[]{id, type});
-            success = CommonLabResultData.fileLabs(selection, user);
+            success = reportWrites.fileLabs(selection, user);
         } catch (RuntimeException failure) { writeFailure(response, failure, document); return; }
         writeOutcome(response, success ? 200 : 500, success, true, document, null);
     }

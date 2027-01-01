@@ -144,6 +144,7 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
      * @param demographicNoArray
      * @return
      */
+    @Transactional
     public Long[] attachDemographicToMessage(LoggedInInfo loggedInInfo, int messageId, Integer[] demographicNoArray) {
         List<Long> demoMapIdList = new ArrayList<Long>();
         for (int demographicNo : demographicNoArray) {
@@ -162,6 +163,7 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
      * @param demographicNo the demographic number
      * @return the message demographic mapping ID
      */
+    @Transactional
     public Long attachDemographicToMessage(LoggedInInfo loggedInInfo, int messageId, int demographicNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.WRITE, demographicNo)) {
             throw new SecurityException("missing required sec object (_msg)");

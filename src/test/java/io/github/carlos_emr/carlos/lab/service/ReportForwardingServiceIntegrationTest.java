@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
@@ -34,19 +36,18 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.Arrays;
 import java.util.Date;
@@ -87,27 +88,21 @@ class ReportForwardingServiceIntegrationTest extends CarlosTestBase {
     private HRMDocumentToProviderDao hrmRoutes;
     @Autowired
     private ProviderDao providerDao;
+    @Autowired
+    private DocumentDao documentDao;
+    @Autowired
+    private CtlDocumentDao ctlDocumentDao;
+    @Autowired
+    private HrmProviderRoutingService hrmProviderRoutingService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private ReportForwardingService forwarding;
-    private Object previousRoutingDao;
-    private Object previousPatientRoutes;
-    private Object previousDocumentQueues;
-    private Object previousSecurity;
 
     @BeforeEach
     void setUpForward() {
-        // A unit test in this fork can load CommonLabResultData under a mocked Spring context.
-        // Bind all routing and ownership checks to this transaction, including the document queue.
-        previousRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "providerLabRoutingDao");
-        previousPatientRoutes = ReflectionTestUtils.getField(CommonLabResultData.class, "patientLabRoutingDao");
-        previousDocumentQueues = ReflectionTestUtils.getField(CommonLabResultData.class, "queueDocumentLinkDao");
-        previousSecurity = ReflectionTestUtils.getField(CommonLabResultData.class, "securityInfoManager");
-        ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", routes);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRoutes);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "queueDocumentLinkDao", documentQueues);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
         for (String providerNo : new String[]{SENDER, RECIPIENT, FAVORITE}) {
             Provider provider = new Provider(providerNo, "Synthetic", "doctor", "F", "", "Forward" + providerNo);
@@ -120,15 +115,11 @@ class ReportForwardingServiceIntegrationTest extends CarlosTestBase {
 
         when(info.getLoggedInProviderNo()).thenReturn(SENDER);
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
-        forwarding = new ReportForwardingService(security, hrmPatientLinks, providerDao, favoritesDao);
-    }
-
-    @AfterEach
-    void releaseStatics() {
-        ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", previousRoutingDao);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", previousPatientRoutes);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "queueDocumentLinkDao", previousDocumentQueues);
-        ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", previousSecurity);
+        CommonLabResultWriteService reportWrites = new CommonLabResultWriteService(
+                patientRoutes, routes, documentQueues, documentDao, ctlDocumentDao,
+                hrmDocuments, hrmPatientLinks, hrmRoutes, hrmProviderRoutingService,
+                security, transactionManager);
+        forwarding = new ReportForwardingService(security, hrmPatientLinks, providerDao, favoritesDao, reportWrites);
     }
 
     private void forward(String report, String type, String... recipients) {

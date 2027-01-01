@@ -221,7 +221,6 @@ io.github.carlos_emr.carlos.managers.MeasurementManagerImpl
 io.github.carlos_emr.carlos.managers.MessagingManagerImpl
 io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService
 io.github.carlos_emr.carlos.managers.PreventionManagerImpl
-io.github.carlos_emr.carlos.managers.ProviderManager2
 io.github.carlos_emr.carlos.mds.data.CategoryData
 io.github.carlos_emr.carlos.mds.data.MDSResultsData
 io.github.carlos_emr.carlos.mds.data.MDSSegmentData

@@ -366,11 +366,13 @@ public class DocumentManagerImpl implements DocumentManager {
                 "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + after);
     }
 
+    @Transactional
     public Integer saveDocument(LoggedInInfo loggedInInfo, EDoc edoc) {
         return this.saveDocument(loggedInInfo, edoc.getDocument(), edoc.getCtlDocument());
     }
 
 
+    @Transactional
     public Integer saveDocument(LoggedInInfo loggedInInfo, Document document, CtlDocument ctlDocument) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")) {
             throw new RuntimeException("Write Access Denied _edoc for provider " + loggedInInfo.getLoggedInProviderNo());

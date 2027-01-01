@@ -40,9 +40,7 @@ class TransactionDemandsUnitTest {
     /** Calls that hold although a transaction is demanded behind them and none is seen to begin, each with the reason. */
     private static final Map<String, String> HOLDING = Map.of(
             "billings.ca.bc.pageUtil.TeleplanFileController.preview TeleplanFileWriter.preview",
-            "A preview reads the claims without locking them; only a real submission takes the way with the locks",
-            "phone.PhoneColumnForm.save PhoneOriginalDao.save",
-            "Runs only when the server has corrected a number, and then the whole lambda is given to a TransactionTemplate");
+            "A preview reads the claims without locking them; only a real submission takes the way with the locks");
 
     @Test
     @DisplayName("should find a transaction on each way into the application that leads to a demand")

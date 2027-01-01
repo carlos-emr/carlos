@@ -26,11 +26,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
 import io.github.carlos_emr.carlos.lab.service.LabMacroService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -47,6 +44,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -58,24 +56,20 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
     private static final String MACRO = "/oscarMDS/RunMacro";
 
     private final LabMacroService macros = mock(LabMacroService.class);
-    private MockedStatic<CommonLabResultData> reports;
+    private final CommonLabResultWriteService reports = mock(CommonLabResultWriteService.class);
     private PageServletFixture pages;
 
     @BeforeEach
     void open() {
         authorizeEndpoint("w", "_lab");
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        createAndRegisterMock(ProviderLabRoutingDao.class);
-        createAndRegisterMock(QueueDocumentLinkDao.class);
         registerMock(LabMacroService.class, macros);
-        reports = mockStatic(CommonLabResultData.class);
+        registerMock(CommonLabResultWriteService.class, reports);
         pages = PageServletFixture.withRegisteredMocks(ReportStatusUpdateController.class);
     }
 
     @AfterEach
     void close() {
         pages.close();
-        reports.close();
     }
 
     private MockHttpServletRequest acknowledgement(String address) {
@@ -89,13 +83,13 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
     }
 
     /** The review by the provider who is signed in, whatever provider number the page sends. */
-    private static Verification storedReview(char status) {
-        return () -> CommonLabResultData.updateReviewedReportStatus(eq(169), signedIn(), eq(status), eq("FAKE comment"), eq("HL7"),
+    private ReportChainUpdate storedReview(CommonLabResultWriteService target, char status) {
+        return target.updateReviewedReportStatus(eq(169), signedIn(), eq(status), eq("FAKE comment"), eq("HL7"),
                 eq(false), isNull());
     }
 
-    private static Verification storedComment() {
-        return () -> CommonLabResultData.commentOnReviewedReport(eq(169), signedIn(), eq('A'), eq("FAKE comment"), eq("HL7"));
+    private boolean storedComment(CommonLabResultWriteService target) {
+        return target.commentOnReviewedReport(eq(169), signedIn(), eq('A'), eq("FAKE comment"), eq("HL7"));
     }
 
     private static LoggedInInfo signedIn() {
@@ -114,7 +108,7 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldTellAScriptWhatLeftTheInbox_afterAReview() throws Exception {
-        reports.when(storedReview('A')).thenAnswer(call -> {
+        when(storedReview(reports, 'A')).thenAnswer(call -> {
             logActionMock.verifyNoInteractions();
             return new ReportChainUpdate(2, List.of(168, 169), null);
         });
@@ -129,14 +123,21 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {REVIEW, COMMENT})
     void shouldNotAuditOrLogClinicalText_whenStorageFails(String address) throws Exception {
-        Verification store = address.equals(REVIEW) ? storedReview('A') : storedComment();
-        reports.when(store).thenThrow(new IllegalStateException("FAKE routing", new IllegalArgumentException("FAKE cause")));
+        if (address.equals(REVIEW)) {
+            when(storedReview(reports, 'A')).thenThrow(new IllegalStateException("FAKE routing", new IllegalArgumentException("FAKE cause")));
+        } else {
+            when(storedComment(reports)).thenThrow(new IllegalStateException("FAKE routing", new IllegalArgumentException("FAKE cause")));
+        }
 
         try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
             assertThat(pages.send(acknowledgement(address)).getStatus()).isEqualTo(500);
             assertPrivateFailure(log, "IllegalStateException");
         }
-        reports.verify(store);
+        if (address.equals(REVIEW)) {
+            storedReview(verify(reports), 'A');
+        } else {
+            storedComment(verify(reports));
+        }
         logActionMock.verifyNoInteractions();
     }
 
@@ -146,9 +147,9 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = acknowledgement(address);
         request.setParameter("ajaxcall", "yes");
         if (address.equals(REVIEW)) {
-            reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
+            when(storedReview(reports, 'A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
         } else {
-            reports.when(storedComment()).thenReturn(true);
+            when(storedComment(reports)).thenReturn(true);
         }
         try (MockedStatic<JsonResponseWriter> writer = mockStatic(JsonResponseWriter.class);
                 LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
@@ -158,7 +159,11 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
             assertThat(pages.send(request).getStatus()).isEqualTo(500);
             assertPrivateFailure(log, "IOException");
         }
-        reports.verify(address.equals(REVIEW) ? storedReview('A') : storedComment());
+        if (address.equals(REVIEW)) {
+            storedReview(verify(reports), 'A');
+        } else {
+            storedComment(verify(reports));
+        }
     }
 
     private static void assertPrivateFailure(LogCapture log, String type) {
@@ -204,14 +209,14 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldCloseTheWindow_afterAReviewFromAForm() throws Exception {
-        reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
+        when(storedReview(reports, 'A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
 
         assertThat(pages.send(acknowledgement(REVIEW)).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/oscarMDS/Close.jsp");
     }
 
     @Test
     void shouldLogAnAcknowledgement_underThePatientTheStoredReportBelongsTo() throws Exception {
-        reports.when(storedReview('A')).thenAnswer(call -> {
+        when(storedReview(reports, 'A')).thenAnswer(call -> {
             logActionMock.verifyNoInteractions();
             return new ReportChainUpdate(1, List.of(169), "77");
         });
@@ -223,19 +228,19 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNotLogAnAcknowledgement_forAnotherStatus() throws Exception {
-        reports.when(storedReview('F')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
+        when(storedReview(reports, 'F')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
         MockHttpServletRequest request = acknowledgement(REVIEW);
         request.setParameter("status", "F");
 
         assertThat(pages.send(request).getStatus()).isEqualTo(200);
 
-        reports.verify(storedReview('F'));
+        storedReview(verify(reports), 'F');
         logActionMock.verifyNoInteractions();
     }
 
     @Test
     void shouldConfirmTheReview_whenOnlyItsAuditEntryFails() throws Exception {
-        reports.when(storedReview('A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
+        when(storedReview(reports, 'A')).thenReturn(new ReportChainUpdate(1, List.of(169), null));
         logActionMock.when(auditEntry(null)).thenThrow(new IllegalStateException("FAKE text of the failure"));
 
         try (LogCapture log = LogCapture.forLogger(ReportStatusUpdateController.class)) {
@@ -249,14 +254,14 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAnswerWithTheTime_whenACommentIsStored() throws Exception {
-        reports.when(storedComment()).thenReturn(true);
+        when(storedComment(reports)).thenReturn(true);
 
         assertThat(json(pages.send(acknowledgement(COMMENT))).path("date").asText()).matches("\\d\\d-\\S+-\\d\\d \\d\\d \\d\\d");
     }
 
     @Test
     void shouldFail_whenACommentIsNotStored() throws Exception {
-        reports.when(storedComment()).thenReturn(false);
+        when(storedComment(reports)).thenReturn(false);
 
         assertThat(pages.send(acknowledgement(COMMENT)).getStatus()).isEqualTo(500);
     }
@@ -264,8 +269,8 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {REVIEW, COMMENT})
     void shouldRefuseAReview_whenTheUserMayNotChangeTheReport(String address) throws Exception {
-        reports.when(storedReview('A')).thenThrow(new SecurityException("FAKE refusal"));
-        reports.when(storedComment()).thenThrow(new SecurityException("FAKE refusal"));
+        when(storedReview(reports, 'A')).thenThrow(new SecurityException("FAKE refusal"));
+        when(storedComment(reports)).thenThrow(new SecurityException("FAKE refusal"));
 
         assertThat(pages.send(acknowledgement(address)).getStatus()).isEqualTo(403);
 
@@ -282,7 +287,7 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter(parameter, value);
             assertThat(pages.send(request).getStatus()).as(address).isEqualTo(400);
         }
-        reports.verifyNoInteractions();
+        verifyNoInteractions(reports);
     }
 
     @ParameterizedTest
@@ -293,7 +298,7 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
 
-        reports.verifyNoInteractions();
+        verifyNoInteractions(reports);
     }
 
     @ParameterizedTest
@@ -304,6 +309,6 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(link).getStatus()).isEqualTo(405);
 
-        reports.verifyNoInteractions();
+        verifyNoInteractions(reports);
     }
 }

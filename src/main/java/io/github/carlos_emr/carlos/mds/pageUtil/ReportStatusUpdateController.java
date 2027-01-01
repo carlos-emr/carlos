@@ -43,8 +43,8 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
 import io.github.carlos_emr.carlos.lab.service.LabMacroService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -68,9 +68,11 @@ public class ReportStatusUpdateController {
     private static final String RETAINED_VERSIONS = "retainedVersionIds";
 
     private final LabMacroService macros;
+    private final CommonLabResultWriteService reportWrites;
 
-    public ReportStatusUpdateController(LabMacroService macros) {
+    public ReportStatusUpdateController(LabMacroService macros, CommonLabResultWriteService reportWrites) {
         this.macros = macros;
+        this.reportWrites = reportWrites;
     }
 
     /**
@@ -84,7 +86,7 @@ public class ReportStatusUpdateController {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return null;
         }
-        ReportChainUpdate stored = CommonLabResultData.updateReviewedReportStatus(review.segmentID(), user, review.statusCode(),
+        ReportChainUpdate stored = reportWrites.updateReviewedReportStatus(review.segmentID(), user, review.statusCode(),
                 review.comment(), review.labType(), false, review.multiID());
         if (review.statusCode() == 'A') {
             logAcknowledgement(review, user, request.getRemoteAddr(), stored.patient());
@@ -105,7 +107,7 @@ public class ReportStatusUpdateController {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
         }
-        if (!CommonLabResultData.commentOnReviewedReport(review.segmentID(), user, review.statusCode(), review.comment(),
+        if (!reportWrites.commentOnReviewedReport(review.segmentID(), user, review.statusCode(), review.comment(),
                 review.labType())) {
             throw new IllegalStateException("The comment was not stored");
         }

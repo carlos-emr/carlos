@@ -38,6 +38,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.PageMonitorDao;
 import io.github.carlos_emr.carlos.commn.model.PageMonitor;
@@ -57,10 +60,19 @@ public class AppointmentSlotLockService {
 
     private static final String PAGE = "addappointment";
 
+    private final Object lock = new Object();
     private final PageMonitorDao monitors;
+    private final TransactionTemplate transaction;
 
-    public AppointmentSlotLockService(PageMonitorDao monitors) {
+    /**
+     * Creates an appointment slot lock service.
+     *
+     * @param monitors PageMonitorDao storing active slot locks
+     * @param transactionManager PlatformTransactionManager committing each refresh inside the monitor lock
+     */
+    public AppointmentSlotLockService(PageMonitorDao monitors, PlatformTransactionManager transactionManager) {
         this.monitors = monitors;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** Somebody who has the slot open, as the page shows it to the others. */
@@ -70,12 +82,21 @@ public class AppointmentSlotLockService {
     /**
      * Notes that the user has a slot open, and locks it for the user unless somebody else has locked one that overlaps.
      *
-     * <p>One caller at a time, and without a transaction around it: the next caller has to find what this one wrote.</p>
+     * <p>One caller at a time, with the database transaction started and committed inside the monitor lock so the next
+     * caller observes what this one wrote.</p>
      *
-     * @param seconds how long the note counts if the page does not call again
-     * @return who had the slot, or one that overlaps, open before this call; nobody if the slot cannot be read
+     * @param user LoggedInInfo the user holding the page open
+     * @param slot String the slot descriptor ({@code providerNo|date|start|end})
+     * @param seconds int how long the note counts if the page does not call again
+     * @return List&lt;Viewer&gt; who had the slot, or one that overlaps, open before this call; empty if the slot cannot be read
      */
-    public synchronized List<Viewer> refresh(LoggedInInfo user, String slot, int seconds) {
+    public List<Viewer> refresh(LoggedInInfo user, String slot, int seconds) {
+        synchronized (lock) {
+            return transaction.execute(_ -> refreshInTransaction(user, slot, seconds));
+        }
+    }
+
+    private List<Viewer> refreshInTransaction(LoggedInInfo user, String slot, int seconds) {
         monitors.removePageNameKeepPageIdForProvider(PAGE, slot, user.getLoggedInProviderNo());
         monitors.updatePage(PAGE, slot);
         Optional<Slot> wanted = Slot.read(slot);
@@ -94,7 +115,13 @@ public class AppointmentSlotLockService {
         return open.stream().map(monitor -> new Viewer(monitor.isLocked(), monitor == own, monitor.getProviderName())).toList();
     }
 
-    /** Frees the slot, because the user has closed the page. */
+    /**
+     * Frees the slot, because the user has closed the page.
+     *
+     * @param user LoggedInInfo the user closing the page
+     * @param slot String the slot descriptor to release
+     */
+    @Transactional
     public void release(LoggedInInfo user, String slot) {
         monitors.cancelPageIdForProvider(PAGE, slot, user.getLoggedInProviderNo());
     }

@@ -79,6 +79,8 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         manager = createAndRegisterMock(CaseManagementManager.class);
         locks = createAndRegisterMock(CasemgmtNoteLockDao.class);
         createAndRegisterMock(OscarAppointmentDao.class);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
         security = createAndRegisterMock(SecurityInfoManager.class);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);

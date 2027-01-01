@@ -2340,8 +2340,8 @@ public class CdsImportLedgerService {
         CdsImportKeys.required(safeSummary, "safe summary", 2048);
         CdsImportKeys.optional(sourcePath, "source path", 2048);
         CdsImportKeys.optional(protectedDetailLocation, "detail location", 1024);
-        Runnable action =
-                () -> {
+        transaction.execute(
+                status -> {
                     CdsImportRun run =
                             epoch == null
                                     ? requiredRun(runId, true)
@@ -2369,14 +2369,8 @@ public class CdsImportLedgerService {
                             safeSummary,
                             protectedDetailLocation,
                             blocking);
-                };
-        if (TransactionSynchronizationManager.isActualTransactionActive()) action.run();
-        else
-            write(
-                    () -> {
-                        action.run();
-                        return null;
-                    });
+                    return null;
+                });
     }
 
     private void addDiagnostic(

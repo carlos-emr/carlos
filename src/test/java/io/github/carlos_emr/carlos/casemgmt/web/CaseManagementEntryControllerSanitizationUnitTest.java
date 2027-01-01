@@ -537,7 +537,9 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         // Still being renewed. A lock nobody renews is handed on whoever owned it: NoteLockLeaseUnitTest.
         lock.setLockAcquired(new java.util.Date());
         when(dao.findByNoteDemo(1, 42L)).thenReturn(lock);
-        var actual = newController(NoteLockService.class, dao)
+        var leases = new NoteLockLeaseService(dao,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
+        var actual = newController(NoteLockService.class, dao, leases)
                 .acquire(42L, 1, "999998", "127.0.0.1", "new-session");
         assertThat(actual).isSameAs(lock);
         assertThat(actual.isLocked()).isTrue();

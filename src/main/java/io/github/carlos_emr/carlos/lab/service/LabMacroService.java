@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -122,10 +121,13 @@ public class LabMacroService {
 
     private final UserPropertyDAO preferences;
     private final TicklerAttachmentService ticklers;
+    private final CommonLabResultWriteService reportWrites;
 
-    public LabMacroService(UserPropertyDAO preferences, TicklerAttachmentService ticklers) {
+    public LabMacroService(UserPropertyDAO preferences, TicklerAttachmentService ticklers,
+            CommonLabResultWriteService reportWrites) {
         this.preferences = preferences;
         this.ticklers = ticklers;
+        this.reportWrites = reportWrites;
     }
 
     /**
@@ -243,7 +245,7 @@ public class LabMacroService {
      * versions, and with an older one still new the row would stay.
      */
     private ReportChainUpdate acknowledge(LoggedInInfo user, int number, String comment, Report report) {
-        ReportChainUpdate stored = CommonLabResultData.updateReviewedReportStatus(number, user, 'A', comment,
+        ReportChainUpdate stored = reportWrites.updateReviewedReportStatus(number, user, 'A', comment,
                 report.type(), skipsComments(user), report.versions());
         // It is committed. A failure of the audit must not make the provider run the macro again.
         try {

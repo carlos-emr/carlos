@@ -50,6 +50,9 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyForm;
 
 /**
  * The pharmacies that the clinic has on file, and which of them a patient uses.
@@ -109,6 +112,36 @@ public class RxPharmacyService {
     /** Save an interactive editor's checked entity, including its native unchanged values. */
     @Transactional
     public void savePharmacy(PharmacyInfo pharmacy) {
+        persistPharmacy(pharmacy);
+    }
+
+    /**
+     * Applies validated telephone changes, updates the pharmacy fields, and persists the pharmacy
+     * together with any server-fixed phone originals in a single transaction.
+     *
+     * @param pharmacy PharmacyInfo new or existing pharmacy entity
+     * @param form RxPharmacyForm submitted non-phone pharmacy fields
+     * @param phones PhoneColumnForm phone column bindings for the pharmacy
+     * @param checked PhoneFormResult validated phone form result
+     * @since 2027-01-01
+     */
+    @Transactional
+    public void savePharmacy(PharmacyInfo pharmacy, RxPharmacyForm form, PhoneColumnForm phones,
+            PhoneFormResult checked) {
+        phones.save(checked, () -> {
+            pharmacy.setName(form.pharmacyName());
+            pharmacy.setAddress(form.pharmacyAddress());
+            pharmacy.setCity(form.pharmacyCity());
+            pharmacy.setProvince(form.pharmacyProvince());
+            pharmacy.setPostalCode(form.pharmacyPostalCode());
+            pharmacy.setEmail(form.pharmacyEmail());
+            pharmacy.setServiceLocationIdentifier(form.pharmacyServiceLocationId());
+            pharmacy.setNotes(form.pharmacyNotes());
+            persistPharmacy(pharmacy);
+        }, pharmacy::getId);
+    }
+
+    private void persistPharmacy(PharmacyInfo pharmacy) {
         pharmacy.setStatus(PharmacyInfo.ACTIVE);
         pharmacy.setAddDate(new Date());
         if (pharmacy.getId() == null) pharmacyInfoDao.persist(pharmacy);

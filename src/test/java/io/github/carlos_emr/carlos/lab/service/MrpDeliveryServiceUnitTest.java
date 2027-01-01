@@ -28,9 +28,6 @@ import java.util.List;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -45,7 +42,6 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -53,7 +49,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -66,7 +61,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -93,7 +87,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
     private ProviderDao providers;
     private MrpDeliveryService delivery;
     private InboxReportController controller;
-    private MockedStatic<CommonLabResultData> routing;
+    private CommonLabResultWriteService routing;
 
     @BeforeEach
     void setUp() {
@@ -112,23 +106,14 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
         providers = createAndRegisterMock(ProviderDao.class);
         when(providers.providerExists("999001")).thenReturn(true);
-        // CommonLabResultData looks these up when its class initializes.
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        createAndRegisterMock(ProviderLabRoutingDao.class);
-        createAndRegisterMock(QueueDocumentLinkDao.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        routing = mockStatic(CommonLabResultData.class);
-        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(true);
+        routing = mock(CommonLabResultWriteService.class);
+        when(routing.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(true);
         request.setParameter("demoId", "42");
         request.setParameter("docLabId", "77");
         request.setParameter("docLabType", "DOC");
-        delivery = new MrpDeliveryService(demographics, providers, security, reportLinks);
+        delivery = new MrpDeliveryService(demographics, providers, security, reportLinks, routing);
         controller = new InboxReportController(security, mock(SplitViewerViewModelAssembler.class), delivery);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (routing != null) routing.close();
     }
 
     private void send() throws Exception {
@@ -150,7 +135,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
         verify(demographics, never()).getDemographic(any(LoggedInInfo.class), anyInt());
     }
 
@@ -161,9 +146,9 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
 
         send();
 
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(
+        verify(routing).sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "DOC".equals(labs.get(0)[1])),
-                eq("999001"), eq(42), eq(info)));
+                eq("999001"), eq(42), eq(info));
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -183,9 +168,9 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         send();
 
         assertThat(response.getStatus()).isEqualTo(409);
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
+        verify(routing, never()).updateLabRouting(any(ArrayList.class), any(String.class), any());
+        verify(routing, never()).updateLabRouting(any(ArrayList.class), any(String[].class), any());
     }
 
     @ParameterizedTest
@@ -205,9 +190,9 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(409);
         verify(providers).providerExists("880404");
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
+        verify(routing, never()).updateLabRouting(any(ArrayList.class), any(String.class), any());
+        verify(routing, never()).updateLabRouting(any(ArrayList.class), any(String[].class), any());
     }
 
     @Test
@@ -243,7 +228,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
     void shouldAnswerServerError_whenRoutingFails(String type) throws Exception {
         request.setParameter("docLabType", type);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
-        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(false);
+        when(routing.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(false);
 
         send();
 
@@ -258,7 +243,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(404))).thenReturn(null);
 
         assertThat(statusOfServlet()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
     }
 
     @Test
@@ -267,7 +252,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         request.removeParameter("docLabId");
 
         assertThat(statusOfServlet()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
     }
     // A hospital report is routed under the HRM viewer's rules (issue #6990).
 
@@ -280,7 +265,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm)");
 
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
     }
 
     @Test
@@ -292,9 +277,9 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
 
         send();
 
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(
+        verify(routing).sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "HRM".equals(labs.get(0)[1])),
-                eq("999001"), eq(42), eq(info)));
+                eq("999001"), eq(42), eq(info));
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -314,9 +299,9 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         send();
 
         assertThat(response.getStatus()).isEqualTo(409);
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String.class), any()), never());
-        routing.verify(() -> CommonLabResultData.updateLabRouting(any(ArrayList.class), any(String[].class), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
+        verify(routing, never()).updateLabRouting(any(ArrayList.class), any(String.class), any());
+        verify(routing, never()).updateLabRouting(any(ArrayList.class), any(String[].class), any());
     }
 
     @Test
@@ -328,7 +313,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         verifyNoInteractions(reportLinks);
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), eq("999001"), eq(42), eq(info)));
+        verify(routing).sendToPatientMrp(any(ArrayList.class), eq("999001"), eq(42), eq(info));
     }
 
     @Test
@@ -336,7 +321,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_whenRoutingRefusesTheUserUnderTheReportLock() {
         request.setParameter("docLabType", "HRM");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
-        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
+        when(routing.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new SecurityException("missing required patient read access"));
 
         // Every refusal of a right is a SecurityException, which the page servlet answers with 403.
@@ -353,7 +338,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
     void shouldAnswerServerError_whenTheRoutingCommitIsNotConfirmed() throws Exception {
         // The page shows "could not send"; sending again is safe.
         request.setParameter("docLabType", "DOC");
-        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
+        when(routing.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
 
         try (LogCapture log = LogCapture.forLogger(MrpDeliveryService.class)) {
@@ -373,14 +358,14 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         // the time its row was held. Routing refuses and rolls back; the page shows "could not send".
         request.setParameter("docLabType", "HRM");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
-        routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
+        when(routing.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new HRMReportAccess.NotFiledToPatientException());
 
         send();
 
         assertThat(response.getStatus()).isEqualTo(409);
         // The patient the MRP was looked up for went with the selection.
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), eq("999001"), eq(42), eq(info)));
+        verify(routing).sendToPatientMrp(any(ArrayList.class), eq("999001"), eq(42), eq(info));
     }
 
     @Test
@@ -392,7 +377,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
         send();
 
         assertThat(response.getStatus()).isEqualTo(400);
-        routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
+        verify(routing, never()).sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any());
     }
 
     private static HRMDocumentToDemographic reportLink(int patient) {

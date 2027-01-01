@@ -2199,7 +2199,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock cachedAfter = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock1");
         assertThat(cachedAfter.getId()).isEqualTo(open.getId());
         // CPP saves and issue deletes find the chart's lock through this cache.
-        Boolean held = tx().execute(status -> new NoteLockService(storedLocks).hasNoteLock(request, "1"));
+        Boolean held = tx().execute(status -> new NoteLockService(storedLocks,
+                new NoteLockLeaseService(storedLocks, transactionManager)).hasNoteLock(request, "1"));
         assertThat(held).isTrue();
     }
 

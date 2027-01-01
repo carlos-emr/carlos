@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
 import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -44,7 +45,8 @@ class FileLabsForColleaguesUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void open() {
-        pages = PageServletFixture.with(FileLabsController.class, () -> new FileLabsController(service));
+        pages = PageServletFixture.with(FileLabsController.class,
+                () -> new FileLabsController(service, mock(CommonLabResultWriteService.class)));
         request = filing("POST");
     }
 

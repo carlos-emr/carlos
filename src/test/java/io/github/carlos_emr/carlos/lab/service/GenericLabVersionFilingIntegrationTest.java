@@ -298,22 +298,34 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_lab", "w", Integer.toString(patient))).thenReturn(labWrite);
         when(security.isAllowedAccessToPatientRecord(actor, patient)).thenReturn(chartAccess);
-        var field = CommonLabResultData.class.getDeclaredField("securityInfoManager");
-        field.setAccessible(true);
-        saved.put(field, field.get(null));
-        field.set(null, security);
+        var writeService = writeService(security);
 
         if (labWrite && chartAccess) {
-            assertThat(CommonLabResultData.updateReviewedReportStatus(pair[1], actor, 'A', "Reviewed",
+            assertThat(writeService.updateReviewedReportStatus(pair[1], actor, 'A', "Reviewed",
                     "HL7", false, null).clearedCount()).isEqualTo(2);
             assertThat(reviewStatus(pair[0])).isEqualTo("F");
             assertThat(reviewStatus(pair[1])).isEqualTo("A");
         } else {
-            assertThatThrownBy(() -> CommonLabResultData.updateReviewedReportStatus(
+            assertThatThrownBy(() -> writeService.updateReviewedReportStatus(
                     pair[1], actor, 'A', "Reviewed", "HL7", false, null)).isInstanceOf(SecurityException.class);
             assertThat(reviewStatus(pair[0])).isEqualTo("N");
             assertThat(reviewStatus(pair[1])).isEqualTo("N");
         }
+    }
+
+    private CommonLabResultWriteService writeService(SecurityInfoManager security) {
+        return new CommonLabResultWriteService(
+                patients,
+                providers,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService.class),
+                security,
+                transactions);
     }
 
     @ParameterizedTest
@@ -945,14 +957,9 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
             when(security.hasPrivilege(actor, "_lab", "w", Integer.toString(chart))).thenReturn(true);
             when(security.isAllowedAccessToPatientRecord(actor, chart)).thenReturn(true);
         }
-        var field = CommonLabResultData.class.getDeclaredField("securityInfoManager");
-        field.setAccessible(true);
-        saved.put(field, field.get(null));
-        field.set(null, security);
-
         var selection = new ArrayList<String[]>();
         selection.add(new String[]{selected, "HL7"});
-        assertThat(CommonLabResultData.updateLabRouting(selection, new String[]{"999997"}, actor)).isTrue();
+        assertThat(writeService(security).updateLabRouting(selection, new String[]{"999997"}, actor)).isTrue();
         assertThat(providers.findByLabNoAndLabTypeAndProviderNo(first, "HL7", "999997")).isEmpty();
         assertThat(providers.findByLabNoAndLabTypeAndProviderNo(second, "HL7", "999997")).hasSize(1);
 
