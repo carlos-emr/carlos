@@ -4,11 +4,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { parseFragment } = require('parse5');
+
+function scripts(node) {
+  if (node.tagName === 'script') {
+    return [node.childNodes.map(child => child.value).join('')];
+  }
+  return (node.childNodes || []).flatMap(scripts);
+}
 
 function editor(jsp, ...answers) {
   const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form', jsp), 'utf8');
-  const source = [...markup.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
-    .map(match => match[1]).find(script => script.includes('function onSaveExit('))
+  const handlers = scripts(parseFragment(markup)).find(script => script.includes('function onSaveExit('));
+  assert.ok(handlers, `Missing save handlers in ${jsp}`);
+  const source = handlers
     .replace(/<%=.*?%>/g, value => value.includes('project_home') ? 'carlos' : '/carlos')
     .replace(/<(?:fmt:message|carlos:encode)\b[^>]*\/>/g, 'Localized message');
   const form = { submit: { value: 'exit' }, elements: [], target: '_blank', action: '/print' };
