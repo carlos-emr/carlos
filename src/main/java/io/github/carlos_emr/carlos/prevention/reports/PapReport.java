@@ -36,7 +36,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
@@ -67,7 +66,7 @@ public class PapReport implements PreventionReport {
     }
 
     public Hashtable runReport(LoggedInInfo loggedInInfo, ArrayList list, Date asofDate) {
-        int inList = 0;
+        var totals = new PreventionReportUtil.ScreeningTotals();
         int unreadable = 0;
         double done = 0, doneWithGrace = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
@@ -91,18 +90,35 @@ public class PapReport implements PreventionReport {
                 continue;
             }
 
+            PreventionReportDisplay unknownPap = PreventionReportUtil.unknownOutcome(demo, asofDate, prevs.stream());
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
+            boolean refused = !noFutureItems.isEmpty() && "1".equals(noFutureItems.getLast().get("refused"));
+            PreventionReportDisplay unknownHpv = PreventionReportUtil.unknownOutcome(demo, asofDate, hpv.stream());
+            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
+            boolean excluded = ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate);
+            totals.record(excluded, uncertain);
+            if (unknownPap != null) {
+                returnReport.add(unknownPap);
+                continue;
+            }
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
-            if (ineligible(prevs)) {
+            if (excluded) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
-                inList++;
+            } else if (uncertain != null) {
+                // A refusal or partial procedure already has a no-recall disposition.
+                returnReport.add(uncertain);
+                continue;
+            } else if (unknownHpv != null && !refused) {
+                // An unresolved HPV result cannot replace a PAP refusal or supply its procedure date.
+                returnReport.add(unknownHpv);
+                continue;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -112,7 +128,6 @@ public class PapReport implements PreventionReport {
             } else {
                 DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
                 Map<String, Object> procedure = noFutureItems.getLast();
-                boolean refused = "1".equals(procedure.get("refused"));
                 boolean dateIsRefused = refused;
 
                 // After a refusal, keep the result tied to the same prior procedure as the date.
@@ -155,7 +170,8 @@ public class PapReport implements PreventionReport {
                 bonusEl.add(Calendar.MONTH, -42);
                 Date bonusStartDate = bonusEl.getTime();
 
-                if (prevDate != null && !dateIsRefused && bonusStartDate.before(prevDate) && !asofDate.before(prevDate)) {
+                if (unknownHpv == null && prevDate != null && !dateIsRefused
+                        && bonusStartDate.before(prevDate) && !asofDate.before(prevDate)) {
                     prd.bonusStatus = "Y";
                     prd.billStatus = "Y";
                     done++;
@@ -199,33 +215,14 @@ public class PapReport implements PreventionReport {
             }
             // Surface newer HPV history for review without assuming a result, a screening
             // interval or bonus eligibility. Those decisions await clinical sign-off (#7517).
-            if (prd.rank != 5) {
+            if (prd.rank != 5 && !"Refused".equals(prd.state)) {
                 showLatestHpv(prd, noFutureItems, removeFutureItems(hpv, asofDate));
             }
             letterProcessing(prd, "PAPF", asofDate);
             returnReport.add(prd);
 
         }
-        String percentStr = "0";
-        String percentWithGraceStr = "0";
-        double eligible = list.size() - inList;
-        if (eligible != 0) {
-            double percentage = (done / eligible) * 100;
-            double percentageWithGrace = (done + doneWithGrace) / eligible * 100;
-            percentStr = "" + Math.round(percentage);
-            percentWithGraceStr = "" + Math.round(percentageWithGrace);
-        }
-
-        Collections.sort(returnReport);
-
-        Hashtable<String, Object> h = new Hashtable<String, Object>();
-
-        h.put("up2date", "" + Math.round(done));
-        h.put("percent", percentStr);
-        h.put("percentWithGrace", percentWithGraceStr);
-        h.put("returnReport", returnReport);
-        h.put(UNREADABLE_COUNT, "" + unreadable);
-        h.put("inEligible", "" + inList);
+        Hashtable<String, Object> h = totals.results(returnReport, unreadable, done, doneWithGrace);
         h.put("eformSearch", "Pap");
         h.put("followUpType", "PAPF");
         h.put("BillCode", "Q001A");
@@ -274,6 +271,7 @@ public class PapReport implements PreventionReport {
         DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         for (int i = 0; i < list.size(); i++) {
             Map<String, Object> h = list.get(i);
+            if (!PreventionReportUtil.hasClinicalDay(h)) continue;
             String prevDateStr = (String) h.get("prevention_date");
             Date prevDate = null;
             try {

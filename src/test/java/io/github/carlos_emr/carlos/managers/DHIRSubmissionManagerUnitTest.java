@@ -116,6 +116,8 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
         record.setDeleted(true);
         assertThat(manager.claim(rows)).as("deleted dose").isFalse();
         record.setDeleted(false);
+        org.springframework.test.util.ReflectionTestUtils.setField(record, "refused", null);
+        assertThat(manager.claim(rows)).as("unknown outcome").isFalse();
         record.setRefused(true);
         assertThat(manager.claim(rows)).as("refused dose").isFalse();
         record.setRefused(false);

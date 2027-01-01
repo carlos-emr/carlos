@@ -241,6 +241,13 @@
         if (list != null) {
     %>
     <div style="margin-top:10px;">
+        <c:if test="${requestScope.unknownStatuses gt 0}">
+        <div class="alert alert-warning" role="alert">
+            <fmt:message key="prevention.reporting.unknownStatusNotice">
+                <fmt:param value="${requestScope.unknownStatuses}"/>
+            </fmt:message>
+        </div>
+        </c:if>
         <% if (unreadablePatients > 0) { %>
         <div class="alert alert-danger" role="alert" id="preventionReportIncomplete">
             <fmt:message key="prevention.reporting.incomplete">
@@ -376,7 +383,7 @@ else if ("pink".equals(dis.color)) labelClass = "bg-info";
 else if ("Magenta".equals(dis.color)) labelClass = "bg-info";
 else if (dis.isUnreadable()) labelClass = "bg-dark";
 else labelClass = "bg-secondary";
-%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else if (PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(dis.state)) { %><fmt:message key="prevention.reporting.eligibilityReview"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span>
+%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else if (PreventionReportDisplay.STATE_UNKNOWN_STATUS.equals(dis.state)) { %><fmt:message key="prevention.statusUnknown"/><% } else if (PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(dis.state)) { %><fmt:message key="prevention.reporting.eligibilityReview"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span>
                         <% if (dis.papResultPending) { %>
                         <span class="badge bg-warning text-dark"><fmt:message key="prevention.reporting.papResultPending"/></span>
                         <% } %>
@@ -405,7 +412,7 @@ else if ("pink".equals(dis.color)) labelClass = "bg-info";
 else if ("Magenta".equals(dis.color)) labelClass = "bg-info";
 else if (dis.isUnreadable()) labelClass = "bg-dark";
 else labelClass = "bg-secondary";
-%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else if (PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(dis.state)) { %><fmt:message key="prevention.reporting.eligibilityReview"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span></td>
+%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else if (PreventionReportDisplay.STATE_UNKNOWN_STATUS.equals(dis.state)) { %><fmt:message key="prevention.statusUnknown"/><% } else if (PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(dis.state)) { %><fmt:message key="prevention.reporting.eligibilityReview"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span></td>
                     <td><carlos:encode value='<%= String.valueOf(dis.numShots) %>' context="html"/></td>
                     <td><carlos:encode value='<%= String.valueOf(dis.numMonths) %>' context="html"/></td>
                     <td><carlos:encode value='<%= StringUtils.defaultString(dis.lastDate) %>' context="html"/></td>

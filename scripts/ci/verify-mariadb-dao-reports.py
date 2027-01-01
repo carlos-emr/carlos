@@ -49,6 +49,8 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessServiceIntegrationTest",
     "BillingOnSiteVisibilityIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
+    "BillingOnFormInpatientMariaDbIntegrationTest":
+        "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormInpatientMariaDbIntegrationTest",
     "BillingOnInvoiceBalanceMariaDbIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BillingOnInvoiceBalanceMariaDbIntegrationTest",
     "TeleplanExportMariaDbIntegrationTest":
@@ -173,6 +175,11 @@ REQUIRED_CASES = {
         "shouldRequireAUniqueLegacyOhipOwner_acrossInactiveProvidersAndBothFileTables",
         "shouldKeepTheBillingReadGateAndAllowAnIssuedNonbillingReport_inACoLocatedDirectory",
     },
+    "BillingOnFormInpatientMariaDbIntegrationTest": {
+        "shouldUseGeneralPractice_whenOntarioSeedHasNoInpatientForm",
+        "shouldUseGeneralPractice_whenInpatientShortcutsAreDisabled",
+        "shouldUseClinicLayoutOnlyForInpatientVisits_whenInpatientShortcutsAreActive",
+    },
     "BillingOnInvoiceBalanceMariaDbIntegrationTest": {
         "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
         "shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain",
@@ -264,6 +271,8 @@ REQUIRED_CASES = {
         for index in (1, 2, 3)
     },
     "JdbcConnectorMariaDbIntegrationTest": {
+        "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[1]",
+        "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[2]",
         "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
         "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
         "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
@@ -521,7 +530,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 11,
-                          "JdbcConnectorMariaDbIntegrationTest": 49,
+                          "JdbcConnectorMariaDbIntegrationTest": 51,
                           "TeleplanRemittanceLocksDaoIntegrationTest": 3,
                           "LegacyJdbcJpaDaoIntegrationTest": 4,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
@@ -582,6 +591,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "BillingOnOutputFilenamesIntegrationTest": 3,
                        "BillingOnSiteVisibilityIntegrationTest": 8,
                        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 3,
+                       "BillingOnFormInpatientMariaDbIntegrationTest": 3,
                        "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                        "ScheduleDateOverrideServiceIntegrationTest": 19,
                        "ConsultationListProjectionIntegrationTest": 17,

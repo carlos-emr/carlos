@@ -176,23 +176,33 @@ public class PreventionsSummary implements Summary {
             list.add(summaryItem);
         }
 
+        var locale = java.util.Objects.requireNonNullElse(loggedInInfo.getLocale(), Locale.getDefault());
+        var messages = ResourceBundle.getBundle("oscarResources", locale);
         for (Prevention prevention : preventions) {
             summaryItem = new SummaryItemTo1(prevention.getId(), prevention.getPreventionType(), url, "prevention");
             summaryItem.setDate(prevention.getPreventionDate());
             if (pdc.isCatalogueUncertain(prevention.getPreventionType())) {
                 summaryItem.setIndicatorClass("highlight");
-                var locale = java.util.Objects.requireNonNullElse(loggedInInfo.getLocale(), Locale.getDefault());
-                summaryItem.setWarning(ResourceBundle.getBundle("oscarResources", locale)
-                        .getString("prevention.cvc.catalogueUncertain"));
+                summaryItem.setWarning(messages.getString("prevention.cvc.catalogueUncertain"));
             }
+            if (prevention.getRefusedRawValue() < 0) {
+                summaryItem.setIndicatorClass("highlight");
+                String unknown = messages.getString("prevention.statusUnknown");
+                String warning = summaryItem.getWarning();
+                summaryItem.setWarning(warning == null ? unknown : warning + " " + unknown);
+            }
+            // An abnormal or pending result remains clinically relevant even if the outcome is unknown.
             if (prevention.isRefused()) {
                 summaryItem.setIndicatorClass("refused");
             } else if (prevention.isIneligible()) {
                 summaryItem.setIndicatorClass("ineligible");
-            } else if (PreventionData.getExtValue(String.valueOf(prevention.getId()), "result").equals("abnormal")) {
-                summaryItem.setIndicatorClass("abnormal-prev");
-            } else if (PreventionData.getExtValue(String.valueOf(prevention.getId()), "result").equals("pending")) {
-                summaryItem.setIndicatorClass("pending");
+            } else {
+                String result = PreventionData.getExtValue(String.valueOf(prevention.getId()), "result");
+                if ("abnormal".equals(result)) {
+                    summaryItem.setIndicatorClass("abnormal-prev");
+                } else if ("pending".equals(result)) {
+                    summaryItem.setIndicatorClass("pending");
+                }
             }
 
             list.add(summaryItem);
