@@ -107,6 +107,38 @@ public final class WriterBindings {
         }
     }
 
+    /**
+     * A server without packages can still use an original page before the first shared save. Lock
+     * each source against that writer and repeat the census in the save's read-committed transaction.
+     * Include sources approved by other releases, even when this editor predates the approval.
+     */
+    void checkFirstSharedSave(String form) {
+        var keys = persistence.rows("""
+                SELECT s.source_key FROM native_form_binding b
+                  JOIN native_form_source s ON JSON_CONTAINS(JSON_KEYS(b.evidence, '$.sources'), JSON_QUOTE(s.source_key))
+                 WHERE b.form_key = ? AND b.backend = 'GENERIC'
+                   AND NOT EXISTS (SELECT 1 FROM native_form_release r
+                                   STRAIGHT_JOIN native_form_revision v ON v.release_id = r.release_id
+                                   WHERE r.form_key = b.form_key AND v.source_key IS NULL)
+                 ORDER BY s.source_key
+                """, List.of(form));
+        for (var row : keys) {
+            String key = row.get(0, String.class);
+            lockSource(key);
+            var source = sources.find(key).orElseThrow(() -> new StoreRefusal(StoreRefusal.Code.UNAVAILABLE, "Missing original source"));
+            for (var relation : source.relations().values()) {
+                String current = state(relation);
+                if (!"empty".equals(current) && !"absent".equals(current)) {
+                    throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Reconcile original records before the first shared save");
+                }
+            }
+        }
+    }
+
+    private void lockSource(String key) {
+        persistence.rows("SELECT source_key FROM native_form_source WHERE source_key = ? FOR UPDATE", List.of(key));
+    }
+
     Decision activate(FormPlan plan, JsonNode inventory, List<String> refused, History history) {
         Writer bound = writer(persistence, plan.id(), " FOR UPDATE");
         var keys = new TreeSet<String>();
@@ -128,6 +160,7 @@ public final class WriterBindings {
         }
         var continuations = history.continuations().getOrDefault(plan.id(), Set.of());
         for (String key : keys) {
+            lockSource(key);
             var source = sources.find(key).orElse(null);
             if (source == null) {
                 // A reviewed source may be present only in the other province. This grants no data access.
@@ -183,15 +216,24 @@ public final class WriterBindings {
                 return conflict(prior, keys, "cannot write " + proposed.source() + " (" + mismatch.reason() + ")");
             }
         }
-        if (bound != null) {
-            return bound.equals(proposed) ? bound.decision(null) : conflict(bound, keys, "history differs from " + bound.backend());
+        if (bound == null) {
+            persistence.update("""
+                    INSERT INTO native_form_binding (form_key, backend, source_key, manifest_sha256, evidence, lastUpdateUser)
+                    VALUES (?, ?, ?, ?, ?, 'activation') ON DUPLICATE KEY UPDATE form_key = form_key""",
+                    Arrays.asList(plan.id(), proposed.backend().name(), proposed.source(), HexFormat.of().parseHex(plan.manifest()), evidence.toString()));
+            bound = writer(persistence, plan.id(), " FOR UPDATE");
+            if (!proposed.equals(bound)) return conflict(proposed, keys, "concurrent activation");
         }
-        persistence.update("""
-                INSERT INTO native_form_binding (form_key, backend, source_key, manifest_sha256, evidence, lastUpdateUser)
-                VALUES (?, ?, ?, ?, ?, 'activation') ON DUPLICATE KEY UPDATE form_key = form_key""",
-                Arrays.asList(plan.id(), proposed.backend().name(), proposed.source(), HexFormat.of().parseHex(plan.manifest()), evidence.toString()));
-        Writer winner = writer(persistence, plan.id(), " FOR UPDATE");
-        return proposed.equals(winner) ? proposed.decision(null) : conflict(winner, keys, "concurrent activation");
+        if (!bound.equals(proposed)) return conflict(bound, keys, "history differs from " + bound.backend());
+        if (bound.equals(SHARED) && !keys.isEmpty()) {
+            // Keep the original decision, manifest and observations. A later approved presentation can
+            // add sources, but retiring one must never hand its table back to an original writer.
+            persistence.update("""
+                    UPDATE native_form_binding SET evidence = JSON_MERGE_PATCH(?, evidence), lastUpdateUser = 'activation'
+                     WHERE form_key = ? AND NOT JSON_CONTAINS(JSON_KEYS(evidence, '$.sources'), ?)
+                    """, List.of(evidence.toString(), plan.id(), JSON.valueToTree(keys).toString()));
+        }
+        return bound.decision(null);
     }
 
     private static Decision conflict(Writer prior, Set<String> keys, String reason) {

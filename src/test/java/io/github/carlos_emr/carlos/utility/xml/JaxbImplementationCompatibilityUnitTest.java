@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.XMLGregorianCalendar;
@@ -324,6 +325,11 @@ class JaxbImplementationCompatibilityUnitTest {
         return writer.toString();
     }
 
+    // SAX filters can use the standard whitespace adapters without being JAXB models.
+    // Keep adapter annotations and wildcard imports eligible for discovery.
+    private static final Pattern BINDING_ANNOTATION = Pattern.compile(
+            "jakarta\\.xml\\.bind\\.annotation\\.(?!adapters\\.(?:CollapsedStringAdapter|NormalizedStringAdapter|XmlAdapter)\\b)");
+
     /** Discovers annotated roots and their complete nested binding graphs from production sources. */
     static List<Class<?>> boundClasses() throws Exception {
         Set<Class<?>> found = new java.util.TreeSet<>(java.util.Comparator.comparing(Class::getName));
@@ -333,7 +339,7 @@ class JaxbImplementationCompatibilityUnitTest {
                 String relative = root.relativize(path).toString().replace('\\', '/');
                 if (relative.endsWith("package-info.java") || relative.endsWith("module-info.java")) continue;
                 String source = Files.readString(path);
-                if (source.contains("jakarta.xml.bind.annotation")
+                if (BINDING_ANNOTATION.matcher(source).find()
                         || relative.contains("/webserv/transfer_objects/")
                         || relative.contains("/webserv/rest/to/")
                         || relative.startsWith("ca/ontario/") || relative.startsWith("org/w3/")
@@ -363,6 +369,8 @@ class JaxbImplementationCompatibilityUnitTest {
                 && !Throwable.class.isAssignableFrom(type)
                 && Modifier.isPublic(type.getModifiers())
                 && !com.fasterxml.jackson.databind.AnnotationIntrospector.class.isAssignableFrom(type)
+                // SAX filters can use JAXB adapters for normalisation without being binding classes.
+                && !org.xml.sax.XMLFilter.class.isAssignableFrom(type)
                 && !jakarta.xml.bind.annotation.adapters.XmlAdapter.class.isAssignableFrom(type)) found.add(type);
         for (Class<?> nested : type.getDeclaredClasses()) {
             if (!nested.isSynthetic() && Stream.of(nested.getAnnotations())

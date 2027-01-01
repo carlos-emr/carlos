@@ -49,6 +49,88 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("ResponseDefaultsFilter")
 class ResponseDefaultsFilterUnitTest {
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/carlos"})
+    @DisplayName("should keep a single indexing policy on login redirects at either context root")
+    void shouldKeepRobotsHeader_whenRedirectCommitsDuringChain(String context) throws Exception {
+        var request = new MockHttpServletRequest("GET", context + "/");
+        request.setContextPath(context);
+        var response = new MockHttpServletResponse();
+
+        new ResponseDefaultsFilter().doFilter(request, response, (req, res) -> {
+            var http = (HttpServletResponse) res;
+            assertThat(http.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+            http.setHeader("x-robots-tag", "index");
+            http.addHeader("X-ROBOTS-TAG", "follow");
+            http.setIntHeader("X-Robots-Tag", 1);
+            http.addIntHeader("x-robots-tag", 2);
+            http.setDateHeader("X-ROBOTS-TAG", 0L);
+            http.addDateHeader("X-Robots-Tag", 1000L);
+            http.setIntHeader("X-Count", 2);
+            http.addIntHeader("X-Count", 3);
+            http.setDateHeader("Expires", 0L);
+            http.addDateHeader("Expires", 1000L);
+            assertThat(http.getHeaders("X-Count")).containsExactly("2", "3");
+            assertThat(http.getHeaders("Expires")).containsExactly(
+                    "Thu, 01 Jan 1970 00:00:00 GMT", "Thu, 01 Jan 1970 00:00:01 GMT");
+            http.sendRedirect(context + "/login.jsp");
+        });
+
+        assertThat(response.getRedirectedUrl()).isEqualTo(context + "/login.jsp");
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+    }
+
+    @Test
+    @DisplayName("should retain the indexing policy and PDF metadata when a download commits")
+    void shouldKeepRobotsHeader_onPdfDownload() throws Exception {
+        var config = new MockFilterConfig();
+        config.addInitParameter("warnCharsetCacheChange", "true");
+        var filter = new ResponseDefaultsFilter();
+        filter.init(config);
+        var request = new MockHttpServletRequest("GET", "/form/createpdf");
+        var response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            var http = (HttpServletResponse) res;
+            http.setContentType("application/pdf");
+            http.setHeader("ETag", null);
+            http.setHeader("ETag", "\"pdf-fixture\"");
+            http.setHeader("X-Robots-Tag", null);
+            http.flushBuffer();
+        });
+
+        assertThat(response.getContentType()).startsWith("application/pdf");
+        assertThat(response.getHeader("ETag")).isEqualTo("\"pdf-fixture\"");
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+    }
+
+    @Test
+    @DisplayName("should keep one copy of each policy when a download repeats its configured headers")
+    void shouldKeepBothPolicies_whenScopedDirectiveComesFirst() {
+        var raw = new MockHttpServletResponse();
+        String invariant = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
+        String baseline = "form-action 'self'; " + invariant;
+        raw.setHeader("Content-Security-Policy", baseline);
+        raw.setHeader("X-Robots-Tag", "noindex, nofollow");
+        var wrapped = new ResponseDefaultsFilterResponseWrapper(raw, false, false, baseline, invariant, null);
+
+        wrapped.addHeader("X-Robots-Tag", "noindex, nofollow");
+        wrapped.setHeader("Content-Security-Policy", baseline);
+
+        assertThat(raw.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+        assertThat(raw.getHeaders("Content-Security-Policy")).containsExactly(baseline);
+    }
+
+    @Test
+    @DisplayName("should apply the indexing policy on an error dispatch")
+    void shouldSetRobotsHeader_onErrorDispatch() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/error.jsp");
+        request.setDispatcherType(jakarta.servlet.DispatcherType.ERROR);
+        var response = new MockHttpServletResponse();
+        new ResponseDefaultsFilter().doFilter(request, response, (req, res) -> res.flushBuffer());
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+    }
+
     @Test
     @DisplayName("should set Referrer-Policy same-origin before and after filter chain")
     void shouldSetReferrerPolicySameOrigin_beforeAndAfterFilterChain() throws Exception {
@@ -60,9 +142,11 @@ class ResponseDefaultsFilterUnitTest {
             HttpServletResponse httpResponse = (HttpServletResponse) servletResponse;
             assertThat(httpResponse.getHeader("Referrer-Policy")).isEqualTo("same-origin");
             httpResponse.setHeader("Referrer-Policy", "unsafe-url");
+            response.setHeader("X-Robots-Tag", "index");
         });
 
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
         assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
     }
 
@@ -132,6 +216,7 @@ class ResponseDefaultsFilterUnitTest {
 
         filter.doFilter(request, response, (req, res) -> {
             HttpServletResponse httpRes = (HttpServletResponse) res;
+            assertThat(httpRes.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
             assertThat(httpRes.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
                     .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
         });
@@ -206,6 +291,7 @@ class ResponseDefaultsFilterUnitTest {
         filter.doFilter(request, response, (req, res) -> {
             HttpServletResponse httpRes = (HttpServletResponse) res;
             httpRes.reset();
+            assertThat(httpRes.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
             assertThat(httpRes.getHeader("X-Frame-Options")).isEqualTo("SAMEORIGIN");
             assertThat(httpRes.getHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
                     .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
@@ -378,6 +464,8 @@ class ResponseDefaultsFilterUnitTest {
         wrapper.setHeader("Content-Type", "text/plain; charset=ISO-8859-1");
         wrapper.setHeader("Cache-Control", "no-store");
         wrapper.addHeader("X-Test-Header", "1");
+        wrapper.setHeader("X-Robots-Tag", "noindex");
+        assertThat(raw.getHeader("X-Robots-Tag")).isEqualTo("noindex");
         wrapper.reset();
 
         assertThat(raw.getHeader("ETag")).isNull();

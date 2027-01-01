@@ -117,7 +117,7 @@ public final class DocumentListAccess {
 
     private static boolean belongsTo(Integer patient, List<CtlDocument> filed, List<PatientLabRouting> routed) {
         return patient > 0 && (filed.stream().anyMatch(link -> patient.equals(link.getId().getModuleId())
-                && !"D".equalsIgnoreCase(link.getStatus()))
+                && !"D".equals(link.getStatus()) && !"d".equals(link.getStatus()))
                 || routed.stream().anyMatch(route -> patient.equals(route.getDemographicNo())));
     }
 
