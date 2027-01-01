@@ -10,6 +10,7 @@ import unittest
 import fnmatch
 
 import release_verification as gate
+from junit_source import java_test_methods
 from junit_evidence import EvidenceError, display_literal
 
 
@@ -82,12 +83,25 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertGreaterEqual(checks['java-all']['requiredFamilies'][family], 8)
         self.assertGreaterEqual(lane['requiredFamilies'][family], 8)
 
+    def test_routed_methods_include_annotated_and_modified_junit_tests(self):
+        source = """
+            // @Test void notAnExecution() {}
+            @Test @DisplayName("with (details)") @Timeout(value = 5)
+            public final void shouldCount() {}
+            @org.junit.jupiter.api.Test
+            @Tag("native")
+            protected void shouldAlsoCount() throws Exception {}
+        """
+        self.assertEqual(java_test_methods(source), {'shouldCount', 'shouldAlsoCount'})
+        with self.assertRaises(ValueError):
+            java_test_methods(source + '@Test')
+
     def test_hospital_report_skips_match_the_coordinated_export_suite(self):
         checks = {check['id']: check for check in gate.load_plan()['checks']}
         family = 'CdsExportHospitalReportReadMariaDbIntegrationTest'
         suite = 'io.github.carlos_emr.carlos.demographic.cdsexport.service.' + family
         source = (gate.ROOT / 'src/test/java' / (suite.replace('.', '/') + '.java')).read_text()
-        names = set(re.findall(r'@Test\s+void (\w+)\(', source))
+        names = java_test_methods(source)
         self.assertIn('shouldCaptureCanonicalPatientIds_afterIntegerConversion', names)
         route = checks['java-all']['routedSkips'][suite]
         self.assertEqual({(case['name'], case['container'], case.get('check', route['check']))
