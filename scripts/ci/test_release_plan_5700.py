@@ -88,13 +88,24 @@ class RequiredExecutionsTest(unittest.TestCase):
             // @Test void notAnExecution() {}
             @Test @DisplayName("with (details)") @Timeout(value = 5)
             public final void shouldCount() {}
+            @Test <T> void shouldAcceptTypeParameters() {}
+            @Test public @Tag("billing") <T extends Comparable<T>> void shouldAcceptModifiers() {}
             @org.junit.jupiter.api.Test
             @Tag("native")
             protected void shouldAlsoCount() throws Exception {}
+            @ /* spacing */ Test @Tag("()") void spaced() {}
         """
-        self.assertEqual(java_test_methods(source), {'shouldCount', 'shouldAlsoCount'})
+        self.assertEqual(java_test_methods(source), {'shouldCount', 'shouldAlsoCount',
+                                                     'shouldAcceptTypeParameters', 'shouldAcceptModifiers', 'spaced'})
         with self.assertRaises(ValueError):
             java_test_methods(source + '@Test')
+        with self.assertRaisesRegex(ValueError, 'Unclosed'):
+            java_test_methods('@Test @Tag(')
+
+    def test_routed_methods_reject_ambiguous_names(self):
+        for other in ('@Test void same(TestInfo info) {}', '@Nested class Group { @Test void same() {} }'):
+            with self.subTest(other=other), self.assertRaisesRegex(ValueError, 'Duplicate JUnit method name.*same'):
+                java_test_methods('class Suite { @Test void same() {} ' + other + ' }')
 
     def test_hospital_report_skips_match_the_coordinated_export_suite(self):
         checks = {check['id']: check for check in gate.load_plan()['checks']}
