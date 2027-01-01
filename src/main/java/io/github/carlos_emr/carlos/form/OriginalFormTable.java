@@ -22,8 +22,11 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import java.sql.SQLException;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps the writers of the original form pages away from a table that belongs to the forms engine. The engine recognises
@@ -54,7 +57,35 @@ public class OriginalFormTable {
      */
     public void requireWritable(String table) {
         if (table == null || table.isBlank()) throw new IllegalStateException("The table of a form record is not known");
-        if (records.isWrittenByEngine(table) || isTakenOver(table)) throw new StaleFormRevisionException();
+        // The catalog may activate packages in a separate transaction on first use. Let it finish
+        // before taking the source lock that guards the original insert.
+        if (isTakenOver(table) || records.isWrittenByEngine(table)) throw new StaleFormRevisionException();
+    }
+
+    @FunctionalInterface
+    public interface Write<E extends Exception> {
+        void run() throws E;
+    }
+
+    /** Keep the source lock through the insert for legacy callers that have no surrounding transaction. */
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
+    public <E extends Exception> void requireWritable(String table, Write<E> insert) throws E {
+        requireWritable(table);
+        insert.run();
+    }
+
+    @FunctionalInterface
+    public interface JdbcWrite {
+        int run(OriginalFormTable originals) throws SQLException;
+    }
+
+    /**
+     * An updatable result set identifies its table only after the SELECT. Start the transaction
+     * before borrowing the connection so the source check, insert and generated ID use one session.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = SQLException.class)
+    public int writeRecord(JdbcWrite save) throws SQLException {
+        return save.run(this);
     }
 
     /** An installed package opens these records, or would do so if it had no fault. It may not have saved any yet. */

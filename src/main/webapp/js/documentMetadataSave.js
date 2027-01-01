@@ -96,7 +96,21 @@
         return body && body.success === true && body.accepted === true && String(body.document) === entry.id
             && positiveId(body.document);
     }
-    function saveIndicator(entry) {
+    // Match the viewer's StringUtils.stripToEmpty and the server's String.isBlank.
+    // Java includes the four information separators and excludes nonbreaking spaces.
+    function stripDocumentType(value) {
+        const whitespace = /[\t-\r\u001c-\u0020\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/u;
+        let first = 0, last = value.length;
+        while (first < last && whitespace.test(value[first])) first++;
+        while (last > first && whitespace.test(value[last - 1])) last--;
+        return value.slice(first, last);
+    }
+    function saveIndicator(entry, data) {
+        // The viewer can stay open after a save. Like ManageDocument2Action, keep the stored type on a blank post.
+        const chart = byId('mainEchart_' + entry.id);
+        const type = stripDocumentType(data.get('docType') || '');
+        if (type && chart?.dataset.encounterReason !== undefined) chart.dataset.encounterReason = type;
+
         const saved = byId('saved' + entry.id), label = byId('saveSucessMsg_' + entry.id);
         if (saved) saved.value = 'true';
         if (label) label.style.display = '';
@@ -142,7 +156,7 @@
             if (!response.ok || (!options.acknowledgement && !accepted(body, entry)) || !validate(body)) throw new Error('Unconfirmed response');
             entry.metadataAccepted = options.metadata === true;
             show(entry, 'saved');
-            if (options.metadata) saveIndicator(entry);
+            if (options.metadata) saveIndicator(entry, data);
             if (options.queue) {
                 entry.metadataResponse = body;
                 entry.onSuccess = onSuccess;

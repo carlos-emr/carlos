@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ae8b87ad6acdfe3751feeeec03a396ae1cfc8d9f",
+  "comparisonSha256": "aa9df80abe03998712b8d5964005fcfd6e0606a3eac216b7643b5946d9350c64",
+  "baselineSourceTree": "ae8b87ad6acdfe3751feeeec03a396ae1cfc8d9f",
+  "baselineCommit": "0e48c107028139a1981894af0cc8482b3d0460f3",
+  "baselineReportSha256": "8b291d55a54abfbe07ebb2750d42af145e4e7553e8ce3f7fb8d24a5f22b82f7c",
+  "baselineLane": "Issue #7947 JDBC review follow-up. Java 25 JaCoCo on MariaDB 11.8.8, 41 Ontario and 141 BC cases including writer bindings, JDBC rollback, WCB, original form saves, lab requests and vascular tracker. Measured release changed lines via check-coverage-floors.py measure.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRecordHelp.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 15,
+      "sourceBlob": "4b499578c248d89202955a398298b2ee639d9a71"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.15384615384616,
+      "missedLines": [],
+      "missedBranchLines": [
+        106
+      ],
+      "executableLines": 20,
+      "sourceBlob": "f4c8fe139ca4f60e260a7602b513d40d3fc4a5fb"
+    }
+  }
+}

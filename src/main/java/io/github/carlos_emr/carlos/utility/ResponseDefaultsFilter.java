@@ -74,6 +74,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *       ({@code camera=(self)} on a GET of the ChartSpace page only, for its photo widget)</li>
  *   <li>{@code Referrer-Policy: same-origin} — prevents leaking EMR paths to cross-origin destinations</li>
  *   <li>{@code X-Content-Type-Options: nosniff} — prevents MIME type sniffing attacks</li>
+ *   <li>{@code X-Robots-Tag: noindex, nofollow} — asks crawlers to omit the response from search results</li>
  * </ul>
  *
  * <p>A request for this build's own static files by this build's address ({@code ?v=} and
@@ -86,6 +87,7 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 public final class ResponseDefaultsFilter implements Filter {
     public static final String CONTENT_SECURITY_POLICY_HEADER = "Content-Security-Policy";
+    static final String ROBOTS_HEADER = "X-Robots-Tag";
     public static final String BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION =
             "frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
     public static final String BASELINE_CONTENT_SECURITY_POLICY =
@@ -274,6 +276,10 @@ public final class ResponseDefaultsFilter implements Filter {
         return asciiEqualsIgnoreCase(headerName, CONTENT_SECURITY_POLICY_HEADER);
     }
 
+    static boolean isRobotsHeader(String headerName) {
+        return asciiEqualsIgnoreCase(headerName, ROBOTS_HEADER);
+    }
+
     private static boolean asciiEqualsIgnoreCase(String actual, String expected) {
         if (actual == null || actual.length() != expected.length()) {
             return false;
@@ -370,6 +376,8 @@ public final class ResponseDefaultsFilter implements Filter {
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");
+
+        response.setHeader(ROBOTS_HEADER, "noindex, nofollow");
 
         // Block cross-origin/same-site sibling-subdomain no-cors reads of scripts and clinical responses
         response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
