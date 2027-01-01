@@ -8,27 +8,15 @@ import unittest
 from unittest.mock import patch
 from xml.sax.saxutils import quoteattr
 
+from junit_source import TEXT, java_test_methods
+
 SPEC = importlib.util.spec_from_file_location('native_form_databases', Path(__file__).with_name('native-form-databases.py'))
 LANE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LANE)
 STORE, LOADER = 'example.StoreIntegrationTest', 'example.LoaderIntegrationTest'
 
-# A comment, or a text, which is kept as "".
-TEXT = re.compile(r'/\*.*?\*/|//[^\n]*|"""(?:\\.|[^\\])*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'', re.S)
-ARGUMENTS = r'(?:\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?'
-ANNOTATION = r'@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b'
-METHOD = re.compile(ANNOTATION + ARGUMENTS + r'(?:\s*@[\w.]+' + ARGUMENTS + r')*\s+(?:[\w.]+(?:<[^(){};]*>)?(?:\[\])?\s+)+(\w+)\s*\(')
 # Reads the test classes only as classes, and needs no database.
 READS_CLASSES = 'DatabaseConditionUnitTest'
-
-
-def test_methods(source):
-    """The names of the test methods in a Java source. A method that cannot be read is an error, not a gap."""
-    code = TEXT.sub(lambda text: '' if text[0].startswith('/') else '""', source)
-    names = METHOD.findall(code)
-    if len(names) != len(re.findall(ANNOTATION, code)):
-        raise ValueError(f'{len(re.findall(ANNOTATION, code))} test annotations, but {len(names)} test methods were read')
-    return set(names)
 
 
 def database_tests(root):
@@ -46,7 +34,7 @@ def database_tests(root):
         users = {path for path in sources if path not in found and name in words[path]}
         found |= users
         waiting += users
-    tests = {path: test_methods(sources[path]) for path in found if path.stem != READS_CLASSES}
+    tests = {path: java_test_methods(sources[path]) for path in found if path.stem != READS_CLASSES}
     return {'.'.join(path.relative_to(root).with_suffix('').parts): methods for path, methods in tests.items() if methods}
 
 
@@ -126,7 +114,7 @@ class NativeFormDatabasesTest(unittest.TestCase):
             self.assertEqual(sorted(tests.keys() - named.keys()), [], 'database tests that no lane runs')
         for name, planned in sorted(named.items()):
             with self.subTest(name=name):
-                methods = tests.get(name) or test_methods((LANE.ROOT / 'src/test/java' / (name.replace('.', '/') + '.java')).read_text())
+                methods = tests.get(name) or java_test_methods((LANE.ROOT / 'src/test/java' / (name.replace('.', '/') + '.java')).read_text())
                 self.assertEqual(sorted(methods - planned), [], 'test methods that the plan does not name')
                 self.assertEqual(sorted(planned - methods), [], 'test methods of the plan that are gone')
 
@@ -149,7 +137,7 @@ class NativeFormDatabasesTest(unittest.TestCase):
                 (root / 'a' / (name + '.java')).write_text(source)
             self.assertEqual(database_tests(root), {'a.InMemoryTest': {'shouldRun_inBoth', 'shouldRun_once', 'shouldRun_forEach'}, 'a.UserTest': {'own'}})
         with self.assertRaisesRegex(ValueError, '1 test annotations, but 0'):
-            test_methods('class Odd { @Test }')
+            java_test_methods('class Odd { @Test }')
 
     def test_a_case_that_also_runs_in_memory_is_required_on_the_database(self):
         both = 'example.BothIntegrationTest'
