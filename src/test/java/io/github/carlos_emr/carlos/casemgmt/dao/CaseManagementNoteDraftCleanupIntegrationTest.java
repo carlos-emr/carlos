@@ -451,6 +451,22 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
     }
 
     @Test
+    void shouldRefuseBeforeDeletingTheDraft_whenStorageCannotRollBack() {
+        tx().executeWithoutResult(status -> seed("999998", 1, 8, 0, "New encounter"));
+        int draftId = ownedDraftIds.getLast();
+        var legacy = mock(CaseManagementTmpSaveDao.class, delegatesTo(drafts));
+        doReturn(false).when(legacy).supportsTransactionalNoteSave();
+        target.setCaseManagementTmpSaveDao(legacy);
+
+        assertThatThrownBy(() -> service.saveNewNoteFromDraft(submitted.copyForRevision(), draftId))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("InnoDB");
+
+        verify(legacy, never()).removeCaptured(anyInt());
+        assertThat(snapshot()).extracting(Draft::id).contains(draftId);
+        assertThat(noteTexts()).containsExactly("Original shared assessment");
+    }
+
+    @Test
     void shouldRestoreCapturedDraft_whenNewNoteStorageFails() {
         tx().executeWithoutResult(status -> seed("999998", 1, 8, 0, "New encounter"));
         int draftId = ownedDraftIds.getLast();

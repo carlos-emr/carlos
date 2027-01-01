@@ -48,6 +48,9 @@ public interface CaseManagementTmpSaveDao extends AbstractDao<CaseManagementTmpS
      */
     int removeCaptured(Integer id);
 
+    /** Whether deleting a draft and inserting a note can roll back together. */
+    boolean supportsTransactionalNoteSave();
+
     CaseManagementTmpSave find(String providerNo, Integer demographicNo, Integer programId);
 
     CaseManagementTmpSave find(String providerNo, Integer demographicNo, Integer programId, Date date);
