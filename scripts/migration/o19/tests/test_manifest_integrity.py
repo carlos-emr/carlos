@@ -1403,17 +1403,25 @@ class TestOverlayRulingsReachTheManifest(unittest.TestCase):
             self.stale("SCHEMA_MAP_VERSION"))
 
 
+def static_value_expressions(case):
+    module = ast.parse(OVERRIDES.read_text(encoding="utf-8"))
+    assignments = [node for node in module.body if isinstance(node, ast.Assign)
+                   and any(isinstance(t, ast.Name) and t.id == "VALUE_EXPRS" for t in node.targets)]
+    case.assertEqual(len(assignments), 1)
+    case.assertEqual(len(assignments[0].targets), 1)
+    # The CLI also rejects later lookups or mutations of VALUE_EXPRS.
+    references = [node for node in ast.walk(module)
+                  if isinstance(node, ast.Name) and node.id == "VALUE_EXPRS"]
+    case.assertEqual(references, assignments[0].targets)
+    return assignments[0].value
+
+
 @unittest.skipUnless(OVERRIDES.is_file(), "overlay not in this checkout")
 class TestStaticConsentOverlay(unittest.TestCase):
     def test_consent_can_be_located_without_executing_the_overlay(self):
         # The pinned CLI locates Consent by literal table name, then reads
         # only that table's expressions with ast.literal_eval.
-        module = ast.parse(OVERRIDES.read_text(encoding="utf-8"))
-        assignments = [node for node in module.body if isinstance(node, ast.Assign)
-                       and any(isinstance(t, ast.Name) and t.id == "VALUE_EXPRS" for t in node.targets)]
-        self.assertEqual(len(assignments), 1)
-        self.assertEqual(len(assignments[0].targets), 1)
-        expressions = assignments[0].value
+        expressions = static_value_expressions(self)
         self.assertIsInstance(expressions, ast.Dict)
         for table in expressions.values:
             self.assertIsInstance(table, ast.Dict)
@@ -1445,6 +1453,12 @@ class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.exprs = load_overrides().VALUE_EXPRS.get("Consent", {})
+
+    def test_runtime_tables_and_consent_match_the_literal_overlay(self):
+        expressions = static_value_expressions(self)
+        tables = [key.value for key in expressions.keys]
+        self.assertCountEqual(load_overrides().VALUE_EXPRS.keys(), tables)
+        self.assertEqual(self.exprs, ast.literal_eval(expressions.values[tables.index("Consent")]))
 
     def test_a_null_optout_is_stored_as_an_opt_out(self):
         self.assertEqual(self.exprs.get("optout"), "COALESCE(s.`optout`, 1)")
