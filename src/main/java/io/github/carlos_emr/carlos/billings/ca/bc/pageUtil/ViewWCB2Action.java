@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.text.SimpleDateFormat;
@@ -43,6 +44,7 @@ import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -85,13 +87,14 @@ public class ViewWCB2Action extends ActionSupport {
         try {
             patient = Integer.parseInt(demoNo);
             int source = Integer.parseInt(formId);
-            if (!Integer.toString(patient).equals(demoNo) || !Integer.toString(source).equals(formId)) {
+            if (patient <= 0 || source < 0 || !Integer.toString(patient).equals(demoNo) || !Integer.toString(source).equals(formId)) {
                 throw new IllegalArgumentException("Expected canonical WCB identifiers");
             }
         } catch (RuntimeException failed) {
             LegacyFormRefusal.reject(request, response, failed);
             return NONE;
         }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, "_billing", "r");
         // formwcb.jsp reads its fields from this bean (request attribute "WCBForm"); nothing set it since the
         // page left Struts 1, so every open of the page failed on a null bean (#4864).
         WCBForm form = new WCBForm();
@@ -147,6 +150,8 @@ public class ViewWCB2Action extends ActionSupport {
                 SimpleDateFormat fm = new SimpleDateFormat("yyyy-MM-dd");
                 String fmtStrDate = fm.format(new Date());
                 form.setW_servicedate(fmtStrDate);
+                request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                        FormSubmissionGuard.Scope.WCB_REPORT_ADD, form.getDemographic()));
             }
         }
         //If the incoming request is for an existing form, retrieve the WCB form data

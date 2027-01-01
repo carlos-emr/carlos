@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "272310070cdf1a653eb46ce8654c543f83738dc3",
+  "comparisonSha256": "c4d6d0f66a25164627c244b6c45570fce582d781d4d3b76de505a20a5bc085be",
+  "baselineCommit": "8acb8428f781bca642acc5f568e08d8fa519cc05",
+  "baselineSourceTree": "272310070cdf1a653eb46ce8654c543f83738dc3",
+  "baselineReportSha256": "681473d20a74a6065b7ca9cb675165fa5f0c3c9d19aa141a088b1eeb2365f72c",
+  "baselineLane": "558 BC billing, WorkSafeBC, JSP and submission guard tests passed on JDK 25 with JaCoCo 0.8.16. Local Maven omitted unavailable OpenSAML. Retained all higher thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetup2Action.java": {
+      "executableLines": 142,
+      "lines": 90.84507042253522,
+      "instructions": 92.27202472952087,
+      "branches": 90.47619047619048,
+      "sourceBlob": "64d4b3074f8cca19a6986fd9ffb1cd97b2a1dddc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "executableLines": 467,
+      "lines": 49.46466809421842,
+      "instructions": 49.845201238390096,
+      "branches": 38.46153846153846,
+      "sourceBlob": "754a792c50f7accc3bf19c209d2603950a56221b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWcbForms2Action.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3f1061420b34def3b7cee453e947b73be4bb672f"
+    }
+  }
+}

@@ -30,14 +30,16 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import org.apache.commons.codec.digest.DigestUtils;
 import java.util.Date;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.Misc;
@@ -63,6 +65,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -72,19 +75,18 @@ import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class WCBAction22Action extends ActionSupport {
-    /** A saved form's id, as the form posts it back in {@code wcbFormId}; a new form posts 0. */
-    private static final Pattern SAVED_FORM_ID = Pattern.compile("[1-9]\\d{0,8}");
+    private static final String BILLING_PRIVILEGE = "_billing";
+    private enum Operation { SAVE, CLOSE, BILL }
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    public String execute() throws Exception {        return save();
+    public String execute() throws Exception {
+        return save();
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String save() throws Exception {
         // A save writes a wcb row, so only the form's own POST may do it (issue #4864 item 8).
         if (!"POST".equals(request.getMethod())) {
@@ -97,34 +99,53 @@ public class WCBAction22Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, BILLING_PRIVILEGE, "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
         MiscUtils.getLogger().debug("In WCBAction22Action Jackson");
 
-        // A saved form opens for viewing only (#4947). Every save inserts a new row, so a post that names a
-        // saved form would store a second copy of it.
-        String postedFormId = request.getParameter("wcbFormId");
-        if (postedFormId != null && SAVED_FORM_ID.matcher(postedFormId).matches()) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            response.setContentType("text/plain;charset=UTF-8");
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            response.getWriter().write("This WCB form is already saved.");
+        if (!isNewReport()) return NONE;
+
+        int patient = postedPatient();
+        if (patient == 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
+        }
+        String patientNumber = Integer.toString(patient);
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
+                FormSubmissionGuard.Scope.WCB_REPORT_ADD, patientNumber, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patientNumber, BILLING_PRIVILEGE, "r");
+            return replay(attempt.result(), patient);
+        }
+        if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
+            return FormSubmissionGuard.refuse(request, response, attempt.verdict());
         }
 
         final WCB wcb;
-        try {
+        final Operation operation;
+        final String handoff;
+        try (var claim = attempt.claim()) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patientNumber, BILLING_PRIVILEGE, "w");
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
+            operation = operation();
+            String digest = reportDigest();
             wcb = getWCB();
             wcb.setProvider_no((String) request.getSession().getAttribute("user"));
             if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
             if (wcb.getFormEdited() == null) wcb.setFormEdited(new Date());
             wcb.setStatus("W");
-            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb", () -> SpringUtils.getBean(BillingmasterDAO.class).save(wcb));
+            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb",
+                    () -> SpringUtils.getBean(BillingmasterDAO.class).save(wcb, claim));
+            if (wcb.getId() <= 0) {
+                return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+            }
+            // Both forwards can arrive at billing setup concurrently, in either order.
+            handoff = operation == Operation.BILL ? FormSubmissionGuard.issue(request.getSession(),
+                    FormSubmissionGuard.Scope.WCB_BILL_OPEN, Integer.toString(wcb.getId())) : "";
+            claim.saved(wcb.getId() + ":" + operation + ":" + digest + ":" + handoff);
         } catch (SecurityException denied) {
             throw denied;
         } catch (StaleFormRevisionException _) {
@@ -135,22 +156,104 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
-        if (request.getParameter("saveAndClose") != null) {
+        return showResult(wcb, operation, handoff);
+    }
+
+    /** The submission token, bound report and billing forward must all identify the same patient. */
+    private int postedPatient() {
+        String[] patients = request.getParameterValues("demographic_no");
+        if (patients == null || patients.length != 1 || !java.util.Objects.equals(patients[0], demographic_no)) return 0;
+        return BillingCreateBilling2Action.positiveId(patients[0]);
+    }
+
+    private boolean isNewReport() throws IOException {
+        // A saved form opens for viewing only (#4947). Every save inserts a new row, so a post that names a
+        // saved form would store a second copy of it.
+        String[] ids = request.getParameterValues("wcbFormId");
+        if (ids != null && ids.length != 1) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        String postedFormId = request.getParameter("wcbFormId");
+        if (postedFormId != null && !postedFormId.isEmpty() && !"0".equals(postedFormId)) {
+            if (BillingCreateBilling2Action.positiveId(postedFormId) == 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return false;
+            }
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setContentType("text/plain;charset=UTF-8");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.getWriter().write("This WCB form is already saved.");
+            return false;
+        }
+        return true;
+    }
+
+    private Operation operation() {
+        if (request.getParameter("saveAndClose") != null) return Operation.CLOSE;
+        return request.getParameter("saveandbill") != null ? Operation.BILL : Operation.SAVE;
+    }
+
+    /** Hash the bound answers, excluding submit buttons and transport tokens. Keep no clinical text in the session. */
+    private String reportDigest() {
+        StringBuilder content = new StringBuilder();
+        for (String answer : new String[] {
+                w_reportype, w_fname, w_lname, w_mname, w_gender, w_dob, w_doi, w_address, w_city, w_postal,
+                w_area, w_phone, w_phn, w_empname, w_emparea, w_empphone, w_wcbno, w_opaddress, w_opcity,
+                w_rphysician, w_duration, w_ftreatment, w_problem, w_servicedate, w_diagnosis, w_icd9, w_bp,
+                w_side, w_noi, w_work, w_workdate, w_clinicinfo, w_capability, w_capreason, w_estimate, w_rehab,
+                w_rehabtype, w_estimatedate, w_tofollow, w_payeeno, w_pracno, w_wcbadvisor, w_feeitem,
+                w_extrafeeitem, w_servicelocation, formNeeded, providerNo,
+                // Bind the router, bill setup and JSP provider choices to the original post too.
+                request.getParameter("billRegion"), request.getParameter("billForm"), request.getParameter("billType"),
+                request.getParameter("providerview"), request.getParameter("apptProvider_no"), request.getParameter("xml_provider"),
+                request.getParameter("user_no"), request.getParameter("appointment_no"), request.getParameter("appointment_date"),
+                request.getParameter("start_time"), request.getParameter("status"), request.getParameter("loadFromSession")
+        }) {
+            // Length prefixes keep field boundaries unambiguous even when the text contains separators.
+            if (answer == null) content.append("-1:");
+            else content.append(answer.length()).append(':').append(answer);
+        }
+        return DigestUtils.sha256Hex(content.toString());
+    }
+
+    private String replay(String result, int patient) throws IOException {
+        String[] saved = result.split(":", 4);
+        if (!reportDigest().equals(saved[2])) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.wcb.savedReportUnchanged",
+                    "The first report was saved. Later changes were not saved.");
+            return NONE;
+        }
+        // Use the original button and the stored report, including its billing codes.
+        WCB report = BillingCreateBilling2Action.patientsWcbForm(SpringUtils.getBean(BillingmasterDAO.class),
+                saved[0], patient);
+        return report == null ? FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED)
+                : showResult(report, Operation.valueOf(saved[1]), saved[3]);
+    }
+
+    private String showResult(WCB wcb, Operation operation, String handoff) throws IOException {
+        if (operation == Operation.CLOSE) {
             MiscUtils.getLogger().debug("QUITINN");
             request.setAttribute("WCBFormId", wcb.getId());
             return "saveAndClose";
         }
 
-        if (request.getParameter("saveandbill") != null) {
+        if (operation == Operation.BILL) {
+            request.setAttribute(BillingBCSetup2Action.WCB_HANDOFF, handoff);
             BillingBCSetup2Action.handOver(request, wcb);
             return "newbill";
         }
 
-        MiscUtils.getLogger().debug("OVER AND OUT.");
-        // Plain Save shows the form just saved, for viewing (#4947). The bare route named no form, so the
-        // page failed after every successful save.
+        return showSavedReport(request, response, wcb.getDemographic_no(), wcb.getId());
+    }
+
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    static String showSavedReport(HttpServletRequest request, HttpServletResponse response, int patient, int report)
+            throws IOException {
         response.sendRedirect(request.getContextPath() + "/billing/CA/BC/viewformwcb?demographic_no="
-                + wcb.getDemographic_no() + "&formId=" + wcb.getId());
+                + patient + "&formId=" + report);
         return NONE;
     }
 

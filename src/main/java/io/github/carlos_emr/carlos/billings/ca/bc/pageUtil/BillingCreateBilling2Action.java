@@ -35,7 +35,10 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.PaymentType;
@@ -119,7 +122,10 @@ public class BillingCreateBilling2Action extends ActionSupport {
             BillingSaveBilling2Action.rejectExpiredBillingSession(request, response);
             return NONE;
         }
-        Demographic demo = new DemographicData().getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
+        // A change of bill type does not change the patient whose chart Continue reads.
+        int patient = billingPatientId(bean.getPatientNo());
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), "_billing", "r");
+        Demographic demo = new DemographicData().getDemographic(loggedInInfo, bean.getPatientNo());
         this.patientDX = vldt.getPatientDxCodes(demo.getDemographicNo().toString());
         ArrayList<BillingItem> billItem;
         String codeWithoutPrice = null;
@@ -203,7 +209,9 @@ public class BillingCreateBilling2Action extends ActionSupport {
         }
         // Store the updated bill again under its key (a mutated session value is not seen by a
         // container that persists or replicates sessions).
-        BcBillStaging.save(request, bean);
+        if (!BcBillStaging.saveEditor(request, bean)) {
+            return refuseStaleEditor();
+        }
         if (codeWithoutPrice != null) {
             // Not a warning that ignoreWarn may override: the bill has no amount.
             addActionError(getText("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice", new String[]{codeWithoutPrice}));
@@ -329,9 +337,21 @@ public class BillingCreateBilling2Action extends ActionSupport {
         }
     }
 
-    /**
-     * The bill form of this window's own bill: back to it after a validation failure.
-     */
+    /** BC billing accepts short, zero-padded legacy patient numbers as well as canonical IDs. */
+    static int billingPatientId(String raw) {
+        return raw != null && raw.matches("\\d{1,9}") ? Integer.parseInt(raw) : positiveId(raw);
+    }
+
+    /** Canonical positive INT as stored for a WCB report or its patient, or zero if invalid. */
+    static int positiveId(String value) {
+        try {
+            int id = Integer.parseInt(value);
+            return id > 0 && Integer.toString(id).equals(value) ? id : 0;
+        } catch (NumberFormatException _) {
+            return 0;
+        }
+    }
+
     /**
      * The WCB form a WCB bill names, when it is one of the bill's own patient's forms. The bill form
      * lists only that patient's forms; a form of another patient would be billed, and its report
@@ -341,7 +361,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
      *         patient's form
      */
     static WCB patientsWcbForm(BillingmasterDAO dao, String wcbId, Integer patient) {
-        if (wcbId == null || !wcbId.matches("[1-9]\\d{0,8}")) {
+        if (positiveId(wcbId) == 0) {
             return null;
         }
         WCB form = dao.getWCBForm(wcbId);
@@ -366,8 +386,16 @@ public class BillingCreateBilling2Action extends ActionSupport {
             messages.add(TRAILING_BREAK.matcher(message).replaceFirst(""));
         }
         bean.holdRefusal(messages, wcbFormNeeds);
-        BcBillStaging.save(request, bean);
+        if (!BcBillStaging.saveCurrent(request, bean)) {
+            return refuseStaleEditor();
+        }
         response.sendRedirect(billingRedirect());
+        return NONE;
+    }
+
+    private String refuseStaleEditor() throws IOException {
+        RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                FormSubmissionGuard.messageKey(FormSubmissionGuard.Verdict.STALE), "The billing editor is out of date");
         return NONE;
     }
 

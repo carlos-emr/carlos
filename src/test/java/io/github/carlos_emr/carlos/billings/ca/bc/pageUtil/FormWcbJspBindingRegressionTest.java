@@ -150,7 +150,7 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
     /** The form's own parameters and buttons, which are not WCBForm fields. */
     private static final Set<String> PAGE_PARAMETERS = Set.of("method", "billRegion", "billForm", "appointment_no",
             "demographic_name", "demographic_no", "providerview", "user_no", "status", "apptProvider_no", "bNewForm",
-            "fromBilling", "wcbFormId", "appointment_date", "doValidate", "save", "saveAndClose", "saveandbill");
+            "fromBilling", "carlosFormSubmission", "wcbFormId", "appointment_date", "doValidate", "save", "saveAndClose", "saveandbill");
 
     /** The entity's date columns, which WCBForm shows as yyyy-MM-dd. */
     private static final Set<String> DATE_FIELDS = Set.of("w_dob", "w_servicedate", "w_doi", "w_workdate",
@@ -210,6 +210,12 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
                 CONTROLS.computeIfAbsent(name.group(1), k -> new ArrayList<>()).add(form.substring(control.start(), end));
             }
         }
+    }
+
+    @Test
+    void shouldPostEncodedSubmissionToken_forNewReport() {
+        assertThat(CONTROLS.get("carlosFormSubmission")).singleElement().asString()
+                .contains("type=\"hidden\"", "<carlos:encode value='${requestScope.formSubmissionToken}' context='htmlAttribute'");
     }
 
     static Stream<Field> fields() {

@@ -119,6 +119,10 @@ public final class FormSubmissionGuard {
         BILLING_BC_SAVE,
         /** One BC private payment or refund per rendering, bound to the invoice and billing line. */
         BILLING_BC_PAYMENT,
+        /** One new WorkSafeBC physician report per rendering, bound to the patient. */
+        WCB_REPORT_ADD,
+        /** One BC billing draft for the report's Save and Bill handoff. */
+        WCB_BILL_OPEN,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code admin/ProviderAddARecord} from Administration &gt; Add a Provider Record. */

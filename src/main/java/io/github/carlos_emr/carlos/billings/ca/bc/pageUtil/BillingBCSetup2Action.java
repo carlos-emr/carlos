@@ -24,25 +24,34 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import com.google.common.base.Ascii;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -70,6 +79,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public final class BillingBCSetup2Action extends ActionSupport {
 
+    private static final String BILLING_PRIVILEGE = "_billing";
     private static final Logger _log = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager =
@@ -81,6 +91,9 @@ public final class BillingBCSetup2Action extends ActionSupport {
      */
     public static final String WCB_BILL_SEED = "wcbBillSeed";
 
+    /** Server-issued token shared by all forwards of one Save and Bill. */
+    public static final String WCB_HANDOFF = BillingBCSetup2Action.class.getName() + ".wcbHandoff";
+
     private BillingCreateBilling2Form form;
 
     @Override
@@ -89,14 +102,15 @@ public final class BillingBCSetup2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, BILLING_PRIVILEGE, "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
         if (request.getParameter("demographic_no") != null
                 && request.getParameter("appointment_no") != null) {
             String demoNo = request.getParameter("demographic_no");
-            if (!demoNo.matches("[0-9]{1,9}") || Integer.parseInt(demoNo) == 0) {
+            int patient = BillingCreateBilling2Action.billingPatientId(demoNo);
+            if (patient <= 0) {
                 _log.warn("Invalid demographic_no rejected");
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -107,6 +121,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+            // A chart can lock between saving a report and opening the forwarded bill.
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), BILLING_PRIVILEGE, "r");
             String newWCBClaim = request.getParameter("newWCBClaim");
             // If newWCBClaim == 1, this action was invoked from the WCB form,
             // so seed the form with the codes/diagnostic the WCB flow handed in.
@@ -121,7 +137,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 // The original page hands its report over within the request. A link of the form engine names the saved report.
                 String reportNo = request.getParameter("WCBFormId");
                 if (request.getAttribute("WCBFormId") == null && reportNo != null) {
-                    WCB report = savedReport(loggedInInfo, reportNo, Integer.parseInt(demoNo));
+                    WCB report = BillingCreateBilling2Action.patientsWcbForm(
+                            SpringUtils.getBean(BillingmasterDAO.class), reportNo, patient);
                     if (report == null) {
                         response.sendError(HttpServletResponse.SC_NOT_FOUND);
                         return NONE;
@@ -159,7 +176,18 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 bean.setApptDate((String) request.getAttribute("serviceDate"));
             }
 
-            if (RequestNegotiation.isAjax(request)) {
+            if (request.getAttribute(WCB_HANDOFF) instanceof String token) {
+                int report = (Integer) request.getAttribute("WCBFormId");
+                if (!openReportBill(request, token, report, () -> {
+                    PropertyDao properties = SpringUtils.getBean(PropertyDao.class);
+                    String provider = defaultProvider(properties, loggedInInfo.getLoggedInProviderNo(), request.getParameter("xml_provider"));
+                    bean.setBillingProvider(provider);
+                    bean.setBillForm(new BillingFormData().resolveBillingForm(configuredForm(properties, provider)));
+                    return bean;
+                })) {
+                    return WCBAction22Action.showSavedReport(request, response, patient, report);
+                }
+            } else if (RequestNegotiation.isAjax(request)) {
                 // The open bill form reloading its patient bar or code table in place after a
                 // provider, bill type or form change. It keeps posting the bill it opened with, so
                 // this one is only rendered: staging every reload would push that bill, and other
@@ -195,9 +223,56 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 BillingSaveBilling2Action.rejectExpiredBillingSession(request, response);
                 return NONE;
             }
-            showHeldRefusal(request, resumed);
+            int patient = BillingCreateBilling2Action.billingPatientId(resumed.getPatientNo());
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), BILLING_PRIVILEGE, "r");
+            if (!showHeldRefusal(request, resumed)) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
         }
         return SUCCESS;
+    }
+
+    /** Resolve the physician before staging a WCB bill so a preference change cannot reroute a retry. */
+    public static String defaultProvider(PropertyDao properties, String loggedIn, String selected) {
+        String provider = selected == null || selected.isEmpty() ? loggedIn : selected;
+        List<Property> defaults = properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, provider);
+        if (defaults != null && !defaults.isEmpty() && defaults.getFirst() != null) {
+            String value = defaults.getFirst().getValue();
+            if (StringUtils.isNotBlank(value) && !Ascii.equalsIgnoreCase("clinicdefault", value.trim())) return value;
+        }
+        return provider;
+    }
+
+    /** The provider's preferred sheet, falling back to clinic settings and then default_view. */
+    public static String configuredForm(PropertyDao properties, String provider) {
+        var key = Property.PROPERTY_KEY.default_billing_form;
+        String system = StringUtils.trim(CarlosProperties.getInstance().getProperty("default_view"));
+        String clinic = preferredForm(properties.findGlobalByName(key.name()), system);
+        return preferredForm(properties.findByNameAndProvider(key, provider), clinic);
+    }
+
+    private static String preferredForm(List<Property> choices, String fallback) {
+        if (choices == null || choices.isEmpty() || choices.getFirst() == null) return fallback;
+        String value = choices.getFirst().getValue();
+        return StringUtils.isBlank(value) || Ascii.equalsIgnoreCase("clinicdefault", value.trim())
+                ? fallback : value;
+    }
+
+    /** Only the first forward opens a bill. Never replace a closed, evicted or subsequently edited draft. */
+    static boolean openReportBill(HttpServletRequest request, String token, int report, Supplier<BillingSessionBean> draft) {
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.WCB_BILL_OPEN,
+                Integer.toString(report), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        if (attempt.verdict() == FormSubmissionGuard.Verdict.PROCEED) {
+            try (var claim = attempt.claim()) {
+                claim.saved(BcBillStaging.open(request, draft.get()));
+                return true;
+            }
+        }
+        // A later revision belongs to Continue or Another Bill. Reapplying the report seed would undo its edits.
+        return attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED
+                && BcBillStaging.resume(request, attempt.result()) != null
+                && "1".equals(BcBillStaging.revision(request));
     }
 
     /** Gives the bill what a WCB report has for it: its number, diagnosis, date of service and the codes that are not blank. */
@@ -209,31 +284,22 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 .filter(code -> code != null && !code.isBlank()).toList());
     }
 
-    /** The saved report of this patient; null when there is none with this number, which does not say whether another patient has it. */
-    private WCB savedReport(LoggedInInfo loggedInInfo, String number, int demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        WCB report = number.matches("[1-9][0-9]{0,8}") ? SpringUtils.getBean(BillingmasterDAO.class).getWCBForm(number) : null;
-        return report != null && report.getDemographic_no() == demographicNo ? report : null;
-    }
-
     /**
      * A refused Continue comes back here by redirect, its reasons held on the bill (issue #4864
      * item 10, finding 432). They are shown on this render and cleared, so a reload or a later Go
      * Back does not show them again.
      */
-    private void showHeldRefusal(HttpServletRequest request, BillingSessionBean bill) {
+    private boolean showHeldRefusal(HttpServletRequest request, BillingSessionBean bill) {
         List<String> messages = bill.takeRefusalMessages();
         List<String> wcbFormNeeds = bill.takeWcbFormNeeds();
         if (messages.isEmpty() && wcbFormNeeds.isEmpty()) {
-            return;
+            return true;
         }
         messages.forEach(this::addActionError);
         if (!wcbFormNeeds.isEmpty()) {
             request.setAttribute("WCBFormNeeds", wcbFormNeeds);
         }
-        BcBillStaging.save(request, bill);
+        return BcBillStaging.saveCurrent(request, bill);
     }
 
     private void fillBean(HttpServletRequest request, BillingSessionBean bean) {

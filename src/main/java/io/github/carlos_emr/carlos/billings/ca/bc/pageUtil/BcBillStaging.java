@@ -168,6 +168,11 @@ public final class BcBillStaging {
         if (key == null && request.getAttribute(KEY_ATTRIBUTE) instanceof String forwarded) {
             key = forwarded;
         }
+        return resume(request, key);
+    }
+
+    /** Resume only the server-recorded draft, never a different bill supplied by a retry. */
+    static BillingSessionBean resume(HttpServletRequest request, String key) {
         if (!isKey(key)) {
             return null;
         }
@@ -208,14 +213,28 @@ public final class BcBillStaging {
      * @return true if a newer draft was preserved
      */
     static boolean keepNewerDraftAfterSave(HttpServletRequest request, BillingSessionBean bill) {
-        return storeStep(request, bill, true);
+        return storeStep(request, bill, true) == StoreResult.STALE;
     }
 
-    private static boolean storeStep(HttpServletRequest request, BillingSessionBean bill, boolean afterCommit) {
+    private enum StoreResult { STORED, STALE, MISSING }
+
+    /** Compare the editor with the copy read by Continue, then compare that copy under the store lock. */
+    static boolean saveEditor(HttpServletRequest request, BillingSessionBean bill) {
+        String posted = request.getParameter(REVISION_PARAMETER);
+        // A key alone cannot establish which version the user saw. Reopen pre-deployment pages.
+        return revision(request).equals(posted) && saveCurrent(request, bill);
+    }
+
+    /** A validation return must not overwrite edits made since Continue stored its copy either. */
+    static boolean saveCurrent(HttpServletRequest request, BillingSessionBean bill) {
+        return storeStep(request, bill, true) == StoreResult.STORED;
+    }
+
+    private static StoreResult storeStep(HttpServletRequest request, BillingSessionBean bill, boolean checkRevision) {
         Object key = request.getAttribute(KEY_ATTRIBUTE);
         HttpSession session = request.getSession(false);
         if (session == null || !(key instanceof String k) || !isKey(k)) {
-            return false;
+            return StoreResult.MISSING;
         }
         try {
             synchronized (WebUtils.getSessionMutex(session)) {
@@ -223,11 +242,12 @@ public final class BcBillStaging {
                 // request dropped in the meantime stays dropped instead of coming back.
                 String held = heldKey(bills(session), k);
                 if (held != null) {
-                    if (afterCommit && !Long.valueOf(saveStates(session).getOrDefault(held, NEVER_STORED).revision())
+                    if (checkRevision && !Long.valueOf(saveStates(session).getOrDefault(held, NEVER_STORED).revision())
                             .equals(request.getAttribute(REVISION_ATTRIBUTE))) {
-                        return true;
+                        return StoreResult.STALE;
                     }
                     request.setAttribute(REVISION_ATTRIBUTE, store(session, held, bill));
+                    return StoreResult.STORED;
                 }
             }
         } catch (IllegalStateException invalidated) {
@@ -235,7 +255,7 @@ public final class BcBillStaging {
             // with it. After an "Another Bill" save this runs once the bill is committed, so that
             // save must not be turned into an error page.
         }
-        return false;
+        return StoreResult.MISSING;
     }
 
     /**

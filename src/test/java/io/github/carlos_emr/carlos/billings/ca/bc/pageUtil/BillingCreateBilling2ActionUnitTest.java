@@ -45,6 +45,8 @@ import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -98,6 +100,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private BillingmasterDAO billingmasterDao;
+    private DemographicManager stagedPatients;
 
 
     @BeforeEach
@@ -113,6 +116,22 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (servletActionContextMock != null) servletActionContextMock.close();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WCB,", "WCB,7", "MSP,7", "MSP,"})
+    void shouldNotLoadPatientOrReport_whenChartLocksBeforeContinue(String type, String reportId) {
+        openBillForPatient(patient("9000000001", ""));
+        BillingSessionBean bill = BcBillStaging.resume(request);
+        bill.setBillingType("WCB");
+        BcBillStaging.save(request, bill);
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(request));
+        if (reportId != null) request.setParameter("WCBid", reportId);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(continueBill(type)::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        verifyNoInteractions(stagedPatients, billingmasterDao);
     }
 
     @Test
@@ -217,7 +236,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"0", "-7", "7x", "12345678901"})
+    @ValueSource(strings = {"0", "-7", "07", "+7", " 7", "7x", "2147483648", "12345678901"})
     void shouldRefuseTheWcbForm_whenItsIdIsMalformed(String wcbId) {
         BillingmasterDAO dao = mock(BillingmasterDAO.class);
 
@@ -316,24 +335,100 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
     }
 
+    @Test
+    void shouldNotReadTheReport_whenContinueNoLongerHasPatientAccess() {
+        openBillForPatient(patient("9000000001", ""));
+        request.setParameter("WCBid", "2147483647");
+        when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("r"), eq("101"))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(continueBill("WCB")::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    @Test
+    void shouldRefuseAStaleContinue_whenAnotherEditorAlreadyUpdatedTheBill() throws Exception {
+        openBillForPatient(patient("9000000001", ""));
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(request));
+        BillingSessionBean updated = BcBillStaging.resume(request);
+        updated.setBillingProvider("222");
+        BcBillStaging.save(request, updated);
+
+        assertThat(continueBill("WCB").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
+        assertThat(BcBillStaging.resume(request).getBillingProvider()).isEqualTo("222");
+    }
+
+    @Test
+    void shouldRefuseAKeyOnlyPost_whenTheEditorRevisionIsMissing() throws Exception {
+        openBillForPatient(patient("9000000001", ""));
+        request.removeParameter(BcBillStaging.REVISION_PARAMETER);
+        assertThat(continueBill("MSP").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
+    }
+
+    @Test
+    void shouldPreserveAnotherEditorsChanges_whenTwoContinuesResumeTheSameRevision() throws Exception {
+        String key = openBillForPatient(patient("9000000001", ""));
+        var first = continueBill("MSP");
+        first.setXml_provider("333");
+        var other = new MockHttpServletRequest();
+        other.setSession(request.getSession());
+        other.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        other.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(request));
+        other.setParameter("ignoreWarn", "true");
+        var second = continueBill("MSP");
+        second.request = other;
+        second.response = new MockHttpServletResponse();
+        // Run the first Continue after the second has obtained its copy but before its store.
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertThat(first.execute()).isEqualTo(ActionSupport.SUCCESS);
+            return "444";
+        }).doReturn("444").when(second).getXml_provider();
+        assertThat(second.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(((MockHttpServletResponse) second.response).getStatus()).isEqualTo(409);
+        assertThat(other.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
+        assertThat(BcBillStaging.resume(other).getBillingProvider()).isEqualTo("333");
+    }
+
+    @Test
+    void shouldNotStoreARefusal_whenTheReviewHasAlreadyAdvanced() throws Exception {
+        String key = openBillForPatient(patient("9000000001", ""));
+        var other = new MockHttpServletRequest();
+        other.setSession(request.getSession());
+        other.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        var first = BcBillStaging.resume(request);
+        var advanced = BcBillStaging.resume(other);
+        advanced.setBillingProvider("444");
+        BcBillStaging.save(other, advanced);
+        assertThat(new BillingCreateBilling2Action().refuse(first, List.of())).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
+        assertThat(BcBillStaging.resume(other).getBillingProvider()).isEqualTo("444");
+    }
+
     /** Stages a bill for the patient, as opening the bill form does, and names it in the request. */
     private String openBillForPatient(Demographic patient) {
         when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("r"), eq("101"))).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(true);
         createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(DxresearchDAO.class);
         createAndRegisterMock(DiagnosticCodeDao.class);
         createAndRegisterMock(BillingCdmServiceCodesDao.class);
         createAndRegisterMock(BillingPaymentTypeDao.class);
         createAndRegisterMock(ProviderDao.class);
-        DemographicManager patients = createAndRegisterMock(DemographicManager.class);
-        when(patients.getDemographic(any(), eq("101"))).thenReturn(patient);
-        when(patients.getDemographic(any(), eq(101))).thenReturn(patient);
+        stagedPatients = createAndRegisterMock(DemographicManager.class);
+        when(stagedPatients.getDemographic(any(), eq("101"))).thenReturn(patient);
+        when(stagedPatients.getDemographic(any(), eq(101))).thenReturn(patient);
         request.setContextPath("/carlos");
         request.setSession(new MockHttpSession());
         BillingSessionBean bill = new BillingSessionBean();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), mock(LoggedInInfo.class));
         bill.setPatientNo("101");
         String key = BcBillStaging.open(request, bill);
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(request));
         // The billing rules have their own tests; this Continue confirms their warnings.
         request.setParameter("ignoreWarn", "true");
         return key;

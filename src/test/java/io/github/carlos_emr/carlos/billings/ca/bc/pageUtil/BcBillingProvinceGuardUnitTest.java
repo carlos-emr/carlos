@@ -32,7 +32,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -154,6 +157,11 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
     @DisplayName("should preserve each route's view and billing privilege on a BC install")
     void shouldOpenPage_withBcSchemaAndPrivilege(Route route, String region) throws Exception {
         when(properties.getProperty("billregion", "")).thenReturn(region);
+        if (route == Route.WCB_FORMS) {
+            request.setParameter("demographicNo", "3459");
+            when(security.hasPrivilege(loggedInInfo, "_billing", "r", "3459")).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(loggedInInfo, 3459)).thenReturn(true);
+        }
         // The internal statement dispatch retains its prepared model; standalone bookmarks redirect.
         if (route == Route.PRIVATE_STATEMENT) request.setAttribute("bills", java.util.List.of());
 
@@ -161,6 +169,41 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         verify(security).hasPrivilege(loggedInInfo, "_billing", route.privilege, null);
         verifyNoInteractions(billingmasterDao, billingDao, historyDao, recipientsDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"003459,3459", "2147483647,2147483647"})
+    void shouldPassTheCheckedPatientToTheReportList_whenAccessIsGranted(String raw, String patient) throws Exception {
+        request.setParameter("demographicNo", raw);
+        when(security.hasPrivilege(loggedInInfo, "_billing", "r", patient)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(patient))).thenReturn(true);
+
+        assertThat(new ViewWcbForms2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewWcbForms2Action.PATIENT_ATTRIBUTE)).isEqualTo(patient);
+        verify(security).isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(patient));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotForwardToTheReportList_whenPatientPrivilegeOrRecordAccessIsMissing(boolean billingRead) {
+        request.setParameter("demographicNo", "3459");
+        when(security.hasPrivilege(loggedInInfo, "_billing", "r", "3459")).thenReturn(billingRead);
+
+        assertThatThrownBy(new ViewWcbForms2Action()::execute).isInstanceOf(SecurityException.class);
+        if (billingRead) verify(security).isAllowedAccessToPatientRecord(loggedInInfo, 3459);
+        assertThat(request.getAttribute(ViewWcbForms2Action.PATIENT_ATTRIBUTE)).isNull();
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"0", "0000", "-1", "+1", " 1", "2147483648", "0000000001", "3459,3460"})
+    void shouldRejectTheReportList_whenPatientIsMissingInvalidOrRepeated(String raw) throws Exception {
+        if (raw != null) request.setParameter("demographicNo", raw.split(","));
+        assertThat(new ViewWcbForms2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute(ViewWcbForms2Action.PATIENT_ATTRIBUTE)).isNull();
+        verifyNoInteractions(billingmasterDao);
     }
 
     @ParameterizedTest

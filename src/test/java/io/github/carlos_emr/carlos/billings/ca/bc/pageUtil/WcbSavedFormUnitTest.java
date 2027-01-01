@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -54,6 +54,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -81,7 +82,15 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
     void wire() {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("w"),
+                org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        lenient().when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        lenient().doAnswer(call -> {
+            WCB report = call.getArgument(0);
+            report.setId(55);
+            return null;
+        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
         registerMock(io.github.carlos_emr.carlos.form.OriginalFormTable.class, OriginalFormFixture.writableTables());
         request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
         request.setContextPath("/carlos");
@@ -89,6 +98,9 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "97001");
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
+        request.setParameter("demographic_no", "42");
+        request.setParameter(FormSubmissionGuard.PARAMETER,
+                FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_REPORT_ADD, "42"));
         response = new MockHttpServletResponse();
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
@@ -107,10 +119,11 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         return action;
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"7", "2147483647"})
     @DisplayName("should refuse a save that names a saved form, and write nothing")
-    void shouldRefuseWithoutSaving_whenThePostNamesASavedForm() throws Exception {
-        request.setParameter("wcbFormId", "7");
+    void shouldRefuseWithoutSaving_whenThePostNamesASavedForm(String report) throws Exception {
+        request.setParameter("wcbFormId", report);
         request.setParameter("saveAndClose", "Save and Close");
 
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
@@ -118,6 +131,34 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
         assertThat(response.getContentAsString()).isEqualTo("This WCB form is already saved.");
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"00", " 0", "042", "+7", "-1", "2147483648", "invalid"})
+    void shouldRejectMalformedIds_beforeClaimAndOnReplay(String invalid) throws Exception {
+        request.setParameter("wcbFormId", invalid);
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(billingmasterDao);
+
+        response = new MockHttpServletResponse();
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("wcbFormId", "0");
+        request.setParameter("saveAndClose", "Save and Close");
+        assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        request.setParameter("wcbFormId", invalid);
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+        org.mockito.Mockito.verifyNoMoreInteractions(billingmasterDao);
+    }
+
+    @Test
+    void shouldRejectAmbiguousIds_whenNewAndSavedMarkersArePostedTogether() throws Exception {
+        request.setParameter("wcbFormId", new String[]{"0", "7"});
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(billingmasterDao);
     }
 
@@ -133,16 +174,12 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
 
         assertThat(postedForm().execute()).isEqualTo("saveAndClose");
 
-        verify(billingmasterDao).save(any(WCB.class));
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
 
     @Test
     @DisplayName("should show the form just saved after a plain Save")
     void shouldShowTheSavedForm_afterAPlainSave() throws Exception {
-        doAnswer(invocation -> {
-            ((WCB) invocation.getArgument(0)).setId(55);
-            return null;
-        }).when(billingmasterDao).save(any(WCB.class));
 
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
 

@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 
 import java.time.LocalDate;
@@ -324,7 +325,19 @@ public class BillingmasterDAO {
         return report.getId();
     }
 
+    /** Join the original form table lock transaction so the claim observes the report insert and its rollback. */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void save(WCB wcb, FormSubmissionGuard.Claim claim) {
+        claim.storageStarted();
+        persistWcb(wcb);
+    }
+
     public void save(WCB wcb) {
+        persistWcb(wcb);
+    }
+
+    // Each public entry point selects its transaction. The insert must not start a second one.
+    private void persistWcb(WCB wcb) {
         if (wcb.getId() == 0 && wcb.getW_doi() == null) {
             wcb.setW_doi(new Date()); //Fixes SF ID : 2962864
         }

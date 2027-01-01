@@ -75,6 +75,30 @@ function createPhysicianWithForm(s, form) {
   return physician;
 }
 
+// Submit the original successful controls again in this session, through the real Struts forward.
+async function replayReport(page, original) {
+  const [retry] = await Promise.all([
+    page.waitForEvent('popup', { timeout: TIMEOUT }),
+    page.evaluate(({ url, body }) => {
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = url;
+      form.target = '_blank';
+      for (const [name, value] of new URLSearchParams(body)) {
+        const field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = name;
+        field.value = value;
+        form.appendChild(field);
+      }
+      document.body.appendChild(form);
+      HTMLFormElement.prototype.submit.call(form);
+      form.remove();
+    }, original),
+  ]);
+  return retry;
+}
+
 async function workflow(s) {
   const { sql, patient } = s;
   s.cleanup(() => {
@@ -89,6 +113,7 @@ async function workflow(s) {
 
   let page;
   let saved;
+  let original;
   await s.step('Save and Bill on a WCB form opens a WCB bill with the form\'s codes and diagnosis', async () => {
     page = await s.context.newPage();
     // The page's first open compiles a large JSP; allow for it.
@@ -120,6 +145,8 @@ async function workflow(s) {
       page.locator('input[name="saveandbill"]').click(),
     ]);
     h.assert(posted.status() === 200, `Save and Bill answered HTTP ${posted.status()}`);
+    original = { url: posted.request().url(), body: posted.request().postData() };
+    h.assert(new URLSearchParams(original.body).get('carlosFormSubmission'), 'Missing WCB report token');
     await page.locator('#bcBillingForm').waitFor({ state: 'attached', timeout: TIMEOUT });
     await h.assertNotErrorPage(page, 'BC bill form after Save and Bill');
     saved = sql.value(`SELECT ID FROM wcb WHERE demographic_no=${patient} AND w_feeitem=${h.sqlString(WCB_FORM_CODE)} ORDER BY ID DESC LIMIT 1`);
@@ -135,6 +162,21 @@ async function workflow(s) {
     const choice = page.locator(`#wcbForms input[name="WCBid"][value="${saved}"]`);
     await choice.waitFor({ state: 'attached', timeout: TIMEOUT });
     h.assert(await choice.isChecked(), 'The bill form\'s WCB list does not have the saved form chosen');
+  });
+
+  await s.step('replaying Save and Bill shows the same report and draft', async () => {
+    const key = await page.locator('#bcBillingForm input[name="billKey"]').inputValue();
+    const retry = await replayReport(page, original);
+    try {
+      const choice = retry.locator(`#wcbForms input[name="WCBid"][value="${saved}"]`);
+      await choice.waitFor({ state: 'attached', timeout: TIMEOUT });
+      h.assert(await choice.isChecked(), 'Retry selected a different report');
+      h.assert(key && await retry.locator('#bcBillingForm input[name="billKey"]').inputValue() === key,
+        'Retry opened a different billing draft');
+      h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE demographic_no=${patient}`) === '1', 'Retry duplicated the report');
+    } finally {
+      await retry.close();
+    }
   });
 
   await s.step('choosing the billing physician keeps Bill WCB, its codes, its diagnosis and the chosen form', async () => {
@@ -175,6 +217,16 @@ async function workflow(s) {
     await page.locator('form[action$="/billing/CA/BC/SaveBilling"]').waitFor({ state: 'attached', timeout: TIMEOUT });
     await h.assertNotErrorPage(page, 'BC bill review');
     h.assert((await page.locator('body').innerText()).includes(WCB_FORM_CODE), `The review does not list ${WCB_FORM_CODE}`);
+    const retry = await replayReport(page, original);
+    try {
+      await retry.locator('#wcbFormId').waitFor({ state: 'attached', timeout: TIMEOUT });
+      h.assert(await retry.locator('#wcbFormId').inputValue() === saved, 'Retry did not show the original report');
+      h.assert(await retry.locator('#bcBillingForm, input[name="saveandbill"]').count() === 0,
+        'Retry after Continue offered a new bill or an editable report');
+      h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE demographic_no=${patient}`) === '1', 'Retry after Continue duplicated the report');
+    } finally {
+      await retry.close();
+    }
     await page.close();
   });
 

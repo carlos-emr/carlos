@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "93ae1cfb20c82fe909c973734cb4c641cc0995bd",
+  "comparisonSha256": "52ccc1d55805b423064b781e4d73f201d6a64b6a3633286702187d6992299f43",
+  "baselineCommit": "05f1db92e82ef1e08095662c1419b678a7d116e5",
+  "baselineSourceTree": "93ae1cfb20c82fe909c973734cb4c641cc0995bd",
+  "baselineReportSha256": "db6657a65fbb58d43cfa498b7d20c26a4651ad16194b638b8d7fe2991ab18ae8",
+  "baselineLane": "554 BC billing, WorkSafeBC list and rendered JSP, province, submission guard and refusal notice tests passed on JDK 25 with JaCoCo 0.8.16. Local build omitted unavailable OpenSAML dependencies. Retained all existing higher thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWcbForms2Action.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f659d40ed222f1148c2eaa4fb0bc6be63298a765"
+    }
+  }
+}

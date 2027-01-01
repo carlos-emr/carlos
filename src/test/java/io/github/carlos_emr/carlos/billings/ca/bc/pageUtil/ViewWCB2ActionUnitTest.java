@@ -46,6 +46,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
@@ -77,6 +78,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
+    private SecurityInfoManager security;
     private MockedStatic<ServletActionContext> servlet;
     private DemographicManager demographics;
     private BillingmasterDAO billingmasterDao;
@@ -95,8 +97,9 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
 
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), any())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         demographics = createAndRegisterMock(DemographicManager.class);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         // The new-form branch asks BillingFormData for the Side list (empty here).
@@ -148,7 +151,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"042,0", "42,07", "42,invalid", "invalid,0"})
+    @CsvSource({"0,0", "42,-1", "042,0", "42,07", "42,invalid", "invalid,0"})
     void shouldRejectInvalidIdentifiers_beforeLoadingAForm(String patientNumber, String formId) {
         prepareRequest(formId);
         request.setParameter("demographic_no", patientNumber);
@@ -160,11 +163,34 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotLoadSavedReport_whenChartIsLockedDespiteBillingRead() {
+        prepareRequest("7");
+        when(security.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(new ViewWCB2Action()::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        verifyNoInteractions(demographics, billingmasterDao, providerDao);
+    }
+
+    @Test
+    void shouldNotLoadTheSavedReport_whenThePatientDeniesBillingAccess() {
+        prepareRequest("2147483647");
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq("42"))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(new ViewWCB2Action()::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    @Test
     @DisplayName("should give a new form the patient's details and the billing provider's numbers")
     void shouldPrefillNewForm_fromPatientAndProvider() {
         patient("V6B 1A1");
 
         WCBForm form = open("0");
+
+        String token = (String) request.getAttribute("formSubmissionToken");
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.WCB_REPORT_ADD, PATIENT, 0);
+        try (var claim = attempt.claim()) {
+            assertThat(claim).isNotNull();
+        }
 
         assertThat(form.getDemographic()).isEqualTo(PATIENT);
         assertThat(form.getW_fname()).isEqualTo("Workflow");
@@ -200,6 +226,26 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(form.getW_lname()).isEqualTo("FAKE-PW-test");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    void shouldIssueANewToken_whenPhoneAndProviderDetailsAreUnavailable(String phone) {
+        patient(null).setPhone(phone);
+        when(providerDao.getProvider(PROVIDER)).thenReturn(null);
+        assertThat(open("0").getW_pracno()).isNullOrEmpty();
+        assertThat(request.getAttribute("formSubmissionToken")).isNotNull();
+    }
+
+    @Test
+    void shouldRefuseAReport_whenItsIdDoesNotBelongToThePatient() {
+        prepareRequest("7");
+        var other = new WCB();
+        other.setId(7);
+        other.setDemographic_no(43);
+        when(billingmasterDao.getWCBForm("7")).thenReturn(other);
+        org.assertj.core.api.Assertions.assertThatThrownBy(new ViewWCB2Action()::execute).isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute("WCBForm")).isNull();
+    }
+
     @Test
     void shouldStillRenderPatientDetails_whenProviderLookupFails() {
         patient("V6B 1A1");
@@ -233,6 +279,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         when(billingmasterDao.getWCBForm("7")).thenReturn(saved);
 
         WCBForm form = open("7");
+        assertThat(request.getAttribute("formSubmissionToken")).isNull();
 
         assertThat(request.getAttribute("readonly")).isEqualTo("true");
         assertThat(form.getDemographic()).isEqualTo(PATIENT);

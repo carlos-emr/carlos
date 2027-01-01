@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d466e66c6b4ea25bf7af58fe8e58bf01154a8cd4",
+  "comparisonSha256": "20dc1e86cf5ccecebcea7d7a8b5a0dd7dc518363782f19d3837a09e85eef78b0",
+  "baselineCommit": "570df53d0f9034f9219060c5994a2e7755b0a42b",
+  "baselineSourceTree": "d466e66c6b4ea25bf7af58fe8e58bf01154a8cd4",
+  "baselineReportSha256": "e148e92921c67a6876042bc959d1c385671212312c1385af7bb4404e373cb5ef",
+  "baselineLane": "561 BC billing, WorkSafeBC, Spring transaction, JSP and submission guard tests passed on JDK 25 with JaCoCo 0.8.16. Local Maven omitted unavailable OpenSAML. Retained all higher thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 376,
+      "lines": 3.723404255319149,
+      "instructions": 2.178649237472767,
+      "branches": 1.9230769230769231,
+      "sourceBlob": "08136a53aecfa76b7df391ff4718fa2fe895b657"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetup2Action.java": {
+      "executableLines": 142,
+      "lines": 90.84507042253522,
+      "instructions": 92.27202472952087,
+      "branches": 90.47619047619048,
+      "sourceBlob": "bbd330b1f29bbe48c482ce8e5b40bcdc01c1ceb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "executableLines": 467,
+      "lines": 49.46466809421842,
+      "instructions": 49.845201238390096,
+      "branches": 38.46153846153846,
+      "sourceBlob": "fc8b360c6a646d6fb5af92820dad0d7ea67033a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWcbForms2Action.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fccdfe8b521e991de37f046b4ee244e5e7a9602d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
+      "executableLines": 342,
+      "lines": 75.43859649122807,
+      "instructions": 84.94411571334648,
+      "branches": 95.16129032258064,
+      "sourceBlob": "d70a1146d69f1576b49f6459a042e745e0286295"
+    }
+  }
+}
