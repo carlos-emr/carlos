@@ -1051,7 +1051,8 @@ async function run(s) {
       ]);
       await saved.finished();
       const sent = new URLSearchParams(saved.request().postData() || '');
-      h.assert(saved.status() === 302 && sent.get('demographic_no') === d.patient && sent.get('submit') === 'save',
+      h.assert(saved.status() === 302 && sent.get('demographic_no') === d.patient
+        && sent.getAll('submit').length === 0,
         'Vascular Tracker Update did not submit its explicit patient and return its form redirect');
       const where = `demographic_no IN (${patients}) AND WTComments=${q(`${marker}-${d.label}-vt`)}`;
       await expectValue(sql, `SELECT COUNT(*) FROM formVTForm WHERE ${where}`, '1', 'Vascular Tracker was not saved exactly once');
@@ -1616,7 +1617,7 @@ async function run(s) {
   async function saveAndExitVascularTracker(popup, form, expectedId, {expectRecovery = false} = {}) {
     // An editable owning chart receives the reference. A navigated opener leaves it available to copy.
     const posted = popup.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/form/SubmitForm'), {timeout: TIMEOUT});
+      && new URL(response.url()).pathname.endsWith('/form/SubmitFormAndExit'), {timeout: TIMEOUT});
     const closed = expectRecovery ? null : popup.waitForEvent('close', {timeout: TIMEOUT});
     posted.catch(() => {}); closed?.catch(() => {});
     const dialogs = await h.withExpectedDialogs(popup, async () => {
@@ -1628,7 +1629,7 @@ async function run(s) {
     h.assert(response.status() === 200, 'Vascular Tracker Save & Exit did not return its completion page');
     const data = new URLSearchParams(response.request().postData() || '');
     assertRequestPatient(response.request(), A);
-    h.assert(data.get('submit') === 'exit' && data.get('value(formId)') === expectedId,
+    h.assert(data.getAll('submit').length === 0 && data.get('value(formId)') === expectedId,
       'Save & Exit did not submit the reopened A form through the native control');
     if (expectRecovery) {
       const reference = popup.locator('#encounterFormRecovery #encounterFormReference[readonly]');

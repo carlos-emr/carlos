@@ -59,6 +59,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
 @Tag("hrm")
@@ -178,6 +179,8 @@ class HrmReportPrintServiceUnitTest extends CarlosUnitTestBase {
         HRMDocumentDao documents = mock(HRMDocumentDao.class);
         when(documents.findById(101)).thenReturn(List.of(stored));
         registerMock(HRMDocumentDao.class, documents);
+        ReflectionTestUtils.setField(prints, "securityInfoManager", security);
+        ReflectionTestUtils.setField(prints, "hrmDocumentDao", documents);
         HRMReport report = mock(HRMReport.class);
         when(report.isBinary()).thenReturn(true);
         when(report.getFileExtension()).thenReturn(".rtf");

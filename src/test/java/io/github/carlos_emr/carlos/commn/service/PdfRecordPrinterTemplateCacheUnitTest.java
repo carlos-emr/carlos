@@ -160,6 +160,7 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
                 </jasperReport>
                 """);
         CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+        when(billingONCHeader1Dao.find(Integer.valueOf(42))).thenReturn(new BillingONCHeader1());
         var totals = mock(BillingOnInvoiceTotalsService.class);
         when(totals.calculateBalanceOwing(42)).thenReturn(null);
 
@@ -280,6 +281,19 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
 
         assertThat(out.toByteArray()).isEmpty();
         verifyNoInteractions(billingONCHeader1Dao);
+    }
+
+    @Test
+    void shouldThrowInvoiceNotFound_whenInvoiceHeaderIsMissing() throws Exception {
+        Path template = writeDefaultTemplate();
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+        when(billingONCHeader1Dao.find(999)).thenReturn(null);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        assertThatThrownBy(() -> printer(out, mock(BillingOnInvoiceTotalsService.class))
+                .printBillingInvoice(999, Locale.CANADA))
+                .isInstanceOf(PdfRecordPrinter.InvoiceNotFoundException.class);
+        assertThat(out.toByteArray()).isEmpty();
     }
 
     private Path writeDefaultTemplate() throws Exception {

@@ -299,7 +299,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public UserProperty getProp(String prov, String name) {
-        Cache cache = DaoCacheSupport.isCacheableReadContext() ? propCache() : null;
+        Cache cache = propCache();
         SimpleKey cacheKey = null;
         if (cache != null && prov != null && name != null) {
             cacheKey = new SimpleKey(PROV_NAME_PREFIX, prov, name);

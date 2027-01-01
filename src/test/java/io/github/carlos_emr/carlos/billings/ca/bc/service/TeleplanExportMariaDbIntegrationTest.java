@@ -454,9 +454,15 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         report.putAll(java.util.Map.of("w_dob", "1980-01-02", "w_servicedate", "2026-11-01", "w_doi", "2026-10-31", "w_extrafeeitem", extraFee));
         var everyRight = mock(SecurityInfoManager.class);
         when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        var reports = new org.springframework.aop.framework.ProxyFactory(
+                new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class)));
+        reports.setProxyTargetClass(true);
+        reports.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
         try (var _ = new ClinicSettings().set("billregion", "BC");
              var pages = PageServletFixture.with(everyRight, WcbReportController.class, () -> new WcbReportController(
-                     new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class)),
+                     (WcbReportService) reports.getProxy(),
                      mock(WcbReportLoader.class)))) {
             var request = pages.signedIn("POST", "/billing/CA/BC/formwcb" + ending);
             report.forEach(request::setParameter);

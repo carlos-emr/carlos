@@ -119,6 +119,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         OscarLogDao logDao = createAndRegisterMock(OscarLogDao.class);
         SystemPreferencesDao prefDao = createAndRegisterMock(SystemPreferencesDao.class);
         ProviderLabRoutingDao routingDao = createAndRegisterMock(ProviderLabRoutingDao.class);
+        PatientLabRoutingDao patientRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
         HRMDocumentToProviderDao hrmDao = createAndRegisterMock(HRMDocumentToProviderDao.class);
 
         when(logDao.findReadContentIds(eq("999998"), eq("lab"), anyCollection())).thenReturn(Set.of("101"));
@@ -151,7 +152,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         hrm.setSegmentID("301");
         hrm.isMatchedToPatient = Boolean.TRUE;
 
-        InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
+        InboxViewModelAssembler assembler = new InboxViewModelAssembler(
+                logDao, prefDao, patientRoutingDao, hrmDao, routingDao);
         MockHttpServletRequest request = new MockHttpServletRequest();
 
         InboxPageViewModel vm = assembler.buildPageViewModel(
@@ -412,7 +414,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
                 result.setAckCount(0);
                 result.setMultipleAckCount(-1);
             }
-            var page = new InboxViewModelAssembler().buildPageViewModel(
+            var page = new InboxViewModelAssembler(null, null, patientRoutingDao, null, null).buildPageViewModel(
                     null, results, 0, 20, "999998", "999998", "N", false, false);
             assertThat(page.rows()).extracting(InboxPageRowViewModel::matchedToPatient)
                     .containsExactly(true, false, false, true);

@@ -138,6 +138,10 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
         ConsultationWebService service = new ConsultationWebService();
         injectDependency(service, "consultationManager", mockConsultationManager);
         injectDependency(service, "caseManagementManager", mockCaseManagementManager);

@@ -1123,6 +1123,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         ReflectionTestUtils.setField(resource, "securityInfoManager", privileges);
         ReflectionTestUtils.setField(resource, "demographicManager", manager);
         ReflectionTestUtils.setField(resource, "updateExtras", extensions);
+        ReflectionTestUtils.setField(resource, "phoneOriginalDao", phoneOriginals);
         ReflectionTestUtils.setField(resource, "waitingListService", waitingListsWith(waitingLists));
         return transactional(Writes.class, resource);
     }

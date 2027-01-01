@@ -76,6 +76,23 @@
         }
     %>
 </c:if>
+<%
+    RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
+    String scriptNo = request.getParameter("scriptNo");
+    //load prescription
+    RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts();
+    RxPrescriptionData.Prescription prescription = null;
+    for (int x = 0; x < prescribedDrugs.length; x++) {
+        if (prescribedDrugs[x].getScript_no() != null && prescribedDrugs[x].getScript_no().equals(scriptNo)) {
+            prescription = prescribedDrugs[x];
+        }
+    }
+    if (prescription == null) {
+        response.sendError(404);
+        return;
+    }
+    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
+%>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -88,20 +105,6 @@
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
 
     </head>
-    <%
-        RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
-        String scriptNo = request.getParameter("scriptNo");
-        //load prescription
-        RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts();
-        RxPrescriptionData.Prescription prescription = null;
-        for (int x = 0; x < prescribedDrugs.length; x++) {
-            if (prescribedDrugs[x].getScript_no() != null && prescribedDrugs[x].getScript_no().equals(scriptNo)) {
-                prescription = prescribedDrugs[x];
-            }
-        }
-        ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-
-    %>
 
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
     <table border="0" cellpadding="0" cellspacing="0"

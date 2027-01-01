@@ -82,16 +82,23 @@ class TicklerPatientAccessMariaDbIntegrationTest {
         var target=new TicklerManagerImpl();ReflectionTestUtils.setField(target,"ticklerDao",rows);
         ReflectionTestUtils.setField(target,"ticklerUpdateDao",updates);ReflectionTestUtils.setField(target,"ticklerCommentDao",comments);
         ReflectionTestUtils.setField(target,"securityInfoManager",security);manager=proxy(target,TicklerManager.class);
-        var api=new TicklerWebService(){@Override protected LoggedInInfo getLoggedInInfo(){return actor;}};
-        ReflectionTestUtils.setField(api,"ticklerManager",manager);ReflectionTestUtils.setField(api,"securityInfoManager",security);
-        resource=proxy(api,TicklerWebService.class);
-        audit=mockStatic(LogAction.class);spring=mockStatic(SpringUtils.class);
         var patients=mock(DemographicDao.class);var patient=new Demographic();patient.setDemographicNo(42);patient.setFirstName("Fixture");patient.setLastName("Patient");
         when(patients.getDemographicById(42)).thenReturn(patient);
+        var providers=mock(ProviderDao.class);
+        var documents=mock(TicklerDocsDao.class);
+        var programs=mock(ProgramDao.class);
+        var api=new TicklerWebService(){@Override protected LoggedInInfo getLoggedInInfo(){return actor;}};
+        ReflectionTestUtils.setField(api,"ticklerManager",manager);ReflectionTestUtils.setField(api,"securityInfoManager",security);
+        ReflectionTestUtils.setField(api,"demographicDao",patients);
+        ReflectionTestUtils.setField(api,"providerDao",providers);
+        ReflectionTestUtils.setField(api,"ticklerDocsDao",documents);
+        ReflectionTestUtils.setField(api,"programDao",programs);
+        resource=proxy(api,TicklerWebService.class);
+        audit=mockStatic(LogAction.class);spring=mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(patients);
-        var providers=mock(ProviderDao.class);spring.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(providers);
-        var documents=mock(TicklerDocsDao.class);spring.when(() -> SpringUtils.getBean(TicklerDocsDao.class)).thenReturn(documents);
-        var programs=mock(ProgramDao.class);spring.when(() -> SpringUtils.getBean(ProgramDao.class)).thenReturn(programs);
+        spring.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(providers);
+        spring.when(() -> SpringUtils.getBean(TicklerDocsDao.class)).thenReturn(documents);
+        spring.when(() -> SpringUtils.getBean(ProgramDao.class)).thenReturn(programs);
     }
     @AfterEach void closeMocks(){if(spring!=null)spring.close();if(audit!=null)audit.close();}
     private <T>T proxy(Object target,Class<T> type){var p=new ProxyFactory(target);p.setProxyTargetClass(true);p.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));return type.cast(p.getProxy());}

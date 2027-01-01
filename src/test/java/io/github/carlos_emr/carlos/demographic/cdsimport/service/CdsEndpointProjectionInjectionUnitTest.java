@@ -123,6 +123,6 @@ class CdsEndpointProjectionInjectionUnitTest {
     }
 
     private static <T> void registerMock(GenericApplicationContext context, Class<T> type) {
-        context.registerBean("fixture" + type.getSimpleName(), type, () -> mock(type));
+        context.getBeanFactory().registerSingleton("fixture" + type.getSimpleName(), mock(type));
     }
 }

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,8 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.support.TransactionalServices;
@@ -73,6 +76,8 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
     private ProviderSiteDao sites;
     @Autowired
     private UserPropertyDAO properties;
+    @Autowired
+    private CacheManager cacheManager;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -110,6 +115,7 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
             entityManager.createQuery("DELETE FROM Site s WHERE s.siteId IN :numbers").setParameter("numbers", clinicSites)
                     .executeUpdate();
         });
+        DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROPERTIES);
     }
 
     /** The numbers of the sites at these places. */
@@ -199,6 +205,8 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
     @Test
     void shouldKeepTheRecordAsItWas_whenAPartOfAChangeFails() {
         add(form(Map.of("sites", at(0))), sites);
+        new TransactionTemplate(transactions).executeWithoutResult(
+                status -> properties.saveProp(NUMBER, UserProperty.OFFICIAL_LAST_NAME, "FAKE-Official"));
         ProviderRecordForm form = form(Map.of("last_name", "FAKE-Changed", "officialLastName", "FAKE-Changed",
                 "billcenter", "GP", "sites", at(1)));
         ProviderSiteDao failing = failingSites();

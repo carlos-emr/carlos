@@ -43,6 +43,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
@@ -59,6 +61,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
  * the window with one report, in which a provider signs it and writes notes.
  */
 @Controller
+@OnlyInProvince(Province.BRITISH_COLUMBIA)
 @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
 public class PathNetReportController {
 

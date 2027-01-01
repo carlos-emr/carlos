@@ -1266,14 +1266,14 @@
 /lab/CA/ALL/createLabLabel	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController#storeLabel	right:_lab:w	-
 /lab/CA/ALL/insideLabUpload	POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController#upload	right:_lab:w uploads	view:/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
 /lab/CA/BC/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportForwardController#forwardPathNetReport	sign-in	redirect:/lab/CA/BC/ViewLabDisplay
-/lab/CA/BC/LinkPathnetPatients	POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#linkPatients	right:_lab:w	view:/WEB-INF/jsp/lab/CA/BC/index.jsp
-/lab/CA/BC/SavePathnetReportNotes	POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#saveNotes	right:_lab:w	view:/WEB-INF/jsp/lab/CA/BC/report.jsp
-/lab/CA/BC/SignPathnetReport	POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#sign	right:_lab:w	view:/WEB-INF/jsp/lab/CA/BC/report.jsp
-/lab/CA/BC/ViewDemoSelect	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#choosePatient	right:_lab:r	view:/WEB-INF/jsp/lab/CA/BC/demo_select.jsp
-/lab/CA/BC/ViewIndex	GET	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#show	right:_lab:w	view:/WEB-INF/jsp/lab/CA/BC/index.jsp
+/lab/CA/BC/LinkPathnetPatients	POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#linkPatients	right:_lab:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/lab/CA/BC/index.jsp
+/lab/CA/BC/SavePathnetReportNotes	POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#saveNotes	right:_lab:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/lab/CA/BC/report.jsp
+/lab/CA/BC/SignPathnetReport	POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#sign	right:_lab:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/lab/CA/BC/report.jsp
+/lab/CA/BC/ViewDemoSelect	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#choosePatient	right:_lab:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/lab/CA/BC/demo_select.jsp
+/lab/CA/BC/ViewIndex	GET	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#show	right:_lab:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/lab/CA/BC/index.jsp
 /lab/CA/BC/ViewLabDisplay	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#showPathNet	right:_lab:r	view:/WEB-INF/jsp/lab/CA/BC/labDisplay.jsp
-/lab/CA/BC/ViewReport	GET	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#showReport	right:_lab:w	view:/WEB-INF/jsp/lab/CA/BC/report.jsp
-/lab/CA/BC/ViewSearchReports	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#search	right:_lab:r	view:/WEB-INF/jsp/lab/CA/BC/searchreports.jsp
+/lab/CA/BC/ViewReport	GET	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#showReport	right:_lab:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/lab/CA/BC/report.jsp
+/lab/CA/BC/ViewSearchReports	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#search	right:_lab:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/lab/CA/BC/searchreports.jsp
 /lab/CA/ON/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportForwardController#forwardCmlReport	sign-in	redirect:/lab/CA/ON/ViewCMLDisplay
 /lab/CA/ON/ViewCMLDisplay	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#showCml	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp
 /lab/CA/ON/ViewLabValues	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController#showValues	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ON/labValues.jsp

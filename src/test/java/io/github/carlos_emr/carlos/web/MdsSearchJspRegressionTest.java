@@ -47,24 +47,55 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MdsSearchJspRegressionTest {
 
     private static final Pattern SCRIPT_BLOCK_PATTERN = Pattern.compile("(?is)<script\\b[^>]*>(.*?)</script>");
-    private static final Pattern SCRIPTLET_BLOCK_PATTERN = Pattern.compile("(?is)<%(.*?)%>");
     private static final Pattern ON_SUBMIT_FUNCTION_PATTERN = Pattern.compile("\\bfunction\\s+onSubmitCheck\\s*\\(");
+    private static final Pattern ENCODED_PROVIDER_INPUT_PATTERN = Pattern.compile(
+            "(?is)<input\\s+type=\"hidden\"\\s+name=\"providerNo\"\\s+value=\"<carlos:encode\\s+"
+                    + "value='<%=\\s*StringUtils\\.noNull\\(request\\.getParameter\\(\"providerNo\"\\)\\)\\s*%>'\\s+"
+                    + "context=\"htmlAttribute\"/>\">");
+    private static final Pattern SEARCH_PROVIDER_INPUT_PATTERN = Pattern.compile(
+            "(?is)<input\\s+type=\"hidden\"\\s+name=\"searchProviderNo\"\\s+id=\"provfind\"\\s*/>");
+    private static final Pattern PROVIDER_NO_PARAM_PATTERN = Pattern.compile(
+            "request\\.getParameter\\(\"providerNo\"\\)");
     private static final Path SEARCH_JSP = projectBaseDirectory()
             .resolve(Path.of("src", "main", "webapp", "WEB-INF", "jsp", "oscarMDS", "Search.jsp"));
 
     @Test
-    @DisplayName("should precompute providerNo encoding before JavaScript builds search URL")
-    void shouldPrecomputeProviderNoEncoding_beforeJavaScriptBuildsSearchUrl() throws IOException {
+    @DisplayName("should encode providerNo as HTML attribute without leaking server tags into JavaScript")
+    void shouldEncodeProviderNoAsHtmlAttribute_withoutServerTagsInJavaScript() throws IOException {
         String jsp = Files.readString(SEARCH_JSP, StandardCharsets.UTF_8);
         String onSubmitScript = onSubmitScriptBlock(jsp);
 
-        assertThat(providerNoEncodingScriptlet(jsp))
-                .contains("SafeEncode.forJavaScript")
-                .contains("SafeEncode.forUriComponent")
-                .contains("request.getParameter(\"providerNo\")");
-        assertThat(onSubmitScript)
-                .contains("&providerNo=<%= encodedProviderNo %>")
-                .contains("&searchProviderNo=\" + encodeURIComponent(")
+        assertThat(jsp)
+                .contains("method=\"POST\"")
+                .contains("/documentManager/InboxManageIndex");
+        assertThat(ENCODED_PROVIDER_INPUT_PATTERN.matcher(jsp).find())
+                .as("providerNo hidden input must OWASP htmlAttribute-encode request parameter")
+                .isTrue();
+        assertThat(SEARCH_PROVIDER_INPUT_PATTERN.matcher(jsp).find())
+                .as("searchProviderNo hidden input must not echo request parameters")
+                .isTrue();
+        assertThat(PROVIDER_NO_PARAM_PATTERN.matcher(jsp).results().count())
+                .as("providerNo request parameter must appear only inside the encoded hidden input")
+                .isEqualTo(1);
+        String onSubmitBody = onSubmitScript.substring(
+                onSubmitScript.indexOf("function onSubmitCheck"),
+                onSubmitScript.indexOf("$(function ()"));
+        assertThat(onSubmitBody)
+                .contains("if ($(\"#provfind\").val().trim() == \"\")")
+                .contains("$(\"#provfind\").val(\"-1\")")
+                .doesNotContain("request.getParameter")
+                .doesNotContain("<%")
+                .doesNotContain("<c:")
+                .doesNotContain("<carlos:")
+                .doesNotContain("<e:")
+                .doesNotContain("<fn:")
+                .doesNotContain("<jsp:");
+        String scriptWithoutContextPath = onSubmitScript.replaceFirst(
+                Pattern.quote("source: \"<%= request.getContextPath() %>/provider/SearchProviderForLab\""),
+                "source: \"/provider/SearchProviderForLab\"");
+        assertThat(scriptWithoutContextPath)
+                .doesNotContain("request.getParameter")
+                .doesNotContain("<%")
                 .doesNotContain("<c:")
                 .doesNotContain("<carlos:")
                 .doesNotContain("<e:")
@@ -84,21 +115,6 @@ class MdsSearchJspRegressionTest {
                 .as("CARLOS project base directory should contain web application sources")
                 .isDirectory();
         return projectBase;
-    }
-
-    private static String providerNoEncodingScriptlet(String jsp) {
-        int firstScriptTag = jsp.indexOf("<script");
-        Matcher matcher = SCRIPTLET_BLOCK_PATTERN.matcher(jsp);
-        while (matcher.find()) {
-            if (firstScriptTag >= 0 && matcher.start() > firstScriptTag) {
-                break;
-            }
-            String scriptletBody = matcher.group(1);
-            if (scriptletBody.contains("encodedProviderNo")) {
-                return scriptletBody;
-            }
-        }
-        throw new IllegalStateException("Unable to locate MDS search provider number encoding scriptlet");
     }
 
     private static String onSubmitScriptBlock(String jsp) {

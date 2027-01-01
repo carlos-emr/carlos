@@ -79,7 +79,7 @@ public final class IncomingDocumentCapacityResponse {
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class),
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class),
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
+                () -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
     }
 
     /** Authorize stored-view metadata and revision bytes without requiring edit permission. */

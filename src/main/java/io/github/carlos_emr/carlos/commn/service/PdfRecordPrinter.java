@@ -438,6 +438,9 @@ public class PdfRecordPrinter {
 
                     APExecute apExe = new APExecute();
                     BillingONCHeader1 billingONCHeader1 = billingONCHeader1Dao.find(invoiceNo);
+                    if (billingONCHeader1 == null) {
+                        throw new InvoiceNotFoundException();
+                    }
 
                     for (JRParameter jrParam : jrParams) {
                         if (!jrParam.isSystemDefined()) {
@@ -1039,5 +1042,18 @@ public class PdfRecordPrinter {
             }
         }
         return ref;
+    }
+
+    /**
+     * Raised when the requested billing invoice header does not exist.
+     *
+     * @since 2027-01-01
+     */
+    public static final class InvoiceNotFoundException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public InvoiceNotFoundException() {
+            super("Billing invoice not found");
+        }
     }
 }

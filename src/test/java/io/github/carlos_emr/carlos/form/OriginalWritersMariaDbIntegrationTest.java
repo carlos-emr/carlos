@@ -360,6 +360,7 @@ class OriginalWritersMariaDbIntegrationTest {
                     history.setProviderNo(Integer.parseInt(PROVIDER));
                     var handler = new BpmhForm2Handler();
                     handler.setFormBPMHDao(transactional(entity(new FormBPMHDaoImpl())));
+                    handler.setOriginalFormTable(SpringUtils.getBean(OriginalFormTable.class));
                     yield handler.savePreparedHistory(history) > 0;
                 }
                 case WCB_REPORT -> report(patient);
@@ -434,7 +435,7 @@ class OriginalWritersMariaDbIntegrationTest {
         when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
         try (ClinicSettings _ = new ClinicSettings().set("billregion", "BC");
              PageServletFixture pages = PageServletFixture.with(everyRight, WcbReportController.class, () -> new WcbReportController(
-                     new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class)),
+                     transactional(new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class))),
                      mock(WcbReportLoader.class)))) {
             request = pages.signedIn("POST", "/billing/CA/BC/formwcbSaveAndBill");
             for (var answer : WcbReportForm.class.getDeclaredFields()) {

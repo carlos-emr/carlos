@@ -695,7 +695,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const before = sql.rows(`SELECT * FROM formVTForm WHERE ID=${entry.id} AND demographic_no=${patient}`);
         const count = Number(sql.value(`SELECT COUNT(*) FROM formVTForm WHERE demographic_no=${patient}`));
         const posted = page.waitForResponse(response => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/form/SubmitForm'));
+          && new URL(response.url()).pathname.endsWith('/form/SubmitFormAndExit'));
         const closed = page.waitForEvent('close');
         const refreshed = fresh.waitForResponse(response => new URL(response.url()).pathname.endsWith('/encounter/displayForms'));
         for (const pending of [posted, closed, refreshed]) pending.catch(() => {});
@@ -705,7 +705,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const response = await posted;
         h.assert(response.status() === 200, 'VT Save & Exit was not accepted');
         const submitted = new URLSearchParams(response.request().postData() || '');
-        h.assert(submitted.get('submit') === 'exit' && submitted.get('demographic_no') === patient
+        h.assert(submitted.getAll('submit').length === 0 && submitted.get('demographic_no') === patient
           && submitted.get('value(formId)') === entry.id, 'VT Save & Exit did not submit its own patient and record');
         await closed;
         h.assert((await refreshed).status() === 200, 'VT completion did not refresh its own Forms module');

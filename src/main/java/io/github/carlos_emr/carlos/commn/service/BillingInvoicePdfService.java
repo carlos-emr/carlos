@@ -96,7 +96,10 @@ public class BillingInvoicePdfService {
         this.eFormValueDao = eFormValueDao;
     }
 
-    /** @throws IllegalStateException if the invoice cannot be printed */
+    /**
+     * @throws IllegalStateException if the invoice cannot be printed
+     * @throws PdfRecordPrinter.InvoiceNotFoundException if the invoice does not exist
+     */
     public byte[] invoice(int number, Locale locale) {
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
         // The printer logs a failure of the template and returns, with nothing or something else than a PDF written.
@@ -109,16 +112,21 @@ public class BillingInvoicePdfService {
      * Also keeps a copy of each invoice in the directory INVOICE_DIR.
      *
      * @throws IllegalStateException if one of the invoices cannot be printed
+     * @throws PdfRecordPrinter.InvoiceNotFoundException if one of the invoices does not exist
      */
     // FindSecBugs PATH_TRAVERSAL_IN: the directory is configured, the name is made of a number and the time.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the directory is configured, the name is made of a number and the time")
     public byte[] invoices(List<Integer> numbers, Locale locale) throws IOException {
-        String directory = CarlosProperties.getInstance().getProperty("INVOICE_DIR");
-        List<Object> copies = new ArrayList<>();
+        List<byte[]> rendered = new ArrayList<>(numbers.size());
         for (int number : numbers) {
-            byte[] pdf = invoice(number, locale);
-            File copy = PathValidationUtils.resolveTrustedPath(new File(directory + "/BillingInvoice" + number + "_" + now() + ".pdf"));
-            Files.write(copy.toPath(), pdf);
+            rendered.add(invoice(number, locale));
+        }
+        String directory = CarlosProperties.getInstance().getProperty("INVOICE_DIR");
+        List<Object> copies = new ArrayList<>(numbers.size());
+        for (int i = 0; i < numbers.size(); i++) {
+            File copy = PathValidationUtils.resolveTrustedPath(
+                    new File(directory + "/BillingInvoice" + numbers.get(i) + "_" + now() + ".pdf"));
+            Files.write(copy.toPath(), rendered.get(i));
             copies.add(copy.getPath());
         }
         ByteArrayOutputStream merged = new ByteArrayOutputStream();

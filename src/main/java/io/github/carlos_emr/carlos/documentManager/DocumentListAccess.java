@@ -91,7 +91,7 @@ public final class DocumentListAccess {
                 try {
                     var patients = DocumentPatientLink.requireAccess(info, document, access,
                             links.getOrDefault(id, List.of()), routes.getOrDefault(id, List.of()),
-                            queues.getOrDefault(id, List.of()), SpringUtils.getBean(ProgramManager2.class));
+                            queues.getOrDefault(id, List.of()), () -> SpringUtils.getBean(ProgramManager2.class));
                     if (patients.stream().allMatch(patient -> canReadPatient.computeIfAbsent(patient,
                             number -> access.hasPrivilegeOrThrow("_edoc", "r", number.toString())))) {
                         visible.add(document);

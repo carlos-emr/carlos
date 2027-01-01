@@ -33,12 +33,14 @@ import java.util.List;
 import java.util.Locale;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.service.BillingInvoicePdfService;
+import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -96,6 +98,18 @@ public class BillingInvoiceController {
         response.setHeader("Content-Disposition",
                 "attachment; filename=\"" + name + "_" + BillingInvoicePdfService.now() + ".pdf\"");
         response.getOutputStream().write(pdf);
+    }
+
+    /**
+     * Answers HTTP 404 when a requested billing invoice header does not exist.
+     *
+     * @param response HttpServletResponse response to send the 404 status on
+     * @throws IOException if sending the error fails
+     * @since 2027-01-01
+     */
+    @ExceptionHandler(PdfRecordPrinter.InvoiceNotFoundException.class)
+    public void missingInvoice(HttpServletResponse response) throws IOException {
+        response.sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     /** The user has the PDF already, so a comment that cannot be stored is no failure of the print. */

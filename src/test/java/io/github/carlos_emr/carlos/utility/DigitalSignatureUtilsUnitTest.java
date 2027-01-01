@@ -99,12 +99,12 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(ints = {7, 300000})
     void shouldEncryptExactlyOnce_andRemoveTheDraftAfterPersistence(int size) throws Exception {
         var dao = mock(DigitalSignatureDao.class);
-        registerMock(DigitalSignatureManager.class, new DigitalSignatureManagerImpl(dao));
         var permissions = createAndRegisterMock(SecurityInfoManager.class);
+        var settings = createAndRegisterMock(SystemPreferencesDao.class);
+        registerMock(DigitalSignatureManager.class, new DigitalSignatureManagerImpl(dao, settings, permissions));
         var actor = mock(LoggedInInfo.class);
         when(actor.getSession()).thenReturn(session);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
-        var settings = createAndRegisterMock(SystemPreferencesDao.class);
         when(settings.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures))
                 .thenReturn(true);
         when(permissions.hasPrivilege(actor, "_eform", "w", (String) null)).thenReturn(true);

@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.service.BillingInvoicePdfService;
+import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -112,6 +113,30 @@ class BillingInvoiceControllerUnitTest {
         MockHttpServletResponse response = send("POST", "/BillingInvoicePrint", "invoiceNo", "17");
 
         assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verifyNoInteractions(invoices);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/BillingInvoicePrint", "/BillingInvoice"})
+    void shouldAnswerNotFoundWithoutAFile_whenAnInvoiceIsMissing(String address) throws Exception {
+        when(pdfs.invoice(999, Locale.CANADA)).thenThrow(new PdfRecordPrinter.InvoiceNotFoundException());
+
+        MockHttpServletResponse response = send("POST", address, "invoiceNo", "999");
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verifyNoInteractions(invoices);
+    }
+
+    @Test
+    void shouldAnswerNotFoundWithoutAFile_whenAListedInvoiceIsMissing() throws Exception {
+        when(pdfs.invoices(List.of(17, 999), Locale.CANADA))
+                .thenThrow(new PdfRecordPrinter.InvoiceNotFoundException());
+
+        MockHttpServletResponse response = send("POST", "/BillingInvoiceListPrint", "invoiceAction", "17", "999");
+
+        assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         verifyNoInteractions(invoices);
     }

@@ -135,15 +135,8 @@ public class CMLLabTest {
     public void populateLab(String labid) {
         labID = labid;
 
-        var chain = new io.github.carlos_emr.carlos.mds.data.MDSResultsData(
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
-                SpringUtils.getBean(LabPatientPhysicianInfoDao.class),
-                SpringUtils.getBean(PatientLabRoutingDao.class),
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
-                SpringUtils.getBean(LabTestResultsDao.class),
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class))
+        var chain = io.github.carlos_emr.carlos.mds.data.MDSResultsData
+                .forCmlVersionChain(SpringUtils.getBean(LabPatientPhysicianInfoDao.class))
                 .getCmlVersionChain(labid);
         this.multiLabId = chain.ids();
         this.versionChainReliable = chain.reliable();

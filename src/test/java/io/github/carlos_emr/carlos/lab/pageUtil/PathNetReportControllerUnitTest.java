@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.lab.service.PathNetReportService;
 import io.github.carlos_emr.carlos.lab.service.PathnetPatientLinkService;
 import io.github.carlos_emr.carlos.lab.service.PathnetPatientLinkService.Selection;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,10 +72,12 @@ class PathNetReportControllerUnitTest {
     private final Hl7LinkDao links = mock(Hl7LinkDao.class);
     private final PathNetReportService reports = mock(PathNetReportService.class);
     private final Hl7Link link = new Hl7Link();
+    private ClinicSettings settings;
     private PageServletFixture pages;
 
     @BeforeEach
     void open() {
+        settings = new ClinicSettings().set("billregion", "BC");
         when(rights.hasPrivilege(any(), eq("_lab"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
         when(links.find((Object) 16)).thenReturn(link);
         pages = PageServletFixture.with(rights, PathNetReportController.class,
@@ -84,6 +87,7 @@ class PathNetReportControllerUnitTest {
     @AfterEach
     void close() {
         pages.close();
+        settings.close();
     }
 
     private MockHttpServletRequest links() {
@@ -204,5 +208,16 @@ class PathNetReportControllerUnitTest {
         assertThat(send("POST", address).getStatus()).isEqualTo(404);
 
         verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldAnswerNotFound_outsideBritishColumbia() throws Exception {
+        settings.set("billregion", "ON");
+
+        assertThat(send("GET", "/lab/CA/BC/ViewIndex").getStatus()).isEqualTo(404);
+        assertThat(send("GET", SHOW).getStatus()).isEqualTo(404);
+        assertThat(send("POST", SIGN).getStatus()).isEqualTo(404);
+
+        verifyNoInteractions(links, reports);
     }
 }

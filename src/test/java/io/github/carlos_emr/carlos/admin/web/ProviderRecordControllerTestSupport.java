@@ -151,6 +151,26 @@ abstract class ProviderRecordControllerTestSupport extends CarlosUnitTestBase {
         verifyNoInteractions(providers);
     }
 
+    @Test
+    void shouldRefuseTheWrite_whenProviderActivityExceedsThreeCharacters() throws Exception {
+        request.setParameter("provider_activity", "FAKE");
+
+        assertThat(submit()).isEqualTo(REFUSED);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("phoneFormMessages")).asList().isNotEmpty();
+        assertNothingStored();
+    }
+
+    @Test
+    void shouldSaveProviderActivity_whenThreeCharactersOrFewer() throws Exception {
+        request.setParameter("provider_activity", "YES");
+
+        assertStored(submit());
+
+        assertThat(stored().getProviderActivity()).isEqualTo("YES");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
     void shouldSaveTheStoredForm_forEachUsualStyle(String number) throws Exception {

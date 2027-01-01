@@ -64,8 +64,10 @@ public class ProviderRecordValidator {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_NUMBER_ATTEMPTS = 20;
     private static final String EARLIEST_BIRTH = "1900-01-01";
+    private static final int MAX_PROVIDER_ACTIVITY_LENGTH = 3;
     private static final String BAD_NUMBER = "admin.provider.msgNumberInvalid";
     private static final String BAD_BIRTH = "admin.provider.msgDobInvalid";
+    private static final String BAD_ACTIVITY = "admin.provider.msgActivityInvalid";
 
     private final UserAdminTargetValidator targets;
     private final ProviderNumberValidator numbers;
@@ -115,6 +117,9 @@ public class ProviderRecordValidator {
     }
 
     private static CheckedProviderRecord check(ProviderRecordForm form, Provider provider, boolean stored) {
+        if (form.provider_activity() != null && form.provider_activity().length() > MAX_PROVIDER_ACTIVITY_LENGTH) {
+            return CheckedProviderRecord.refused(BAD_ACTIVITY);
+        }
         String entered = StringUtils.trimToNull(form.dob());
         Date dateOfBirth = null;
         if (entered != null) {

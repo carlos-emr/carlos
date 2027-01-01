@@ -89,6 +89,17 @@ public final class DocumentPatientLink {
                                      CtlDocumentDao links, PatientLabRoutingDao routes,
                                      DocumentDao documents, QueueDocumentLinkDao queues,
                                      ProgramManager2 programs) {
+        requireAccess(info, documentNo, security, links, routes, documents, queues, () -> programs);
+    }
+
+    /**
+     * Requires access to every patient linked or DOC-routed to the stored document, resolving
+     * {@link ProgramManager2} only when the document is restricted to a program.
+     */
+    public static void requireAccess(LoggedInInfo info, int documentNo, SecurityInfoManager security,
+                                     CtlDocumentDao links, PatientLabRoutingDao routes,
+                                     DocumentDao documents, QueueDocumentLinkDao queues,
+                                     Supplier<ProgramManager2> programs) {
         if (info == null || documentNo <= 0) throw new AccessDenied("Document access denied");
         Set<Integer> checkedPatients = new HashSet<>();
         for (CtlDocument link : links.findByDocumentNoAndModule(documentNo, DEMOGRAPHIC_MODULE)) {
@@ -109,6 +120,16 @@ public final class DocumentPatientLink {
     public static Set<Integer> requireAccess(LoggedInInfo info, Document document, SecurityInfoManager security,
             List<CtlDocument> links, List<PatientLabRouting> routes, List<QueueDocumentLink> queues,
             ProgramManager2 programs) {
+        return requireAccess(info, document, security, links, routes, queues, () -> programs);
+    }
+
+    /**
+     * Applies the same source gate to document ownership and routing loaded in a batch, resolving
+     * {@link ProgramManager2} only when the document is restricted to a program.
+     */
+    public static Set<Integer> requireAccess(LoggedInInfo info, Document document, SecurityInfoManager security,
+            List<CtlDocument> links, List<PatientLabRouting> routes, List<QueueDocumentLink> queues,
+            Supplier<ProgramManager2> programs) {
         if (info == null || document == null || document.getId() == null || document.getId() <= 0) {
             throw new AccessDenied("Document access denied");
         }
@@ -122,6 +143,16 @@ public final class DocumentPatientLink {
     public static Set<Integer> requireAccess(LoggedInInfo info, Document document, PrivilegeSnapshot access,
             List<CtlDocument> links, List<PatientLabRouting> routes, List<QueueDocumentLink> queues,
             ProgramManager2 programs) {
+        return requireAccess(info, document, access, links, routes, queues, () -> programs);
+    }
+
+    /**
+     * As above, over permission rows already read for the whole batch, resolving
+     * {@link ProgramManager2} only when the document is restricted to a program.
+     */
+    public static Set<Integer> requireAccess(LoggedInInfo info, Document document, PrivilegeSnapshot access,
+            List<CtlDocument> links, List<PatientLabRouting> routes, List<QueueDocumentLink> queues,
+            Supplier<ProgramManager2> programs) {
         if (info == null || document == null || document.getId() == null || document.getId() <= 0) {
             throw new AccessDenied("Document access denied");
         }
@@ -211,7 +242,8 @@ public final class DocumentPatientLink {
     }
 
     /** Match the persisted restriction used by EDocUtil's document-list filtering. */
-    private static void requireProgramAccess(LoggedInInfo info, Document document, ProgramManager2 programs) {
+    private static void requireProgramAccess(LoggedInInfo info, Document document,
+                                             Supplier<ProgramManager2> programs) {
         if (document == null) {
             throw new AccessDenied("Document is not available");
         }
@@ -222,8 +254,17 @@ public final class DocumentPatientLink {
 
     /** Whether the document's own program restriction, if it has one, admits the reader. */
     public static boolean isWithinReadersPrograms(LoggedInInfo info, Document document, ProgramManager2 programs) {
+        return isWithinReadersPrograms(info, document, () -> programs);
+    }
+
+    /**
+     * Whether the document's own program restriction, if it has one, admits the reader, resolving
+     * {@link ProgramManager2} only when the document is restricted to a program.
+     */
+    public static boolean isWithinReadersPrograms(LoggedInInfo info, Document document,
+                                                  Supplier<ProgramManager2> programs) {
         return isWithinReadersPrograms(document.getProgramId(), document.isRestrictToProgram(),
-                () -> programDomain(info, programs));
+                () -> programDomain(info, programs.get()));
     }
 
     private static List<ProgramProvider> programDomain(LoggedInInfo info, ProgramManager2 programs) {

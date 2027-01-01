@@ -61,7 +61,7 @@ async function workflow(s) {
 
     await s.step('Vascular Tracker: Save & Exit after the correction stores the record and both measurements', async () => {
       await page.locator('#vt-WT-value').fill('75');
-      const saved = page.waitForResponse(answer => /\/form\/SubmitForm$/.test(new URL(answer.url()).pathname)
+      const saved = page.waitForResponse(answer => /\/form\/SubmitFormAndExit$/.test(new URL(answer.url()).pathname)
         && answer.request().method() === 'POST');
       await h.withExpectedDialogs(page, () => page.getByRole('button', { name: 'Save and Exit', exact: true }).first().click({ noWaitAfter: true }),
         { accept: true });

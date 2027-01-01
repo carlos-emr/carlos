@@ -300,6 +300,8 @@ class RxPatientLinkJspRegressionUnitTest {
         }
         assertThat(jsp).doesNotContain("<%=drp%>", "<%=providerName %>",
                 "<%=providerDao.getProvider(originalProviderNo).getFormattedName() %>");
+        assertThat(jsp).contains("if (prescription == null)", "response.sendError(404);", "return;");
+        assertThat(jsp.indexOf("if (prescription == null)")).isLessThan(jsp.indexOf("<html>"));
     }
 
     @Test

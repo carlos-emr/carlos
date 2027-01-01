@@ -81,6 +81,8 @@ class CaseManagementNewNoteReasonUnitTest extends CarlosUnitTestBase {
         appointment.setAppointmentDate(java.sql.Date.valueOf(LocalDate.of(2027, 2, 3)));
         appointment.setReason(reason);
         when(appointments.find(990902)).thenReturn(appointment);
-        return new CaseManagementManagerImpl().makeNewNote("999998", "1001", "", "990902", Locale.ENGLISH);
+        CaseManagementManagerImpl manager = new CaseManagementManagerImpl();
+        manager.setOscarAppointmentDao(appointments);
+        return manager.makeNewNote("999998", "1001", "", "990902", Locale.ENGLISH);
     }
 }

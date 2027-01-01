@@ -49,6 +49,7 @@ class CaseManagementAppointmentArchiveUnitTest extends CarlosUnitTestBase {
         appointments = createAndRegisterMock(OscarAppointmentDao.class);
         archives = mock(AppointmentArchiveDao.class);
         manager = spy(new CaseManagementManagerImpl());
+        manager.setOscarAppointmentDao(appointments);
         ReflectionTestUtils.setField(manager, "appointmentArchiveDao", archives);
         doNothing().when(manager).saveAndUpdateCaseIssues(anyList());
         manager.setCaseManagementTmpSaveDao(mock(CaseManagementTmpSaveDao.class));

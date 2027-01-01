@@ -74,6 +74,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
@@ -823,7 +824,9 @@ public class DemographicService extends AbstractServiceImpl {
     /** Resolve omitted identifiers under the row lock before related records are changed. */
     private RestPatientPhones applyIdentifierWritePolicy(LoggedInInfo info, DemographicTo1 data, Demographic demographic) {
         var profile = io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.current();
-        DemographicDao records = updateRecords;
+        // Retained for callers using the legacy 1-arg constructor; Spring always injects updateRecords.
+        DemographicDao records = updateRecords != null ? updateRecords
+                : SpringUtils.getBean(DemographicDao.class);
         // Hold the existing row while preserving identifiers absent from a minimized response.
         Demographic previous;
         try {

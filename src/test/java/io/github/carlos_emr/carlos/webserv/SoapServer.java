@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
@@ -60,6 +61,7 @@ final class SoapServer implements AutoCloseable {
         definitions.registerSingleton("oscarOAuthDataProvider", mock(OscarOAuthDataProvider.class));
         definitions.registerSingleton("providerDao", mock(ProviderDao.class));
         definitions.registerSingleton("securityDao", mock(SecurityDao.class));
+        definitions.registerSingleton("securityManager", mock(SecurityManager.class));
         // Keep the actual filter chains, exception mappers and message body providers.
         for (var name : List.of("jaxrServer", "restServices", "oauthEndpoints")) {
             var server = definitions.getBeanDefinition(name);

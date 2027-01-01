@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.dao.TableModificationDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
@@ -46,7 +47,12 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.service.CommonLabResultWriteService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -166,7 +172,7 @@ class ReportAcknowledgementPatientIntegrationTest extends CarlosTestBase {
     void shouldLogTheChartThatWasRead_whenTheButtonAcknowledges() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oscarMDS/UpdateStatus");
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            newController(ReportStatusUpdateController.class).updateStatus(
+            newController(ReportStatusUpdateController.class, reportWrites()).updateStatus(
                     new ReportReviewForm(document, "DOC", "A", "", null, "yes"), reviewer, request, new MockHttpServletResponse());
 
             assertAcknowledgedAndMoved();
@@ -184,7 +190,8 @@ class ReportAcknowledgementPatientIntegrationTest extends CarlosTestBase {
         when(preferences.getProp(REVIEWER, UserProperty.LAB_MACRO_JSON)).thenReturn(macros);
         LabMacroForm macro = new LabMacroForm("FAKE macro", String.valueOf(document), "DOC", null, null);
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            newController(ReportStatusUpdateController.class, preferences).runMacro(macro, reviewer, new MockHttpServletResponse());
+            newController(ReportStatusUpdateController.class, preferences, reportWrites())
+                    .runMacro(macro, reviewer, new MockHttpServletResponse());
 
             assertAcknowledgedAndMoved();
             log.verify(() -> LogAction.addLogSynchronous(reviewer, LogConst.ACK, LogConst.CON_DOCUMENT, String.valueOf(document),
@@ -202,12 +209,24 @@ class ReportAcknowledgementPatientIntegrationTest extends CarlosTestBase {
         });
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oscarMDS/UpdateStatus");
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            newController(ReportStatusUpdateController.class).updateStatus(
+            newController(ReportStatusUpdateController.class, reportWrites()).updateStatus(
                     new ReportReviewForm(document, "DOC", "A", "", null, "yes"), reviewer, request, new MockHttpServletResponse());
 
             log.verify(() -> LogAction.addLog(REVIEWER, LogConst.ACK, LogConst.CON_HL7_LAB, String.valueOf(document), "127.0.0.1",
                     (String) null));
         }
+    }
+
+    private CommonLabResultWriteService reportWrites() {
+        return new CommonLabResultWriteService(
+                patients, providers, queues, documents, links,
+                applicationContext.getBean(HRMDocumentDao.class),
+                applicationContext.getBean(HRMDocumentToDemographicDao.class),
+                applicationContext.getBean(HRMDocumentToProviderDao.class),
+                applicationContext.getBean(HrmProviderRoutingService.class),
+                security,
+                applicationContext.getBean(TableModificationDao.class),
+                transactions);
     }
 
     private void moveInAnotherTransaction() {

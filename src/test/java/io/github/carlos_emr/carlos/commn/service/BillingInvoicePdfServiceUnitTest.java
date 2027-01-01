@@ -73,18 +73,23 @@ class BillingInvoicePdfServiceUnitTest {
             mock(EFormValueDao.class));
     private MockedConstruction<PdfRecordPrinter> printers;
     private byte[] outputOfTheBrokenOne = {};
+    private boolean missingInvoiceNine;
     private String earlierDirectory;
     @TempDir
     private Path copies;
 
     @BeforeEach
     void setUp() {
+        missingInvoiceNine = false;
         earlierDirectory = CarlosProperties.getInstance().getProperty("INVOICE_DIR");
         CarlosProperties.getInstance().setProperty("INVOICE_DIR", copies.toString());
         printers = mockConstruction(PdfRecordPrinter.class, (printer, made) -> doAnswer(call -> {
             int number = call.getArgument(0);
             OutputStream out = (OutputStream) made.arguments().getFirst();
             if (number == 9) {
+                if (missingInvoiceNine) {
+                    throw new PdfRecordPrinter.InvoiceNotFoundException();
+                }
                 out.write(outputOfTheBrokenOne);
             } else {
                 print(number == 2 ? 2 : 1, out);
@@ -147,6 +152,15 @@ class BillingInvoicePdfServiceUnitTest {
         outputOfTheBrokenOne = "%PDF-1.4 FAKE damaged".getBytes(StandardCharsets.US_ASCII);
 
         assertThatThrownBy(() -> pdfs.invoices(GOOD_AND_BROKEN, Locale.CANADA)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void shouldWriteNoCopies_whenALaterInvoiceIsMissing() {
+        missingInvoiceNine = true;
+
+        assertThatThrownBy(() -> pdfs.invoices(GOOD_AND_BROKEN, Locale.CANADA))
+                .isInstanceOf(PdfRecordPrinter.InvoiceNotFoundException.class);
+        assertThat(copies).isEmptyDirectory();
     }
 
     @Test

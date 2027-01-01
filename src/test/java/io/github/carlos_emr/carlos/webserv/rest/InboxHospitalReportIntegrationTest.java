@@ -6,8 +6,11 @@ import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
@@ -72,6 +75,7 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
     private final List<LabResultData> labs = new ArrayList<>();
     private MockedStatic<SpringUtils> spring;
     private MockedConstruction<CommonLabResultData> labReader;
+    private InboxManagerImpl manager;
     private InboxService service;
 
     @BeforeEach
@@ -101,19 +105,30 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
         when(documents.readDocumentResults(any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt(),
                 anyBoolean(), any(), any(), any(), any())).thenReturn(new InboxDocumentResults(List.of(), 0));
 
+        var demographicManager = mock(DemographicManager.class);
         spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-        spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(mock(DemographicManager.class));
+        spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographicManager);
         spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(documents);
         spring.when(() -> SpringUtils.getBean(ProviderLabRoutingDao.class)).thenReturn(labRoutes);
         labReader = mockConstruction(CommonLabResultData.class, (reader, context) ->
                 when(reader.populateLabResultsData(eq(user), any(), any(), any(), any(), any(), any(), any(),
                         eq(true), eq(0), eq(20), eq(true), any())).thenReturn(new ArrayList<>(labs)));
 
-        var manager = new InboxManagerImpl();
+        var hrmDocuments = applicationContext.getBean(HRMDocumentDao.class);
+        manager = new InboxManagerImpl();
         var access = new InboxReportAccessService(security, mock(PatientLabRoutingDao.class), links);
         ReflectionTestUtils.setField(manager, "reportAccess", access);
         ReflectionTestUtils.setField(manager, "inboxResultsDao", documents);
+        ReflectionTestUtils.setField(manager, "demographicManager", demographicManager);
+        ReflectionTestUtils.setField(manager, "hrmDocumentToProviderDao",
+                applicationContext.getBean(HRMDocumentToProviderDao.class));
+        ReflectionTestUtils.setField(manager, "hrmDocumentToDemographicDao", links);
+        ReflectionTestUtils.setField(manager, "hrmDocumentDao", hrmDocuments);
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "hrmVersionService", new HrmVersionService(hrmDocuments, links, security));
+        ReflectionTestUtils.setField(manager, "inboxDateSearchTypeResolver",
+                applicationContext.getBean(InboxDateSearchTypeResolver.class));
         service = new InboxService(manager, access, labRoutes) {
             @Override protected LoggedInInfo getLoggedInInfo() {
                 return user;
@@ -195,6 +210,7 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
         when(versions.inboxVersions(PROVIDER, 0))
                 .thenReturn(new HrmVersionService.InboxVersions(Map.of(newest, List.of(earlier)), Set.of()));
         spring.when(() -> SpringUtils.getBean(HrmVersionService.class)).thenReturn(versions);
+        ReflectionTestUtils.setField(manager, "hrmVersionService", versions);
 
         var inbox = service.getMyUnacknowlegedReports(20);
 

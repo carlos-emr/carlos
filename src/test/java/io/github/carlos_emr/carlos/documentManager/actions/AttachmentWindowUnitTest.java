@@ -782,6 +782,11 @@ class AttachmentWindowUnitTest extends CarlosUnitTestBase {
     void shouldReturnForbidden_whenStoredDocumentRenderingIsDenied() throws Exception {
         stubEDocDemographic(42, "123");
         when(mockStoredDocumentDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Document(42));
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc",
+                SecurityInfoManager.READ, "123")).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc",
+                SecurityInfoManager.READ, null)).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_newCasemgmt.documents",
                 SecurityInfoManager.READ, null)).thenReturn(false);
 

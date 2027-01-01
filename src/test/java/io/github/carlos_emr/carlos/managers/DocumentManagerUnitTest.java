@@ -580,6 +580,7 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
             grantDocumentsReadPrivilege();
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
             ProgramManager2 programs = createAndRegisterMock(ProgramManager2.class);
+            injectDependency(manager, "programManager2", programs);
             io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider own =
                     new io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider();
             own.setProgramId(10L);

@@ -104,6 +104,17 @@ public class MDSResultsData {
         this.mdsMSHDao = mdsMSHDao;
     }
 
+    /**
+     * Creates an {@code MDSResultsData} helper for CML version-chain and accession lookups,
+     * requiring only {@link LabPatientPhysicianInfoDao}.
+     *
+     * @param labPPIDao LabPatientPhysicianInfoDao CML patient/physician info DAO
+     * @return MDSResultsData helper configured for CML version-chain lookup
+     */
+    public static MDSResultsData forCmlVersionChain(LabPatientPhysicianInfoDao labPPIDao) {
+        return new MDSResultsData(null, null, labPPIDao, null, null, null, null, null);
+    }
+
     static Logger logger = MiscUtils.getLogger();
 
     /**

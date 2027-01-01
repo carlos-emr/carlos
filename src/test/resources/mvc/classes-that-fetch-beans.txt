@@ -141,6 +141,7 @@ io.github.carlos_emr.carlos.waitinglist.WaitingList
 io.github.carlos_emr.carlos.web.AppointmentProviderAdminDayUIBean
 io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean
 io.github.carlos_emr.carlos.web.ProviderServiceReportUIBean
+io.github.carlos_emr.carlos.webserv.rest.DemographicService
 io.github.carlos_emr.carlos.workflow.RHWorkFlow
 io.github.carlos_emr.carlos.workflow.WorkFlowState
 io.github.carlos_emr.carlos.www.admin.SecurityAddSecurityHelper
