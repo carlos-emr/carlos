@@ -54,7 +54,7 @@ function load(controls) {
     };
     return collection;
   };
-  const context = { document: { forms: [{ getAttribute: () => '/carlos/form/BCAR2020' }] }, $: select };
+  const context = { document: { forms: [{ getAttribute: () => '/carlos/form/BCAR2020Save' }] }, $: select };
   vm.createContext(context);
   vm.runInContext(SCRIPT, context);
   return context;

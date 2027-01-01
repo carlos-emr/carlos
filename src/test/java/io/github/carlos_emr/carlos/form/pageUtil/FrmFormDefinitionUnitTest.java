@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Vector;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -74,7 +73,7 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
         registerMock(EncounterFormDao.class, forms);
         request.setParameter("value(formName)", "Fixture");
         FrmFormController action = newController(FrmFormController.class);
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        action.submit(request, response, PageRequests.messages());
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getErrorMessage()).contains("No measurements were saved").doesNotContain("/form/", "elementAt");
         verifyNoInteractions(measurements);

@@ -174,7 +174,7 @@
         var choiceFormat = new Array(6, 7, 8, 9, 12, 13);
         var allNumericField = new Array(14, 15);
         var allMatch = null;
-        var action = "/<carlos:encode value='<%= StringUtils.noNull(project_home) %>' context="javaScript"/>/form/formname";
+        var action = "/<carlos:encode value='<%= StringUtils.noNull(project_home) %>' context="javaScript"/>/form/SaveForm";
 
     </script>
 

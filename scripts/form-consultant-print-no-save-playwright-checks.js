@@ -7,7 +7,7 @@
 //
 // User path: a new letter opened for the owned patient (form/formConsultant?demographic_no=&formId=0), Comments typed,
 // Print pressed twice (answered OK, then Cancel), then Save pressed and confirmed. window.print is stubbed and counted,
-// so the browser's own print dialog never opens. Every POST to form/formname is recorded: there must be none until Save.
+// so the browser's own print dialog never opens. Every POST to form/SaveForm* is recorded: there must be none until Save.
 //
 // Fixtures: the owned synthetic patient; the letter Save stores. Nothing is added to the Forms menu, so this check does
 // not need EXCLUSIVE=1. Cleanup deletes the patient's formConsult rows and asserts them gone.
@@ -37,7 +37,7 @@ async function workflow(s) {
   const page = await context.newPage();
   const posts = [];
   page.on('request', request => {
-    if (request.method() === 'POST' && /\/form\/formname$/.test(new URL(request.url()).pathname)) posts.push(request.url());
+    if (request.method() === 'POST' && /\/form\/SaveForm(?:AndClose|AndPrint)?$/.test(new URL(request.url()).pathname)) posts.push(request.url());
   });
 
   try {
@@ -57,7 +57,7 @@ async function workflow(s) {
       h.assert(dialogs.length === 1, `Print raised ${dialogs.length} dialogs, not the one "make changes?" question`);
       await page.waitForTimeout(1500);
       h.assert(await page.evaluate(() => window.__prints) === 1, 'Print did not call the browser print exactly once');
-      h.assert(posts.length === 0, `OK after Print sent the form (${posts.length} POST to form/formname)`);
+      h.assert(posts.length === 0, `OK after Print sent the form (${posts.length} POST to form/SaveForm*)`);
       h.assert(letterRows(sql, patient) === 0, 'OK after Print stored a consultant letter');
       h.assert(await shown(page, 'buttons') === 'visible', 'the buttons are not shown again after OK');
       h.assert(await shown(page, 'textareaDiv') === 'visible', 'the Comments editor is not shown again after OK');
@@ -68,7 +68,7 @@ async function workflow(s) {
       await h.withExpectedDialogs(page, () => page.locator('#printbut').click(), { accept: false });
       await page.waitForTimeout(1500);
       h.assert(await page.evaluate(() => window.__prints) === 2, 'the second Print did not call the browser print');
-      h.assert(posts.length === 0, `Cancel after Print sent the form (${posts.length} POST to form/formname)`);
+      h.assert(posts.length === 0, `Cancel after Print sent the form (${posts.length} POST to form/SaveForm*)`);
       h.assert(letterRows(sql, patient) === 0, 'Cancel after Print stored a consultant letter');
       h.assert(await shown(page, 'buttons') === 'visible', 'the buttons are not shown again after Cancel');
       h.assert(await shown(page, 'textDiv') === 'visible', 'Cancel left the print view');
@@ -79,7 +79,7 @@ async function workflow(s) {
         // Back to the editor before saving, as a clinician would after the Cancel above.
         document.getElementById('textareaDiv').style.visibility = 'visible';
       });
-      // Save posts form/formname, which redirects to form/forwardname to redisplay the stored letter.
+      // Save posts form/SaveForm, which redirects to form/forwardname to redisplay the stored letter.
       await Promise.all([
         page.waitForURL(url => /\/form\/forwardname$/.test(url.pathname), { waitUntil: 'load' }),
         h.withExpectedDialogs(page, () => page.locator('#savebut').click(), { accept: true }),

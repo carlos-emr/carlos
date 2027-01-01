@@ -78,12 +78,14 @@
 
             function onSave() {
                 document.forms[0].submit.value = "save";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
                 var ret = confirm("<fmt:message key="encounter.formAlpha.msgWannaSave"/>");
                 return ret;
             }
 
             function onSaveExit() {
                 document.forms[0].submit.value = "exit";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 var ret = confirm("<fmt:message key="encounter.formAlpha.msgWannaSaveClose"/>");
                 return ret;
             }
@@ -92,7 +94,7 @@
 
 
     <body topmargin="0" leftmargin="0" rightmargin="0">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
         <input type="hidden" name="demographic_no"
                value="<carlos:encode value='<%= props.getProperty("demographic_no", "0") %>' context="htmlAttribute"/>"/>

@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -104,7 +106,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographic_no", "1");
         mockRequest.setParameter("formId", "1");
 
-        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).saveForm(mockRequest, mockResponse)).isNull();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -114,7 +116,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         // factory(null) is refused by the same guard, so this must not become a 500 either.
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).saveForm(mockRequest, mockResponse)).isNull();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -125,7 +127,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("form_class", "Ecares");
         mockRequest.setParameter("formId", "not-a-number");
 
-        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).saveForm(mockRequest, mockResponse)).isNull();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -136,7 +138,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("form_class", "BCAR2007");
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(newController(FrmController.class).execute(mockRequest, mockResponse)).isEqualTo("failure");
+        assertThat(newController(FrmController.class).saveForm(mockRequest, mockResponse)).isEqualTo("error/errorpage");
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
     }
 
@@ -148,21 +150,23 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("form_class", "<script>alert(1)</script>");
         mockRequest.setParameter("demographic_no", "1");
 
-        newController(FrmController.class).execute(mockRequest, mockResponse);
+        newController(FrmController.class).saveForm(mockRequest, mockResponse);
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockResponse.getErrorMessage()).doesNotContain("script");
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"saveForm", "saveFormAndClose", "saveFormAndPrint", "autosaveForm"})
     @DisplayName("should reject before resolving the form when _form write is denied")
-    void shouldRejectRequest_whenFormWriteDenied() {
+    void shouldRejectRequest_whenFormWriteDenied(String handler) {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull()))
                 .thenReturn(false);
         mockRequest.setParameter("form_class", "Ecares");
         mockRequest.setParameter("demographic_no", "1");
+        FrmController controller = newController(FrmController.class);
 
-        assertThatThrownBy(() -> newController(FrmController.class).execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(controller, handler, mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_form");
 

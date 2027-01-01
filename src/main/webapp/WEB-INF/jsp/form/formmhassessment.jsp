@@ -129,7 +129,7 @@
 
             function onSave() {
                 document.forms[0].submit.value = "save";
-                document.forms[0].action = mainAction;
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
                 document.forms[0].target = mainTarget;
                 // The window that opened this page is the E-Chart. Reloading it on every Save, a leftover of the
                 // legacy schedule screen, rebuilt the chart and released its open note's lock (#4600).
@@ -139,7 +139,7 @@
 
             function onSaveExit() {
                 document.forms[0].submit.value = "exit";
-                document.forms[0].action = mainAction;
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 document.forms[0].target = mainTarget;
                 return confirm("<fmt:message key='form.mhAssessment.saveExitConfirm'/>");
             }
@@ -252,7 +252,7 @@
 
     <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
           onload="getMainAction()">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post" onsubmit="return numvalidate()">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" onsubmit="return numvalidate()">
 
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>

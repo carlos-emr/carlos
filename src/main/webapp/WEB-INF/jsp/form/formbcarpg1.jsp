@@ -240,14 +240,14 @@
 
         function reset() {
             document.forms[0].target = "";
-            document.forms[0].action = "/<%=project_home%>/form/formname";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
         }
 
         function onPrint() {
             document.forms[0].submit.value = "print";
             var ret = checkAllDates();
             if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?__title=British+Columbia+Antenatal+Record+Part+1&__cfgfile=bcar1PrintCfgPg1&__template=bcar1";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/createpdf?__title=British+Columbia+Antenatal+Record+Part+1&__cfgfile=bcar1PrintCfgPg1&__template=bcar1";
                 document.forms[0].target = "_blank";
             }
             return ret;
@@ -257,7 +257,7 @@
             document.forms[0].submit.value = "print";
             var ret = checkAllDates();
             if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?__title=British+Columbia+Antenatal+Record+Part+2&__cfgfile=bcar1PrintCfgPg2&__template=bcar22";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/createpdf?__title=British+Columbia+Antenatal+Record+Part+2&__cfgfile=bcar1PrintCfgPg2&__template=bcar22";
                 document.forms[0].target = "_blank";
             }
             return ret;
@@ -265,6 +265,7 @@
 
         function onSave() {
             document.forms[0].submit.value = "save";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             var ret = checkAllDates();
             if (ret == true) {
                 reset();
@@ -278,6 +279,7 @@
             var ret = checkAllDates();
             if (ret == true) {
                 reset();
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
             return ret;
@@ -709,7 +711,7 @@
 @oscar.formDB Field="formEdited" Type="timestamp"
 @oscar.formDB Field="c_lastVisited" Type="char(3)"
 -->
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
         <input type="hidden" name="commonField" value="ar2_"/>
         <input type="hidden" name="c_lastVisited" value="pg1"/>
         <input type="hidden" name="demographic_no"

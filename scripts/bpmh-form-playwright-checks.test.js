@@ -12,6 +12,7 @@ const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
 const { assertPageNotInstalled } = require('./lib/form-print-refusal');
 
 const endpoint = 'https://carlos.test/carlos/formBPMH';
+const printEndpoint = 'https://carlos.test/carlos/formBPMHPrint';
 const patient = '123', saved = '37';
 const note = 'FAKE-PW1234567890abcdef reconciled with the patient';
 const instruction = 'FAKE-PW1234567890abcdef continue at discharge';
@@ -33,15 +34,15 @@ function fixture({ bytes = refusalPage, status = 422, type = refusal.type, field
   const frame = {};
   const response = { status: () => status, headers: () => ({ 'content-type': type, [h.APPLICATION_HEADER]: 'none' }),
     body: async () => bytes, dispose: async () => { state.disposals++; } };
-  const request = { url: () => endpoint, method: () => method, isNavigationRequest: () => true, frame: () => frame,
-    postData: () => fields || new URLSearchParams({ method: 'print', 'form.demographicNo': patient, 'form.formId': saved }).toString() };
+  const request = { url: () => printEndpoint, method: () => method, isNavigationRequest: () => true, frame: () => frame,
+    postData: () => fields || new URLSearchParams({ 'form.demographicNo': patient, 'form.formId': saved }).toString() };
   const route = { request: () => request,
     fetch: async options => { state.fetches++; assert.deepEqual(options, { maxRedirects: 0, maxRetries: 0, timeout: 40000 }); return response; },
     fulfill: async options => { state.fulfilled.push(options); }, abort: async () => { state.aborts++; } };
   const page = { url: () => `${endpoint}?demographic_no=${patient}&formId=${saved}`, mainFrame: () => frame,
-    route: async (matches, handler) => { assert(matches(new URL(endpoint))); assert(!matches(new URL(endpoint + '-other'))); state.matches = matches; state.handler = handler; },
+    route: async (matches, handler) => { assert(matches(new URL(printEndpoint))); assert(!matches(new URL(printEndpoint + '-other'))); state.matches = matches; state.handler = handler; },
     unroute: async (matches, handler) => { assert.equal(matches, state.matches); assert.equal(handler, state.handler); state.removed = true; },
-    locator: selector => { assert.equal(selector, 'button[name="method"][value="print"]'); return { click: async () => { state.clicks++; if (state.handler) await state.handler(route); } }; },
+    locator: selector => { assert.equal(selector, 'button[formaction$="/formBPMHPrint"]'); return { click: async () => { state.clicks++; if (state.handler) await state.handler(route); } }; },
     // The RED baseline presents the real response but has no download event, just like a viewer navigation.
     waitForEvent: async event => { assert.equal(event, 'download'); throw new Error('No download event for the native inline PDF'); },
     context: () => ({ waitForEvent: async event => { assert.equal(event, 'response'); return response; } }),
@@ -70,15 +71,15 @@ test('Print waits for the response body and browser fulfillment before disposing
 
 for (const [key, value] of [['method', 'save'], ['form.demographicNo', '124'], ['form.formId', '0']]) {
   test(`a different native ${key} is aborted before transmission`, async () => {
-    const fields = new URLSearchParams({ method: 'print', 'form.demographicNo': patient, 'form.formId': saved }); fields.set(key, value);
+    const fields = new URLSearchParams({ 'form.demographicNo': patient, 'form.formId': saved }); fields.set(key, value);
     const f = fixture({ fields: fields.toString() });
-    await assert.rejects(captureBpmhPrint(f.page, { patient, saved }), /Print submitted a different/);
+    await assert.rejects(captureBpmhPrint(f.page, { patient, saved }), /Print submitted a (different|retired)/);
     assert.equal(f.state.fetches, 0); assert.equal(f.state.aborts, 1); assert(f.state.removed);
   });
 }
 
 test('a duplicate identity or a non-POST request is never forwarded', async () => {
-  for (const options of [{ fields: `method=print&form.demographicNo=${patient}&form.formId=${saved}&form.formId=38` }, { method: 'GET' }]) {
+  for (const options of [{ fields: `form.demographicNo=${patient}&form.formId=${saved}&form.formId=38` }, { method: 'GET' }]) {
     const f = fixture(options);
     await assert.rejects(captureBpmhPrint(f.page, { patient, saved }), /Print (submitted|did not submit)/);
     assert.equal(f.state.fetches, 0); assert.equal(f.state.aborts, 1); assert(f.state.removed);

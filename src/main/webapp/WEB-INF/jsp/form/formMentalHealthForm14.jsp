@@ -118,7 +118,7 @@
             //if(ret==true)
             //{
             temp = document.forms[0].action;
-            document.forms[0].action = "form/formname?__title=MentalHealthForm14 &__cfgfile=mentalHealthForm14Print&__template=mentalHealthForm14";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndPrint?__title=MentalHealthForm14 &__cfgfile=mentalHealthForm14Print&__template=mentalHealthForm14";
             document.forms[0].submit.value = "printall";
             document.forms[0].target = "_self";
             //}
@@ -127,9 +127,7 @@
         }
 
         function onSave() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "save";
             var ret = checkAllDates();
@@ -137,9 +135,7 @@
         }
 
         function onSaveExit() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "exit";
             var ret = checkAllDates();
@@ -293,7 +289,7 @@
     </script>
 
     <body style="page: doublepage; page-break-after: right">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
         <input type="hidden" name="demographic_no"
                value="<carlos:encode value='<%= props.getProperty("demographic_no", "0") %>' context="htmlAttribute"/>"/>

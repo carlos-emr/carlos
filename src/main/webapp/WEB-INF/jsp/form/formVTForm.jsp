@@ -127,14 +127,14 @@
         }
 
         function onSave() {
-            document.forms[0].submit.value = "save";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SubmitForm";
             storeSMKSupportData();
             storeFTExamSupportData();
             storeEyeExamSupportData();
         }
 
         function onSaveExit() {
-            document.forms[0].submit.value = "exit";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SubmitFormAndExit";
             storeSMKSupportData();
             storeFTExamSupportData();
             storeEyeExamSupportData();
@@ -2358,7 +2358,7 @@
         </table>
         <table class="Head" class="hidePrint" width="640">
             <tr>
-                <td align="left"><input type="hidden" name="submit" value=""/>
+                <td align="left">
                     <input type="submit" value="<fmt:message key='form.vt.update'/>" onclick="javascript:onSave();"/>
                     <input type="submit" value="<fmt:message key='global.saveExit'/>"
                            onclick="javascript:return onSaveExit();"/> <input type="submit"

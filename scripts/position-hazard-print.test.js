@@ -21,7 +21,7 @@ test('shouldPostTheAnswers_whenThePageIsPrinted', () => {
     submitted.push({ action: this.action, target: this.target });
   };
   // The hidden input named "submit" shadows the form's own submit() method.
-  const form = { action: '/carlos/form/formname', target: '', method: 'post', submit: { value: 'exit' } };
+  const form = { action: '/carlos/form/SaveForm', target: '', method: 'post', submit: { value: 'exit' } };
   const context = vm.createContext({
     HTMLFormElement,
     URLSearchParams,
@@ -40,5 +40,5 @@ test('shouldPostTheAnswers_whenThePageIsPrinted', () => {
     target: '_blank',
   }]);
   // Save then finds the form as it was.
-  assert.deepEqual([form.action, form.target], ['/carlos/form/formname', '']);
+  assert.deepEqual([form.action, form.target], ['/carlos/form/SaveForm', '']);
 });

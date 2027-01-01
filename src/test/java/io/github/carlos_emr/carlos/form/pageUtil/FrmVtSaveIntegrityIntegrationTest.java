@@ -38,7 +38,6 @@ import javax.sql.DataSource;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -77,7 +76,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -250,14 +249,15 @@ class FrmVtSaveIntegrityIntegrationTest {
     private FrmFormController action() throws Exception {
         FrmFormController action = spy(newController(FrmFormController.class));
         messages = PageRequests.messageKeys();
-        doReturn(PageSupport.NONE).when(action).redisplayInvalid(any(), any(), any(), anyString(), anyString(), anyString(), any());
+        doNothing().when(action).redisplayInvalid(any(), any(), any(), anyString(), anyString(), anyString(), any());
         return action;
     }
 
     private FrmFormController submit(String submit) throws Exception {
         request.setParameter("submit", submit);
         FrmFormController action = action();
-        assertThat(PageRequests.answer(action, "execute", security, request, response, messages)).isEqualTo(PageSupport.NONE);
+        String handler = "exit".equals(submit) ? "submitAndExit" : "submit";
+        assertThat(PageRequests.answer(action, handler, security, request, response, messages)).isNull();
         return action;
     }
 

@@ -109,13 +109,22 @@ class FormProseWafExclusionRegressionTest {
      * Addresses that a script puts together or that stand on a button, read by hand. Each is the address that saves the
      * form. {@code formselect.jsp} is no form of a patient: it sends the names of the forms that are ticked, and no text.
      */
-    private static final Map<String, Set<String>> SAVE_ADDRESSES = Map.of(
-            "WEB-INF/jsp/form/formselect.jsp", Set.of("formaction=\"${pageContext.request.contextPath}/form/ShowForms\"",
-                    "formaction=\"${pageContext.request.contextPath}/form/HideForms\"",
-                    "formaction=\"${pageContext.request.contextPath}/form/MoveFormsUp\"",
-                    "formaction=\"${pageContext.request.contextPath}/form/MoveFormsDown\"", "button.formAction"),
-            "WEB-INF/jsp/form/formlabreq07.jsp", Set.of("\"${formAction}\""),
-            "js/formBCAR2020Record.js", Set.of("bcarFormAction()", "bcarFormAction() + \"?method=print\""));
+    private static final Map<String, Map<String, String>> SAVE_ADDRESSES = Map.of(
+            "WEB-INF/jsp/form/formselect.jsp", Map.of(
+                    "formaction=\"${pageContext.request.contextPath}/form/ShowForms\"", "",
+                    "formaction=\"${pageContext.request.contextPath}/form/HideForms\"", "",
+                    "formaction=\"${pageContext.request.contextPath}/form/MoveFormsUp\"", "",
+                    "formaction=\"${pageContext.request.contextPath}/form/MoveFormsDown\"", "",
+                    "button.formAction", ""),
+            "WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", Map.of(
+                    "formaction=\"${pageContext.request.contextPath}/formBPMHPrint\"><fmt:message key=\"colcamex.formBPMH.print\"/></button>", "",
+                    "formaction=\"${pageContext.request.contextPath}/formBPMHSave\"><fmt:message key=\"colcamex.formBPMH.save\"/></button>", "",
+                    "formaction=\"${pageContext.request.contextPath}/formBPMHReview\" formnovalidate><fmt:message key=\"colcamex.formBPMH.review.retry\"/></button>", ""),
+            "WEB-INF/jsp/form/formlabreq07.jsp", Map.of("\"${formAction}\"", "/carlos/form/SaveFormAndPrint"),
+            "js/formBCAR2020Record.js", Map.of(
+                    "bcarFormAction()", "",
+                    "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020SaveAndExit')", "/carlos/form/BCAR2020SaveAndExit",
+                    "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020Print')", "/carlos/form/BCAR2020Print"));
     private static final String[] EMBEDDED_TAGS = {"<carlos:encode", "<fmt:message"};
     // An attribute name starts only after a non-name character (the tag's attribute text
     // begins with whitespace), so each name character is scanned once even when no "=" follows.
@@ -236,9 +245,13 @@ class FormProseWafExclusionRegressionTest {
                 .collect(Collectors.joining("\n"));
 
         assertThat(groups).as("at least the well-known forms are covered")
-                .containsKeys(List.of("/carlos/form/formname", "PalliativeCare"),
-                        List.of("/carlos/form/formname", "DischargeSummary"),
-                        List.of("/carlos/form/BCAR2020", ""),
+                .containsKeys(List.of("/carlos/form/SaveForm", "PalliativeCare"),
+                        List.of("/carlos/form/SaveForm", "DischargeSummary"),
+                        List.of("/carlos/form/SaveFormAndClose", "DischargeSummary"),
+                        List.of("/carlos/form/SaveFormAndPrint", "LabReq07"),
+                        List.of("/carlos/form/BCAR2020Save", ""),
+                        List.of("/carlos/form/BCAR2020SaveAndExit", ""),
+                        List.of("/carlos/form/BCAR2020Print", ""),
                         List.of("/carlos/form/createpdf", "BCAR"),
                         List.of("/carlos/form/formmhreferralprint", "MentalHealth"));
         assertThat(groups).as("a form that prints in the browser sends its text to no print address")
@@ -364,15 +377,27 @@ class FormProseWafExclusionRegressionTest {
      */
     private static List<String> scriptedRoutes(String source, String name) {
         String script = SCRIPT_LINE_COMMENT.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).replaceAll(" ");
-        Set<String> readByHand = SAVE_ADDRESSES.getOrDefault(name, Set.of());
-        List<String> unread = new ArrayList<>(OTHER_ACTION.matcher(script).results().map(MatchResult::group)
-                .filter(found -> !readByHand.contains(found.strip())).toList());
+        Map<String, String> readByHand = SAVE_ADDRESSES.getOrDefault(name, Map.of());
+        List<String> unread = new ArrayList<>();
         Set<String> routes = new LinkedHashSet<>();
+        Matcher other = OTHER_ACTION.matcher(script);
+        while (other.find()) {
+            String found = other.group().strip();
+            if (!readByHand.containsKey(found)) {
+                unread.add(found);
+            } else if (!readByHand.get(found).isEmpty()) {
+                routes.add(readByHand.get(found));
+            }
+        }
         for (String value : ACTION_ASSIGN.matcher(script).results().map(found -> found.group(1).strip()).toList()) {
             Matcher route = ACTION_ROUTE.matcher(value);
             if (route.lookingAt()) {
                 routes.add("/carlos/" + route.group(2));
-            } else if (!readByHand.contains(value) && !putsBack(script, value)) {
+            } else if (readByHand.containsKey(value)) {
+                if (!readByHand.get(value).isEmpty()) {
+                    routes.add(readByHand.get(value));
+                }
+            } else if (!putsBack(script, value)) {
                 unread.add(value);
             }
         }
@@ -574,7 +599,13 @@ class FormProseWafExclusionRegressionTest {
                 continue;
             }
             saves.add(List.of(posting.route(), posting.formClass()));
-            for (String route : Stream.concat(Stream.of(posting.route()), posting.others().stream()).toList()) {
+            List<String> targets = new ArrayList<>();
+            targets.add(posting.route());
+            targets.addAll(posting.others());
+            if (targets.contains("/carlos/form/SaveForm") && !targets.contains("/carlos/form/AutosaveForm")) {
+                targets.add("/carlos/form/AutosaveForm");
+            }
+            for (String route : targets) {
                 List<String> names = groups.computeIfAbsent(List.of(route, posting.formClass()), k -> new ArrayList<>());
                 e.getValue().names.stream().filter(name -> !names.contains(name)).forEach(names::add);
             }
@@ -589,13 +620,40 @@ class FormProseWafExclusionRegressionTest {
 
     private static String render(Map<List<String>, List<String>> groups) {
         StringBuilder out = new StringBuilder();
-        int ruleId = FIRST_RULE_ID;
+        Map<List<String>, List<String>> merged = new LinkedHashMap<>();
+        Map<List<String>, List<String>> namesByKey = new LinkedHashMap<>();
+        Map<List<String>, Boolean> isFormRoute = new LinkedHashMap<>();
         for (Map.Entry<List<String>, List<String>> e : groups.entrySet()) {
             String route = e.getKey().get(0);
             String formClass = e.getKey().get(1);
+            List<String> names = e.getValue();
+            if (route.startsWith("/carlos/form/")) {
+                List<String> key = new ArrayList<>();
+                key.add(formClass);
+                key.addAll(names);
+                merged.computeIfAbsent(key, k -> new ArrayList<>()).add(route.substring("/carlos/form/".length()));
+                namesByKey.putIfAbsent(key, names);
+                isFormRoute.putIfAbsent(key, Boolean.TRUE);
+            } else {
+                List<String> key = new ArrayList<>();
+                key.add(formClass);
+                key.add("\0" + route);
+                key.addAll(names);
+                merged.computeIfAbsent(key, k -> new ArrayList<>()).add(route);
+                namesByKey.putIfAbsent(key, names);
+                isFormRoute.putIfAbsent(key, Boolean.FALSE);
+            }
+        }
+        int ruleId = FIRST_RULE_ID;
+        for (Map.Entry<List<String>, List<String>> e : merged.entrySet()) {
+            String formClass = e.getKey().get(0);
+            List<String> targets = e.getValue();
+            String routeRegex = Boolean.TRUE.equals(isFormRoute.get(e.getKey()))
+                    ? (targets.size() > 1 ? "/carlos/form/(?:" + String.join("|", targets) + ")" : "/carlos/form/" + targets.get(0))
+                    : targets.get(0);
             boolean keyed = !formClass.isEmpty();
             int phase = keyed ? 2 : 1;
-            out.append("SecRule REQUEST_URI \"@rx ^").append(route).append("(?:[;?]|$)\" \\\n")
+            out.append("SecRule REQUEST_URI \"@rx ^").append(routeRegex).append("(?:[;?]|$)\" \\\n")
                     .append("    \"id:").append(ruleId).append(",phase:").append(phase).append(",pass,nolog,chain\"\n")
                     .append("    SecRule REQUEST_METHOD \"@streq POST\" \\\n");
             String indent = keyed ? "            " : "        ";
@@ -606,7 +664,7 @@ class FormProseWafExclusionRegressionTest {
             }
             out.append(indent).append("\"t:none,\\\n");
             List<String> ctl = new ArrayList<>();
-            for (String name : e.getValue()) {
+            for (String name : namesByKey.get(e.getKey())) {
                 for (String tag : CONTENT_ATTACK_TAGS) {
                     ctl.add(indent + "ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:" + name);
                 }

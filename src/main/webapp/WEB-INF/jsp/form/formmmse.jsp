@@ -83,6 +83,7 @@
 
         function onSave() {
             document.forms[0].submit.value = "save";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             var ret = confirm("<fmt:message key='global.msgWannaSave'/>");
 
             return ret;
@@ -90,6 +91,7 @@
 
         function onSaveExit() {
             document.forms[0].submit.value = "exit";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
             var ret = confirm("<fmt:message key='global.msgSaveExit'/>");
 
             return ret;
@@ -105,7 +107,7 @@
 
 
     <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>

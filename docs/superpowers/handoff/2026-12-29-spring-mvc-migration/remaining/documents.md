@@ -23,8 +23,8 @@ Final commit: `cd68ab43681` (five commits on top of `fee9d651630`). The two patc
 
 - DEF-078, 079, 085, 102 are repaired in Wave 2A (release issues [#8012](https://github.com/carlos-emr/carlos/issues/8012), [#8013](https://github.com/carlos-emr/carlos/issues/8013), [#8014](https://github.com/carlos-emr/carlos/issues/8014) filed against `release/2026.08` at `977b157209`).
 - DEF-081: Print of the discharge summary and of forms with `formScripts.js` does nothing (`form/formScripts.js:31-42`). DEF-080: Print on 23 form pages may be refused by the firewall (not proven).
-- DEF-095: a missing field or an unreadable number ends in a 500 when a general form or BC-AR 2020 is saved (`FrmFormController`, `FrmBCAR2020Controller`).
-- DEF-096, 101: growth charts, an unused firewall rule. DEF-097, 098 and 100 are repaired (`eform.md`). DEF-106: installed eForms open five old page names that answer 404.
+- DEF-095: repaired in Wave 2B (400 on invalid/missing BC-AR 2020 numeric params, null-guarded VTForm props; `release/2026.08` issue [#8017](https://github.com/carlos-emr/carlos/issues/8017)).
+- DEF-096: repaired in Wave 2B (`formGrowth0_36.jsp`, `formGrowthChart.jsp`, `formInvoice.jsp`; `release/2026.08` issue [#8018](https://github.com/carlos-emr/carlos/issues/8018)). DEF-101 remains (unused firewall rule). DEF-097, 098 and 100 are repaired (`eform.md`). DEF-106: installed eForms open five old page names that answer 404.
 
 ## Stored documents: state, open work and what to know
 

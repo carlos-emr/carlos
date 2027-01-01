@@ -3,7 +3,7 @@
 // Finding 240 (#4598), the Save and Exit half. User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸
 // Forms menu ▸ ADFv2 ▸ type ▸ Save and Exit ▸ confirm.
 //
-// Save and Exit posts form/formname with submit=exit, and the save is answered with close.jsp, which
+// Save and Exit posts form/SaveFormAndClose, and the save is answered with close.jsp, which
 // closes the window it is loaded in. That has to be the form's own window: no second window opens, the
 // form window closes, and exactly one formAdfV2 row holds the typed values for the signed-in provider.
 // Before the fix the form posted into a window named apptProviderSearch, which CARLOS never opens, so
@@ -25,7 +25,7 @@ const PROSE = "BP 120/80 & HR 72; pt's c/o SOB";
 const FACILITY = 'FAKE Facility';
 
 const isFormPost = response => response.request().method() === 'POST'
-  && new URL(response.url()).pathname.endsWith('/form/formname');
+  && new URL(response.url()).pathname.endsWith('/form/SaveFormAndClose');
 
 /**
  * close.jsp closes its window while the CSRFGuard client script the response filter injects is still loading, and
@@ -102,7 +102,7 @@ async function workflow(s) {
         }
       });
       const response = await posted.catch(() => null);
-      h.assert(response, 'Save and Exit posted nothing to form/formname');
+      h.assert(response, 'Save and Exit posted nothing to form/SaveFormAndClose');
       h.assert(response.status() === 200, `Save and Exit was answered ${response.status()}, not with the closing page`);
       h.assert(response.frame().page() === form,
         'Save and Exit was answered in another window, and the one it was pressed in still shows the unsaved form');

@@ -112,7 +112,7 @@ class CounselingProviderJspIntegrationTest {
                     LoggedInInfo.setLoggedInInfoIntoSession(session, actor);
                 }).assertOk().document();
 
-        var field = page.select("form[action$='/form/formname'] input[type=hidden][name=doc_name]");
+        var field = page.select("form[action$='/form/SaveForm'] input[type=hidden][name=doc_name]");
         assertThat(field).hasSize(1);
         return field.first().val();
     }

@@ -85,7 +85,7 @@
         var choiceFormat = new Array(6, 8);
         var allNumericField = null;
         var allMatch = null;
-        var action = "/<%=project_home%>/form/formname";
+        var action = "/<%=project_home%>/form/SaveForm";
 
     </script>
     <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
@@ -103,7 +103,7 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"

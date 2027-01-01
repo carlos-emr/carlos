@@ -66,8 +66,8 @@ const FACTS = {
   },
   'bpmh-medication-history': {
     title: 'Best Possible Medication History',
-    corpusStep: 'Best Possible Medication History: the clinical corpus saves through /formBPMH and lands exactly',
-    rules: ['1146'], route: 'formBPMH', method: 'POST',
+    corpusStep: 'Best Possible Medication History: the clinical corpus saves through /formBPMHSave and lands exactly',
+    rules: ['1146'], route: 'formBPMHSave', method: 'POST',
     args: ['form.note', 'bpmhReportedMedication', 'bpmhReportedUse', 'bpmhInstruction'],
   },
   'rx-special-instruction': {

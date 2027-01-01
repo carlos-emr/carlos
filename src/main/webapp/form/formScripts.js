@@ -43,6 +43,7 @@ function reloadEncounter() {
 
 
 function onSave() {
+    document.forms[0].action = "form/SaveForm";
     document.forms[0].submit.value = "save";
 
     var ret = is1CheckboxChecked(0, choiceFormat) && allAreNumeric(0, allNumericField) && areInRange(0, allMatch);
@@ -61,6 +62,7 @@ function onExit() {
 }
 
 function onSaveExit() {
+    document.forms[0].action = "form/SaveFormAndClose";
     document.forms[0].submit.value = "exit";
     var ret = is1CheckboxChecked(0, choiceFormat) && allAreNumeric(0, allNumericField) && areInRange(0, allMatch);
     if (ret == true) {

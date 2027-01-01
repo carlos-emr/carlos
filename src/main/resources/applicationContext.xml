@@ -209,6 +209,10 @@
 
 	<!-- configure the available measurement flow sheets -->
 	<bean id="measurementTemplateFlowSheet" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig">
+		<property name="flowsheetDao" ref="flowsheetDaoImpl" />
+		<property name="flowSheetUserCreatedDao" ref="flowSheetUserCreatedDaoImpl" />
+		<property name="measurementTypeImportService" ref="measurementTypeImportService" />
+		<property name="flowsheetConfigPersistenceService" ref="flowsheetConfigPersistenceService" />
 		<property name="flowSheets">
 			<list>
 				<!--value>classpath:oscar/encounter/oscarMeasurements/flowsheets/diabetesFlowsheet.xml</value-->

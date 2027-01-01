@@ -46,9 +46,6 @@ class ReturnedOutcomesUnitTest {
 
     /** Names that the code of a controller does not show, by where they come from. */
     private static final String COMPUTED_NAMES = """
-            # The button that was pressed on a form, or the asked print (isReadOnlySubmit): FormPrintForwardUnitTest
-            # compares every one with the outcomes.
-            form.FrmController#execute FrmRecord.findActionValue, HttpServletRequest.getParameter
             # The page below form/ that the address names: only one that CARLOS knows and that is packaged (FormViewRoutes.pageOf).
             form.gate.ViewFormController#show Optional.orElse
             # Always "provider"; no other page after the sign-in is set anywhere.

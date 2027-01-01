@@ -10,7 +10,7 @@ const baseUrl = new URL('https://127.0.0.1/carlos');
 const headers = { [h.APPLICATION_HEADER]: 'none', location: '/carlos/form/SetupForm?formName=VTForm&formId=17&demographic_no=101' };
 const payload = () => new URLSearchParams({ demographic_no: '101', 'value(formName)': 'VTForm',
   'value(formId)': '0', 'value(ExerValue)': '150', 'value(ExerComments)': 'FAKE clinical sentinel',
-  'CSRF-TOKEN': 'owned-form-token', submit: 'save' });
+  'CSRF-TOKEN': 'owned-form-token' });
 const native = () => ({ url: 'https://127.0.0.1/carlos/form/SubmitForm', method: 'POST',
   data: payload().toString(), status: 302, headers: { ...headers } });
 
@@ -48,15 +48,15 @@ for (const change of ['method', 'origin', 'route', 'patient', 'repeated-patient'
 // Save & Exit answers with its completion page (HTTP 200, no redirect); FrmFormController records readings only here.
 const exit = () => {
   const values = payload();
-  values.set('value(formId)', '17'); values.set('submit', 'exit');
-  return { url: 'https://127.0.0.1/carlos/form/SubmitForm', method: 'POST', data: values.toString(), status: 200,
+  values.set('value(formId)', '17');
+  return { url: 'https://127.0.0.1/carlos/form/SubmitFormAndExit', method: 'POST', data: values.toString(), status: 200,
     headers: { [h.APPLICATION_HEADER]: 'none', 'content-type': 'text/html;charset=UTF-8' } };
 };
 
 test('the actual native VT Save & Exit retains its canonical patient and stored-form identity and completion page', () => {
-  const result = assertNativeFormPost(exit(), { patient: '101', previousId: '17', baseUrl, submit: 'exit' });
+  const result = assertNativeFormPost(exit(), { patient: '101', previousId: '17', baseUrl, action: 'exit' });
   assert.equal(result.id, null);
-  assert.equal(result.parameters.get('submit'), 'exit');
+  assert.equal(result.parameters.get('submit'), null);
 });
 
 for (const change of ['method', 'route', 'patient', 'form-id', 'submit', 'csrf', 'status', 'application', 'redirect']) {
@@ -73,7 +73,7 @@ for (const change of ['method', 'route', 'patient', 'form-id', 'submit', 'csrf',
     if (change === 'application') delete result.headers[h.APPLICATION_HEADER];
     if (change === 'redirect') result.headers.location = headers.location;
     result.data = values.toString();
-    assert.throws(() => assertNativeFormPost(result, { patient: '101', previousId: '17', baseUrl, submit: 'exit' }));
+    assert.throws(() => assertNativeFormPost(result, { patient: '101', previousId: '17', baseUrl, action: 'exit' }));
   });
 }
 

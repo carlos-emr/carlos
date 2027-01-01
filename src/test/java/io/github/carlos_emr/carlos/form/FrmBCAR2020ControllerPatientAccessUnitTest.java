@@ -27,6 +27,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
@@ -155,12 +156,12 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"save", "saveAndExit", "print"})
-    void rejectsGetBeforeSavingPrintingOrCheckingPatientAccess(String method) throws Exception {
+    void rejectsGetBeforeSavingPrintingOrCheckingPatientAccess(String handler) throws Exception {
         when(request.getMethod()).thenReturn("GET");
-        when(request.getParameter("method")).thenReturn(method);
-        assertThat(newController(FrmBCAR2020Controller.class).execute(request, response)).isEqualTo("none");
-        verify(response).setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verify(response).setHeader("Allow", "POST");
+        MockHttpServletResponse target = new MockHttpServletResponse();
+        DeclaredMethods.refuse(newController(FrmBCAR2020Controller.class), handler, request, target);
+        assertThat(target.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(target.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(formDao, dataDao, textDao, securityInfoManager);
     }
 
@@ -171,9 +172,9 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("demographic_no")).thenReturn(patient);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)).thenReturn(true);
         var controller = newController(FrmBCAR2020Controller.class);
-        assertThatThrownBy(() -> controller.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> controller.openPage(request)).isInstanceOf(SecurityException.class);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, PATIENT)).thenReturn(true);
-        assertThat(controller.execute(request, response)).isEqualTo("pg1");
+        assertThat(controller.openPage(request)).isEqualTo("form/formBCAR2020pg1");
         verifyNoInteractions(formDao, dataDao, textDao, response);
     }
 
@@ -183,7 +184,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
         when(formDao.lockLatestRevision(PATIENT)).thenReturn(OWN_FORM + 1);
-        assertThat(newController(FrmBCAR2020Controller.class).saveAndExit(request, response)).isEqualTo("none");
+        assertThat(newController(FrmBCAR2020Controller.class).saveAndExit(request, response)).isNull();
         verify(response).sendError(HttpServletResponse.SC_CONFLICT);
         verify(response, never()).sendRedirect(anyString());
         verify(formDao, never()).persist(any(FormBCAR2020.class));
@@ -192,20 +193,57 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"0,1", "7,1", "1,0", "1,7"})
-    void rejectsInvalidSourceOrNavigationPageBeforeWriting(String page, String next) {
+    void rejectsInvalidSourceOrNavigationPageBeforeWriting(String page, String next) throws Exception {
         when(request.getParameter("pageNo")).thenReturn(page);
         when(request.getParameter("forwardTo")).thenReturn(next);
-        var action = newController(FrmBCAR2020Controller.class);
-        assertThatThrownBy(() -> action.save(request, response)).isInstanceOf(IllegalArgumentException.class);
+        MockHttpServletResponse target = new MockHttpServletResponse();
+        newController(FrmBCAR2020Controller.class).save(request, target);
+        assertThat(target.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(formDao, dataDao, textDao);
     }
 
     @Test
-    void missingPatientAndPageOutsideTheFormCannotCreateARevision() {
+    void missingPatientAndPageOutsideTheFormCannotCreateARevision() throws Exception {
         when(request.getParameter("demographicNo")).thenReturn("");
         when(request.getParameter("pageNo")).thenReturn("0");
-        var action = newController(FrmBCAR2020Controller.class);
-        assertThatThrownBy(() -> action.save(request, response)).isInstanceOf(IllegalArgumentException.class);
+        MockHttpServletResponse target = new MockHttpServletResponse();
+        newController(FrmBCAR2020Controller.class).save(request, target);
+        assertThat(target.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(formDao, dataDao, textDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "abc,42,1,1",
+            "-1,42,1,1",
+            "2147483648,42,1,1",
+            "' ',42,1,1",
+            "0,NULL,1,1",
+            "0,'',1,1",
+            "0,0,1,1",
+            "0,-5,1,1",
+            "0,abc,1,1",
+            "0,2147483648,1,1",
+            "0,42,-1,1",
+            "0,42,abc,1",
+            "0,42,2147483648,1",
+            "0,42,1,-1",
+            "0,42,1,abc",
+            "0,42,1,2147483648"
+    })
+    void shouldReturnBadRequest_whenSaveReceivesInvalidNumericParameters(
+            String formId, String demographicNo, String pageNo, String forwardTo) throws Exception {
+        when(request.getParameter("formId")).thenReturn("NULL".equals(formId) ? null : formId);
+        when(request.getParameter("demographicNo")).thenReturn("NULL".equals(demographicNo) ? null : demographicNo);
+        when(request.getParameter("pageNo")).thenReturn("NULL".equals(pageNo) ? null : pageNo);
+        when(request.getParameter("forwardTo")).thenReturn("NULL".equals(forwardTo) ? null : forwardTo);
+        var controller = newController(FrmBCAR2020Controller.class);
+        MockHttpServletResponse saveTarget = new MockHttpServletResponse();
+        controller.save(request, saveTarget);
+        assertThat(saveTarget.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        MockHttpServletResponse exitTarget = new MockHttpServletResponse();
+        assertThat(controller.saveAndExit(request, exitTarget)).isNull();
+        assertThat(exitTarget.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(formDao, dataDao, textDao);
     }
 
@@ -215,8 +253,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
         when(request.getParameter("pageNo")).thenReturn("6");
-        when(request.getParameter("method")).thenReturn("saveAndExit");
-        assertThat(newController(FrmBCAR2020Controller.class).execute(request, response)).isEqualTo("exit");
+        assertThat(newController(FrmBCAR2020Controller.class).saveAndExit(request, response)).isEqualTo("encounter/close");
         verify(formDao).persist(any(FormBCAR2020.class));
         verify(response, never()).sendRedirect(anyString());
     }
@@ -227,7 +264,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
 
-        assertThat(newController(FrmBCAR2020Controller.class).save(request, response)).isEqualTo("none");
+        newController(FrmBCAR2020Controller.class).save(request, response);
 
         verify(formDao).persist(any(FormBCAR2020.class));
     }
@@ -371,16 +408,41 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_form", "r", true);
         grant("_demographic", "r", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
-        when(request.getParameter("method")).thenReturn("print");
         when(request.getParameter(page)).thenReturn("true");
 
-        assertThat(newController(FrmBCAR2020Controller.class).execute(request, target)).isEqualTo("none");
+        newController(FrmBCAR2020Controller.class).print(request, target);
 
         assertThat(target.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
         verify(request).setAttribute(RefusalNotice.KEY_ATTRIBUTE, "error.refusal.formPrintedPageMissing");
         assertThat(target.getHeader("Content-Disposition")).isNull();
         assertThat(target.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(dataDao, textDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "NULL,7",
+            "'',7",
+            "0,7",
+            "-1,7",
+            "abc,7",
+            "2147483648,7",
+            "42,NULL",
+            "42,''",
+            "42,-1",
+            "42,abc",
+            "42,2147483648"
+    })
+    void shouldReturnBadRequest_whenPrintReceivesInvalidNumericParameters(
+            String demographicNo, String formId) throws Exception {
+        when(request.getParameter("demographicNo")).thenReturn("NULL".equals(demographicNo) ? null : demographicNo);
+        when(request.getParameter("formId")).thenReturn("NULL".equals(formId) ? null : formId);
+        MockHttpServletResponse target = new MockHttpServletResponse();
+
+        newController(FrmBCAR2020Controller.class).print(request, target);
+
+        assertThat(target.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(formDao, dataDao, textDao, securityInfoManager);
     }
 
     @Test

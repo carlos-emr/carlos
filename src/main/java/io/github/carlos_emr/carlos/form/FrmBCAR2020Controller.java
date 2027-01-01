@@ -30,10 +30,9 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.commons.lang3.StringUtils;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,17 +41,28 @@ import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-@PageController
-public class FrmBCAR2020Controller extends PageSupport {
-    private final transient FormBCAR2020Dao bcar2020Dao;
-    private final transient BCAR2020FormSaveService formSaveService;
-    private final transient SecurityInfoManager securityInfoManager;
+/**
+ * Handles BC Antenatal Record 2020 page entry, versioned saves, save-and-exit, and print refusal.
+ */
+@Controller
+public class FrmBCAR2020Controller {
+    private final FormBCAR2020Dao bcar2020Dao;
+    private final BCAR2020FormSaveService formSaveService;
+    private final SecurityInfoManager securityInfoManager;
 
+    /**
+     * Creates the controller with its BC-AR DAO, transactional save service, and security manager.
+     *
+     * @param bcar2020Dao FormBCAR2020Dao DAO used to verify record ownership before printing
+     * @param formSaveService BCAR2020FormSaveService transactional service persisting new form revisions
+     * @param securityInfoManager SecurityInfoManager manager checking {@code _form} and {@code _demographic} rights
+     */
     public FrmBCAR2020Controller(FormBCAR2020Dao bcar2020Dao, BCAR2020FormSaveService formSaveService,
             SecurityInfoManager securityInfoManager) {
         this.bcar2020Dao = bcar2020Dao;
@@ -60,62 +70,68 @@ public class FrmBCAR2020Controller extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @GetOrPostMapping("/form/BCAR2020")
+    /**
+     * Opens page 1 of BC-AR 2020 after verifying form read access and patient record access.
+     *
+     * @param request HttpServletRequest request carrying {@code demographic_no}
+     * @return String logical view name {@code form/formBCAR2020pg1}
+     */
+    @GetMapping(value = "/form/BCAR2020", params = {"method!=save", "method!=saveAndExit", "method!=print"})
     @RequiresSignIn("checks _form and _demographic for the patient")
-    @Outcome(name = "pg1", view = "/WEB-INF/jsp/form/formBCAR2020pg1.jsp")
-    @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if ("saveAndExit".equals(request.getParameter("method"))) {
-            return saveAndExit(request, response);
-        }
-        if ("save".equals(request.getParameter("method"))) {
-            return save(request, response);
-        }
-        if ("print".equals(request.getParameter("method"))) {
-            print(request, response);
-            return NONE;
-        }
-        String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+    public String openPage(HttpServletRequest request) {
+        String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(
+                request.getParameter("demographic_no"));
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (patient == null || !securityInfoManager.hasPrivilege(actor, "_form", "r", patient)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(actor, Integer.valueOf(patient))) {
             throw new SecurityException("BC-AR access denied");
         }
-        return "pg1";
+        return "form/formBCAR2020pg1";
     }
 
     /**
-     * Stores the form and closes its window ({@code exit}, encounter/close.jsp). It does not redirect: a redirect
-     * already sent by {@link #save} would have committed the response before the close page (issue #4919).
+     * Stores a new version of the form and redirects to the requested BC-AR page ({@code forwardTo}).
+     *
+     * @param request HttpServletRequest submitted BC-AR form data
+     * @param response HttpServletResponse redirect target or error response
+     * @throws Exception when transactional persistence fails unexpectedly
      */
-    public String saveAndExit(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return savePage(request, response, true);
-    }
-
-    /** Stores the form and shows the page it was asked to go to next ({@code forwardTo}). */
-    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return savePage(request, response, false);
-    }
-
-    private boolean acceptsPost(HttpServletRequest request, HttpServletResponse response) {
-        if ("POST".equals(request.getMethod())) return true;
-        response.setHeader("Allow", "POST");
-        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return false;
-    }
-
+    @PostMapping("/form/BCAR2020Save")
+    @RequiresSignIn("checks _form and _demographic for the patient")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "The target uses a validated BC-AR page and IDs from the committed header.")
-    private String savePage(HttpServletRequest request, HttpServletResponse response, boolean exit) throws Exception {
-        if (!acceptsPost(request, response)) return NONE;
-        try {
-            String next = persistForm(request);
-            if (exit) return "exit";
+    public void save(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String next = savePage(request, response);
+        if (next != null) {
             response.sendRedirect(request.getContextPath() + next);
+        }
+    }
+
+    /**
+     * Stores the form and closes its window ({@code encounter/close}). It does not redirect: a redirect
+     * already sent by {@link #save} would have committed the response before the close page (issue #4919).
+     *
+     * @param request HttpServletRequest submitted BC-AR form data
+     * @param response HttpServletResponse error response on invalid parameters or stale revisions
+     * @return String {@code encounter/close} after commit, or {@code null} when an error response was sent
+     * @throws Exception when transactional persistence fails unexpectedly
+     */
+    @PostMapping("/form/BCAR2020SaveAndExit")
+    @RequiresSignIn("checks _form and _demographic for the patient")
+    public String saveAndExit(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        return savePage(request, response) != null ? "encounter/close" : null;
+    }
+
+    private String savePage(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        try {
+            return persistForm(request);
+        } catch (IllegalArgumentException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid BC-AR form parameters");
+            return null;
         } catch (StaleFormRevisionException stale) {
             LegacyFormRefusal.reject(request, response, stale);
+            return null;
         }
-        return NONE;
     }
 
     /**
@@ -127,14 +143,12 @@ public class FrmBCAR2020Controller extends PageSupport {
     }
 
     /** Stores a new version of the form from the request and returns the application path of the next page. */
-    private String persistForm(HttpServletRequest request) throws Exception {
-        int formId = StringUtils.isNotEmpty(request.getParameter("formId")) ? Integer.parseInt(request.getParameter("formId")) : 0;
-        int demographicNo = StringUtils.isNotEmpty(request.getParameter("demographicNo")) ? Integer.parseInt(request.getParameter("demographicNo")) : 0;
-        int page = StringUtils.isNotEmpty(request.getParameter("pageNo")) ? Integer.parseInt(request.getParameter("pageNo")) : 1;
-        int forwardTo = StringUtils.isNotEmpty(request.getParameter("forwardTo")) ? Integer.parseInt(request.getParameter("forwardTo")) : page;
-        if (page < 1 || page > 6 || forwardTo < 1 || forwardTo > 6) {
-            throw new IllegalArgumentException("Unknown BC-AR page");
-        }
+    private String persistForm(HttpServletRequest request) {
+        int formId = parseOptionalInt(request.getParameter("formId"), 0, 0, Integer.MAX_VALUE, "formId");
+        int demographicNo = parseRequiredInt(request.getParameter("demographicNo"), 1, Integer.MAX_VALUE,
+                "demographicNo");
+        int page = parseOptionalInt(request.getParameter("pageNo"), 1, 1, 6, "pageNo");
+        int forwardTo = parseOptionalInt(request.getParameter("forwardTo"), page, 1, 6, "forwardTo");
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         Map<String, String> values = new HashMap<>();
         for (String key : request.getParameterMap().keySet()) {
@@ -148,14 +162,54 @@ public class FrmBCAR2020Controller extends PageSupport {
     /**
      * Says that the paper of this record is not installed. Its six pages are pictures that travel with the form's package,
      * and the package prints them; this action only answers when it is not installed.
+     *
+     * @param request HttpServletRequest request carrying {@code demographicNo} and {@code formId}
+     * @param response HttpServletResponse 400 for malformed IDs or 422 refusal notice
+     * @throws IOException when writing a 400 error response fails
      */
-    public void print(HttpServletRequest request, HttpServletResponse response) {
-        if (!acceptsPost(request, response)) return;
-        Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
-        Integer formId = Integer.parseInt(request.getParameter("formId"));
+    @PostMapping("/form/BCAR2020Print")
+    @RequiresSignIn("checks _form and _demographic for the patient")
+    public void print(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        final int demographicNo;
+        final int formId;
+        try {
+            demographicNo = parseRequiredInt(request.getParameter("demographicNo"), 1, Integer.MAX_VALUE,
+                    "demographicNo");
+            formId = parseRequiredInt(request.getParameter("formId"), 0, Integer.MAX_VALUE, "formId");
+        } catch (IllegalArgumentException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid BC-AR form parameters");
+            return;
+        }
         requirePatientRights(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo, "r");
         FrmBCAR2020Record.requireFormOfPatient(bcar2020Dao, formId, demographicNo);
         LegacyFormRefusal.withoutPrintedPage(request, response);
+    }
+
+    private static int parseOptionalInt(String raw, int defaultValue, int min, int max, String field) {
+        if (StringUtils.isEmpty(raw)) {
+            return defaultValue;
+        }
+        return parseBoundedInt(raw, min, max, field);
+    }
+
+    private static int parseRequiredInt(String raw, int min, int max, String field) {
+        if (StringUtils.isEmpty(raw)) {
+            throw new IllegalArgumentException("Missing " + field);
+        }
+        return parseBoundedInt(raw, min, max, field);
+    }
+
+    private static int parseBoundedInt(String raw, int min, int max, String field) {
+        final int parsed;
+        try {
+            parsed = Integer.parseInt(raw);
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("Invalid " + field, invalid);
+        }
+        if (parsed < min || parsed > max) {
+            throw new IllegalArgumentException("Out-of-range " + field);
+        }
+        return parsed;
     }
 
     /**

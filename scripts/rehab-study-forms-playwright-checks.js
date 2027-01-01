@@ -6,7 +6,7 @@
 //
 //   save        Two Minute Walk, Internet Access and Satisfaction Scale (not in an Ontario Forms menu) are opened
 //               for the owned patient (form/<view>?demographic_no=&formId=0); ticked boxes and typed answers are
-//               saved through form/formname: one new row holding exactly those values, the signed-in provider and
+//               saved through form/SaveForm: one new row holding exactly those values, the signed-in provider and
 //               the "N/A" study ID; the redisplayed form shows them again.
 //   study ID    a patient enrolled in rehabStudy2004 opens a new SF-36 that shows the study ID, and Save stores it.
 //   versions    Save on a reopened SF-36 adds a version and leaves the version it was opened from unchanged.
@@ -40,17 +40,17 @@ const SF36 = { title: 'SF-36', view: 'formSF36', table: 'formSF36' };
 const TABLES = [...FORMS.map(form => form.table), SF36.table];
 
 function isFormPost(response) {
-  return response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/form/formname');
+  return response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/form/SaveForm');
 }
 
-/** Presses Save, accepting the form's confirmations, and requires the redirect form/formname answers. */
+/** Presses Save, accepting the form's confirmations, and requires the redirect form/SaveForm answers. */
 async function save(s, page, label) {
   const posted = s.context.waitForEvent('response', { predicate: isFormPost, timeout: 20000 });
   posted.catch(() => {});
   const dialogs = await h.withExpectedDialogs(page,
     () => page.locator('input[type="submit"][value="Save"]').first().click());
   const response = await posted.catch(() => null);
-  h.assert(response, `${label}: Save posted nothing to form/formname (dialogs: ${dialogs.map(d => d.text.slice(0, 60)).join('; ') || 'none'})`);
+  h.assert(response, `${label}: Save posted nothing to form/SaveForm (dialogs: ${dialogs.map(d => d.text.slice(0, 60)).join('; ') || 'none'})`);
   h.assert(response.status() === 302, `${label}: the save was answered ${response.status()}, not accepted with a redirect`);
   await page.waitForURL(url => url.pathname.endsWith('/form/forwardname'), { waitUntil: 'domcontentloaded' });
   await h.assertNotErrorPage(page, `${label}: the redisplayed form`);

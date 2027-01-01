@@ -167,6 +167,14 @@ class FlowsheetPagesJspIntegrationTest {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        var importService = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(org.mockito.ArgumentMatchers.anyList(), any(Boolean.class)))
+                .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(custom);
+        configuration.setMeasurementTypeImportService(importService);
+        configuration.setFlowsheetConfigPersistenceService(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService(settings, importService));
         configuration.setFlowSheets(List.of(Files.writeString(files.resolve("builtin.xml"),
                 "<flowsheet name='builtin' display_name='Built-in sheet' dxcode_triggers='icd9:250'/>").toFile(),
                 Files.writeString(files.resolve("tracker.xml"), "<flowsheet name='tracker' display_name='Health Tracker'/>").toFile()));

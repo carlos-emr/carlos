@@ -51,7 +51,7 @@ class SavedFormRevision {
     static updateLocation(form, endpoint, formId) {
         try {
             const route = SavedFormRevision.local(endpoint);
-            if (!route.endsWith('/form/formname')) throw new Error('Invalid save endpoint');
+            if (!route.endsWith('/form/SaveForm')) throw new Error('Invalid save endpoint');
             const url = new URL('forwardname', location.origin + route);
             for (const name of ['form_link', 'demographic_no', 'formId', 'appointmentNo']) {
                 const input = form.elements.namedItem(name);
@@ -79,17 +79,19 @@ class SavedFormRevision {
                 result.action !== params.get('submit') || !['save', 'exit'].includes(result.action))
             throw new Error('Unexpected saved revision');
         if (result.action === 'exit') {
-            if (Object.hasOwn(result, 'redirect')) throw new Error('Unexpected redirect');
+            if (!endpoint.endsWith('/form/SaveFormAndClose') || Object.hasOwn(result, 'redirect')) {
+                throw new Error('Unexpected redirect');
+            }
             return;
         }
         const url = new URL(SavedFormRevision.local(result.redirect), location.origin);
         const query = url.searchParams;
-        if (!endpoint.endsWith('/form/formname') || url.pathname !== new URL('forwardname', location.origin + endpoint).pathname ||
-                url.hash || !query.get('form_link') || query.get('saved') !== 'true' ||
+        if (!endpoint.endsWith('/form/SaveForm') || url.pathname !== new URL('FormSaved', location.origin + endpoint).pathname ||
+                url.hash || !query.get('form_link') || query.has('saved') ||
                 !params.has('nextPage') && query.get('form_link') !== params.get('form_link') ||
                 query.get('demographic_no') !== String(result.patient) || query.get('formId') !== String(result.formId) ||
                 query.get('appointmentNo') !== params.get('appointmentNo') ||
-                new Set(query.keys()).size !== query.size || query.size !== (params.has('appointmentNo') ? 5 : 4))
+                new Set(query.keys()).size !== query.size || query.size !== (params.has('appointmentNo') ? 4 : 3))
             throw new Error('Unexpected saved form location');
     }
 

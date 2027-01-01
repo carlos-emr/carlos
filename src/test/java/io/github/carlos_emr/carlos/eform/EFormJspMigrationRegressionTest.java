@@ -346,7 +346,7 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("form routes should show only existing internal WEB-INF pages")
     void shouldShowOnlyInternalPages_forEveryFormRoute() throws IOException {
         assertThat(PageRoutes.has("/form/xmlUpload")).isTrue();
-        assertThat(PageRoutes.has("/form/formname")).isTrue();
+        assertThat(PageRoutes.has("/form/SaveForm")).isTrue();
         assertInternalPages("/form/");
     }
 

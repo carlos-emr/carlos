@@ -104,7 +104,7 @@
     <script type="text/javascript" language="Javascript">
         function reset() {
             document.forms[0].target = "";
-            document.forms[0].action = "/<%=project_home%>/form/formname";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
         }
 
 
@@ -157,6 +157,7 @@
 
         function onSave() {
             document.forms[0].submit.value = "save";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             var ret = checkAllDates();
             if (ret == true) {
                 ret = checkAllTimes();
@@ -176,6 +177,7 @@
             }
             if (ret == true) {
                 reset();
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
             return ret;
@@ -403,7 +405,7 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
     <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"

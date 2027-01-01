@@ -35,22 +35,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FrmControllerRedirectUnitTest {
 
     @Test
-    @DisplayName("should encode form_link before redirecting to forwardname")
-    void shouldEncodeFormLink_whenBuildingForwardNameRedirect() {
-        String redirect = FrmController.forwardNameRedirectUrl(
+    @DisplayName("should encode form_link before redirecting to FormSaved")
+    void shouldEncodeFormLink_whenBuildingFormSavedRedirect() {
+        String redirect = FrmController.formSavedRedirectUrl(
                 "/carlos",
                 "formannual.jsp&demographic_no=999",
                 "save?demographic_no=123&formId=456");
 
         assertThat(redirect).isEqualTo(
-                "/carlos/form/forwardname?form_link=formannual.jsp%26demographic_no%3D999"
-                        + "&demographic_no=123&formId=456&saved=true");
+                "/carlos/form/FormSaved?form_link=formannual.jsp%26demographic_no%3D999"
+                        + "&demographic_no=123&formId=456");
     }
 
     @Test
     @DisplayName("should reject non-save forward actions")
     void shouldRejectForwardAction_whenNonSave() {
-        assertThatThrownBy(() -> FrmController.forwardNameRedirectUrl(
+        assertThatThrownBy(() -> FrmController.formSavedRedirectUrl(
                 "/carlos",
                 "formannual.jsp",
                 "https://evil.example"))
@@ -58,15 +58,15 @@ class FrmControllerRedirectUnitTest {
     }
 
     @Test
-    @DisplayName("should reject unsafe forwardname redirect shape")
-    void shouldRejectRedirect_whenForwardnameShapeUnsafe() {
-        assertThatThrownBy(() -> FrmController.forwardNameRedirectUrl(
+    @DisplayName("should reject unsafe FormSaved redirect shape")
+    void shouldRejectRedirect_whenFormSavedShapeUnsafe() {
+        assertThatThrownBy(() -> FrmController.formSavedRedirectUrl(
                 "//evil.example",
                 "formannual.jsp",
                 "save?demographic_no=123"))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        assertThatThrownBy(() -> FrmController.forwardNameRedirectUrl(
+        assertThatThrownBy(() -> FrmController.formSavedRedirectUrl(
                 "/carlos",
                 "formannual.jsp",
                 "save?next=%0d%0aLocation:%20https://evil.example"))

@@ -34,7 +34,7 @@ function pageOf(page, { accept = true, values = {} } = {}) {
   const alerts = [];
   const openerTouched = [];
   // Every input the handlers read exists, empty unless given; the hidden `submit` input is the one that shadows.
-  const fields = { submit: { name: 'submit', value: 'exit' }, action: '/carlos/form/formname', target: '' };
+  const fields = { submit: { name: 'submit', value: 'exit' }, action: '/carlos/form/SaveForm', target: '' };
   const form = new Proxy(fields, {
     get(target, name) {
       if (!(name in target) && typeof name === 'string') {
@@ -76,7 +76,7 @@ for (const page of Object.keys(PAGES)) {
     assert.equal(p.opened[0].name, 'planner');
     assert.match(p.opened[0].url, /\/provider\/notice\.htm$/);
     // The form is left as Save expects to find it, not aimed at a window named apptProviderSearch.
-    assert.equal(p.form.action, '/carlos/form/formname');
+    assert.equal(p.form.action, '/carlos/form/SaveForm');
     assert.equal(p.form.target, '');
   });
 
@@ -109,7 +109,7 @@ for (const page of Object.keys(PAGES)) {
       assert.equal(p.context.onSaveExit(), accept);
 
       assert.equal(p.form.submit.value, 'exit');
-      assert.equal(p.form.action, '/carlos/form/formname');
+      assert.equal(p.form.action, '/carlos/form/SaveFormAndClose');
       assert.equal(p.confirmations.length, 1);
       assert.deepEqual(p.openerTouched, []);
     });

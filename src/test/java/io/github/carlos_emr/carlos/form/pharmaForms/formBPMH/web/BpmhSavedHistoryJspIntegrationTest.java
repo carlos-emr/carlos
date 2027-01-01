@@ -85,8 +85,10 @@ class BpmhSavedHistoryJspIntegrationTest {
     @Test
     void shouldOfferPrintingAndShowTheOriginalNote_whenTheSavedHistoryIsReadable() throws Exception {
         var html = server.render(PAGE, BpmhSavedHistoryJspIntegrationTest::openSavedForm).assertOk().document();
-        assertThat(html.select("form button[name=method][value=print]")).hasSize(1);
-        assertThat(html.select("form button[name=method][value=save]")).isEmpty();
+        assertThat(html.selectFirst("form").attr("action")).endsWith("/formBPMHPrint");
+        assertThat(html.select("form button[formaction$=/formBPMHPrint]")).hasSize(1);
+        assertThat(html.select("form button[formaction$=/formBPMHSave]")).isEmpty();
+        assertThat(html.select("form button[name=method]")).isEmpty();
         assertThat(html.select("#note").text()).contains(NOTE);
     }
 

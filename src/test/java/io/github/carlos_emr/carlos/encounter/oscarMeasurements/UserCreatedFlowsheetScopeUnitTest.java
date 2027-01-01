@@ -37,7 +37,8 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMeasurementsController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
@@ -77,6 +78,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -85,6 +87,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -117,7 +120,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     private MeasurementTemplateFlowSheetConfig configuration;
     private FlowsheetDao settings;
     private Path builtIn;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
+    private MeasurementTypeImportService measurementTypeImportService;
     private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
 
     @BeforeEach
@@ -136,16 +139,23 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         doAnswer(call -> store(call.getArgument(0))).when(settings).persist(any());
         doAnswer(call -> store(call.getArgument(0))).when(settings).merge(any());
         when(settings.findDisabledNames(any())).thenCallRealMethod();
+        FlowSheetUserCreatedDao customRows = storedRows();
+        measurementTypeImportService = mock(MeasurementTypeImportService.class);
+        when(measurementTypeImportService.importMeasurementsIsolatingFailures(anyList(), any(Boolean.class)))
+                .thenReturn(new MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(customRows);
+        configuration.setMeasurementTypeImportService(measurementTypeImportService);
+        configuration.setFlowsheetConfigPersistenceService(
+                new FlowsheetConfigPersistenceService(settings, measurementTypeImportService));
         registerMock(FlowsheetDao.class, settings);
-        registerMock(FlowSheetUserCreatedDao.class, storedRows());
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
+        registerMock(FlowSheetUserCreatedDao.class, customRows);
         measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
     }
 
     @AfterEach
     void closeConstructionMocks() {
         measurementTypeLookups.close();
-        importMeasurementTypes.close();
     }
 
     @ParameterizedTest
@@ -257,19 +267,29 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldUseTheNextScope_whenThePatientDefinitionCannotBeReadDuringAChartLookup() {
-        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Patient", "WT")), PATIENT);
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", "<flowsheet name='broken'><item"), PATIENT);
         forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider", "A1C")), PROVIDER);
         configuration.loadFlowsheets();
 
-        importMeasurementTypes.close();
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
-                doAnswer(call -> {
-                    XmlElement root = call.getArgument(0);
-                    if ("Patient".equals(root.getAttributeValue("display_name"))) {
-                        throw new org.springframework.dao.QueryTimeoutException("FAKE patient type lookup timeout");
-                    }
-                    return null;
-                }).when(importer).importMeasurements(any(XmlElement.class)));
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("builtin", OTHER_PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT", "BP");
+        assertThat(configuration.getFlowSheetByName("fpat", PROVIDER, PATIENT).getMeasurementList()).isEmpty();
+    }
+
+    @Test
+    void shouldUseTheNextScope_whenPatientMeasurementImportTimesOutDuringAChartLookup() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin",
+                contentWithMeasurement("Patient", "WT")), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider", "A1C")), PROVIDER);
+        configuration.loadFlowsheets();
+
+        doAnswer(call -> {
+            XmlElement root = call.getArgument(0);
+            if ("Patient".equals(root.getAttributeValue("display_name"))) {
+                throw new org.springframework.dao.QueryTimeoutException("FAKE patient type lookup timeout");
+            }
+            return null;
+        }).when(measurementTypeImportService).importMeasurements(any(XmlElement.class));
 
         assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
         assertThat(configuration.getFlowSheet("builtin", OTHER_PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT", "BP");
@@ -412,7 +432,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"file", "clinic", "upload"})
-    void shouldOpenUnrelatedSheetsAndRetry_whenAnImportTimesOutOnFirstAccess(String source) {
+    void shouldOpenUnrelatedSheetsAndRetry_whenAnImportTimesOutOnFirstAccess(String source) throws Exception {
         var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
         try {
             setUpImportSources();
@@ -433,7 +453,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"file", "clinic", "upload"})
-    void shouldKeepTheWholeRegistryAndRetry_whenAnImportQueryTimesOut(String source) {
+    void shouldKeepTheWholeRegistryAndRetry_whenAnImportQueryTimesOut(String source) throws Exception {
         var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
         try {
             setUpImportSources();
@@ -472,7 +492,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
             upload.setName("builtin");
             upload.setEnabled(true);
             upload.setContent("<flowsheet name='builtin' display_name='Uploaded' dxcode_triggers='icd9:401'>"
-                    + "<item measurement_type='A1C'/></flowsheet>");
+                    + "<item measurement_type='A1C'/>" + FAKE_MEASUREMENT + "</flowsheet>");
             when(settings.findAll()).thenReturn(List.of(upload));
             failImportOnce("display_name", "Uploaded");
 
@@ -492,7 +512,8 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNeverReenableSupersededRules_whenAnUnrelatedSheetBlocksRefresh() throws Exception {
-        var unrelated = Files.writeString(files.resolve("other.xml"), "<flowsheet name='other'/>");
+        var unrelated = Files.writeString(files.resolve("other.xml"),
+                "<flowsheet name='other'>" + FAKE_MEASUREMENT + "</flowsheet>");
         configuration.setFlowSheets(List.of(unrelated.toFile(), builtIn.toFile()));
         var disabled = switchedOff("builtin");
         when(settings.findAll()).thenReturn(List.of(disabled));
@@ -574,18 +595,29 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         var records = new ArrayList<Flowsheet>();
         when(settings.findAll()).thenReturn(records);
         doAnswer(call -> records.add(call.getArgument(0))).when(settings).persist(any());
-        importMeasurementTypes.close();
         var imports = new java.util.concurrent.atomic.AtomicInteger();
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
-                doAnswer(call -> {
-                    XmlElement root = call.getArgument(0);
-                    if ("Uploaded".equals(root.getAttributeValue("display_name")) && imports.incrementAndGet() > 1) {
+        doAnswer(call -> {
+            XmlElement root = call.getArgument(0);
+            if ("Uploaded".equals(root.getAttributeValue("display_name")) && imports.incrementAndGet() > 1) {
+                throw new org.springframework.transaction.UnexpectedRollbackException("FAKE import rollback");
+            }
+            return null;
+        }).when(measurementTypeImportService).importMeasurements(any(XmlElement.class));
+        doAnswer(call -> {
+            List<XmlElement> roots = call.getArgument(0);
+            boolean rethrowTransient = call.getArgument(1);
+            for (XmlElement root : roots) {
+                if ("Uploaded".equals(root.getAttributeValue("display_name")) && imports.incrementAndGet() > 1) {
+                    if (rethrowTransient) {
                         throw new org.springframework.transaction.UnexpectedRollbackException("FAKE import rollback");
                     }
-                    return null;
-                }).when(importer).importMeasurements(any(XmlElement.class)));
+                    return new MeasurementTypeImportService.BatchImportResult(List.of(roots.indexOf(root)), true);
+                }
+            }
+            return new MeasurementTypeImportService.BatchImportResult(List.of(), false);
+        }).when(measurementTypeImportService).importMeasurementsIsolatingFailures(anyList(), any(Boolean.class));
         String xml = "<flowsheet name='builtin' display_name='Uploaded' program_triggers='31'>"
-                + "<item measurement_type='A1C'/></flowsheet>";
+                + "<item measurement_type='A1C'/>" + FAKE_MEASUREMENT + "</flowsheet>";
 
         assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.SAVED);
         assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
@@ -605,7 +637,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         String tooLong = "<flowsheet name='" + "a".repeat(26) + "'/>";
         assertThat(configuration.saveUpload(tooLong)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.INVALID);
         assertThat(records).isEmpty();
-        assertThat(importMeasurementTypes.constructed()).isEmpty();
+        verifyNoInteractions(measurementTypeImportService);
     }
 
     @Test
@@ -636,26 +668,52 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         assertThat(configuration.getFlowSheet("builtin")).isNotNull();
     }
 
-    private void failOnceFor(String source) {
+    private static final String FAKE_MEASUREMENT = "<measurement type='FAKE' typeDesc='FAKE'"
+            + " typeDisplayName='FAKE' measuringInstrc='FAKE'><validationRule name='FAKE'/></measurement>";
+
+    private void failOnceFor(String source) throws Exception {
         String name = switch (source) {
-            case "file" -> "builtin";
-            case "clinic" -> "stored";
-            default -> "upload";
+            case "file" -> {
+                Files.writeString(builtIn, "<flowsheet name='builtin' display_name='Built-in sheet'"
+                        + " dxcode_triggers='" + DIABETES + "'><item measurement_type='WT' display_name='Weight'/>"
+                        + "<item measurement_type='BP' display_name='Blood pressure'/>" + FAKE_MEASUREMENT
+                        + "</flowsheet>");
+                yield "builtin";
+            }
+            case "clinic" -> {
+                rows.stream().filter(r -> "clinic".equals(r.getName()))
+                        .forEach(r -> r.setXmlContent(contentWithMeasurement("Clinic", "A1C")));
+                yield "stored";
+            }
+            default -> {
+                var upload = new Flowsheet();
+                upload.setName("upload");
+                upload.setEnabled(true);
+                upload.setContent("<flowsheet name='upload'><item measurement_type='BP'/>"
+                        + FAKE_MEASUREMENT + "</flowsheet>");
+                when(settings.findAll()).thenReturn(List.of(upload));
+                yield "upload";
+            }
         };
         failImportOnce("name", name);
     }
 
     private void failImportOnce(String attribute, String value) {
-        importMeasurementTypes.close();
         var failed = new java.util.concurrent.atomic.AtomicBoolean();
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
-                doAnswer(call -> {
-                    XmlElement root = call.getArgument(0);
-                    if (value.equals(root.getAttributeValue(attribute)) && !failed.getAndSet(true)) {
+        doAnswer(call -> {
+            List<XmlElement> roots = call.getArgument(0);
+            boolean rethrowTransient = call.getArgument(1);
+            for (int i = 0; i < roots.size(); i++) {
+                XmlElement root = roots.get(i);
+                if (value.equals(root.getAttributeValue(attribute)) && !failed.getAndSet(true)) {
+                    if (rethrowTransient) {
                         throw new org.springframework.dao.QueryTimeoutException("FAKE import lookup timeout");
                     }
-                    return null;
-                }).when(importer).importMeasurements(any(XmlElement.class)));
+                    return new MeasurementTypeImportService.BatchImportResult(List.of(i), true);
+                }
+            }
+            return new MeasurementTypeImportService.BatchImportResult(List.of(), false);
+        }).when(measurementTypeImportService).importMeasurementsIsolatingFailures(anyList(), any(Boolean.class));
     }
 
     @Test
@@ -663,20 +721,49 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         var invalid = Files.writeString(files.resolve("invalid.xml"), "<flowsheet name='invalid'>"
                 + "<measurement type='ARAD' typeDisplayName=''/></flowsheet>");
         configuration.setFlowSheets(List.of(invalid.toFile(), builtIn.toFile()));
-        importMeasurementTypes.close();
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
-                doAnswer(call -> {
-                    XmlElement root = call.getArgument(0);
-                    if ("invalid".equals(root.getAttributeValue("name"))) {
-                        throw new org.springframework.dao.DataIntegrityViolationException("FAKE blank display name");
-                    }
-                    return null;
-                }).when(importer).importMeasurements(any(XmlElement.class)));
+        doAnswer(call -> {
+            List<XmlElement> roots = call.getArgument(0);
+            for (int i = 0; i < roots.size(); i++) {
+                if ("invalid".equals(roots.get(i).getAttributeValue("name"))) {
+                    return new MeasurementTypeImportService.BatchImportResult(List.of(i), false);
+                }
+            }
+            return new MeasurementTypeImportService.BatchImportResult(List.of(), false);
+        }).when(measurementTypeImportService).importMeasurementsIsolatingFailures(anyList(), any(Boolean.class));
 
         configuration.loadFlowsheets();
 
         assertThat(configuration.getFlowSheet("invalid")).isNull();
         assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    @Test
+    void shouldIsolateSingleBadFlowsheet_inMeasurementTypeImportService() throws Exception {
+        var typeDao = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao.class);
+        var validationsDao = mock(io.github.carlos_emr.carlos.commn.dao.ValidationsDao.class);
+        var txManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var txStatus = new org.springframework.transaction.support.SimpleTransactionStatus();
+        when(txManager.getTransaction(any())).thenReturn(txStatus);
+        when(typeDao.findByType("BAD")).thenThrow(new org.springframework.dao.DataIntegrityViolationException("FAKE constraint"));
+        when(typeDao.findByType("GOOD")).thenReturn(List.of());
+        when(validationsDao.findByDefinition(any())).thenReturn(List.of());
+        doAnswer(call -> {
+            io.github.carlos_emr.carlos.commn.model.Validations v = call.getArgument(0);
+            v.setId(7);
+            return null;
+        }).when(validationsDao).persist(any());
+
+        var service = new MeasurementTypeImportService(typeDao, validationsDao, txManager);
+        var parser = new io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser();
+        XmlElement bad = parser.parse(
+                new java.io.ByteArrayInputStream("<flowsheet name='bad'><measurement type='BAD'><validationRule name='n'/></measurement></flowsheet>".getBytes(java.nio.charset.StandardCharsets.UTF_8))).getRootElement();
+        XmlElement good = parser.parse(
+                new java.io.ByteArrayInputStream("<flowsheet name='good'><measurement type='GOOD' typeDisplayName='Good'><validationRule name='n'/></measurement></flowsheet>".getBytes(java.nio.charset.StandardCharsets.UTF_8))).getRootElement();
+
+        var result = service.importMeasurementsIsolatingFailures(List.of(bad, good), true);
+        assertThat(result.failedIndices()).containsExactly(0);
+        assertThat(result.transientFailure()).isFalse();
+        verify(typeDao).persist(any());
     }
 
     @Test
@@ -993,6 +1080,10 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
             xml.append("<item measurement_type=\"").append(type).append("\" display_name=\"").append(type).append("\"/>");
         }
         return xml.append("</header></flowsheet>").toString();
+    }
+
+    private static String contentWithMeasurement(String title, String... types) {
+        return content(title, types).replace("</flowsheet>", FAKE_MEASUREMENT + "</flowsheet>");
     }
 
     /** Answers each lookup from {@link #rows}, as the queries of the real DAO do. */

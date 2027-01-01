@@ -232,7 +232,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
     }
 
     private MockHttpServletRequest request() {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/BCAR2020");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/BCAR2020Save");
         request.addParameter("formId", Integer.toString(source));
         request.addParameter("demographicNo", "5299");
         request.addParameter("pageNo", "1");
@@ -259,12 +259,12 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
         try (var login = mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             FrmBCAR2020Controller action = newController(FrmBCAR2020Controller.class);
-            assertThat(action.saveAndExit(request, response)).isEqualTo("exit");
+            assertThat(action.saveAndExit(request, response)).isEqualTo("encounter/close");
             assertThat(committed[0]).isTrue();
             committed[0] = false;
             Integer latest = tx.execute(status -> forms.getLatestActiveFormIdByDemographic(5299));
             request.setParameter("formId", latest.toString());
-            assertThat(action.save(request, response)).isEqualTo("none");
+            action.save(request, response);
             assertThat(committed[0]).isTrue();
             assertThat(response.getRedirectedUrl()).startsWith("/form/formBCAR2020Attachments?demographic_no=5299&formId=");
         }

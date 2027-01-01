@@ -2,7 +2,6 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
@@ -120,8 +119,7 @@ public class FrmFormRecordOwnershipIntegrationTest {
                     .isInstanceOfSatisfying(ResponseStatusException.class,
                             refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         } else {
-            assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages()))
-                    .isEqualTo(PageSupport.NONE);
+            newController(FrmFormController.class).submitAndExit(request, response, PageRequests.messages());
             assertThat(response.getStatus()).isEqualTo(400);
         }
         assertThat(response.getForwardedUrl()).isNull();

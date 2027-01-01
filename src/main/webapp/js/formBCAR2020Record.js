@@ -13,7 +13,7 @@ var dtCh = '/';
 var provNo;
 
 /*
- * The form's save address as the JSP writes it (<context>/form/BCAR2020), read once and without a query string.
+ * The form's save address as the JSP writes it (<context>/form/BCAR2020Save), read once and without a query string.
  * Every page carries <base href="<context>/">, so the relative addresses the script used before resolved
  * outside the application (issue #4919); all addresses are built from this one instead.
  */
@@ -29,7 +29,7 @@ function bcarFormAction() {
 /* The extensionless route of a BC-AR 2020 page: 1-5, or 6 for Attachments. */
 function bcarPageUrl(pageNo) {
     var view = String(pageNo) !== '6' ? 'formBCAR2020pg' + pageNo : 'formBCAR2020Attachments';
-    return bcarFormAction().replace(/BCAR2020$/, view);
+    return bcarFormAction().replace(/BCAR2020Save$/, view);
 }
 
 var page = 0;
@@ -611,7 +611,6 @@ function reset() {
 }
 
 function onSave() {
-    document.forms[0].method.value = "save";
     var ret1 = validate();
     var ret = checkAllDates();
     if (ret == true && ret1 == true) {
@@ -624,11 +623,11 @@ function onSave() {
 }
 
 function onSaveExit() {
-    document.forms[0].method.value = "saveAndExit";
     var ret1 = validate();
     var ret = checkAllDates();
     if (ret == true && ret1 == true) {
         reset();
+        document.forms[0].action = bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020SaveAndExit');
     }
     return ret && ret1;
 }
@@ -1204,7 +1203,7 @@ function dialogs(page) {
                 $("#printPg6").val($("#print_att").prop('checked'));
 
                 if ($("#printPg1").val() === "true" || $("#printPg2").val() === "true" || $("#printPg3").val() === "true" || $("#printPg4").val() === "true" || $("#printPg5").val() === "true" || $("#printPg6").val() === "true") {
-                    document.forms[0].action = bcarFormAction() + "?method=print";
+                    document.forms[0].action = bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020Print');
                     $("#printBtn").trigger('click');
                 }
 
@@ -1233,7 +1232,6 @@ function onPageChange(pageNo) {
         reset();
         if ($('form').hasClass('dirty') && confirm("Would you like to save the changes made on this page first?")) {
             result = true;
-            document.forms[0].method.value = "save";
             document.forms[0].forwardTo.value = pageNo;
             // submit() fires no submit event, so jquery.are-you-sure would still see a changed form and the
             // browser would ask a second time whether to leave the page. The changes are being saved.

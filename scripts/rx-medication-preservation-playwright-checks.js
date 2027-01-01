@@ -322,8 +322,8 @@ async function workflow(s) {
     const consoleStart400 = recorder.consoleIssues.length;
     await bpmh.locator('form').evaluate(f => { f.noValidate = true; });
     const [resp400] = await Promise.all([
-      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH'), { timeout: TIMEOUT }),
-      bpmh.locator('button[name="method"][value="save"]').click(),
+      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMHSave'), { timeout: TIMEOUT }),
+      bpmh.locator('button[formaction$="/formBPMHSave"]').click(),
     ]);
     h.assert(resp400.status() === 400, `Whitespace-only reported medicine answered HTTP ${resp400.status()}, expected 400`);
     await bpmh.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -334,7 +334,7 @@ async function workflow(s) {
       'HTTP 400 lost patientReportedUse on invalid reported row');
     h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '0',
       'Invalid whitespace-only reported row saved a formBPMH record');
-    consumeSingleExpectedFailure(recorder, 400, '/formBPMH', respStart400, consoleStart400);
+    consumeSingleExpectedFailure(recorder, 400, '/formBPMHSave', respStart400, consoleStart400);
 
     // Fix reported medicine name, then mutate chart drug to trigger HTTP 409 review conflict
     await reportedName.fill('Vitamin D3 1000 IU');
@@ -343,8 +343,8 @@ async function workflow(s) {
     const respStart409 = recorder.badResponses.length;
     const consoleStart409 = recorder.consoleIssues.length;
     const [resp409] = await Promise.all([
-      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH'), { timeout: TIMEOUT }),
-      bpmh.locator('button[name="method"][value="save"]').click(),
+      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMHSave'), { timeout: TIMEOUT }),
+      bpmh.locator('button[formaction$="/formBPMHSave"]').click(),
     ]);
     h.assert(resp409.status() === 409, `Stale BPMH review answered HTTP ${resp409.status()}, expected 409`);
     await bpmh.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -352,13 +352,13 @@ async function workflow(s) {
       'HTTP 409 review conflict replaced editable form.note textarea or lost note');
     h.assert(await bpmh.locator('[data-remove-reported-medication]').count() === 1,
       'HTTP 409 review conflict lost Remove button on server-rendered reported row');
-    consumeSingleExpectedFailure(recorder, 409, '/formBPMH', respStart409, consoleStart409);
+    consumeSingleExpectedFailure(recorder, 409, '/formBPMHSave', respStart409, consoleStart409);
 
     // Confirm OTC reviewed and save cleanly
     await bpmh.locator('#confirm').check();
     const [respSave] = await Promise.all([
-      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH'), { timeout: TIMEOUT }),
-      bpmh.locator('button[name="method"][value="save"]').click(),
+      bpmh.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMHSave'), { timeout: TIMEOUT }),
+      bpmh.locator('button[formaction$="/formBPMHSave"]').click(),
     ]);
     h.assert(respSave.status() === 302, `BPMH save answered HTTP ${respSave.status()}, expected 302`);
     await bpmh.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});

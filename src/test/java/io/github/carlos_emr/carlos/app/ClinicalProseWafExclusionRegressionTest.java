@@ -179,7 +179,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("instruction")),
                 Arguments.of("1110", "/carlos/(?:rx/discontinueDrug|carlosrx/discontinueDrug)", "POST", List.of("comment", "reason", "drugSpecial")),
                 Arguments.of("1111", "/carlos/(?:rx/ViewAddRxComment|carlosrx/ViewAddRxComment)", "POST", List.of("comment")),
-                Arguments.of("1146", "/carlos/formBPMH", "POST",
+                Arguments.of("1146", "/carlos/(?:formBPMHSave|formBPMHReview|formBPMHPrint)", "POST",
                         List.of("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
                 Arguments.of("1147", "/carlos/(?:rx/addFavorite|carlosrx/addFavorite)", "POST", List.of("favoriteName")),
                 Arguments.of("1112", "/carlos/(?:rx/saveFavorite|carlosrx/saveFavorite)", "POST",
@@ -553,11 +553,11 @@ class ClinicalProseWafExclusionRegressionTest {
                 .map(Arguments::get)
                 .filter(row -> "POST".equals(row[2]))
                 .forEach(row -> expected.addAll(expandRoute((String) row[1])));
-        Matcher formRoutes = Pattern.compile("SecRule REQUEST_URI \"@rx \\^/carlos/([A-Za-z0-9/]+)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
+        Matcher formRoutes = Pattern.compile("SecRule REQUEST_URI \"@rx \\^(/carlos/[^()\"\\s]+(?:\\(\\?:[A-Za-z0-9|/]+\\))?)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
                 .matcher(Files.readString(FORM_PROSE_EXCLUSIONS, StandardCharsets.UTF_8));
         int formRules = 0;
         while (formRoutes.find()) {
-            expected.add(formRoutes.group(1));
+            expected.addAll(expandRoute(formRoutes.group(1)));
             formRules++;
         }
         assertThat(formRules).as("the generated encounter-form rules were read").isPositive();
@@ -940,7 +940,7 @@ class ClinicalProseWafExclusionRegressionTest {
                     Path.of("src", "main", "webapp", "WEB-INF", "jsp", "form", form)), StandardCharsets.UTF_8);
             assertThat(source).as("actual shared numeric argument on %s", form)
                     .contains("name=\"comment_<%=i%>\"")
-                    .contains("/form/formname\" method=\"post\"");
+                    .contains("/form/SaveForm\" method=\"post\"");
         }
         // Read actual config-time targets rather than only the expected Rx table.
         // Runtime CRS behavior is independently checked by the engine harness.

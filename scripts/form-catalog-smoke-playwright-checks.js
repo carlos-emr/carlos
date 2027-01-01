@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan Phase 3 (Ontario): the encounter forms no other check saves. User path: Schedule ▸
-// Search ▸ Master Record ▸ E-Chart ▸ Forms menu ▸ <form> ▸ type ▸ Save (form/formname) ▸ the saved
+// Search ▸ Master Record ▸ E-Chart ▸ Forms menu ▸ <form> ▸ type ▸ Save (form/SaveForm) ▸ the saved
 // record redisplayed in the same window ▸ a fresh E-Chart's saved-form entry ▸ Print.
 //
 // Table-driven over 25 forms (Growth 0-36m, the Growth Chart, Letterhead, the 2003 Lab Req, ADFv2,
@@ -256,7 +256,7 @@ async function revealSavedForm(page, link) {
 }
 
 const isFormPost = response => response.request().method() === 'POST'
-  && new URL(response.url()).pathname.endsWith('/form/formname');
+  && new URL(response.url()).pathname.endsWith('/form/SaveForm');
 
 async function workflow(s, { select = validatePin() } = {}) {
   const { sql, patient, provider, marker } = s;
@@ -415,7 +415,7 @@ async function workflow(s, { select = validatePin() } = {}) {
       seen.push({ status: response.status(), headers: response.headers(), body });
       await passOn(route, response, body);
     };
-    const answers = url => /\/form\/(createpdf|formname)$/.test(url.pathname);
+    const answers = url => /\/form\/(createpdf|SaveFormAndPrint)$/.test(url.pathname);
     await s.context.route(answers, keep);
     const stop = watchPages(entry, `print-${form.code}`);
     try {
@@ -484,7 +484,7 @@ async function workflow(s, { select = validatePin() } = {}) {
       try {
         const dialogs = await h.withExpectedDialogs(page, () => page.getByRole('button', { name: 'Save', exact: true }).first().click());
         const response = await posted.catch(() => null);
-        h.assert(response, `Save posted nothing to form/formname (dialogs: ${dialogs.map(d => `${d.type} "${d.text.slice(0, 60)}"`).join('; ') || 'none'})`);
+        h.assert(response, `Save posted nothing to form/SaveForm (dialogs: ${dialogs.map(d => `${d.type} "${d.text.slice(0, 60)}"`).join('; ') || 'none'})`);
         h.assert(response.status() === 302, `the save was answered ${response.status()}, not accepted with a redirect`);
         entry.saveFrame = response.frame();
       } finally {

@@ -93,7 +93,7 @@
         var d = new Array(0, 100, 52);
         var allMatch = new Array(a, b, c, d);
 
-        var action = "/<%=project_home%>/form/formname";
+        var action = "/<%=project_home%>/form/SaveForm";
 
         function backToPage1() {
             document.getElementById('page1').style.display = 'block';
@@ -168,7 +168,7 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
     <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>

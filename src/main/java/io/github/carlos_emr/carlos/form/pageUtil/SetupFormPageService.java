@@ -63,7 +63,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -95,16 +95,19 @@ public class SetupFormPageService {
     private final CaseManagementManager caseManagementManager;
     private final BillingDao billingDao;
     private final MeasurementDao measurementDao;
+    private final MeasurementTypeImportService measurementTypeImportService;
 
     public SetupFormPageService(SecurityInfoManager securityInfoManager, EncounterFormDao encounterFormDao,
             CdsTemporalReadService medicationDates, CaseManagementManager caseManagementManager,
-            @Qualifier("billingBCDaoImpl") BillingDao billingDao, MeasurementDao measurementDao) {
+            @Qualifier("billingBCDaoImpl") BillingDao billingDao, MeasurementDao measurementDao,
+            MeasurementTypeImportService measurementTypeImportService) {
         this.securityInfoManager = securityInfoManager;
         this.encounterFormDao = encounterFormDao;
         this.medicationDates = medicationDates;
         this.caseManagementManager = caseManagementManager;
         this.billingDao = billingDao;
         this.measurementDao = measurementDao;
+        this.measurementTypeImportService = measurementTypeImportService;
     }
 
     /**
@@ -215,7 +218,7 @@ public class SetupFormPageService {
                 throw new FileNotFoundException("no definition");
             }
             // deepcode ignore java/XXE: XXE protection applied internally via XmlUtils.createSecureJaxbSource()
-            for (Object type : EctFindMeasurementTypeUtil.checkMeasurmentTypes(definition, formName)) {
+            for (Object type : measurementTypeImportService.checkMeasurementTypes(definition, formName)) {
                 addMeasurement(request, values, formName, patientNo, stored, today, (EctMeasurementTypesBean) type);
             }
         } catch (IOException unreadable) {

@@ -92,7 +92,7 @@
         var choiceFormat = new Array(6, 10, 11, 14, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30);
         var allMatch = null;
         var allNumericField = null;
-        var action = "/<%=project_home%>/form/formname";
+        var action = "/<%=project_home%>/form/SaveForm";
 
         function checkBeforeSave() {
             if (isFormCompleted(6, 30, 9, 0) == true)
@@ -116,7 +116,7 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"

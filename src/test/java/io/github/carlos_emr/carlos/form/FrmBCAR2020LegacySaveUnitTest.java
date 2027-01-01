@@ -114,13 +114,18 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"save,0", "save,7", "update,0", "update,7", "autosaveAjax,0", "autosaveAjax,7",
-            "saveFormLetter,0", "saveFormLetter,7"})
+    @CsvSource({"save,0", "save,7", "exit,0", "exit,7", "print,0", "print,7", "autosave,0", "autosave,7"})
     void shouldNotAcknowledgeOrAuditASave_throughTheGenericFormAction(String operation, String formId) throws Exception {
         request.setParameter("formId", formId);
-        request.setParameter("submit", "update".equals(operation) ? "save" : operation);
-        if ("update".equals(operation)) request.setParameter("update", "true");
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("failure");
+        FrmController controller = newController(FrmController.class);
+        String outcome = switch (operation) {
+            case "save" -> controller.saveForm(request, response);
+            case "exit" -> controller.saveFormAndClose(request, response);
+            case "print" -> controller.saveFormAndPrint(request, response);
+            case "autosave" -> controller.autosaveForm(request, response);
+            default -> throw new IllegalArgumentException(operation);
+        };
+        assertThat(outcome).isEqualTo("error/errorpage");
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getRedirectedUrl()).isNull();

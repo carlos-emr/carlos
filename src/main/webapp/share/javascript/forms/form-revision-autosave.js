@@ -146,9 +146,8 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         try {
             const data = new FormData(this.formElement);
             const acknowledge = this.prepareRevision(data);
-            data.append('submit', 'autosaveAjax');
             const request = new XMLHttpRequest();
-            request.open('POST', this.saveEndpointUrl, true);
+            request.open('POST', this.saveEndpointUrl.replace(/\/form\/SaveForm$/, '/form/AutosaveForm'), true);
             request.timeout = 60000;
             for (const name of ['error', 'abort', 'timeout']) {
                 request.addEventListener(name, () => this.timedFailure());
@@ -266,7 +265,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
     // Build the choice baseline from the same filtered fields the server will receive.
     manualSnapshot(action) {
         const endpoint = SavedFormRevision.local(this.saveEndpointUrl);
-        if (!endpoint.endsWith('/form/formname') || !['save', 'exit'].includes(action)) {
+        if (!endpoint.endsWith('/form/SaveForm') || !['save', 'exit'].includes(action)) {
             throw new Error('Invalid form action');
         }
         const form = this.formElement;
@@ -282,7 +281,10 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             if (params.getAll(name).length !== 1 || !params.get(name)) throw new Error('Missing form identity');
             expected.set(name, params.get(name));
         }
-        return {endpoint, url: endpoint + '?submit=' + action, params, expected,
+        const url = action === 'exit'
+            ? endpoint.replace(/\/form\/SaveForm$/, '/form/SaveFormAndClose')
+            : endpoint;
+        return {endpoint, url, params, expected,
             acknowledge: this.prepareRevision(data)};
     }
 
@@ -293,7 +295,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             throw new Error('Missing save receipt');
         }
         const result = JSON.parse(request.responseText);
-        SavedFormRevision.verify(result, snapshot.expected, snapshot.endpoint);
+        SavedFormRevision.verify(result, snapshot.expected, snapshot.url);
         if (result.formId <= Number(snapshot.expected.get('formId'))) throw new Error('Superseded revision');
         // Legacy Save omits the appointment on its verified redirect. Keep subsequent
         // measurements linked to the original encounter, as FormForwardNamedController does.

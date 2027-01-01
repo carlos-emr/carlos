@@ -70,7 +70,7 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/formname" method="post" data-start="questionnaire" data-parts='[
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="questionnaire" data-parts='[
         {"answers": [["Q1Ex", "Q1G"], ["Q2MuchBetter", "Q2Same"]], "end": "Q2Cmt"},
         {"answers": [["Q3aYesLot", "Q3aNo"], ["Q3bYesLot", "Q3bNo"],
             ["Q3cYesLot", "Q3cNo"], ["Q3dYesLot", "Q3dNo"], ["Q3eYesLot", "Q3eNo"],

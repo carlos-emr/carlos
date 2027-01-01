@@ -55,6 +55,7 @@ class FlowsheetMeasurementTypeExportUnitTest extends CarlosUnitTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         config = constructor.newInstance();
+        config.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         var validations = createAndRegisterMock(ValidationsDao.class);
         var rule = new Validations();

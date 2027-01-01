@@ -94,7 +94,7 @@
             var form = document.forms[0];
             var action = form.action;
             var target = form.target;
-            form.action = "<%= request.getContextPath() %>/form/createpdf?__title=Position+Hazard&__cfgfile=PositionHazardPrint_pg1&__cfgfile=PositionHazardPrint_pg2&__template=PositionHazardForm";
+            form.action = "${pageContext.request.contextPath}/form/createpdf?__title=Position+Hazard&__cfgfile=PositionHazardPrint_pg1&__cfgfile=PositionHazardPrint_pg2&__template=PositionHazardForm";
             form.target = "_blank";
             // The hidden input named "submit" shadows the form's own submit() method.
             HTMLFormElement.prototype.submit.call(form);
@@ -105,18 +105,14 @@
         }
 
         function onSave() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "save";
             return true;
         }
 
         function onSaveExit() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "exit";
 
@@ -128,7 +124,7 @@
 
 
     <body style="page: doublepage; page-break-after: right">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>

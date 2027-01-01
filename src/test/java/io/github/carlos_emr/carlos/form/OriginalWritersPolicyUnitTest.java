@@ -46,7 +46,7 @@ class OriginalWritersPolicyUnitTest {
             "form/ClinicalFormService.java", "only persists through ClinicalFormDao, which checks the mapped table",
             "form/service/EncounterFormMenuPersister.java", "changes the list of forms",
             "form/service/RhImmuneGlobulinPersister.java", "writes the pregnancy and measurements; its form goes through FrmRecordHelp",
-            "form/pageUtil/FrmFormController.java", "writes measurements; its form goes through FrmRecordHelp",
+            "form/pageUtil/MeasurementFormSaveService.java", "writes measurements; its form goes through FrmRecordHelp",
             "commn/dao/forms/RehabStudyFormDao.java", "is called by RehabStudyFormService, which asks",
             "billings/ca/bc/pageUtil/WCBForm.java", "fills an empty page");
 

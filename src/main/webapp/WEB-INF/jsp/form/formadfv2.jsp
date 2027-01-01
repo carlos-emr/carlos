@@ -131,7 +131,7 @@
         // (finding 240, #4598). The action matches the <form> tag's own.
         function reset() {
             document.forms[0].target = "_self";
-            document.forms[0].action = "<%= request.getContextPath() %>/form/formname";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
         }
 
         function onSave() {
@@ -149,6 +149,7 @@
             var ret = checkAllDates();
             if (ret == true) {
                 reset();
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
             return ret;
@@ -321,7 +322,7 @@
         @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
         @oscar.formDB Field="formEdited" Type="timestamp"
         --%>
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"

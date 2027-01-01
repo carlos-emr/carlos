@@ -94,6 +94,7 @@ class FlowsheetPreventionReminderUnitTest extends CarlosUnitTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         configuration = constructor.newInstance();
+        configuration.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         registerMock(PreventionDao.class, mock(PreventionDao.class));
         registerMock(PreventionExtDao.class, mock(PreventionExtDao.class));

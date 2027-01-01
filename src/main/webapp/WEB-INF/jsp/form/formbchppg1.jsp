@@ -213,7 +213,7 @@
 
             function reset() {
                 document.forms[0].target = "";
-                document.forms[0].action = "/<%=project_home%>/form/formname";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             }
 
             function onPrint() {
@@ -221,7 +221,7 @@
                 var ret = checkAllDates();
 
                 if (ret == true) {
-                    document.forms[0].action = "<%= request.getContextPath() %>/form/formname?__title=British+Columbia+Health+Passport&__cfgfile=bchpPrintCfgPg1&__cfgfile=bchpPrintCfgPg2&__template=bchp";
+                    document.forms[0].action = "${pageContext.request.contextPath}/form/createpdf?__title=British+Columbia+Health+Passport&__cfgfile=bchpPrintCfgPg1&__cfgfile=bchpPrintCfgPg2&__template=bchp";
                     document.forms[0].target = "_blank";
                 }
                 return ret;
@@ -229,6 +229,7 @@
 
             function onSave() {
                 document.forms[0].submit.value = "save";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
                 var ret = checkAllDates();
                 if (ret == true) {
                     reset();
@@ -246,6 +247,7 @@
                 var ret = checkAllDates();
                 if (ret == true) {
                     reset();
+                    document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                     ret = confirm("<fmt:message key='global.msgSaveExit'/>");
                 }
                 return ret;
@@ -503,7 +505,7 @@
     <div class="prevention-unreadable" role="alert"
          style="color:#842029; background:#f8d7da; border:1px solid #f5c2c7; padding:6px 10px; margin:4px;"><fmt:message key="prevention.unreadable.formPrefill"/></div>
     <% } %>
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
     <input type="hidden" name="c_lastVisited" value="pg1"/>
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>

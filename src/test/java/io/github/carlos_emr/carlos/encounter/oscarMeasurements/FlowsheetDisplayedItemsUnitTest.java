@@ -75,6 +75,7 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         configuration = constructor.newInstance();
+        configuration.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
         measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->

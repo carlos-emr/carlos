@@ -109,11 +109,21 @@ OTHER_ACTION_RE = re.compile(
 VARIABLE_RE = re.compile(r"[A-Za-z_$][\w$]*")
 OWN_ACTION_RE = re.compile(r"""[\w.$\[\]()"']+\.action""")
 SCRIPT_FILE_RE = re.compile(r"""\bsrc\s*=\s*["'][^\n]*?([\w./-]+\.js)(?:\?[^"'\n]*)?["']""")
-# Addresses that a script puts together, read by hand: each is the address that saves the form.
+# Addresses that a script puts together or that stand on a button, read by hand:
+# each maps to the route it posts to, or None when it posts to the form's own action or carries no prose.
 SAVE_ADDRESSES = {
-    ("WEB-INF/jsp/form/formlabreq07.jsp", '"${formAction}"'),  # <c:url value="form/formname">
-    ("js/formBCAR2020Record.js", "bcarFormAction()"),
-    ("js/formBCAR2020Record.js", 'bcarFormAction() + "?method=print"'),
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/ShowForms"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/HideForms"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/MoveFormsUp"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/MoveFormsDown"'): None,
+    ("WEB-INF/jsp/form/formselect.jsp", "button.formAction"): None,
+    ("WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", 'formaction="${pageContext.request.contextPath}/formBPMHPrint"><fmt:message key="colcamex.formBPMH.print"/></button>'): None,
+    ("WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", 'formaction="${pageContext.request.contextPath}/formBPMHSave"><fmt:message key="colcamex.formBPMH.save"/></button>'): None,
+    ("WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", 'formaction="${pageContext.request.contextPath}/formBPMHReview" formnovalidate><fmt:message key="colcamex.formBPMH.review.retry"/></button>'): None,
+    ("WEB-INF/jsp/form/formlabreq07.jsp", '"${formAction}"'): "/carlos/form/SaveFormAndPrint",  # <c:url value="form/SaveFormAndPrint">
+    ("js/formBCAR2020Record.js", "bcarFormAction()"): None,
+    ("js/formBCAR2020Record.js", "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020SaveAndExit')"): "/carlos/form/BCAR2020SaveAndExit",
+    ("js/formBCAR2020Record.js", "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020Print')"): "/carlos/form/BCAR2020Print",
 }
 DYNAMIC_RE = re.compile(r"<%|\$\{")
 # The only characters libmodsecurity accepts in a literal ctl target name.
@@ -124,7 +134,7 @@ FORM_CLASS_ASSIGN_RE = re.compile(r'^\s*String\s+formClass\s*=\s*"([^"]+)"', re.
 NON_FORM_ROUTE_PAGES = {
     "addRhInjection.jsp": "posts reason/reasonOtherText to /prevention/AddPrevention, "
                           "covered by rule 1117 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
-    "pharmaForms/formBPMH.jsp": "posts to /formBPMH. Rule 1146 covers its four fixed clinical text names on POST. "
+    "pharmaForms/formBPMH.jsp": "posts to /formBPMHSave and /formBPMHReview (Print to /formBPMHPrint). Rule 1146 covers its four fixed clinical text names on POST. "
                                 "Chart names are displayed from the reviewed record",
 }
 INCLUDE_RE = re.compile(r"""<jsp:include\s+page\s*=\s*["']([^"']+)["']|<%@\s*include\s+file\s*=\s*["']([^"']+)["']""",
@@ -158,13 +168,21 @@ def scripted_routes(source, name, page=None):
     at an address that it cannot read. name is the path of the file under src/main/webapp, page the
     form that loads it if it is a script file."""
     script = SCRIPT_LINE_COMMENT_RE.sub(" ", JSP_COMMENT_RE.sub(" ", source))
-    unread = [m.group(0).strip() for m in OTHER_ACTION_RE.finditer(script)]
+    unread = [m.group(0).strip() for m in OTHER_ACTION_RE.finditer(script)
+              if (name, m.group(0).strip()) not in SAVE_ADDRESSES]
     routes = OrderedDict()
+    for found in OTHER_ACTION_RE.finditer(script):
+        entry = (name, found.group(0).strip())
+        if SAVE_ADDRESSES.get(entry):
+            routes[SAVE_ADDRESSES[entry]] = True
     for value in (m.group(1).strip() for m in ACTION_ASSIGN_RE.finditer(script)):
         route = ACTION_ROUTE_RE.match(value)
         if route:
             routes["/carlos/" + route.group(2)] = True
-        elif (name, value) not in SAVE_ADDRESSES and not puts_back(script, value):
+        elif (name, value) in SAVE_ADDRESSES:
+            if SAVE_ADDRESSES[(name, value)]:
+                routes[SAVE_ADDRESSES[(name, value)]] = True
+        elif not puts_back(script, value):
             unread.append(value)
     if unread:
         sys.exit(f"{name}{' (loaded by ' + page + ')' if page else ''}: a script sends the form to an address that cannot be read here: {'; '.join(unread)}\n"
@@ -357,7 +375,10 @@ def collect():
             report.append(f"SKIPPED {f}: prose cells but no /form/ save route ({len(info['names'])} names)")
             continue
         saves.add((route, form_class))
-        for target in [route, *others]:
+        targets = [route, *others]
+        if "/carlos/form/SaveForm" in targets and "/carlos/form/AutosaveForm" not in targets:
+            targets.append("/carlos/form/AutosaveForm")
+        for target in targets:
             names = groups.setdefault((target, form_class), [])
             names.extend(n for n in info["names"] if n not in names)
     # The save routes first, so that a new print button moves no rule id of theirs.
@@ -403,14 +424,28 @@ def render(groups):
                "# the CRS content-attack rules are phase 2 as well, and this file loads\n"
                "# before them, so the exclusions still apply first. Route-only rules stay\n"
                "# phase 1 like the rest of the BEFORE-CRS exclusions.")
+    merged = OrderedDict()
+    for (route, form_class), names in groups.items():
+        if route.startswith("/carlos/form/"):
+            merged.setdefault((form_class, tuple(names)), []).append(route[len("/carlos/form/"):])
+        else:
+            merged.setdefault((form_class, tuple(names), route), []).append(route)
     rule_id = FIRST_RULE_ID
     total = 0
-    for (route, form_class), names in groups.items():
+    for key, targets in merged.items():
+        form_class, names_tuple = key[0], key[1]
+        names = list(names_tuple)
         total += len(names)
-        label = f"{route} form_class={form_class}" if form_class else route
+        if len(key) == 2:
+            route_regex = f"/carlos/form/(?:{'|'.join(targets)})" if len(targets) > 1 else f"/carlos/form/{targets[0]}"
+            label_route = route_regex
+        else:
+            route_regex = re.escape(targets[0])
+            label_route = targets[0]
+        label = f"{label_route} form_class={form_class}" if form_class else label_route
         out.append(f"\n# {rule_id}: {label} ({len(names)} free-text cells)")
         phase = 2 if form_class else 1
-        lines = [f'SecRule REQUEST_URI "@rx ^{re.escape(route)}(?:[;?]|$)" \\',
+        lines = [f'SecRule REQUEST_URI "@rx ^{route_regex}(?:[;?]|$)" \\',
                  f'    "id:{rule_id},phase:{phase},pass,nolog,chain"',
                  '    SecRule REQUEST_METHOD "@streq POST" \\']
         if form_class:

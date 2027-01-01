@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
+import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.service.BpmhSubmissionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -79,10 +80,9 @@ class BpmhIndexedRowsUnitTest extends CarlosUnitTestBase {
     /** Sends a new draft with these fields; {@link #submitted} is then what the form is saved from. */
     private MockHttpServletResponse save(String... fields) throws Exception {
         try (PageServletFixture pages = PageServletFixture.with(BpmhFormRetrieveController.class, this::controller)) {
-            MockHttpServletRequest request = pages.signedIn("POST", "/formBPMH");
+            MockHttpServletRequest request = pages.signedIn("POST", "/formBPMHSave");
             request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
                     FormSubmissionGuard.Scope.BPMH_REVIEW, "1001/999998"));
-            request.setParameter("method", "save");
             request.setParameter("demographic_no", "1001");
             request.setParameter("form.demographicNo", "1001");
             request.setParameter("form.formId", "0");
@@ -95,18 +95,20 @@ class BpmhIndexedRowsUnitTest extends CarlosUnitTestBase {
     }
 
     private BpmhFormRetrieveController controller() {
-        return new BpmhFormRetrieveController(registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class)) {
+        BpmhSubmissionService service = new BpmhSubmissionService(
+                registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class)) {
             @Override
-            <T> T inReviewTransaction(Supplier<T> work) {
+            protected <T> T inReviewTransaction(Supplier<T> work) {
                 return work.get();
             }
 
             @Override
-            BpmhForm2Handler newHandler(BpmhForm2Bean bean) {
+            public BpmhForm2Handler newHandler(BpmhForm2Bean bean) {
                 submitted = bean;
                 return handler;
             }
         };
+        return new BpmhFormRetrieveController(registered(SecurityInfoManager.class), service);
     }
 
     private void assertSaved(MockHttpServletResponse response) {

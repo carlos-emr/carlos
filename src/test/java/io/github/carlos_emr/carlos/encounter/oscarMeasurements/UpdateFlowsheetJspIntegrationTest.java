@@ -318,6 +318,21 @@ class UpdateFlowsheetJspIntegrationTest {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        FlowsheetDao settings = mock(FlowsheetDao.class);
+        when(settings.findByName(anyString())).thenAnswer(call -> {
+            Flowsheet setting = new Flowsheet();
+            setting.setExternal(true);
+            setting.setEnabled(true);
+            return setting;
+        });
+        var importService = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(org.mockito.ArgumentMatchers.anyList(), any(Boolean.class)))
+                .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(mock(FlowSheetUserCreatedDao.class));
+        configuration.setMeasurementTypeImportService(importService);
+        configuration.setFlowsheetConfigPersistenceService(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService(settings, importService));
         configuration.setFlowSheets(List.of(flowsheet.toFile()));
         MeasurementTemplateFlowSheetConfig.INSTANCE.set(configuration);
         // Loaded here and not by the first page: compiled rules are kept for the whole JVM, and rules compiled

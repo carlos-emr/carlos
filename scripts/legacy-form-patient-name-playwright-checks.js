@@ -61,7 +61,7 @@ async function workflow(s) {
         if (age !== null) h.assert(age.length > 3, 'Expected the complete age with its unit');
         const before = Number(sql.value(`SELECT COUNT(*) FROM ${table} WHERE demographic_no=?`, [patient]));
         const [saved] = await Promise.all([
-          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname')),
+          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/SaveForm')),
           h.withExpectedDialogs(page, () => page.getByRole('button', {name:'Save', exact:true}).first().click()),
         ]);
         h.assert(saved.status() === 302, `Form save returned ${saved.status()}`);

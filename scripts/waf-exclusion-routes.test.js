@@ -964,7 +964,7 @@ const ADDRESSES_READ_BY_HAND = new Map([
   ['demographic/demographicsearch2apptresults.jsp', ['"<carlos:encode value=\'<%= originalpage %>\' context="javaScript"/>"']],
   // checkForm gets the address from the button: the seven operations of RequestConsultation, which one rule (1099) names together.
   ['encounter/oscarConsultationRequest/ConsultationFormRequest.jsp', ['address']],
-  ['form/formlabreq07.jsp', ['"${formAction}"']], // <c:url value="form/formname">
+  ['form/formlabreq07.jsp', ['"${formAction}"']], // <c:url value="form/SaveFormAndPrint">
   // acknowledgeForm_<segment>: comment (rule 1120) and label (1160).
   ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],
   ['lab/CA/ALL/labDisplayAjax.jsp', ['"<%=request.getContextPath()%>/lab/CA/ALL/PrintPDF"']],
@@ -1017,6 +1017,7 @@ function postedForms(source) {
       unread.push({ index: found.index + found[0].length - found[3].length, length: found[3].length });
     }
   }
+  const scriptFormClass = /^\s*String\s+formClass\s*=\s*"([^"]+)"/m.exec(source)?.[1] ?? null;
   const forms = tags.filter(({ own }) => own.find(({ name }) => name === 'method')?.value.toLowerCase() === 'post').map(({ own, rest, names }) => {
     const targets = new Map();
     for (const { value, index } of [...own.filter(({ name }) => name === 'action'), ...rest.filter(({ name }) => name === 'formaction'),
@@ -1024,20 +1025,27 @@ function postedForms(source) {
       const address = /^\/[A-Za-z][\w./]*/.exec(value)?.[0];
       if (address && !targets.has(address)) targets.set(address, line(index));
     }
-    return { targets, fields: new Set(rest.filter(({ name }) => name === 'name').map(({ value }) => value)) };
+    const formClassAttr = /<input\b[^>]*\bname\s*=\s*["']form_class["'][^>]*\bvalue\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(text);
+    const literalFormClass = (formClassAttr?.[1] ?? formClassAttr?.[2] ?? '').trim();
+    const formClass = literalFormClass || scriptFormClass;
+    return { targets, fields: new Set(rest.filter(({ name }) => name === 'name').map(({ value }) => value)), formClass };
   });
   return { forms, unread: unread.map(({ index, length }) => ({ line: line(index), value: source.slice(index, index + length).trim() })) };
 }
 
-/** Address -> field -> the groups of rules that do not read the field there when it is sent by POST. */
+/** Address -> field -> [{ formClass, groups }] for groups of rules that do not read the field there on POST. */
 function exemptFieldsByAddress(policies) {
   const fields = new Map();
   for (const rule of policies.flatMap((policy) => [...policy.values()])) {
     if (rule.shape !== 'exact' || !rule.args.size || (rule.hasMethodLink && !rule.methods.has('POST'))) continue;
+    const formClass = rule.formClass ?? null;
     for (const { text } of expandRoutePattern(rule.route)) {
       if (!fields.has(`/${text}`)) fields.set(`/${text}`, new Map());
       const here = fields.get(`/${text}`);
-      for (const [name, groups] of rule.removals) here.set(name, new Set([...(here.get(name) ?? []), ...groups]));
+      for (const [name, groups] of rule.removals) {
+        if (!here.has(name)) here.set(name, []);
+        here.get(name).push({ formClass, groups });
+      }
     }
   }
   return fields;
@@ -1049,13 +1057,20 @@ function exemptFieldsByAddress(policies) {
  */
 function unevenButtons(file, source, exempt) {
   const { forms, unread } = postedForms(source);
-  const groups = (address, name) => [...(exempt.get(address)?.get(name) ?? [])];
+  const groups = (address, name, formClass) => {
+    const entry = exempt.get(address)?.get(name);
+    if (!entry) return [];
+    if (entry instanceof Set) return [...entry];
+    return entry
+      .filter((item) => item.formClass === null || formClass === null || item.formClass === formClass)
+      .flatMap((item) => [...item.groups]);
+  };
   const uneven = forms.flatMap((form) => [...form.targets].flatMap(([address, line]) => [...form.fields].flatMap((name) => {
-    const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name)));
-    groups(address, name).forEach((group) => missing.delete(group));
+    const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name, form.formClass)));
+    groups(address, name, form.formClass).forEach((group) => missing.delete(group));
     return missing.size ? [`${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}`] : [];
   })));
-  const exempted = forms.some(({ targets, fields }) => [...targets.keys()].some((address) => [...fields].some((name) => groups(address, name).length)));
+  const exempted = forms.some(({ targets, fields, formClass }) => [...targets.keys()].some((address) => [...fields].some((name) => groups(address, name, formClass).length)));
   const known = ADDRESSES_READ_BY_HAND.get(file.replaceAll(path.sep, '/')) ?? [];
   return [...uneven, ...unread.filter(({ value }) => exempted && !known.includes(value))
     .map(({ line, value }) => `${file}:${line}: a script sets an address that this check cannot read, or not for which form: ${value}`)];
@@ -1319,7 +1334,7 @@ test('shouldKeepNativeFormEndpointsOutOfTheAuditLog_forEveryRoute', () => {
     assert.equal(pattern.test(`/other/${route}`), false);
     assert.equal(pattern.test(`${CONTEXT}${route.toUpperCase()}`), false);
   }
-  for (const other of ['form/nativeAsset', 'form/nativeHandlers', 'form/formname']) {
+  for (const other of ['form/nativeAsset', 'form/nativeHandlers', 'form/SaveForm']) {
     assert.equal(pattern.test(`${CONTEXT}${other}`), false, `${other} is not covered by rule 1410`);
   }
 });

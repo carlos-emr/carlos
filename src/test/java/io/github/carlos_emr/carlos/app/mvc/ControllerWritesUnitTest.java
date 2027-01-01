@@ -126,7 +126,17 @@ class ControllerWritesUnitTest {
                     List.of("admin.service.PrivilegeChangeNotificationService.privilegesChanged",
                             "admin.service.PrivilegeChangeNotificationService.providerChanged")),
             Map.entry("Each ticked tickler is updated in its own transaction, so one failure leaves the others updated and reports how many failed",
-                    List.of("tickler.service.TicklerStatusService.setStatus")));
+                    List.of("tickler.service.TicklerStatusService.setStatus")),
+            Map.entry("Measurements commit before the best-effort chart note so a note failure never discards recorded readings",
+                    List.of("encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionService.submit")),
+            Map.entry("The flowsheet toggle or upload commits before reloading definitions and compiling rules outside the transaction",
+                    List.of("encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.disableFlowsheet",
+                            "encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.enableFlowsheet",
+                            "encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.saveUpload")),
+            Map.entry("Batch measurement import retries each flowsheet in its own transaction when a combined batch fails, so one bad definition cannot discard healthy flowsheets",
+                    List.of("encounter.oscarMeasurements.service.MeasurementTypeImportService.importMeasurementsIsolatingFailures")),
+            Map.entry("Chart flowsheet lookup cascades patient, provider, then clinic scope and imports the winning definition in its own transaction so a failing override falls through to the next scope",
+                    List.of("encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.getFlowSheet")));
 
     private static CompiledClasses classes;
     private static WriteBoundaries examples;

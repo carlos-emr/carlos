@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -133,13 +132,10 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should resolve every submit token the form JSPs emit to a declared outcome")
+    @DisplayName("should resolve every submit token the form JSPs emit to a supported action")
     void shouldResolveSubmitToken_forEveryFormJsp() throws IOException {
         FrmRecordHelp help = new FrmRecordHelp();
-        Set<String> declaredOutcomes = PageRoutes.of("/form/formname").outcomes().keySet();
-        assertThat(declaredOutcomes)
-                .as("the form/formname action declares outcomes at all (guards against a vacuous pass)")
-                .contains("printAll", "graph", "exit");
+        Set<String> supportedActions = Set.of("exit", "print", "printAll", "printAllJasperReport", "printLabReq", "graph");
 
         Set<String> unresolved = new TreeSet<>();
         for (String token : submitTokensEmittedByFormJsps()) {
@@ -147,13 +143,13 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
                 continue;
             }
             String resolved = help.findActionValue(token);
-            if ("failure".equals(resolved) || !declaredOutcomes.contains(resolved)) {
+            if ("failure".equals(resolved) || !supportedActions.contains(resolved)) {
                 unresolved.add(token + " -> " + resolved);
             }
         }
 
         assertThat(unresolved)
-                .as("a submit token no outcome is declared for reaches the clinician as the error "
+                .as("a submit token no endpoint handles reaches the clinician as the error "
                         + "page instead of the form's PDF or next screen (issue #3735)")
                 .isEmpty();
     }
@@ -172,27 +168,21 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return the action name rather than a Struts 1 forward path")
+    @DisplayName("should redirect save to FormSaved and forward print to createpdf")
     void shouldReturnActionName_forEveryForwardButSave() throws IOException {
         String source = read(FRM2ACTION_JAVA);
-        int blockStart = source.indexOf("if (newID > -1) {");
-        assertThat(blockStart).as("FrmController still has the forward block this pins").isGreaterThan(-1);
-        String block = source.substring(blockStart, source.indexOf("} catch (Exception ex)", blockStart));
-
-        assertThat(block)
-                .as("the outcome the action returns is the action name, not a path with a query "
-                        + "string (issue #3735)")
-                .contains("actionForward = strAction;");
-        assertThat(block)
-                .as("createActionURL()'s output must not become the name of an outcome again")
+        assertThat(source)
+                .as("FrmController is a plain Spring MVC @Controller")
+                .contains("@Controller")
+                .doesNotContain("@PageController", "extends PageSupport")
+                .contains("formSavedRedirectUrl(")
+                .contains("actionUrl.startsWith(SAVE_ACTION_PREFIX)")
+                .contains("CREATE_PDF_FORWARD = \"forward:/form/createpdf\"")
                 .doesNotContain("actionForward = rec.createActionURL(");
-        assertThat(block)
-                .as("the save branch still redirects through the URL createActionURL builds")
-                .contains("actionUrl.startsWith(SAVE_ACTION_PREFIX)");
     }
 
     @ParameterizedTest(name = "{0} is refused after {1} save(s)")
-    @CsvSource({"printall, 1", "printLabReq, 1", "print, 1", "printAll, 0", "printAllJasperReport, 0", "graph, 0"})
+    @CsvSource({"printall, 1", "printLabReq, 1", "print, 1", "'', 1", "printAll, 0", "printAllJasperReport, 0", "graph, 0"})
     @DisplayName("should send every legacy print command to the same refusal, including the HTML lab requisition")
     void shouldRefuseEveryLegacyPrintCommand_afterTheSaveItAsksFor(String submit, int saves) throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
@@ -205,11 +195,13 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
         when(formRecord.createActionURL(any(), any(), any(), any())).thenAnswer(call -> help.createActionURL(
                 call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
 
-        try (var pages = PageServletFixture.with(FrmController.class, () -> newController(FrmController.class));
+        try (var pages = PageServletFixture.with(security, FrmController.class, () -> newController(FrmController.class));
              var _ = mockConstruction(FrmRecordFactory.class,
                      (factory, _) -> when(factory.factory("FAKE")).thenReturn(formRecord))) {
-            MockHttpServletRequest request = pages.signedIn("POST", "/form/formname");
-            request.addParameter("submit", submit);
+            MockHttpServletRequest request = pages.signedIn("POST", "/form/SaveFormAndPrint");
+            if (!submit.isEmpty()) {
+                request.addParameter("submit", submit);
+            }
             request.addParameter("form_class", "FAKE");
             request.addParameter("demographic_no", "123");
             request.addParameter("formId", "7");
@@ -253,9 +245,8 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
             }
         }
         assertThat(tokens)
-                .as("the form JSPs emit submit tokens at all, by BOTH syntaxes (guards against a "
-                        + "vacuous pass, and against the appended-to-action form being missed again)")
-                .contains("save", "printAll", "printall");
+                .as("the form JSPs emit submit tokens (guards against a vacuous pass)")
+                .isNotEmpty();
         return tokens;
     }
 

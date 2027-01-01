@@ -32,15 +32,16 @@ const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
 
 const TIMEOUT = 30000;
 const BC_FORM_VALUE = '../formBPMH.do?demographic_no=';
-const isBpmh = method => r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isBpmh = action => r => r.request().method() === 'POST'
+  && h.pathOnly(r.url()).endsWith(action === 'save' ? '/formBPMHSave' : action === 'review' ? '/formBPMHReview' : '/formBPMHPrint');
 
 /** Capture the answer to the native Print POST. */
 async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
   h.assert(Number.isFinite(timeout) && timeout > 0, 'Print timeout must be positive');
-  const endpoint = new URL(page.url());
+  const formUrl = new URL(page.url());
+  h.assert(formUrl.pathname.endsWith('/formBPMH'), 'Print must start on the native BPMH form');
+  const endpoint = new URL(formUrl.pathname.replace(/\/formBPMH$/, '/formBPMHPrint'), formUrl.origin);
   endpoint.search = ''; endpoint.hash = '';
-  h.assert(endpoint.pathname.endsWith('/formBPMH'), 'Print must start on the native BPMH form');
   const matches = url => url.origin === endpoint.origin && url.pathname === endpoint.pathname;
   let resolve, reject, timer, calls = 0;
   const operations = [];
@@ -55,9 +56,10 @@ async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
         const fields = new URLSearchParams(request.postData() || '');
         h.assert(request.url() === endpoint.href && request.method() === 'POST'
           && request.isNavigationRequest() && request.frame() === page.mainFrame(), 'Print did not submit the native BPMH form');
-        for (const [key, value] of [['method', 'print'], ['form.demographicNo', patient], ['form.formId', saved]]) {
+        for (const [key, value] of [['form.demographicNo', patient], ['form.formId', saved]]) {
           h.assert(fields.getAll(key).length === 1 && fields.get(key) === value, `Print submitted a different ${key}`);
         }
+        h.assert(!fields.has('method'), 'Print submitted a retired method selector');
         // Fetch once, with the browser's original request. Never replay a failed print or follow a login redirect.
         response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout });
         answer = { status: response.status(), headers: response.headers(), body: await response.body() };
@@ -85,7 +87,7 @@ async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
   let result, failure;
   try {
     const [, answer] = await Promise.all([
-      page.locator('button[name="method"][value="print"]').click({ timeout }), captured,
+      page.locator('button[formaction$="/formBPMHPrint"]').click({ timeout }), captured,
     ]);
     result = answer;
   } catch (error) {
@@ -212,7 +214,7 @@ async function workflow(s) {
     h.assert(await form.locator('input[name="bpmhMedicationId"]').count() === 18, 'The form lost a medication');
     h.assert(await form.locator(`input[name="bpmhMedicationId"][value="${drug}"]`).count() === 1, 'The form does not carry the drug');
     h.assert(await form.locator('input[name="form.demographicNo"]').inputValue() === patient, 'The form does not carry the patient');
-    h.assert(await form.locator('button[name="method"][value="save"]').count() === 1, 'The form offers no Save');
+    h.assert(await form.locator('button[formaction$="/formBPMHSave"]').count() === 1, 'The form offers no Save');
     await h.screenshot(form, s.config.screenshotDir, 'bpmh-new');
   });
 
@@ -223,7 +225,7 @@ async function workflow(s) {
     await form.locator('#confirm').check();
     const [response] = await Promise.all([
       form.waitForResponse(isBpmh('save'), { timeout: TIMEOUT }),
-      form.locator('button[name="method"][value="save"]').click(),
+      form.locator('button[formaction$="/formBPMHSave"]').click(),
     ]);
     h.assert(response.status() === 302, `Save answered HTTP ${response.status()}, not a redirect`);
     await form.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -240,7 +242,7 @@ async function workflow(s) {
       `Save left the browser on ${h.pathOnly(form.url())}${url.search}, not the saved form`);
     const text = await form.locator('body').innerText();
     h.assert(text.includes(note) && text.includes(instruction), 'The saved form does not show the note and the instruction');
-    h.assert(await form.locator('button[name="method"][value="save"]').count() === 0, 'The saved form still offers Save');
+    h.assert(await form.locator('button[formaction$="/formBPMHSave"]').count() === 0, 'The saved form still offers Save');
     await h.screenshot(form, s.config.screenshotDir, 'bpmh-saved');
     await form.close();
   });
@@ -273,10 +275,10 @@ async function workflow(s) {
     h.assert(sourceRows() === originalRows, 'Opening, saving or printing BPMH changed a source medication');
     const probe = `${marker} saved by GET`;
     for (const method of ['GET', 'HEAD']) {
-      const response = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, '/formBPMH')
-        + `?method=save&form.demographicNo=${patient}&form.formId=0&form.note=${encodeURIComponent(probe)}`,
+      const response = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, '/formBPMHSave')
+        + `?form.demographicNo=${patient}&form.formId=0&form.note=${encodeURIComponent(probe)}`,
       { method, maxRedirects: 0, failOnStatusCode: false });
-      await h.assertRefused(s, { label: `${method} formBPMH method=save`, table: 'formBPMH',
+      await h.assertRefused(s, { label: `${method} formBPMHSave`, table: 'formBPMH',
         where: `demographic_no=${patient} AND note=${q(probe)}`, before: '0', response });
     }
     // A GET carrying print is not probed here: method contract pending.
@@ -302,7 +304,7 @@ async function workflow(s) {
       h.assert(written === 'Unavailable', 'Missing directions must be shown as unavailable');
       const reportedUse = how.getByRole('textbox', { name: 'Patient-reported use' });
       h.assert(await reportedUse.isVisible() && await reportedUse.inputValue() === '', 'Missing directions acquired reported use');
-      h.assert(await page.locator('button[name="method"][value="save"]').isEnabled(), 'Missing directions alone blocked saving the review');
+      h.assert(await page.locator('button[formaction$="/formBPMHSave"]').isEnabled(), 'Missing directions alone blocked saving the review');
       h.assert(sourceRows() === before, 'Reading a missing dose changed the source row');
     } finally { await page.close(); }
   });

@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
@@ -89,9 +90,10 @@ public final class LegacyFormRefusal {
         if (request == null || !"POST".equals(request.getMethod())) {
             return false;
         }
-        return switch (request.getParameter("submit")) {
-            case "save", "exit", "autosaveAjax" -> true;
-            case null, default -> false;
+        return switch (ContainerRequestPath.of(request)) {
+            case "/form/SaveForm", "/form/SaveFormAndClose", "/form/AutosaveForm",
+                    "/form/SubmitForm", "/form/SubmitFormAndExit" -> true;
+            default -> false;
         };
     }
 }

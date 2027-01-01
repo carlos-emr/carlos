@@ -133,9 +133,7 @@
             temp = "";
 
             function onSave() {
-                if (temp != "") {
-                    document.forms[0].action = temp;
-                }
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
                 document.forms[0].target = "_self";
                 document.forms[0].submit.value = "save";
                 var ret = checkAllDates();
@@ -143,9 +141,7 @@
             }
 
             function onSaveExit() {
-                if (temp != "") {
-                    document.forms[0].action = temp;
-                }
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 document.forms[0].target = "_self";
                 document.forms[0].submit.value = "exit";
                 var ret = checkAllDates();
@@ -527,7 +523,7 @@
             Older CHF forms could overwrite sex to F when calculating eGFR. Saved eGFR values are shown unchanged; confirm the patient's sex before recalculating or saving.
         </div>
     <% } %>
-    <form action="${pageContext.request.contextPath}/form/formname" method="post"
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
           data-chart-sex="<%= SafeEncode.forHtmlAttribute(chfChartSex) %>">
 
 

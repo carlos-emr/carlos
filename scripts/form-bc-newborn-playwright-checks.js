@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC-NewBorn 2008 browser check (BC installs only): the British Columbia Newborn Record 2008, three pages
- * (formBCNewBorn2008pg1-3, FrmBCNewBorn2008Record), saved through form/formname. Print
+ * (formBCNewBorn2008pg1-3, FrmBCNewBorn2008Record), saved through form/SaveForm. Print
  * asks form/createpdf.
  *
  * The BC seed puts the form on the encounter's form list (encounterForm.hidden=2; hidden is the display order,

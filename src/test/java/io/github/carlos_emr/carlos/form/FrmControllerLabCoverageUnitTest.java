@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,7 +44,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
     })
     void shouldRefuseBeforePrintingOrSaving_whenTwoCoverageOptionsAreSubmitted(
             String edition, String test, String submit) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/form/formname");
+        var request = new MockHttpServletRequest("POST", pathFor(submit));
         request.setParameter("form_class", edition);
         request.setParameter("demographic_no", "1");
         request.setParameter("formId", "7");
@@ -64,7 +63,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory(edition)).thenReturn(formRecord))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(dispatch(newController(FrmController.class), submit, request, response)).isNull();
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);
@@ -75,12 +74,11 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAllowSave_whenConflictingCoverageIsResolvedToSingleOption() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/form/formname");
+        var request = new MockHttpServletRequest("POST", "/form/SaveFormAndClose");
         request.setParameter("form_class", "LabReq10");
         request.setParameter("form_link", "formlabreq10.jsp");
         request.setParameter("demographic_no", "1");
         request.setParameter("formId", "7");
-        request.setParameter("submit", "exit");
         request.setParameter("aci", "FAKE updated note");
         request.setParameter("psa_insured", "on");
         var response = new MockHttpServletResponse();
@@ -92,13 +90,12 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
         when(formRecord.saveFormRecord(eq(actor), any(Properties.class))).thenReturn(8);
-        when(formRecord.findActionValue("exit")).thenReturn("exit");
-        when(formRecord.createActionURL("exit", "exit", "1", "8")).thenReturn("exit");
         try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("exit");
+            assertThat(newController(FrmController.class).saveFormAndClose(request, response))
+                    .isEqualTo("encounter/close");
             assertThat(factory.constructed()).hasSize(1);
         }
         verify(formRecord).saveFormRecord(eq(actor), any(Properties.class));
@@ -107,11 +104,10 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeep422Status_whenSendErrorThrowsIOException() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/form/formname");
+        var request = new MockHttpServletRequest("POST", "/form/SaveForm");
         request.setParameter("form_class", "LabReq07");
         request.setParameter("demographic_no", "1");
         request.setParameter("formId", "7");
-        request.setParameter("submit", "save");
         request.setParameter("psa_insured", "on");
         request.setParameter("psa_uninsured", "on");
         var response = org.mockito.Mockito.spy(new MockHttpServletResponse());
@@ -127,14 +123,14 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).saveForm(request, response)).isNull();
             assertThat(factory.constructed()).hasSize(1);
         }
         assertThat(response.getStatus()).isEqualTo(422);
     }
 
     @Test
-    void shouldLogUnsavedAndHandleSaveFormLetter_forNonRetiredForms() throws Exception {
+    void shouldReturnFailureWithoutSuccess_whenSaveReturnsZero() throws Exception {
         var actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         var security = createAndRegisterMock(SecurityInfoManager.class);
@@ -143,41 +139,29 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var formRecord = mock(FrmRecord.class);
         when(formRecord.saveFormRecord(eq(actor), any(Properties.class))).thenReturn(0);
-        when(formRecord.findActionValue("exit")).thenReturn("exit");
-        when(formRecord.createActionURL("exit", "exit", "1", "0")).thenReturn("exit");
 
-        var zeroSaveReq = new MockHttpServletRequest("POST", "/form/formname");
+        var zeroSaveReq = new MockHttpServletRequest("POST", "/form/SaveFormAndClose");
         zeroSaveReq.setParameter("form_class", "LabReq10");
         zeroSaveReq.setParameter("demographic_no", "1");
         zeroSaveReq.setParameter("formId", "7");
-        zeroSaveReq.setParameter("submit", "exit");
-        var letterReq = new MockHttpServletRequest("POST", "/form/formname");
-        letterReq.setParameter("form_class", "LabReq10");
-        letterReq.setParameter("demographic_no", "1");
-        letterReq.setParameter("formId", "7");
-        letterReq.setParameter("submit", "saveFormLetter");
 
         try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(zeroSaveReq)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute(zeroSaveReq, new MockHttpServletResponse())).isEqualTo("failure");
+            assertThat(newController(FrmController.class).saveFormAndClose(zeroSaveReq, new MockHttpServletResponse()))
+                    .isEqualTo("error/errorpage");
             assertThat(zeroSaveReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
-
-            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(letterReq)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute(letterReq, new MockHttpServletResponse())).isEqualTo("failure");
-            assertThat(letterReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
-            assertThat(factory.constructed()).hasSize(2);
+            assertThat(factory.constructed()).hasSize(1);
         }
     }
 
     @Test
     void shouldRefuseMergedDbAndPostCoverageConflict_whenCLastVisitedTriggersMerge() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/form/formname");
+        var request = new MockHttpServletRequest("POST", "/form/SaveForm");
         request.setParameter("form_class", "LabReq07");
         request.setParameter("demographic_no", "1");
         request.setParameter("formId", "7");
-        request.setParameter("submit", "save");
         request.setParameter("c_lastVisited", "pg9");
         request.setParameter("psa_uninsured", "on");
         var response = new MockHttpServletResponse();
@@ -194,7 +178,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).saveForm(request, response)).isNull();
             assertThat(factory.constructed()).hasSize(1);
         }
         verify(formRecord, org.mockito.Mockito.never()).saveFormRecord(any(), any(Properties.class));
@@ -204,7 +188,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseReadOnlyPrintAllAndUnreadableCoverageValue() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/form/formname");
+        var request = new MockHttpServletRequest("POST", "/form/SaveFormAndPrint");
         request.setParameter("form_class", "LabReq10");
         request.setParameter("demographic_no", "1");
         request.setParameter("formId", "7");
@@ -222,11 +206,32 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
              var factory = mockConstruction(FrmRecordFactory.class,
                      (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).saveFormAndPrint(request, response)).isNull();
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(response.getErrorMessage()).contains("Vitamin D", "before saving or printing");
+    }
+
+    private static String pathFor(String submit) {
+        return switch (submit) {
+            case "save" -> "/form/SaveForm";
+            case "exit" -> "/form/SaveFormAndClose";
+            case "autosaveAjax" -> "/form/AutosaveForm";
+            case "printall", "printAll" -> "/form/SaveFormAndPrint";
+            default -> throw new IllegalArgumentException(submit);
+        };
+    }
+
+    private static String dispatch(FrmController controller, String submit,
+                                   MockHttpServletRequest request, MockHttpServletResponse response) {
+        return switch (submit) {
+            case "save" -> controller.saveForm(request, response);
+            case "exit" -> controller.saveFormAndClose(request, response);
+            case "autosaveAjax" -> controller.autosaveForm(request, response);
+            case "printall", "printAll" -> controller.saveFormAndPrint(request, response);
+            default -> throw new IllegalArgumentException(submit);
+        };
     }
 }

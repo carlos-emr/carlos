@@ -22,7 +22,7 @@ function send(entries) {
   const context = vm.createContext({ document: { getElementById: () => form }, setInterval() {},
     FormData: FormFixture, URLSearchParams, XMLHttpRequest: function () { return request; } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/forms/forms-timed-autosave.js'), 'utf8'), context);
-  vm.runInContext("new FormsTimedAutosave('form', 10000, '/form/formname', () => true, '', '').sendRequest()", context);
+  vm.runInContext("new FormsTimedAutosave('form', 10000, '/form/AutosaveForm', () => true, '', '').sendRequest()", context);
   return request;
 }
 
@@ -31,7 +31,7 @@ test('large text-only records autosave with ordinary form encoding and preserve 
   entries.push(['csrf', 'FAKE+&=token'], ['notes', 'Łódź ≥ 5 kg\n≤ 38°C & <follow-up>'], ['choice', 'a'], ['choice', 'b']);
   const request = send(entries);
   assert.equal(request.method, 'POST');
-  assert.equal(request.url, '/form/formname');
+  assert.equal(request.url, '/form/AutosaveForm');
   assert.equal(request.headers['Content-Type'], 'application/x-www-form-urlencoded;charset=UTF-8');
   assert.equal(typeof request.body, 'string');
   const decoded = new URLSearchParams(request.body);
@@ -80,8 +80,8 @@ function autosaveSession({ staleAutosave, visible = true, reopen = false } = {})
   // advice uses the extension, even when it has no revision callback.
   vm.runInContext(revisionComponent, context);
   const saver = vm.runInContext(staleAutosave || reopen
-    ? "new RevisionedFormAutosave({formId: 'form', interval: 10000, endpoint: '/form/formname', validate: () => true, invalidMessage: '', status: 'status'})"
-    : "new FormsTimedAutosave('form', 10000, '/form/formname', () => true, '', 'status', true)", context);
+    ? "new RevisionedFormAutosave({formId: 'form', interval: 10000, endpoint: '/form/SaveForm', validate: () => true, invalidMessage: '', status: 'status'})"
+    : "new FormsTimedAutosave('form', 10000, '/form/AutosaveForm', () => true, '', 'status', true)", context);
   const edit = () => listeners.change(new Event('change'));
   const input = () => listeners.input(new Event('input'));
   const warns = () => {

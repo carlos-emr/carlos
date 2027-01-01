@@ -764,8 +764,8 @@ function rows(s, ctx) {
         await row.locator('[name="bpmhInstruction"]').fill(values.bpmhInstruction);
         await page.locator('#bpmhNote').fill(values['form.note']);
         const [answer] = await Promise.all([
-          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === pathOf('formBPMH')),
-          page.locator('button[name="method"][value="save"]').click(),
+          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === pathOf('formBPMHSave')),
+          page.locator('button[formaction$="/formBPMHSave"]').click(),
         ]);
         const location = answer.headers().location;
         if (answer.status() === 302 && location) {

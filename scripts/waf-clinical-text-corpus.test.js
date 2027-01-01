@@ -494,11 +494,11 @@ test('shouldKeepGrowthAndLegacyRxCommentNamesInspected_afterRxUsesItsOwnNamespac
   for (const name of ['formGrowth0_36.jsp', 'formGrowthChart.jsp']) {
     const source = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/form', name), 'utf8');
     assert.ok(source.includes('name="comment_<%=i%>"'), `${name}: the collision fixture still posts the shared name`);
-    assert.ok(source.includes('/form/formname" method="post"'), `${name}: check the actual form route`);
+    assert.ok(source.includes('/form/SaveForm" method="post"'), `${name}: check the actual form route`);
   }
   // This is a source contract, not a CRS evaluation. Include the generated
   // form policy so a new literal or regex exemption there cannot hide the gap.
-  for (const route of ['form/formname', 'rx/writeScriptSaveAllDrugs', 'unrelated/Route']) {
+  for (const route of ['form/SaveForm', 'rx/writeScriptSaveAllDrugs', 'unrelated/Route']) {
     for (const method of ['POST', 'GET']) {
       for (const id of ['0', '1', '9', '16', '288452']) {
         assert.deepEqual([...familiesUnhooked(route, `comment_${id}`, { rules, method })], [],

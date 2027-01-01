@@ -144,7 +144,7 @@
         var choiceFormat = new Array(6, 7, 8, 9, 12, 13);
         var allNumericField = new Array(14, 15);
         var allMatch = null;
-        var action = "/<%=project_home%>/form/formname";
+        var action = "/<%=project_home%>/form/SaveForm";
 
     </script>
 

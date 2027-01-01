@@ -63,7 +63,7 @@ for (const [contextPath, contextName] of Object.entries(CONTEXTS)) {
       assert.equal(confirms.length, 1, 'the save is confirmed once');
       assert.equal(form.submit.value, submit);
       assert.ok(SAME_WINDOW.has(form.target), `the form posts into window "${form.target}", not the one Save was pressed in`);
-      assert.equal(form.action, `${contextPath}/form/formname`);
+      assert.equal(form.action, `${contextPath}/form/${handler === 'onSaveExit' ? 'SaveFormAndClose' : 'SaveForm'}`);
     });
   }
 }

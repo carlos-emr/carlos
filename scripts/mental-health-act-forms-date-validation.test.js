@@ -27,7 +27,7 @@ function editor(number, values = {}, accept = true) {
   const alerts = [];
   const confirmations = [];
   const focused = [];
-  const form = { submit: { value: 'exit' }, action: '/carlos/form/formname' };
+  const form = { submit: { value: 'exit' }, action: '/carlos/form/SaveForm' };
   for (const name of FORMS[number]) {
     form[name] = { name, value: values[name] || '', focus() { focused.push(name); } };
   }

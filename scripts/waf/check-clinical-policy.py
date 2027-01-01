@@ -856,7 +856,7 @@ def body_smuggling_targets(repo):
         "CaseManagementEntryPrint": ("caseNote_note", ()),
         "CaseManagementEntryTicklerNoteSave": ("value", ()),
         "eform/addEForm": ("Letter", ()),
-        "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
+        "form/SaveForm": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/createpdf": ("comments", (("form_class", "Invoice"),)),
         "form/formmhassessmentprint": ("a_assComments", (("form_class", "MentalHealth"),)),
         "form/formmhoutcomeprint": ("o_outComments", (("form_class", "MentalHealth"),)),
@@ -917,7 +917,7 @@ def print_cases(variants, corpus):
     for route, form_class, field in PRINTED_FORMS:
         name = f"form-print-{route.rsplit('/', 1)[1]}-{form_class}"
         identity = (("form_class", form_class), ("submit", "print"))
-        cases.append(request_case(f"{name}-saved", 5400, "/carlos/form/formname", field, corpus, extra=identity))
+        cases.append(request_case(f"{name}-saved", 5400, "/carlos/form/SaveForm", field, corpus, extra=identity))
         for variant, value in variants:
             cases.append(request_case(f"{name}-{variant}", 5400, route, field, value, extra=identity))
         for label, target, argument, method, extra in (
@@ -952,7 +952,9 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases = []
     variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
     for route, fields in (
-        ("/carlos/formBPMH", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+        ("/carlos/formBPMHSave", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+        ("/carlos/formBPMHReview", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+        ("/carlos/formBPMHPrint", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
         ("/carlos/rx/addFavorite", ("favoriteName",)),
         ("/carlos/rx/saveFavorite", ("favoriteName",)),
         ("/carlos/carlosrx/addFavorite", ("favoriteName",)),
@@ -974,7 +976,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("remaining-supply", "2 bottles of 100 mL; supply balance from original pack"),
     ):
         cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/saveFavorite", "quantity", quantity))
-    form_save = "/carlos/form/formname"
+    form_save = "/carlos/form/SaveForm"
     identity = (("form_class", "DischargeSummary"),)
     cases.append(request_case("form-prose", 5400, form_save, "admissionNotes", corpus, extra=identity))
     for label, route, field, method, extra in (
@@ -1067,9 +1069,9 @@ def build_cases(phrases, corpus, repo=ROOT):
     # Both growth JSPs POST to form/formname with their form_class/form_link
     # selectors; testing the page URL would miss a global numeric-name bypass.
     legacy_comments = [
-        ("growth-0-36-comment", "/carlos/form/formname", "comment_1",
+        ("growth-0-36-comment", "/carlos/form/SaveForm", "comment_1",
          (("form_class", "Growth0_36"), ("form_link", "formGrowth0_36.jsp"), ("submit", "save"))),
-        ("growth-chart-comment", "/carlos/form/formname", "comment_1",
+        ("growth-chart-comment", "/carlos/form/SaveForm", "comment_1",
          (("form_class", "GrowthChart"), ("form_link", "formGrowthChart.jsp"), ("submit", "save"))),
         ("rx-legacy-comment", RX, "comment_522730", ()),
     ]
@@ -2601,7 +2603,7 @@ class MechanicsTests(unittest.TestCase):
         sections = re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)
         common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
         routes = [
-            ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
+            ("1146", "/carlos/(?:formBPMHSave|formBPMHReview|formBPMHPrint)", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
             ("1147", "/carlos/(?:rx/addFavorite|carlosrx/addFavorite)", {"favoriteName"}),
             ("1112", "/carlos/(?:rx/saveFavorite|carlosrx/saveFavorite)", {"special", "customName", "favoriteName"}),
         ]

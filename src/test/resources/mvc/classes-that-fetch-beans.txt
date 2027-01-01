@@ -120,7 +120,6 @@ io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewC
 io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.tld.ConsultTag
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo
-io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler

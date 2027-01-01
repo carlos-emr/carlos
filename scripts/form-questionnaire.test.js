@@ -35,7 +35,7 @@ beforeEach(async () => {
     asked.push(dialog.message());
     await (answer(dialog.message()) ? dialog.accept() : dialog.dismiss());
   });
-  await page.route('**/*', (route) => route.fulfill({contentType: 'text/html', body: route.request().url().includes('/saved') ? 'saved' : PAGE}));
+  await page.route('**/*', (route) => route.fulfill({contentType: 'text/html', body: route.request().url().includes('/form/SaveForm') ? 'saved' : PAGE}));
   await page.addInitScript(() => { window.resizeTo = (...size) => { window.size = size; }; });
   await page.goto('http://127.0.0.1/form');
   for (const name of ['js/carlosPage.js', 'form/formScripts.js', 'js/form/questionnaire.js']) await page.addScriptTag({content: file(name)});
@@ -82,7 +82,7 @@ test('saving asks once and says what to do afterwards', async () => {
   assert.equal(page.url(), 'http://127.0.0.1/form');
   answer = () => true;
   await page.click('#save');
-  await page.waitForURL('**/saved?*');
+  await page.waitForURL('**/form/SaveForm?*');
   assert.match(page.url(), /[?&]submit=save&/);
   assert.deepEqual(asked, Array(2).fill('Are you sure you want to save this form?'));
 });
@@ -106,7 +106,7 @@ test('saving and leaving asks about each part, or on the last part only about th
   asked = [];
   await page.check('[name=Q3Y]');
   await page.click('#saveExit');
-  await page.waitForURL('**/saved?*');
+  await page.waitForURL('**/form/SaveFormAndClose?*');
   assert.match(page.url(), /[?&]submit=exit&/);
   assert.deepEqual(asked, ['Are you sure you wish to save and close this window?']);
 });

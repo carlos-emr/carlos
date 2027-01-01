@@ -85,7 +85,7 @@
         <script type="text/javascript"
                 src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js" integrity="sha384-uKUxKad/g1pxGBGZNBDg4xZrNpozJgTottyqSYy+IWJxSXkIp8SxQMc4gB+9vKA9"></script>
         <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
         <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" type="text/javascript"></script>
 
@@ -160,12 +160,11 @@
     <body bgproperties="fixed">
     <div id="maincontent">
         <div id="content_bar" class="innertube">
-            <form action="${pageContext.request.contextPath}/form/BCAR2020" method="post">
+            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post">
                 <input type="hidden" id="demographicNo" name="demographicNo" value="<%=demoNo%>"/>
                 <input type="hidden" id="formId" name="formId" value="<%=formId%>"/>
                 <input type="hidden" name="provider_no" value=<carlos:encode value='<%= providerNo %>' context="htmlUnquotedAttribute"/>/>
                 <input type="hidden" id="user" name="provNo" value=<%=provNo%>/>
-                <input type="hidden" name="method" value="exit"/>
 
                 <input type="hidden" name="forwardTo" value="<%=pageNo%>"/>
                 <input type="hidden" name="pageNo" value="<%=pageNo%>"/>

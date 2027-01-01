@@ -180,6 +180,14 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig configuration = constructor.newInstance();
+        var importService = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(org.mockito.ArgumentMatchers.anyList(), any(Boolean.class)))
+                .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        configuration.setFlowsheetDao(settings);
+        configuration.setFlowSheetUserCreatedDao(mock(FlowSheetUserCreatedDao.class));
+        configuration.setMeasurementTypeImportService(importService);
+        configuration.setFlowsheetConfigPersistenceService(
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.FlowsheetConfigPersistenceService(settings, importService));
         configuration.setFlowSheets(List.of(Files.writeString(files.resolve("fakeprint.xml"), """
                 <flowsheet name="fakeprint" display_name="FAKE print sheet">
                   <indicator key="HIGH" colour="orange"/>

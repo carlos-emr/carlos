@@ -51,7 +51,7 @@ async function workflow(s){
     let response;
     await h.withExpectedDialogs(page,async()=>{
       [response]=await Promise.all([
-        s.context.waitForEvent('response',{predicate:r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/form/formname')}),
+        s.context.waitForEvent('response',{predicate:r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/form/SaveForm')}),
         page.getByRole('button',{name:'Save',exact:true}).first().click(),
       ]);
     });

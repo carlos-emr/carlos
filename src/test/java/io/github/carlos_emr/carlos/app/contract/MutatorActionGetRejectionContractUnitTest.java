@@ -559,18 +559,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // requires POST. Covered by CdsExportWebActionsUnitTest.
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController",
                     "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
-                    // Legacy encounter forms: every save must be POST; only
-                    // submit=graph/printAll/printAllJasperReport read
-                    // and permit GET. Focused GET/HEAD cases in FrmControllerMethodGuardUnitTest.
-                    "io.github.carlos_emr.carlos.form.FrmController",
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    // BPMH form: method=save and method=print store the form and must be POST;
-                    // opening it permits GET.
-                    // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
-                    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController",
                     // eForm preview: reading permits GET, while consuming renderApproval requires
                     // POST. Focused GET 405/Allow: POST test in AttachmentWindowUnitTest.
                     "io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController");
@@ -670,9 +662,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtensionController",
                     "io.github.carlos_emr.carlos.admin.web.LookupListController",
-                    // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
-                    // dispatcher registers here.
-                    "io.github.carlos_emr.carlos.form.FrmController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController",
                     "io.github.carlos_emr.carlos.admin.web.ApiClientController",
                     "io.github.carlos_emr.carlos.admin.web.ClinicNumberController",
@@ -687,9 +676,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // #2828.
                     "io.github.carlos_emr.carlos.eform.actions.ApprovedEFormPdfController",
                     "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
-                    // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; the BPMH form's
-                    // dispatcher registers here.
-                    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController",
                     // admin.web and commn.web are not in IN_SCOPE_PACKAGE_PREFIXES; these gate
                     // writes named by
                     // parameters other than `method` (#3394; conditional mutators).

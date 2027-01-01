@@ -100,7 +100,7 @@
         <title><fmt:message key="form.counseling.title"/></title>
     </head>
     <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0" onload="window.resizeTo(768,768)" bgcolor="#eeeeee">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= props.getProperty("demographic_no", "0") %>' context="htmlAttribute"/>"/>
         <div class="DoNotPrint">
@@ -236,7 +236,7 @@
         <script type="text/javascript">
             function reset() {
                 document.forms[0].target = "";
-                document.forms[0].action = "/<%=projectHome%>/form/formname";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             }
 
             function onSave() {
@@ -249,6 +249,7 @@
             function onSaveExit() {
                 document.forms[0].submit.value = "exit";
                 reset();
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 var ret = confirm("<fmt:message key='global.msgSaveExit'/>");
                 return ret;
             }
@@ -263,7 +264,7 @@
             function onPrintPDF() {
                 temp = document.forms[0].action;
                 document.forms[0].submit.value = "printall";
-                document.forms[0].action = "<%= request.getContextPath() %>/form/formname?__title=form+Counseling&__cfgfile=CounselingNotePrint&__template=CounselingNoteForm";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndPrint?__title=form+Counseling&__cfgfile=CounselingNotePrint&__template=CounselingNoteForm";
                 document.forms[0].target = "_blank";
                 return true;
             }

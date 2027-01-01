@@ -22,7 +22,8 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -62,8 +63,8 @@ import static org.mockito.Mockito.when;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Legacy encounter forms ({@code form/formname}, {@link FrmController}): every save comes as the form page's POST, and
- * only the read-only growth graph and print-all views open by GET.
+ * Legacy encounter forms ({@link FrmController}): every endpoint accepts only POST and
+ * delegates persistence to {@link LegacyFormRecordService}.
  *
  * @since 2026-10-20
  */
@@ -87,6 +88,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(true);
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
@@ -107,57 +109,65 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET,save", "HEAD,save", "GET,exit", "GET,print", "GET,autosaveAjax", "GET,saveFormLetter", "GET,''"})
+    @CsvSource({
+            "GET,/form/SaveForm", "HEAD,/form/SaveForm",
+            "GET,/form/SaveFormAndClose", "HEAD,/form/SaveFormAndClose",
+            "GET,/form/SaveFormAndPrint", "HEAD,/form/SaveFormAndPrint",
+            "GET,/form/AutosaveForm", "HEAD,/form/AutosaveForm"
+    })
     @DisplayName("should answer 405 and save nothing for a save sent other than by POST")
-    void shouldSaveNothing_whenASaveIsNotPosted(String method, String submit) throws Exception {
-        request.setMethod(method);
-        if (!submit.isEmpty()) request.setParameter("submit", submit);
+    void shouldSaveNothing_whenASaveIsNotPosted(String method, String path) throws Exception {
+        try (var pages = PageServletFixture.with(security, FrmController.class, () -> newController(FrmController.class))) {
+            MockHttpServletRequest nonPost = pages.signedIn(method, path);
+            nonPost.setParameter("form_class", "Rourke2017");
+            nonPost.setParameter("demographic_no", "1373");
+            nonPost.setParameter("formId", "0");
 
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            MockHttpServletResponse result = pages.send(nonPost);
 
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verify(record, never()).saveFormRecord(any(), any());
-        verify(record, never()).saveFormRecord(any(Properties.class));
-    }
-
-    @Test
-    @DisplayName("should answer 405 and save nothing for an update sent by GET")
-    void shouldSaveNothing_whenAnUpdateIsNotPosted() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("update", "true");
-
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        verify(record, never()).saveFormRecord(any(), any());
-        verify(record, never()).saveFormRecord(any(Properties.class));
-    }
-
-    @Test
-    @DisplayName("should deny a graph before reading the chart without form read permission")
-    void shouldDenyTheGraph_whenReadAccessMissing() {
-        request.setMethod("GET");
-        request.setParameter("submit", "graph");
-        var action = newController(FrmController.class);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
-        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
-        verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
+            assertThat(result.getStatus()).isEqualTo(405);
+            assertThat(result.getHeader("Allow")).isEqualTo("POST");
+            verify(record, never()).saveFormRecord(any(), any());
+            verify(record, never()).saveFormRecord(any(Properties.class));
+        }
     }
 
     @ParameterizedTest
-    @CsvSource({"GET,0", "GET,42", "HEAD,42"})
+    @ValueSource(strings = {"saveForm", "saveFormAndClose", "autosaveForm"})
+    @DisplayName("should deny every save-only handler without _form write permission")
+    void shouldDenyHandler_whenWriteAccessMissing(String handler) {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(false);
+        var controller = newController(FrmController.class);
+        assertThatThrownBy(() -> DeclaredRights.check(controller, handler, security, request))
+                .isInstanceOf(SecurityException.class);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull());
+        verifyNoInteractions(record);
+    }
+
+    @Test
+    @DisplayName("should deny saveFormAndPrint without _form read permission")
+    void shouldDenySaveFormAndPrint_whenReadAccessMissing() {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(false);
+        var controller = newController(FrmController.class);
+        assertThatThrownBy(() -> DeclaredRights.check(controller, "saveFormAndPrint", security, request))
+                .isInstanceOf(SecurityException.class);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
+        verifyNoInteractions(record);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "42"})
     @DisplayName("should authorize the graph request and forward to the refusal without reading growth history")
-    void shouldNotReadGrowthHistoryForRetiredGraphRequests(String method, String id) {
+    void shouldNotReadGrowthHistoryForRetiredGraphRequests(String id) {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
-        request.setMethod(method);
+        request.setMethod("POST");
         request.setParameter("submit", "graph");
         request.setParameter("formId", id);
 
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("graph");
+        assertThat(newController(FrmController.class).saveFormAndPrint(request, response))
+                .isEqualTo("forward:/form/createpdf");
         assertThat(request.getAttribute("saveSuccess")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
-        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"));
         verifyNoInteractions(record);
     }
@@ -168,7 +178,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "printall");
         request.setParameter("formId", "invalid");
 
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).saveFormAndPrint(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(record);
         logActionMock.verifyNoInteractions();
@@ -178,6 +188,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"unavailable", "unsent", "unexplained"})
     void shouldReportAStaleSaveAndPrintEvenWhenPackageAdviceIsUnavailable(String scenario) throws Exception {
         request.setMethod("POST");
+        request.setServletPath("/form/SaveFormAndPrint");
         request.setParameter("submit", "printall");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
                 .thenThrow(new StaleFormRevisionException());
@@ -189,7 +200,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new IllegalStateException("The advice of the package is unavailable"));
         }
 
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).saveFormAndPrint(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
@@ -198,40 +209,33 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldExplainInsteadOfSaving_whenTheFormThatTookThePageOverWasRemoved() throws Exception {
         request.setMethod("POST");
-        request.setParameter("submit", "save");
+        request.setServletPath("/form/SaveForm");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
                 .thenThrow(new StaleFormRevisionException());
         when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
 
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).saveForm(request, response)).isNull();
 
         assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
         verify(removedForms).explainUnsaved(request, response, "Rourke2017");
         logActionMock.verifyNoInteractions();
     }
 
-    @Test
-    void shouldRejectTheRetiredLetterCommand_withoutAuditingAnUpdate() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("submit", "saveFormLetter");
-
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("failure");
-
-        verifyNoInteractions(record);
-        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
-        logActionMock.verifyNoInteractions();
-    }
-
     @ParameterizedTest
-    @CsvSource({"save,-1", "save,0", "update,-1", "update,0", "autosaveAjax,-1", "autosaveAjax,0"})
+    @CsvSource({"save,-1", "save,0", "exit,-1", "exit,0", "print,-1", "print,0", "autosave,-1", "autosave,0"})
     void shouldNotAcknowledgeOrAuditASave_whenThereIsNoSavedId(String operation, int result) throws Exception {
         request.setMethod("POST");
-        request.setParameter("submit", operation.equals("update") ? "save" : operation);
-        if (operation.equals("update")) request.setParameter("update", "true");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(result);
+        var controller = newController(FrmController.class);
+        String outcome = switch (operation) {
+            case "save" -> controller.saveForm(request, response);
+            case "exit" -> controller.saveFormAndClose(request, response);
+            case "print" -> controller.saveFormAndPrint(request, response);
+            case "autosave" -> controller.autosaveForm(request, response);
+            default -> throw new IllegalArgumentException(operation);
+        };
 
-        assertThat(newController(FrmController.class).execute(request, response)).isEqualTo("failure");
-
+        assertThat(outcome).isEqualTo("error/errorpage");
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -244,18 +248,17 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @DisplayName("should save the form the page posts")
     void shouldSaveTheForm_whenPosted() throws Exception {
         request.setMethod("POST");
-        request.setParameter("submit", "save");
         request.setParameter("form_link", "formrourke2017p1.jsp");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(99);
         when(record.findActionValue("save")).thenReturn("save");
         when(record.createActionURL("save", "save", "1373", "99"))
                 .thenReturn("save?demographic_no=1373&formId=99");
 
-        assertThat(newController(FrmController.class).execute(request, response)).isNull();
+        assertThat(newController(FrmController.class).saveForm(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo(
-                "/form/forwardname?form_link=formrourke2017p1.jsp&demographic_no=1373&formId=99&saved=true");
+                "/form/FormSaved?form_link=formrourke2017p1.jsp&demographic_no=1373&formId=99");
         verify(record).saveFormRecord(any(LoggedInInfo.class), any(Properties.class));
     }
 }

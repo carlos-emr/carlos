@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item.Ruleset;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item.Ruleset.Rule;
@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 
 @Tag("unit")
@@ -170,11 +171,12 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
         saveWarning("A1C", "3 - 6", "FAKE review A1C");
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
-        try (var _ = mockConstruction(ImportMeasurementTypes.class);
-                var _ = mockConstruction(EctMeasurementTypeBeanHandler.class)) {
+        MeasurementTemplateFlowSheetConfig config = constructor.newInstance();
+        config.setMeasurementTypeImportService(mock(MeasurementTypeImportService.class));
+        try (var _ = mockConstruction(EctMeasurementTypeBeanHandler.class)) {
 
             // The loader removes exactly this text, because it reads a definition without a namespace only.
-            MeasurementFlowSheet loaded = constructor.newInstance().validateFlowsheet(
+            MeasurementFlowSheet loaded = config.validateFlowsheet(
                     flowsheet.getXmlContent().replace("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
 
             assertThat(loaded.getMeasurementList()).containsExactly("A1C", "BP");

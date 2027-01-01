@@ -18,7 +18,7 @@ const vm = require('node:vm');
 const WEBAPP = path.join(__dirname, '..', 'src', 'main', 'webapp');
 const SCRIPT = fs.readFileSync(path.join(WEBAPP, 'js', 'formBCAR2020Record.js'), 'utf8');
 const PAGE_1 = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'jsp', 'form', 'formBCAR2020pg1.jsp'), 'utf8');
-const ACTION = '/carlos/form/BCAR2020';
+const ACTION = '/carlos/form/BCAR2020Save';
 
 /** Loads the page script into a fresh context whose first form has the JSP's absolute action. */
 function load() {
@@ -44,8 +44,8 @@ test('shouldBuildEveryPageAddress_fromTheFormsOwnAction', () => {
 
 test('shouldPointSaveBackAtTheFormsOwnAction_afterAPrintChangedIt', () => {
   const { context, form } = load();
-  // The print dialog points the form at "?method=print"; Save's reset() must restore the plain action.
-  form.action = `${context.bcarFormAction()}?method=print`;
+  // The print dialog points the form at BCAR2020Print; Save's reset() must restore the save action.
+  form.action = context.bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020Print');
   context.reset();
   assert.equal(form.action, ACTION);
   assert.equal(form.target, '');
@@ -56,9 +56,8 @@ function pageChange(pageNo, changed) {
   const { context, form } = load();
   const calls = [];
   Object.assign(form, {
-    method: { value: 'exit' },
     forwardTo: { value: '1' },
-    submit() { calls.push(`submit ${form.method.value} ${form.forwardTo.value} ${form.action}`); },
+    submit() { calls.push(`submit ${form.forwardTo.value} ${form.action}`); },
   });
   context.$ = (target) => ({
     hasClass: (name) => name === 'dirty' && changed,
@@ -82,7 +81,7 @@ test('shouldSaveFirstThroughTheFormsOwnAction_andClearTheChangedMark_whenThePage
   const { calls, href } = pageChange('6', true);
   assert.equal(href, '');
   // The changed mark is cleared before the scripted submit, or the browser asks again whether to leave.
-  assert.deepEqual(calls, ['removeClass dirty (the form)', `submit save 6 ${ACTION}`]);
+  assert.deepEqual(calls, ['removeClass dirty (the form)', `submit 6 ${ACTION}`]);
 });
 
 test('shouldKeepThePrintDialogsChoices_outOfTheUnsavedChangesCheck', () => {

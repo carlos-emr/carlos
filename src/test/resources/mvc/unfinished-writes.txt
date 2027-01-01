@@ -27,16 +27,6 @@ no transaction: demographic.cdsimport.assembler.CdsImportViewModelAssembler.asse
 no transaction: demographic.cdsimport.service.CdsImportLedgerService.addDiagnostic CdsImportDiagnosticDao.persist
 no transaction: demographic.cdsimport.service.CdsImportService.controlActor ClinicFacilityFallback.getDefaultFacilityId
 no transaction: demographic.cdsimport.service.CdsUploadSubmissionService.auditSubmission OscarLogDao.persist
-no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.parseFlowsheet ImportMeasurementTypes.importMeasurements
-no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.saveUpload FlowsheetDao.persist
-no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.merge
-no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.persist
-no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.validateFlowsheet ImportMeasurementTypes.importMeasurements
-no transaction: form.FrmController.saveRecord FrmRecord.saveFormRecord
-no transaction: form.pageUtil.FrmFormController.appendMeasurements FrmRecordHelp.saveFormRecord
-no transaction: form.pageUtil.FrmFormController.write2MeasurementTable MeasurementDao.persist
-no transaction: form.pageUtil.SetupFormPageService.addMeasurements EctFindMeasurementTypeUtil.checkMeasurmentTypes
-no transaction: form.pharmaForms.formBPMH.web.BpmhFormRetrieveController.submitSnapshot BpmhForm2Handler.savePreparedHistory
 no transaction: integration.oneid.protocol.OneIdTokenValidator.validateTokenPair OneIdConsumedTokenJtiDao.tryRecordConsumed
 no transaction: integration.oneid.service.OneIdLinkProofService.check NativeLocalAuthBridge.verifyTotpWithReplayGuard
 no transaction: lab.pageUtil.FileLabsController.fileReport CommonLabResultData.fileLabs
@@ -62,7 +52,6 @@ no transaction: managers.SecurityManager.upgradeSavePasswordHash SecurityDao.upg
 no transaction: mds.pageUtil.ReportStatusUpdateController.addComment CommonLabResultData.commentOnReviewedReport
 no transaction: mds.pageUtil.ReportStatusUpdateController.updateStatus CommonLabResultData.updateReviewedReportStatus
 no transaction: prescript.pageUtil.RxPharmacyController.store PhoneColumnForm.save
-several transactions: admin.service.ManagedFlowsheetLoader.load
 several transactions: admin.service.ProviderRecordService.update
 several transactions: appointment.service.AppointmentSlotLockService.refresh
 several transactions: billings.ca.bc.service.BgClaimSettlementService.settleAll
@@ -76,17 +65,7 @@ several transactions: casemgmt.web.EncounterDraftService.ownedNoteLock
 several transactions: casemgmt.web.EncounterDraftService.storeFirstHistory
 several transactions: casemgmt.web.EncounterDraftService.takeLockOnFirstEdit
 several transactions: commn.service.FlowsheetCreationService.create
-several transactions: commn.service.FlowsheetCreationService.displayName
 several transactions: documentManager.upload.DocumentUploadService.storeUpload
-several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.disableFlowsheet
-several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.enableFlowsheet
-several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.getFlowSheet
-several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.getScopedFlowsheets
-several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.reloadFlowsheets
-several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.saveUpload
-several transactions: encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionService.submit
-several transactions: flowsheet.FlowsheetDefinitionService.copyOf
-several transactions: form.pageUtil.SetupFormPageService.show
 several transactions: integration.olis.web.OlisConsentDecisionService.record
 several transactions: integration.olis.web.OlisPatientSearchService.searchOverHl7
 several transactions: integration.olis.web.OlisPcoiSessionService.end

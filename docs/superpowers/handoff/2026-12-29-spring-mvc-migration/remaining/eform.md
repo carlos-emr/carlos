@@ -32,29 +32,25 @@ All five servlets in `eform/util/` are deleted from source and `web.xml` and rep
 
 Removed 4 rows from `classes-that-fetch-beans.txt` (`330 -> 326`). Verified: `248/248` eForm PDF tests (0 skipped). Remaining owner note: `.github/spotbugs/spotbugs-exclude.xml` lines 417, 422, 737.
 
-### 4. Form pages (not begun)
+### 4. Form pages (finished — Wave 2B)
 
-None of these addresses may lose a parameter without all its callers. Decided grouping, not tried:
+All 5 remaining non-login `@PageController` form controllers were converted to stateless plain `@Controller` classes with explicit endpoints, transactional persistence services, WAF rules (1099, 1146, and regenerated `REQUEST-901` 1200–1242 including `AutosaveForm`), and all 74 form JSP callers + scripts updated (`0` remaining `form/formname` references in `src/main/webapp/`):
 
-| class | today | wanted |
+| class | today | wanted (delivered) |
 |---|---|---|
-| `form/FrmController` | GET and POST `/form/formname`; `submit` chooses save, exit, autosave, print, graph | POST `/form/SaveForm`, `/form/SaveFormAndClose`, `/form/SaveFormAndPrint`; the buttons `printAll` post to `/form/createpdf`. 69 pages and `form/formScripts.js` use it. Autosave (`submit=autosaveAjax`, `quickSaveForm`) and its scripts in a commit of their own. For the branch `update=true` a search in `form/` finds no caller; look once more, then take it out |
-| `form/pageUtil/FrmFormController` | POST `/form/SubmitForm` | `/form/SubmitForm` (save) and `/form/SubmitFormAndExit` |
-| `form/FrmBCAR2020Controller` | GET and POST `/form/BCAR2020`, `method=save`, `saveAndExit`, `print` | `/form/BCAR2020` (page), `/form/BCAR2020Save`, `/form/BCAR2020SaveAndExit`, `/form/BCAR2020Print` |
-| `form/pageUtil/FormForwardNamedController` | `/form/forwardname`, with `saved=true` for the page after a save | `/form/forwardname` and `/form/FormSaved` |
-| `form/pharmaForms/formBPMH/web/BpmhFormRetrieveController` | `/formBPMH` with `method` | `/formBPMH` stays (GET, frozen, only `demographic_no`), `/formBPMHSave`, `/formBPMHReview`, `/formBPMHPrint` |
+| `form/FrmController` | retired `/form/formname`; dead `update=true` & `saveFormLetter` removed | POST `/form/SaveForm`, `/form/SaveFormAndClose`, `/form/SaveFormAndPrint` (`_form:r` annotation, enforcing `_form:w` on save), `/form/AutosaveForm`; transactional `LegacyFormRecordService`; literal `FAILURE_VIEW` returns; multi-page missing `formId` returns 400 |
+| `form/pageUtil/FrmFormController` | POST `/form/SubmitForm` | POST `/form/SubmitForm` and `/form/SubmitFormAndExit`; transactional `MeasurementFormSaveService` (`ISOLATION_READ_COMMITTED`) |
+| `form/FrmBCAR2020Controller` | retired `method=` dispatch | GET `/form/BCAR2020`, POST `/form/BCAR2020Save`, `/form/BCAR2020SaveAndExit`, `/form/BCAR2020Print` |
+| `form/pageUtil/FormForwardNamedController` | retired `saved=true` flag | GET `/form/forwardname` and GET `/form/FormSaved` |
+| `form/pharmaForms/formBPMH/web/BpmhFormRetrieveController` | stateless (removed mutable form field) | GET `/formBPMH` (`params = {"method!=save", "method!=print", "method!=review"}`), POST `/formBPMHSave`, `/formBPMHReview`, `/formBPMHPrint`; `BpmhSubmissionService` (`ISOLATION_SERIALIZABLE`) |
 
-- **Trap:** `NativeFormRouter.claim` and `FormViewRoutes.RESERVED_FORM_ACTIONS` must know every new writing address in the same commit. If not, a form is taken for a page of that name.
-- Firewall rules 1099, 1146, 1202 and those in REQUEST-901 name the old addresses and need the new ones.
-- Frozen (`tables/frozen.tsv`): `/form/forwardshortcutname`, `/form/SetupForm`, `/form/*`, `/formBPMH`.
-- Patient checks stay as they are. `FrmForm`, `FrmBCAR2020` and `BpmhFormRetrieve` ask `_form` and `_demographic` for the patient in the handler, `FrmController` asks `_form` in general and again for the patient, `FormForwardNamed` asks `_eChart` in general and `_form` for the patient.
-- Writes without one transaction (`src/test/resources/mvc/unfinished-writes.txt`, lines with `form.`): `FrmController.saveRecord`, `FrmFormController.appendMeasurements` and `write2MeasurementTable`, `SetupFormPageService.addMeasurements`, `BpmhFormRetrieveController.submitSnapshot`; several transactions: `SetupFormPageService.show`.
-- `BpmhFormRetrieveController` keeps the posted form in a field. A controller serves all requests with one object, so this has to go into a form class.
-
-Faults to repair with these pages, each with a test that fails first:
-- DEF-095: a missing field or an unreadable number answers 500 instead of 400 (`FrmFormController`, `FrmBCAR2020Controller.persistForm` and `print`).
-- DEF-096: growth charts: after a cancelled "Save", "Save and exit" saves and stays open (`form/formGrowth0_36.jsp:144-152`, `form/formGrowthChart.jsp:183-191`).
-- DEF-081: Print does nothing on pages with `formScripts.js`, because a field with the name `submit` hides the function of the form (`form/formScripts.js:31-42`).
+- `NativeFormRouter` and `LegacyFormRefusal.isLegacyEditorSave` updated; `form-revision-autosave.js` and `form-saved-revision.js` updated while keeping cleanroom-sealed `forms-timed-autosave.js` and `src/test/javascript/forms-timed-autosave-cleanroom.test.js` untouched.
+- `formBPMH.jsp` puts `Print` first (`formaction=".../formBPMHPrint"`); `formBPMHPrint` added to WAF rules 1099 and 1146. `scripts/waf-exclusion-routes.test.js` now scopes `REQUEST-901` exclusions by `form_class` when statically known.
+- Repaired in Wave 2B:
+  - DEF-089: dropped typed clinical value debug log in `FrmFormController` (security/PHI finding, no public issue filed).
+  - DEF-095: 400 on invalid/missing BC-AR 2020 numeric params and null-guarded VTForm props (`release/2026.08` issue [#8017](https://github.com/carlos-emr/carlos/issues/8017)).
+  - DEF-096: each button sets its own action/`submit` value on `formGrowth0_36.jsp`, `formGrowthChart.jsp`, and `formInvoice.jsp`, restoring `save` on cancelled confirm (`release/2026.08` issue [#8018](https://github.com/carlos-emr/carlos/issues/8018)).
+  - DEF-081: verified clean in Wave 2B (`formScripts.js` updated).
 
 ### 5. Small
 

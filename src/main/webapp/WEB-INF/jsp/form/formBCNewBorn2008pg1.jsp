@@ -126,7 +126,7 @@
 
         function reset() {
             document.forms[0].target = "";
-            document.forms[0].action = "/<%=project_home%>/form/formname";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
         }
 
         function onPrint() {
@@ -134,7 +134,7 @@
             // var ret = checkAllDates();
             var ret = true;
             if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?__title=British+Columbia+Newborn+Record+2008+Part+2&__cfgfile=bcNB2008PrintCfgPg1&__template=bcNewBorn2008pg1";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/createpdf?__title=British+Columbia+Newborn+Record+2008+Part+2&__cfgfile=bcNB2008PrintCfgPg1&__template=bcNewBorn2008pg1";
 
                 document.forms[0].target = "_blank";
             }
@@ -143,6 +143,7 @@
 
         function onSave() {
             document.forms[0].submit.value = "save";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             var ret = true;
             //var ret = checkAllDates();
             //if(ret==true) {
@@ -163,6 +164,7 @@
             }
             if (ret == true) {
                 reset();
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
             return ret;
@@ -439,7 +441,7 @@
     @oscar.formDB Field="c_lastVisited" Type="char(3)"
     --%>
 
-        <form action="${pageContext.request.contextPath}/form/formname" method="post">
+        <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
         <input type="hidden" name="c_lastVisited" value="pg1"/>
         <input type="hidden" name="demographic_no"

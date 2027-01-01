@@ -75,6 +75,7 @@
 
         function onSave() {
             document.forms[0].submit.value = "save";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             var ret = checkAllDates();
             if (ret == true) {
                 ret = confirm("<fmt:message key='encounter.formFemaleAnnual.msgWannaSave'/>");
@@ -84,6 +85,7 @@
 
         function onSaveExit() {
             document.forms[0].submit.value = "exit";
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
             var ret = checkAllDates();
             if (ret == true) {
                 ret = confirm("<fmt:message key='encounter.formFemaleAnnual.msgSaveExit'/>");
@@ -243,7 +245,7 @@
 
     <BODY bgproperties="fixed" onLoad="javascript:window.focus()"
           topmargin="0" leftmargin="0" rightmargin="0">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
 
         <input type="hidden" name="demographic_no"

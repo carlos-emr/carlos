@@ -6,7 +6,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Forms module menu ▸
  * Growth 0-36m (form/formGrowth0_36, ViewFormController) ▸ Save and Exit
- * (form/formname?submit=exit -> encounter/close.jsp).
+ * (form/SaveFormAndClose -> encounter/close.jsp).
  * The chart refreshes a module after a tracked popup closes. Previously form/*
  * forwarded without COOP, severing the opener, and menu items registered no
  * reloadWindows entry. The common response filter and Forms menu tracking must

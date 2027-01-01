@@ -125,7 +125,7 @@
 
             function onSave() {
                 document.forms[0].submit.value = "save";
-                document.forms[0].action = mainAction;
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
                 document.forms[0].target = mainTarget;
                 var ret = checkAllDates();
                 if (ret == true) {
@@ -138,7 +138,7 @@
                 // Set, not left to the hidden default: after Print the field holds "print".
                 document.forms[0].submit.value = "exit";
                 var ret = checkAllDates();
-                document.forms[0].action = mainAction;
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
                 document.forms[0].target = mainTarget;
                 if (ret == true) {
                     ret = confirm("Are you sure you wish to save this form and return to the encounter page?");
@@ -379,7 +379,7 @@
     </head>
     <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
           onload="getMainAction()">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post" onsubmit="return numvalidate()">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" onsubmit="return numvalidate()">
 
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>

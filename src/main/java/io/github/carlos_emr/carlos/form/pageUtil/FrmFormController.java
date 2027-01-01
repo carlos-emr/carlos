@@ -31,9 +31,7 @@ package io.github.carlos_emr.carlos.form.pageUtil;
 
 import java.io.IOException;
 import java.io.InputStream;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil;
 import java.sql.SQLException;
@@ -50,16 +48,12 @@ import org.apache.commons.validator.GenericValidator;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
-import io.github.carlos_emr.carlos.form.FrmRecordHelp;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBean;
@@ -73,18 +67,16 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  * Company: iConcept Technologes Inc.
  * Created on: October 31, 2004
  */
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-@PageController
-public class FrmFormController extends PageSupport {
+@Controller
+public class FrmFormController {
     private static final String VASCULAR_TRACKER = "VTForm";
     private static final String VT_REFERENCE = "See Vascular Tracker Template";
 
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
     /**
@@ -97,18 +89,23 @@ public class FrmFormController extends PageSupport {
      * Add the form description to encounterForm table of the database
      **/
 
-    private static final String DATE_FORMAT = "yyyy/MM/dd";
-    private final PlatformTransactionManager platformTransactionManager;
-    private final MeasurementDao measurementDao;
+    private final MeasurementFormSaveService measurementFormSaveService;
     private final SetupFormNameResolver names;
     private final SetupFormPageService setupForms;
 
+    /**
+     * Creates the controller with privilege checks, form resolution, setup redisplay, and transactional save services.
+     *
+     * @param securityInfoManager SecurityInfoManager manager checking {@code _form} and {@code _demographic} rights
+     * @param measurementFormSaveService MeasurementFormSaveService transactional persistence service for forms and measurements
+     * @param names SetupFormNameResolver resolver validating registered form names
+     * @param setupForms SetupFormPageService service loading stored records and redisplaying invalid submissions
+     */
     public FrmFormController(SecurityInfoManager securityInfoManager,
-            PlatformTransactionManager platformTransactionManager, MeasurementDao measurementDao,
+            MeasurementFormSaveService measurementFormSaveService,
             SetupFormNameResolver names, SetupFormPageService setupForms) {
         this.securityInfoManager = securityInfoManager;
-        this.platformTransactionManager = platformTransactionManager;
-        this.measurementDao = measurementDao;
+        this.measurementFormSaveService = measurementFormSaveService;
         this.names = names;
         this.setupForms = setupForms;
     }
@@ -156,12 +153,42 @@ public class FrmFormController extends PageSupport {
         return measurementTypes;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @PostMapping("/form/SubmitForm")
+    /**
+     * Saves an XML-defined measurement form without writing measurement rows and redirects to the saved form.
+     *
+     * @param request HttpServletRequest incoming form submission
+     * @param response HttpServletResponse outgoing redirect or error response
+     * @param messages PageMessages collector for validation error keys
+     * @throws ServletException when redisplaying an invalid form fails
+     * @throws IOException when writing the redirect or error response fails
+     */
+    @PostMapping(value = "/form/SubmitForm", params = "submit!=exit")
     @RequiresSignIn("checks _form and _demographic for the patient")
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "Case folding is limited to form flags; redirects use the fixed local SetupForm route, a registry-validated alphanumeric form name, and canonical numeric patient/form IDs")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public void submit(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
+        handleSubmit(request, response, messages, false);
+    }
+
+    /**
+     * Saves an XML-defined measurement form and appends its measurements in one transaction, then forwards to the exit page.
+     *
+     * @param request HttpServletRequest incoming form submission
+     * @param response HttpServletResponse outgoing forward or error response
+     * @param messages PageMessages collector for validation error keys
+     * @throws ServletException when forwarding to the exit or redisplay view fails
+     * @throws IOException when writing an error response fails
+     */
+    @PostMapping("/form/SubmitFormAndExit")
+    @RequiresSignIn("checks _form and _demographic for the patient")
+    public void submitAndExit(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+            throws ServletException, IOException {
+        handleSubmit(request, response, messages, true);
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Case folding is limited to internal measurement flags")
+    private void handleSubmit(HttpServletRequest request, HttpServletResponse response, PageMessages messages,
+            boolean saveAndExit) throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         final String demographicNo;
@@ -171,7 +198,7 @@ public class FrmFormController extends PageSupport {
             formId = SetupFormNameResolver.requireFormId(request);
         } catch (IllegalArgumentException invalidContext) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
-            return NONE;
+            return;
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", demographicNo)) {
             throw new SecurityException("missing required sec object (_form)");
@@ -184,27 +211,27 @@ public class FrmFormController extends PageSupport {
         logger.debug("current mem 1 " + currentMem());
 
         String formName = this.getValue(request, "formName");
-        logger.debug("formNme Top " + formName);
+        logger.debug("formNme Top {}", LogSafe.sanitize(formName));
 
         String trustedFormName = names.registeredName(formName).orElse(null);
         if (trustedFormName == null) {
-            logger.warn("Invalid form name attempted: {}", formName != null ? formName.replaceAll("[\\r\\n\\t]", "_") : "null");
+            logger.warn("Invalid form name attempted: {}", LogSafe.sanitize(formName));
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form name");
-            return NONE;
+            return;
         }
         final Properties currentRecord;
         try {
             currentRecord = setupForms.loadFormRecord(trustedFormName, formId, demographicNo);
         } catch (IllegalArgumentException foreignRecord) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
-            return NONE;
+            return;
         } catch (SQLException lookupFailure) {
+            logger.error("Unable to read form record{}", LogSafe.exceptionTrace(lookupFailure));
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to read form record");
-            return NONE;
+            return;
         }
 
-        String dateEntered = UtilDateUtilities.DateToString(new Date(), DATE_FORMAT);
-        // String visitCod = UtilDateUtilities.DateToString(new Date(),"yyyyMMdd");
+        String dateEntered = UtilDateUtilities.DateToString(new Date(), MeasurementFormSaveService.DATE_FORMAT);
         String today = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
 
         logger.debug("current mem 2 " + currentMem());
@@ -219,10 +246,10 @@ public class FrmFormController extends PageSupport {
         try {
             measurementTypes = loadMeasurementTypes(request, trustedFormName);
         } catch (IOException | IllegalStateException invalidDefinition) {
-            logger.error("Measurement form definition could not be loaded ({})", invalidDefinition.getClass().getSimpleName());
+            logger.error("Measurement form definition could not be loaded{}", LogSafe.exceptionTrace(invalidDefinition));
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "This form's measurement definition is unavailable or invalid. No measurements were saved.");
-            return NONE;
+            return;
         }
         logger.debug("num measurements " + measurementTypes.size());
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -233,7 +260,6 @@ public class FrmFormController extends PageSupport {
 
         logger.debug("current mem 4 " + currentMem());
 
-        String submit = request.getParameter("submit");
         EctMeasurementTypesBean mt;
         EctValidationsBean validation;
         EctValidation ectValidation = new EctValidation();
@@ -277,44 +303,42 @@ public class FrmFormController extends PageSupport {
         if (!valid) {
             // Nothing has been written. Show the form again with what was typed and why it was
             // refused; the redirect to a fresh SetupForm used to drop both (issue #4674).
-            return redisplayInvalid(request, response, messages, trustedFormName, formId, demographicNo,
+            redisplayInvalid(request, response, messages, trustedFormName, formId, demographicNo,
                     submittedFormValues(request, trustedFormName, measurementTypes));
+            return;
         }
 
-        boolean saveAndExit = "exit".equalsIgnoreCase(submit);
         int savedFormId;
         DemographicData demoData = new DemographicData();
-        Demographic demo = demoData
-                .getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
+        Demographic demo = demoData.getDemographic(loggedInInfo, demographicNo);
         if (demo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
-            return NONE;
+            return;
         }
         logger.debug("is valid, procede write to table");
         // Store form information as properties for saving to form table
         props.setProperty("demographic_no", demographicNo);
-        props.setProperty("provider_no", providerNo);
-        props.setProperty("visitCod", this.getValue(request, "visitCod"));
-        props.setProperty("dob", DemographicData.getDob(demo, "-"));
+        props.setProperty("provider_no", StringUtils.defaultString(providerNo));
+        props.setProperty("visitCod", visitCod);
+        props.setProperty("dob", StringUtils.defaultString(DemographicData.getDob(demo, "-")));
         props.setProperty("gender", StringUtils.defaultString(demo.getSex()));
-        props.setProperty("surname", demo.getLastName());
-        props.setProperty("givenName", demo.getFirstName());
+        props.setProperty("surname", StringUtils.defaultString(demo.getLastName()));
+        props.setProperty("givenName", StringUtils.defaultString(demo.getFirstName()));
 
         String diagnosisVT = this.getValue(request, "diagnosisVT");
-
         String subjective = this.getValue(request, "subjective");
         String objective = this.getValue(request, "objective");
         String assessment = this.getValue(request, "assessment");
         String plan = this.getValue(request, "plan");
 
         // for VTForm
-        props.setProperty("Diagnosis", diagnosisVT);
-        props.setProperty("Subjective", subjective);
-        props.setProperty("Objective", objective);
-        props.setProperty("Assessment", assessment);
-        props.setProperty("Plan", plan);
+        props.setProperty("Diagnosis", StringUtils.defaultString(diagnosisVT));
+        props.setProperty("Subjective", StringUtils.defaultString(subjective));
+        props.setProperty("Objective", StringUtils.defaultString(objective));
+        props.setProperty("Assessment", StringUtils.defaultString(assessment));
+        props.setProperty("Plan", StringUtils.defaultString(plan));
 
-        List<PendingMeasurement> measurementWrites = new ArrayList<>();
+        List<MeasurementFormSaveService.PendingMeasurement> measurementWrites = new ArrayList<>();
         startTime = System.currentTimeMillis();
         for (int i = 0; i < measurementTypes.size(); i++) {
             logger.debug("current mem 7.1." + i + " " + currentMem());
@@ -338,14 +362,14 @@ public class FrmFormController extends PageSupport {
 
             String comments = this.getValue(request, type + "Comments");
 
-            logger.debug("type: " + type + " inputValue: " + inputValue);
             // parse the checkbox value
             inputValue = parseCheckBoxValue(inputValue, validation.getName());
 
             // Save & Exit also records each value in the measurements table. The writes run
             // with the form row's insert below, in one transaction (issue #4674).
             if (saveAndExit && inputValue != null && !inputValue.isEmpty()) {
-                measurementWrites.add(new PendingMeasurement(mt, inputValue, observationDate, comments));
+                measurementWrites.add(new MeasurementFormSaveService.PendingMeasurement(
+                        mt, inputValue, observationDate, comments));
             }
 
             // Store all input value as properties for saving to form table
@@ -360,7 +384,7 @@ public class FrmFormController extends PageSupport {
             if (!GenericValidator.isBlankOrNull(inputValue)) {
                 props.setProperty(type + "Value", inputValue);
 
-                if (type.equalsIgnoreCase("BP")) {
+                if ("BP".equalsIgnoreCase(type)) {
                     // extract SBP and DBP for blood pressure
                     String bp = inputValue;
                     if (bp != null) {
@@ -380,107 +404,44 @@ public class FrmFormController extends PageSupport {
         delTime = endTime - startTime;
         logger.debug("Time spent on write2Measurements: " + Long.toString(delTime));
 
-        // Store the the form table for keeping the current record
+        // Store the form table for keeping the current record
         logger.debug("current mem 8 " + currentMem());
         try {
-            savedFormId = saveFormAndMeasurements(trustedFormName, props, demographicNo, providerNo,
-                    measurementWrites);
+            savedFormId = measurementFormSaveService.saveFormAndMeasurements(
+                    trustedFormName, props, demographicNo, providerNo, measurementWrites);
         } catch (StaleFormRevisionException stale) {
             LegacyFormRefusal.reject(request, response, stale);
-            return NONE;
+            return;
         } catch (SQLException | RuntimeException e) {
-            logger.error("Form save rolled back ({})", e.getClass().getSimpleName());
+            logger.error("Form save rolled back{}", LogSafe.exceptionTrace(e));
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Unable to save form record. No measurements were saved.");
-            return NONE;
+            return;
         }
 
-        return finish(request, response, trustedFormName, demographicNo, submit, savedFormId, saveAndExit);
+        finish(request, response, trustedFormName, demographicNo, savedFormId, saveAndExit);
     }
 
-    private String finish(HttpServletRequest request, HttpServletResponse response,
-            String trustedFormName, String demographicNo, String submit, int savedFormId,
-                          boolean saveAndExit) throws ServletException, IOException {
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Redirects use the fixed local SetupForm route, a registry-validated alphanumeric form name, and canonical numeric patient/form IDs")
+    private void finish(HttpServletRequest request, HttpServletResponse response,
+            String trustedFormName, String demographicNo, int savedFormId,
+            boolean saveAndExit) throws ServletException, IOException {
         logger.debug("current mem 9 " + currentMem());
-
-        // return SUCCESS;
-        // forward to the for with updated formId
-
-        logger.debug("submit value: {}", LogSafe.sanitize(submit));
+        logger.debug("saveAndExit: {}", saveAndExit);
         if (saveAndExit) {
             request.setAttribute("demographicNo", demographicNo);
             request.setAttribute("diagnosisVT", VT_REFERENCE);
             request.getRequestDispatcher("/WEB-INF/jsp/form/formSaveAndExit.jsp").forward(request, response);
-            return NONE;
+            return;
         }
         response.sendRedirect(setupLocation(request, trustedFormName, Integer.toString(savedFormId), demographicNo));
-        return NONE;
     }
 
     private String setupLocation(HttpServletRequest request,
             String trustedFormName, String formId, String demographicNo) {
         return request.getContextPath() + "/form/SetupForm?formName=" + trustedFormName
                 + "&formId=" + formId + "&demographic_no=" + demographicNo;
-    }
-
-    /** One measurement Save &amp; Exit records, written with the form row in {@link #saveFormAndMeasurements}. */
-    record PendingMeasurement(EctMeasurementTypesBean type, String value, String observationDate, String comments) {
-    }
-
-    /** Carries a form-row {@link SQLException} out of the transaction callback, which may only throw unchecked. */
-    private static final class FormRecordSaveFailure extends RuntimeException {
-        FormRecordSaveFailure(SQLException cause) {
-            super(cause);
-        }
-
-        @Override
-        public synchronized SQLException getCause() {
-            return (SQLException) super.getCause();
-        }
-    }
-
-    /**
-     * Inserts the form row and records the measurements in one transaction, so a failure of either
-     * leaves neither (issue #4674). The legacy form insert runs through {@link FrmRecordHelp}, whose
-     * JDBC connection comes from {@code DataSourceUtils} and so joins the transaction the JPA
-     * transaction manager binds; the measurement DAO writes through the same transaction.
-     *
-     * @return the new form row's id
-     * @throws SQLException when the form row cannot be inserted; nothing is written
-     */
-    int saveFormAndMeasurements(String trustedFormName, Properties props, String demographicNo, String providerNo,
-                                List<PendingMeasurement> measurements) throws SQLException {
-        TransactionTemplate transaction = new TransactionTemplate(platformTransactionManager);
-        // The patient's row is locked after the rights were read. Without this level the checks for a newer revision and
-        // for a measurement that exists already would still see the time before the lock, and miss what another save did.
-        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // The callback's result is nullable in TransactionTemplate's signature; carrying the id out
-        // of a void callback keeps the int contract without a null check that can never fire.
-        int[] savedFormId = new int[1];
-        try {
-            transaction.executeWithoutResult(status ->
-                    savedFormId[0] = appendMeasurements(trustedFormName, props, demographicNo, providerNo, measurements));
-            return savedFormId[0];
-        } catch (FormRecordSaveFailure failure) {
-            throw failure.getCause();
-        }
-    }
-
-    private int appendMeasurements(String trustedFormName, Properties props, String demographicNo,
-                                   String providerNo, List<PendingMeasurement> measurements) {
-        final int saved;
-        try {
-            FrmRecordHelp frh = new FrmRecordHelp();
-            frh.setDateFormat(DATE_FORMAT);
-            saved = frh.saveFormRecord(props, setupFormSaveSql(trustedFormName), demographicNo);
-        } catch (SQLException e) {
-            throw new FormRecordSaveFailure(e);
-        }
-        for (PendingMeasurement measurement : measurements) {
-            write2MeasurementTable(demographicNo, providerNo, measurement.type(), measurement.value(),
-                    measurement.observationDate(), measurement.comments());
-        }
-        return saved;
     }
 
     /**
@@ -511,14 +472,13 @@ public class FrmFormController extends PageSupport {
     }
 
     /** Renders the refused form with its errors and typed values through the form's setup view. */
-    String redisplayInvalid(HttpServletRequest request, HttpServletResponse response,
+    void redisplayInvalid(HttpServletRequest request, HttpServletResponse response,
             PageMessages messages, String trustedFormName, String formId, String demographicNo,
-                            Map<String, String> submitted) throws ServletException, IOException {
+            Map<String, String> submitted) throws ServletException, IOException {
         request.setAttribute("actionErrors", messages.errors());
         String page = setupForms.show(request, LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo,
                 formId, trustedFormName, submitted);
         request.getRequestDispatcher("/WEB-INF/jsp/" + page + ".jsp").forward(request, response);
-        return NONE;
     }
 
     /** Adds a validation message for the clinician. */
@@ -565,7 +525,7 @@ public class FrmFormController extends PageSupport {
                 addValidationError(messages, "errors.invalid", inputValueName);
                 valid = false;
             }
-            if (mt.getType().equalsIgnoreCase("BP") && !ectValidation.isValidBloodPressure(regExp, inputValue)) {
+            if ("BP".equalsIgnoreCase(mt.getType()) && !ectValidation.isValidBloodPressure(regExp, inputValue)) {
                 addValidationError(messages, "errors.bloodPressure", inputValueName);
                 valid = false;
             }
@@ -598,48 +558,11 @@ public class FrmFormController extends PageSupport {
         }
     }
 
-    private boolean write2MeasurementTable(String demographicNo, String providerNo,
-                                           EctMeasurementTypesBean mt, String inputValue,
-                                           String dateObservedString, String comments) {
-        boolean newDataAdded = false;
-        if (!GenericValidator.isBlankOrNull(inputValue)) {
-            SearchCriteria criteria = new SearchCriteria();
-            criteria.setDemographicNo(demographicNo);
-            criteria.setType(mt.getType());
-            criteria.setDataField(inputValue);
-            criteria.setMeasuringInstrc(mt.getMeasuringInstrc());
-            criteria.setComments(comments);
-
-            Date dateObserved = UtilDateUtilities.StringToDate(dateObservedString, "yyyy-MM-dd");
-            criteria.setDateObserved(dateObserved);
-
-            // Find if the same data has already been entered into the system
-            List<Measurement> measurements = measurementDao.find(criteria);
-
-            if (measurements.isEmpty()) {
-                newDataAdded = true;
-
-                Measurement measurement = new Measurement();
-                measurement.setType(mt.getType());
-                measurement.setDemographicId(Integer.parseInt(demographicNo));
-                measurement.setProviderNo(providerNo);
-                measurement.setDataField(inputValue);
-                measurement.setMeasuringInstruction(mt.getMeasuringInstrc());
-                measurement.setComments(comments);
-                measurement.setDateObserved(dateObserved);
-
-                measurementDao.persist(measurement);
-            }
-        }
-
-        return newDataAdded;
-    }
-
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String parseCheckBoxValue(String inputValue, String validationName) {
 
-        if (validationName.equalsIgnoreCase("Yes/No")) {
+        if ("Yes/No".equalsIgnoreCase(validationName)) {
             /*
              * if(inputValue==null)
              * inputValue="no";
@@ -665,13 +588,6 @@ public class FrmFormController extends PageSupport {
     /** What the page sent for one of its fields: the form pages name them {@code value(name)}. */
     public String getValue(HttpServletRequest request, String key) {
         return request.getParameter("value(" + key + ")");
-    }
-
-    private String setupFormSaveSql(String trustedFormName) {
-        // Table identifiers cannot be JDBC-bound. trustedFormName is the bare
-        // suffix for a registered SetupForm table; values remain JDBC bind parameters.
-        // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
-        return "SELECT * FROM form" + trustedFormName + " WHERE demographic_no=? AND ID=0"; // NOSONAR javasecurity:S2077 -- validated form table suffix; values are bound
     }
 
 }

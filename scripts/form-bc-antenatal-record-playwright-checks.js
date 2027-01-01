@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Antenatal Record browser checks (BC installs only): BC-AR 2020 (form/BCAR2020, FrmBCAR2020Controller,
- * five pages plus Attachments) and BC-AR 2012 (formbcar2012, saved through form/formname).
+ * five pages plus Attachments) and BC-AR 2012 (formbcar2012, saved through form/SaveForm).
  *
  * The BC seed registers both forms but leaves them off the encounter's form list (encounterForm.hidden=0;
  * hidden is the display order, 0 means not shown). The check adds them through Administration > Select Forms,

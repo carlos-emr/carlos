@@ -154,8 +154,8 @@
     <c:otherwise>
     <!--  HEADING  -->
     <!-- FORM BEGIN -->
-    <form action="${pageContext.request.contextPath}/formBPMH" method="post">
-        <%-- BpmhFormRetrieveController binds its bean as "form": every posted field is form.<property>. --%>
+    <form action="${pageContext.request.contextPath}/formBPMHPrint" method="post">
+        <%-- BpmhFormRetrieveController reads posted fields as form.<property> and aligned drug lists. --%>
         <input type="hidden" name="form.demographicNo" id="demographicNo" value="${carlos:forHtmlAttribute(bpmh.demographicNo)}"/>
         <input type="hidden" name="form.formId" id="formId" value="${carlos:forHtmlAttribute(bpmh.formId)}"/>
         <c:if test="${not empty bpmhSubmissionToken}">
@@ -560,17 +560,17 @@ ${carlos:forHtml(bpmh.note)}</textarea>
 
                         <c:if test="${ controls eq 'on' }">
 
-                            <%-- The server decides by "method"; a button keeps the translated label as its text. --%>
-                            <button type="submit" name="method" value="print"><fmt:message key="colcamex.formBPMH.print"/></button>
+                            <%-- Each submit button targets its own POST endpoint; Print is first so Enter never saves. --%>
+                            <button type="submit" formaction="${pageContext.request.contextPath}/formBPMHPrint"><fmt:message key="colcamex.formBPMH.print"/></button>
 
                             <c:if test="${bpmh.formId == 0}">
-                            <button type="submit" name="method" value="save"><fmt:message key="colcamex.formBPMH.save"/></button>
+                            <button type="submit" formaction="${pageContext.request.contextPath}/formBPMHSave"><fmt:message key="colcamex.formBPMH.save"/></button>
                             </c:if>
 
                         </c:if>
 
                         <c:if test="${bpmhReviewUnavailable and bpmh.formId == 0 and not empty bpmhSubmissionToken}">
-                            <button type="submit" name="method" value="review" formnovalidate><fmt:message key="colcamex.formBPMH.review.retry"/></button>
+                            <button type="submit" formaction="${pageContext.request.contextPath}/formBPMHReview" formnovalidate><fmt:message key="colcamex.formBPMH.review.retry"/></button>
                         </c:if>
 
                         <c:if test="${not empty savedMessage}">

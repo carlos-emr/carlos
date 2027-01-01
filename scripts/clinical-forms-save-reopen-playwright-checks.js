@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 // Coverage plan §2.5 encounter forms. User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸
-// Forms menu ▸ <form> ▸ fill ▸ Save (form/formname, or the form's own route) ▸ reopen from the
+// Forms menu ▸ <form> ▸ fill ▸ Save (form/SaveForm, or the form's own route) ▸ reopen from the
 // E-Chart's saved-forms entry (form/forwardshortcutname?formId=latest) ▸ Print where the form
 // prints server-side. Table-driven over the Ontario encounter forms (Annual Health Review, Mental
 // Health Form 1, Form 14 and Form 42, Discharge Summary, Palliative Care, Peri-Menopausal, MMSE,
@@ -430,7 +430,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const originalUrl = page.url();
         let posts = 0;
         const countPost = request => {
-          if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/form/formname')) posts++;
+          if (request.method() === 'POST' && /\/form\/SaveForm(?:AndClose|AndPrint)?$/.test(new URL(request.url()).pathname)) posts++;
         };
         page.on('request', countPost);
         try {
@@ -466,7 +466,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         const originalUrl = page.url();
         let posts = 0;
         const countPost = request => {
-          if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/form/formname')) posts++;
+          if (request.method() === 'POST' && /\/form\/SaveForm(?:AndClose|AndPrint)?$/.test(new URL(request.url()).pathname)) posts++;
         };
         page.on('request', countPost);
         try {
@@ -521,7 +521,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
       }, 'typing into the form');
       // Forms that share a table (Annual V2) are counted from where this row started.
       entry.before = Number(sql.value(`SELECT COUNT(*) FROM ${form.table} WHERE demographic_no=${patient}`));
-      const savePath = form.savePath || '/form/formname';
+      const savePath = form.savePath || '/form/SaveForm';
       const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(savePath));
       // A form whose id is not in the URL has no URL to wait for: wait for the navigation the Save starts. The load state of
       // the page it is already on would resolve at once, and the redisplay concern would then judge the old document.
@@ -596,7 +596,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
           await page.locator(`[name="${next.prose}"]`).first().waitFor({ state: 'visible' });
           await page.locator(`[name="${next.prose}"]`).first().fill(text);
         }, `typing into the ${next.link} page`);
-        const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
+        const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/SaveForm'));
         const landed = page.waitForURL(url => url.pathname.endsWith('/form/forwardname'), { waitUntil: 'domcontentloaded' });
         posted.catch(() => {});
         landed.catch(() => {});
@@ -807,16 +807,16 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     }
     // The browser is handed the refusal as a 200, so the real answer is read in transit.
     let seen;
-    await page.route('**/form/formname?*', async route => {
+    await page.route('**/form/SaveFormAndPrint?*', async route => {
       const response = await route.fetch();
       const body = await response.body();
       seen = { status: response.status(), headers: response.headers(), body };
       await passOn(route, response, body);
     });
-    const answered = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
+    const answered = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/SaveFormAndPrint'));
     await button.click({ noWaitAfter: true });
     await answered;
-    await page.unroute('**/form/formname?*');
+    await page.unroute('**/form/SaveFormAndPrint?*');
     assertPageNotInstalled(seen, spec.button);
   }
 
@@ -858,7 +858,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         });
         const revised = `${entry.text} (revised)`;
         await entry.page.locator(`[name="${form.prose}"]`).first().fill(revised);
-        const posted = entry.page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
+        const posted = entry.page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/SaveForm'));
         posted.catch(() => {});
         await h.withExpectedDialogs(entry.page, () => entry.page.getByRole('button', { name: 'Save', exact: true }).first().click());
         const response = await posted;

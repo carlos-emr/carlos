@@ -134,8 +134,10 @@ class OriginalBcFormSaveIntegrationTest {
 
     /** @return the address that comes next, otherwise the outcome of the action */
     private String send(String submit, String form, String page, int record, Map<String, String> answers) throws Exception {
-        request = new MockHttpServletRequest("POST", "/carlos/form/formname");
+        String path = "printAll".equals(submit) ? "/form/SaveFormAndPrint" : "/form/SaveForm";
+        request = new MockHttpServletRequest("POST", "/carlos" + path);
         request.setContextPath("/carlos");
+        request.setServletPath(path);
         request.setParameter("form_class", form);
         request.setParameter("form_link", "fake.jsp");
         request.setParameter("demographic_no", Integer.toString(PATIENT));
@@ -143,13 +145,16 @@ class OriginalBcFormSaveIntegrationTest {
         request.setParameter("c_lastVisited", page);
         // The pages of the newborn record of 2008 and the first page of the one before have no such box.
         if (!form.equals("BCNewBorn2008") && !(form.equals("BCNewBorn") && page.equals("pg1"))) request.setParameter("commonField", "ar2_");
-        request.setParameter("submit", submit);
+        if ("printAll".equals(submit)) request.setParameter("submit", submit);
         answers.forEach(request::setParameter);
         var response = new MockHttpServletResponse();
         var actor = new LoggedInInfo();
         actor.setLoggedInProvider(new Provider("999998"));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        String outcome = newController(FrmController.class).execute(request, response);
+        FrmController controller = newController(FrmController.class);
+        String outcome = "printAll".equals(submit)
+                ? controller.saveFormAndPrint(request, response)
+                : controller.saveForm(request, response);
         String next = response.getRedirectedUrl() == null ? response.getForwardedUrl() : response.getRedirectedUrl();
         return next == null ? outcome : next;
     }
@@ -157,7 +162,9 @@ class OriginalBcFormSaveIntegrationTest {
     /** @return the number of the new version, which the page is opened with next */
     private int save(String form, String page, int record, Map<String, String> answers) throws Exception {
         String address = send("save", form, page, record, answers);
-        assertThat(address).as("the save of %s %s", form, page).contains("saved=true");
+        assertThat(address).as("the save of %s %s", form, page)
+                .contains("/form/FormSaved?")
+                .doesNotContain("saved=true");
         var number = Pattern.compile("[&?]formId=(\\d++)").matcher(address);
         assertThat(number.find()).as("the number of the new version in %s", address).isTrue();
         return Integer.parseInt(number.group(1));
@@ -267,7 +274,7 @@ class OriginalBcFormSaveIntegrationTest {
         String next = send("printAll", "BCAR2012", "pg1", last, Map.of("ar2_riskStillbirth", "on",
                 "carlosShownTicks", "ar2_riskNeonDeath,ar2_riskStillbirth"));
 
-        assertThat(next).isEqualTo("printAll");
+        assertThat(next).isEqualTo("forward:/form/createpdf");
         assertThat(request.getAttribute("ar2_riskNeonDeath")).isNull();
         assertThat(request.getAttribute("ar2_labHivTestN")).as("a tick of another page").isNull();
         assertThat(ticked("BCAR2012", last, "ar2_riskNeonDeath")).as("the record").isTrue();

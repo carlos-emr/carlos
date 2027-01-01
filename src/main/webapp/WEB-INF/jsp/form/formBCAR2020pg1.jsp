@@ -103,7 +103,7 @@
         <script type="text/javascript"
                 src="<%=request.getContextPath()%>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js" integrity="sha384-uKUxKad/g1pxGBGZNBDg4xZrNpozJgTottyqSYy+IWJxSXkIp8SxQMc4gB+9vKA9"></script>
         <%-- The measurement dialog loads its own jQuery. Include it before this page's jQuery, jQuery UI and
              plugins (the order Rourke 2020 uses): included after them, it replaced the jQuery they had attached
              to, so the page's start-up failed on .dialog and Save never became enabled (issue #4919). --%>
@@ -195,12 +195,11 @@
         </c:if>
 
         <div id="content_bar" class="innertube">
-            <form action="${pageContext.request.contextPath}/form/BCAR2020" method="post">
+            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post">
                 <input type="hidden" id="demographicNo" name="demographicNo" value="<%=demoNo%>"/>
                 <input type="hidden" id="formId" name="formId" value="<%=formId%>"/>
                 <input type="hidden" name="provider_no" value=<carlos:encode value='<%= providerNo %>' context="htmlUnquotedAttribute"/>/>
                 <input type="hidden" id="user" name="provNo" value=<%=provNo%>/>
-                <input type="hidden" name="method" value="exit"/>
 
                 <input type="hidden" name="forwardTo" value="<carlos:encode value='<%= pageNo %>' context="htmlAttribute"/>"/>
                 <input type="hidden" name="pageNo" value="<carlos:encode value='<%= pageNo %>' context="htmlAttribute"/>"/>

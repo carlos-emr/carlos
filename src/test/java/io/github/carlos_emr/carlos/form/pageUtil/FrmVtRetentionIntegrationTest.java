@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.form.pageUtil;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -229,7 +228,12 @@ class FrmVtRetentionIntegrationTest {
         request.setParameter("value(formId)", "99");
         request.setParameter("submit", submit);
         List<Map<String, Object>> before = jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID");
-        assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        FrmFormController action = newController(FrmFormController.class);
+        if ("exit".equals(submit)) {
+            action.submitAndExit(request, response, PageRequests.messages());
+        } else {
+            action.submit(request, response, PageRequests.messages());
+        }
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID")).isEqualTo(before);
         verifyNoInteractions(measurements);
@@ -245,7 +249,11 @@ class FrmVtRetentionIntegrationTest {
         request.setParameter("submit", submit);
         FrmFormController action = newController(FrmFormController.class);
         PageMessages messages = PageRequests.messages();
-        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.NONE);
+        if ("exit".equals(submit)) {
+            action.submitAndExit(request, response, messages);
+        } else {
+            action.submit(request, response, messages);
+        }
         assertThat(messages.errors()).isEmpty();
         assertThat(response.getStatus()).isEqualTo("exit".equals(submit) ? 200 : 302);
     }

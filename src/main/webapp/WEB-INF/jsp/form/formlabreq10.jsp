@@ -161,7 +161,7 @@
                 //ret = confirm("Do you wish to save this form and view the print preview?");
                 //popupFixedPage(650,850,'<%= request.getContextPath() %>/provider/notice.htm');
                 temp = document.forms[0].action;
-                document.forms[0].action = "form/formname?__title=Lab+Request&__cfgfile=labReqPrintEncounterForm2010&__template=labReqForm2010";
+                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndPrint?__title=Lab+Request&__cfgfile=labReqPrintEncounterForm2010&__template=labReqForm2010";
                 document.forms[0].submit.value = "printall";
                 document.forms[0].target = "_self";
             }
@@ -169,9 +169,7 @@
         }
 
         function onSave() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "save";
             var ret = checkAllDates() && checkLabCoverage();
@@ -179,9 +177,7 @@
         }
 
         function onSaveExit() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
+            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "exit";
             var ret = checkAllDates() && checkLabCoverage();
@@ -436,7 +432,7 @@
     <% if (patientDOB[0].isEmpty()) { %>
         <div role="alert" class="alert alert-warning"><strong><fmt:message key="encounter.form.labreq.birthDateMissing"/></strong></div>
     <% } %>
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
 
         <input type="hidden" name="demographic_no"
                value="<carlos:encode value='<%= props.getProperty("demographic_no", "0") %>' context="htmlAttribute"/>"/>
