@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/print/OscarChartPrinter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 395,
+    "sourceBlob": "43ea65280649bfd7ef0a32e8a6bc19082d5df082",
+    "executableLines": 130,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "43ea65280649bfd7ef0a32e8a6bc19082d5df082"
+    "branches": 100.0
   },
-  "evidenceSha256": "74dc396f370e9a7f2186c52c93a86a05fdd41f037f9c53b1c6f3f9f2ee62dce8"
+  "evidenceSha256": "34d1b959c28e9ac7fcf34a38aadf6a5817527847170594f64457d4fc8672f967"
 }

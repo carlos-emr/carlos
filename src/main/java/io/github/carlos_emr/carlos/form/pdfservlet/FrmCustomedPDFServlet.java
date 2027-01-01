@@ -897,8 +897,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private String sigDoctorName;
         private String rxDate;
         private PdfPTable signatureFooter;
-        private PdfPTable prescriberHeading;
-        private float patientTop = PATIENT_HEADER_TOP_OFFSET;
+        private PdfPTable prescriberTable;
+        private float patientTop;
         private byte[] signatureImage;
         private final PdfPTable disclaimer = new PdfPTable(1);
         private Paragraph overflowDisclaimer;
@@ -1047,8 +1047,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
          */
         private float bodyTopMargin(Rectangle page, BaseFont bf) throws DocumentException, IOException {
             // The same long name can also push the clinic details into the patient heading.
-            prescriberHeading = createPrescriberHeadingTable(bf, System.lineSeparator());
-            patientTop = Math.max(PATIENT_HEADER_TOP_OFFSET, 13f + prescriberHeading.getTotalHeight() + NARROW_PHARMACY_GAP);
+            prescriberTable = createPrescriberHeadingTable(bf, System.lineSeparator());
+            patientTop = Math.max(PATIENT_HEADER_TOP_OFFSET, 13f + prescriberTable.getTotalHeight() + NARROW_PHARMACY_GAP);
             if (pharmacyInfo == null || page.getWidth() >= 400f) {
                 float patientBottom = patientTop + createPatientHeadingTable().getTotalHeight();
                 return Math.max(DEFAULT_BODY_TOP_MARGIN, patientBottom + NARROW_PHARMACY_GAP);
@@ -1167,7 +1167,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                     }
                 }
 
-                prescriberHeading.writeSelectedRows(0, -1, 80f, height - 13f, cb);
+                prescriberTable.writeSelectedRows(0, -1, 80f, height - 13f, cb);
 
                 PdfPTable patientHeadingTable = createPatientHeadingTable();
                 patientHeadingTable.writeSelectedRows(0, -1, 13f, height - patientTop, cb);
