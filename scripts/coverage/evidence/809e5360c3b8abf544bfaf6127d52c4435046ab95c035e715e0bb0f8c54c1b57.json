@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9acd717ed414330987304bf3ccbfb6c7e9079601",
+  "comparisonSha256": "6d96dd198dbe95ef16735533913c54cce18edcf9d7d576df97b3905f47389b40",
+  "baselineCommit": "05ce8bacf7e50e226a9015a963de157573cb62bd",
+  "baselineSourceTree": "9acd717ed414330987304bf3ccbfb6c7e9079601",
+  "baselineReportSha256": "5a5d6a9c27be7f02a0660924dc0a92879f1da664f3bdcb6b41eeb5f0820dbf43",
+  "baselineLane": "446 BC billing, WorkSafeBC, submission guard and refusal notice tests passed with JaCoCo 0.8.16 on JDK 25. Local Maven run excluded unavailable OpenSAML. Existing higher thresholds retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "executableLines": 467,
+      "lines": 49.46466809421842,
+      "instructions": 49.79338842975206,
+      "branches": 38.46153846153846,
+      "sourceBlob": "10783bb4db9eafb5d522141e3f48833ed1f05ab6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
+      "executableLines": 340,
+      "lines": 75.29411764705883,
+      "instructions": 84.91436100131752,
+      "branches": 95.0,
+      "sourceBlob": "bcacdcd5b1db2dcd357d09bd5b68e7095997c68f"
+    }
+  }
+}
