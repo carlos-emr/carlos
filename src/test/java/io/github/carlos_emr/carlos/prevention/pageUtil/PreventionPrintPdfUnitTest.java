@@ -194,9 +194,11 @@ class PreventionPrintPdfUnitTest extends CarlosUnitTestBase {
         assertThat(text).contains("Prevention COVID-19 (cont'd)", "-2-");
     }
 
-    @Test
-    void shouldLabelUnknownStatus_inBothLayouts() throws Exception {
-        Entry unknown = new Entry("2025-01-01", "45 years", "-1", null, null, null, null, null, null, null, null, null);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "-1"})
+    void shouldLabelUnknownStatus_inBothLayouts(String status) throws Exception {
+        Entry unknown = new Entry("2025-01-01", "45 years", status, null, null, null, null, null, null, null, null, null);
         String text = print(new Printout(patient, null, false, List.of(
                 new Section("Smoking", true, true, List.of(unknown)),
                 new Section("Inf", false, false, List.of(unknown)))));

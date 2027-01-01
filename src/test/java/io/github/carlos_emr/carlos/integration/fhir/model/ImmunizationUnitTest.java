@@ -83,7 +83,7 @@ class ImmunizationUnitTest {
         var source = prevention("IM");
         org.springframework.test.util.ReflectionTestUtils.setField(source, "refused", ' ');
         var resource = new Immunization<>(source).getFhirResource();
-        assertThat(resource.getStatus()).isNotEqualTo(org.hl7.fhir.dstu3.model.Immunization.ImmunizationStatus.COMPLETED);
+        assertThat(resource.getStatus()).isEqualTo(org.hl7.fhir.dstu3.model.Immunization.ImmunizationStatus.NULL);
         assertThat(resource.getNotGiven()).isFalse();
     }
 

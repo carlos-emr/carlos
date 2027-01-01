@@ -276,7 +276,12 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
                     .thenAnswer(read -> new ArrayList<Map<String, Object>>());
             data.when(() -> PreventionData.getExactPreventionData(user, unknownType, UNREADABLE))
-                    .thenThrow(new PreventionData.UnknownStatusException());
+                    .thenReturn(new ArrayList<>(List.of(event("2026-09-01", "0"), event("2026-10-01", "-1"),
+                            event("2026-12-01", "-1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, unknownType, UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "-1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, unknownType, NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-12-01", "-1"))));
 
             var report = PreventionReportFactory.getPreventionReport(reportName)
                     .runReport(user, patients(), day("2026-11-01"));
@@ -285,6 +290,12 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             var rows = (List<PreventionReportDisplay>) report.get("returnReport");
             var unclassified = row(rows, UNREADABLE);
             assertThat(unclassified.state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+            assertThat(unclassified.lastDate).isEqualTo("2026-10-01");
+            assertThat(unclassified.numMonths).isEqualTo("1 months");
+            assertThat(unclassified.numShots).isEqualTo("1");
+            assertThat(row(rows, UP_TO_DATE).state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+            assertThat(row(rows, UP_TO_DATE).lastDate).isEqualTo("------");
+            assertThat(row(rows, UP_TO_DATE).nextSuggestedProcedure).isEqualTo("----");
             assertThat(unclassified.isUnreadable()).isFalse();
             assertThat(unclassified.bonusStatus).isEqualTo("N");
             assertThat(unclassified.billStatus).isEqualTo("N");
@@ -522,6 +533,8 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(withUnknown.getItems()).filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
                     .satisfies(i -> {
                         assertThat(i.getState()).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+                        assertThat(i.getLastDate()).isEqualTo(unknown.getPreventionDate());
+                        assertThat(i.getNumMonths()).isNotBlank();
                         assertThat(i.getBonusStatus()).isEqualTo("N");
                         assertThat(i.getNextSuggestedProcedure()).isNull();
                     });
@@ -532,6 +545,18 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(new ReportBuilder().runReport(user, "-1", search).getItems())
                     .filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
                     .satisfies(i -> assertThat(i.getState()).isEqualTo("Refused"));
+
+            var undated = new Prevention();
+            undated.setPreventionType("Inf");
+            org.springframework.test.util.ReflectionTestUtils.setField(undated, "refused", null);
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", UNREADABLE)).thenReturn(List.of(undated));
+            assertThat(new ReportBuilder().runReport(user, "-1", search).getItems())
+                    .filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
+                    .satisfies(i -> {
+                        assertThat(i.getState()).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+                        assertThat(i.getLastDate()).isNull();
+                        assertThat(i.getNextSuggestedProcedure()).isNull();
+                    });
 
             rule.setHowManyPreventions(0);
             data.when(() -> PreventionData.getExactPrevention(user, "Inf", UNREADABLE)).thenReturn(List.of(unknown));

@@ -569,6 +569,10 @@ class EctDisplayPrevention2ActionUnitTest {
                 EctDisplayPrevention2Action action = spy(new EctDisplayPrevention2Action(cvcMappingDao));
                 doReturn("Preventions").when(action).getText(anyString());
                 doReturn("Status not known").when(action).getText("prevention.statusUnknown");
+                org.mockito.Mockito.doAnswer(call -> {
+                    String[] args = call.getArgument(1);
+                    return args[0] + " — " + args[1];
+                }).when(action).getText(eq("prevention.statusDescription"), any(String[].class));
                 NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
                 assertThat(action.getInfo(session, request, panel)).isTrue();

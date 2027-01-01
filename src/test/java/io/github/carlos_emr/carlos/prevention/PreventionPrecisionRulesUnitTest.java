@@ -47,6 +47,20 @@ class PreventionPrecisionRulesUnitTest {
     }
 
     @Test
+    void shouldExcludeUnknownOutcomes_whenCountingNativePreventionHistory() {
+        var history = new Prevention("F", Date.valueOf("2000-01-01"));
+        for (Character status : new Character[] {null, ' ', '4', '?'}) {
+            var record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+            record.setPreventionType("Td");
+            record.setPreventionDate(Date.valueOf("2025-01-01"));
+            org.springframework.test.util.ReflectionTestUtils.setField(record, "refused", status);
+            history.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+        }
+        assertThat(history.getNumberOfPreventionType("Td")).isZero();
+        assertThat(history.getLastPreventionDate("Td")).isNull();
+    }
+
+    @Test
     void shouldOnlyCountAnsweredAssessments_whenSmokingStatusIsMissing() {
         var history = new Prevention("F", Date.valueOf("2000-01-01"));
         var record = new io.github.carlos_emr.carlos.commn.model.Prevention();

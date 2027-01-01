@@ -111,9 +111,6 @@ public class ChildImmunizationReport implements PreventionReport {
                 // is recorded under; the lookup also counts rows still stored under the retired
                 // "MMRV" (PreventionTypeAliases, issue #6987).
                 prevs4.addAll(PreventionData.getExactPreventionData(loggedInInfo, "MMR-Var", demo));
-            } catch (PreventionData.UnknownStatusException unknown) {
-                returnReport.add(PreventionReportDisplay.unknownStatus(demo));
-                continue;
             } catch (PreventionSourceUnavailableException unavailable) {
                 // One unreadable chart must neither abort the report nor vanish from it: the
                 // patient is listed as "could not be read" and counted for the page's notice.
@@ -124,6 +121,8 @@ public class ChildImmunizationReport implements PreventionReport {
             }
 
 
+            PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
+                    Stream.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4).flatMap(List::stream));
             // Reports use the clinical calendar day, including administrations on the as-of day.
             String throughDate = UtilDateUtilities.DateToString(asofDate, "yyyy-MM-dd");
             for (List<Map<String, Object>> history : List.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4)) {
@@ -139,6 +138,12 @@ public class ChildImmunizationReport implements PreventionReport {
                     .filter(PreventionReportUtil::isRecordedDose).toList();
             int totalImmunizations = dtapDoses.size()
                     + (int) prevs4.stream().filter(PreventionReportUtil::isRecordedDose).count();
+            if (unknown != null) {
+                // Count same-day combination vaccines only once, as for known histories.
+                unknown.numShots = Integer.toString(totalImmunizations);
+                returnReport.add(unknown);
+                continue;
+            }
             if (needsReview) {
                 String lastDose = PreventionReportUtil.latestDoseDate(Stream.concat(dtapDoses.stream(), prevs4.stream()));
                 returnReport.add(PreventionReportDisplay.eligibilityReview(demo, lastDose, totalImmunizations));

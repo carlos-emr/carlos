@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prevention.reports;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.stream.Stream;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
@@ -86,9 +87,6 @@ public class FOBTReport implements PreventionReport {
             try {
                 prevs = PreventionData.getExactPreventionData(loggedInInfo, "FOBT", demo);
                 colonoscopys = PreventionData.getExactPreventionData(loggedInInfo, "COLONOSCOPY", demo);
-            } catch (PreventionData.UnknownStatusException unknown) {
-                returnReport.add(PreventionReportDisplay.unknownStatus(demo));
-                continue;
             } catch (PreventionSourceUnavailableException unavailable) {
                 // One unreadable chart must neither abort the report nor vanish from it: the
                 // patient is listed as "could not be read" and counted for the page's notice.
@@ -98,14 +96,21 @@ public class FOBTReport implements PreventionReport {
                 continue;
             }
 
+            PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
+                    Stream.concat(prevs.stream(), colonoscopys.stream()));
+            if (unknown != null) {
+                returnReport.add(unknown);
+                continue;
+            }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
+            colonoscopys = removeFutureItems(colonoscopys, asofDate);
 
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(prevs) || colonoscopywith10(colonoscopys, asofDate)) {
+            if (ineligible(noFutureItems) || colonoscopywith10(colonoscopys, asofDate)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";

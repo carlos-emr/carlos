@@ -141,15 +141,19 @@ public class RtlPreventions2Action extends ActionSupport {
             // into the RTL editor iframe by the client-side doHtml() function.
             StringBuilder html = new StringBuilder();
             if (preventions != null && !preventions.isEmpty()) {
-                html.append("<table border='1' cellpadding='2' cellspacing='0'>");
-                html.append("<tr><th>Prevention</th><th>Date</th></tr>");
                 for (Prevention p : preventions) {
                     // The letter has no status column. Only include given and external doses.
                     int status = p.getRefusedRawValue();
-                    if (p.isDeleted() || (status != 0 && status != 3)) {
+                    String type = p.getPreventionType() != null ? p.getPreventionType() : "";
+                    // History questions use only codes 0 through 2. Code 3 is not an external dose there.
+                    boolean external = status == 3 && !"Smoking".equals(type) && !"PHV".equals(type);
+                    if (p.isDeleted() || (status != 0 && !external)) {
                         continue;
                     }
-                    String type = p.getPreventionType() != null ? p.getPreventionType() : "";
+                    if (html.isEmpty()) {
+                        html.append("<table border='1' cellpadding='2' cellspacing='0'>");
+                        html.append("<tr><th>Prevention</th><th>Date</th></tr>");
+                    }
                     // Convert java.util.Date to LocalDate for formatting
                     String date = preventionDates.displayDate(p, new java.text.SimpleDateFormat("yyyy-MM-dd"));
                     // OWASP-encode both values before inserting into HTML
@@ -157,6 +161,8 @@ public class RtlPreventions2Action extends ActionSupport {
                         .append("</td><td>").append(SafeEncode.forHtml(date))
                         .append("</td></tr>");
                 }
+            }
+            if (!html.isEmpty()) {
                 html.append("</table>");
             } else {
                 html.append("No preventions on file.");

@@ -221,11 +221,13 @@ class PreventionBlockLoaderUnitTest {
         assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
     }
 
-    @Test
-    void shouldFlagUnknownStatus_whenTheNewestRecordHasNoOutcome() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "-1"})
+    void shouldFlagUnknownStatus_whenTheNewestRecordHasNoOutcome(String status) {
         reads.configure("Flu");
         var unknown = record("1", 2025, 10, 21);
-        unknown.put("refused", "-1");
+        unknown.put("refused", status);
         var external = record("2", 2024, 10, 1);
         external.put("refused", "3");
         reads.records.put("Flu", List.of(unknown, external));
@@ -234,6 +236,9 @@ class PreventionBlockLoaderUnitTest {
         assertThat(item.state()).isEqualTo(State.STATUS_UNKNOWN);
         assertThat(item.date()).isEqualTo("2025-10-21");
 
+        reads.configured.getFirst().put("catalogueUncertain", "true");
+        assertThat(loader.load(info, 2).items().getFirst()).isEqualTo(item);
+        reads.configured.getFirst().remove("catalogueUncertain");
         reads.records.put("Flu", List.of(external));
         assertThat(loader.load(info, 2).items().getFirst().state()).isEqualTo(State.UP_TO_DATE);
     }

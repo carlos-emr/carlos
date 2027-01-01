@@ -149,10 +149,12 @@ class PreventionsSummaryUnreadableUnitTest {
         when(other.getId()).thenReturn(48);
         when(other.getPreventionType()).thenReturn("PAP");
         when(other.getRefusedRawValue()).thenReturn(-1);
-        var rows = summarize(user, false, List.of(dose, other)).getSummaryItem();
+        var rows = summarize(user, false, List.of(dose, other), "abnormal", "pending").getSummaryItem();
         var item = rows.get(rows.size() - 2);
         var messages = ResourceBundle.getBundle("oscarResources", Locale.FRENCH);
-        assertThat(item.getIndicatorClass()).isEqualTo("highlight");
+        assertThat(item.getIndicatorClass()).isEqualTo("abnormal-prev");
+        assertThat(rows.getLast().getIndicatorClass()).isEqualTo("pending");
+        assertThat(summarize(user, false, List.of(dose)).getSummaryItem().getLast().getIndicatorClass()).isEqualTo("highlight");
         assertThat(rows.getLast().getWarning()).isEqualTo(messages.getString("prevention.statusUnknown"));
         assertThat(item.getWarning()).contains(messages.getString("prevention.statusUnknown"),
                 messages.getString("prevention.cvc.catalogueUncertain"));
@@ -181,6 +183,11 @@ class PreventionsSummaryUnreadableUnitTest {
 
     private static SummaryTo1 summarize(LoggedInInfo user, boolean papUnreadable,
             List<io.github.carlos_emr.carlos.commn.model.Prevention> records) {
+        return summarize(user, papUnreadable, records, "", "");
+    }
+
+    private static SummaryTo1 summarize(LoggedInInfo user, boolean papUnreadable,
+            List<io.github.carlos_emr.carlos.commn.model.Prevention> records, String firstResult, String secondResult) {
         // SpringUtils is mocked first: PreventionData and PreventionDisplayConfig resolve beans in
         // their static initializers, and a failed class initialization poisons the whole fork.
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
@@ -188,8 +195,8 @@ class PreventionsSummaryUnreadableUnitTest {
              MockedStatic<PreventionDisplayConfig> display = mockStatic(PreventionDisplayConfig.class)) {
             PreventionManager manager = mock(PreventionManager.class);
             when(manager.getPreventionsByDemographicNo(user, PATIENT)).thenReturn(records);
-            data.when(() -> PreventionData.getExtValue("47", "result")).thenReturn("");
-            data.when(() -> PreventionData.getExtValue("48", "result")).thenReturn("");
+            data.when(() -> PreventionData.getExtValue("47", "result")).thenReturn(firstResult);
+            data.when(() -> PreventionData.getExtValue("48", "result")).thenReturn(secondResult);
             Prevention decisionSupport = mock(Prevention.class);
             Hashtable<String, String> warnings = new Hashtable<>();
             warnings.put("Flu", "Flu is overdue");

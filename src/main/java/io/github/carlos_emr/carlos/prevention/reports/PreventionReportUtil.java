@@ -70,9 +70,30 @@ public final class PreventionReportUtil {
                 .filter(Objects::nonNull).max(String::compareTo).orElse("------");
     }
 
+    /** Include unknown native outcomes without dates. A dated future outcome belongs to a later report. */
+    static PreventionReportDisplay unknownOutcome(Integer patient, Date asOf, Stream<Map<String, Object>> events) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        List<Map<String, Object>> history = events.filter(event -> {
+            String date = (String) event.get("prevention_date");
+            if (date == null || date.length() < 10) return "-1".equals(event.get("refused"));
+            return date.substring(0, 10).compareTo(through) <= 0;
+        }).toList();
+        if (history.stream().noneMatch(event -> "-1".equals(event.get("refused")))) return null;
+        PreventionReportDisplay row = PreventionReportDisplay.unknownStatus(patient);
+        row.lastDate = history.stream().map(event -> (String) event.get("prevention_date"))
+                .filter(date -> date != null && date.length() >= 10).max(String::compareTo).orElse("------");
+        row.numShots = Long.toString(history.stream().filter(PreventionReportUtil::isRecordedDose).count());
+        showElapsedMonths(row, asOf);
+        return row;
+    }
+
     /** A refusal has its own clinical date and cannot supply the last vaccination date. */
     static void showLastRecordedDose(PreventionReportDisplay row, Stream<Map<String, Object>> history, Date asOf) {
         row.lastDate = latestDoseDate(history);
+        showElapsedMonths(row, asOf);
+    }
+
+    private static void showElapsedMonths(PreventionReportDisplay row, Date asOf) {
         row.numMonths = "------";
         if (!"------".equals(row.lastDate)) {
             try {

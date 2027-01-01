@@ -513,19 +513,14 @@ public class PreventionData {
         return records;
     }
 
-    /** The report read succeeded, but it cannot infer an outcome or recommend follow-up. */
-    public static final class UnknownStatusException extends IllegalStateException {
-        private static final long serialVersionUID = 1L;
-    }
-
     /**
-     * Returns report rows only when every imported date is exact and every outcome is known.
+     * Returns exact-dated report rows, including unknown outcomes (refused = -1).
+     * Each report must apply its as-of cutoff before checking for unknown outcomes.
      *
      * @param loggedInInfo LoggedInInfo the user requesting the report
      * @param preventionType String the prevention type, or {@code null} for all types
      * @param demographicId Integer the patient's demographic number
      * @return ArrayList&lt;Map&lt;String, Object&gt;&gt; report rows, oldest first
-     * @throws UnknownStatusException if a row has a missing, blank or unsupported status
      * @throws PreventionDatePrecisionException if an imported date needs review
      * @throws PreventionSourceUnavailableException if the patient or prevention data cannot be read
      */
@@ -533,10 +528,6 @@ public class PreventionData {
             String preventionType, Integer demographicId) {
         ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId, true);
         requireExactDateMaps(rows);
-        // Reports that assume a known status must not count an unclassified import as a dose.
-        if (rows.stream().anyMatch(row -> "-1".equals(row.get("refused")))) {
-            throw new UnknownStatusException();
-        }
         return rows;
     }
 

@@ -65,7 +65,8 @@ class ChartSpaceJspIntegrationTest {
             assertThat(html.select("#cs-config").attr("data-can-write")).isEqualTo("true");
             assertThat(html.select("script:not([src]), script:not([integrity^=sha384-])")).isEmpty();
             var script = html.expectFirst("script[src*=chartspace-preventions.js]");
-            byte[] source = Files.readAllBytes(Path.of("src/main/webapp/js/chartspace/chartspace-preventions.js"));
+            byte[] source = Files.readAllBytes(Path.of(System.getProperty("basedir", "."),
+                    "src/main/webapp/js/chartspace/chartspace-preventions.js"));
             byte[] digest = MessageDigest.getInstance("SHA-384").digest(source);
             assertThat(script.attr("integrity")).isEqualTo("sha384-" + Base64.getEncoder().encodeToString(digest));
             assertThat(html.select("#cs-config [data-label=oceanUnavailable]").text()).startsWith("The Ocean toolbar");

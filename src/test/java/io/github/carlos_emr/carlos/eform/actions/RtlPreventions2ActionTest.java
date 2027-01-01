@@ -295,24 +295,22 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("Should emit table header but no data rows when all preventions are deleted")
-        void shouldEmitTableWithoutDataRows_whenAllPreventionsDeleted() throws Exception {
+        @DisplayName("Should show the empty message when no dose can be listed")
+        void shouldShowNoPreventions_whenOutcomesAreMissingOrHistoryCodesUnsupported() throws Exception {
             mockRequest.setParameter("demographic_no", "123");
-
-            Prevention deleted1 = createPrevention("A", new Date(), true);
-            Prevention deleted2 = createPrevention("B", new Date(), true);
-
+            Prevention deleted = createPrevention("A", new Date(), true);
+            Prevention unknown = createPrevention("Flu", new Date(), false);
+            when(unknown.getRefusedRawValue()).thenReturn(-1);
+            Prevention smoking = createPrevention("Smoking", new Date(), false);
+            Prevention phv = createPrevention("PHV", new Date(), false);
+            when(smoking.getRefusedRawValue()).thenReturn(3);
+            when(phv.getRefusedRawValue()).thenReturn(3);
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
-                .thenReturn(List.of(deleted1, deleted2));
+                    .thenReturn(List.of(deleted, unknown, smoking, phv));
 
             action.execute();
 
-            String content = mockResponse.getContentAsString();
-            // Table is still emitted (with header) because the list is non-empty,
-            // but no data rows appear for deleted preventions
-            assertThat(content)
-                .contains("<table")
-                .doesNotContain("<td>");
+            assertThat(mockResponse.getContentAsString()).isEqualTo("No preventions on file.");
         }
 
         @Test

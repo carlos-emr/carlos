@@ -910,23 +910,26 @@
                                        style="width: 300px;" placeholder="Pick vaccine brand/generic" autocomplete="off">
                                 <div id="immunization_choices" class="autocomplete"></div>
                     <% } %>
+                    <fmt:message key="prevention.statusUnknown" var="unknownStatusLegend"/>
                     <%
-                        String[] ColourCodesArray = new String[7];
+                        String[] ColourCodesArray = new String[8];
                         ColourCodesArray[1] = "#F0F0E7"; //very light grey - completed
                         ColourCodesArray[2] = "#FFDDDD"; //light pink - Refused
                         ColourCodesArray[3] = "#FFCC24"; //orange - Ineligible
                         ColourCodesArray[4] = "#FF00FF"; //dark pink - pending
                         ColourCodesArray[5] = "#ee5f5b"; //dark salmon to match part of bootstraps danger - abnormal
                         ColourCodesArray[6] = "#BDFCC9"; //green - other
+                        ColourCodesArray[7] = "#fff3cd";
 
                         //labels for colour codes
-                        String[] lblCodesArray = new String[7];
+                        String[] lblCodesArray = new String[ColourCodesArray.length];
                         lblCodesArray[1] = "Completed";
                         lblCodesArray[2] = "Refused";
                         lblCodesArray[3] = "Ineligible";
                         lblCodesArray[4] = "Pending";
                         lblCodesArray[5] = "Abnormal";
                         lblCodesArray[6] = "Other";
+                        lblCodesArray[7] = SafeEncode.forHtml((String) pageContext.getAttribute("unknownStatusLegend"));
 
                         //Title ie: Legend or Profile Legend
                         String legend_title = "Legend: ";
@@ -935,7 +938,7 @@
                         String legend_builder = " ";
 
 
-                        for (int iLegend = 1; iLegend < 7; iLegend++) {
+                        for (int iLegend = 1; iLegend < ColourCodesArray.length; iLegend++) {
 
                             legend_builder += "<td> <table class='colour_codes' style=\"white-space:nowrap;\" bgcolor='" + ColourCodesArray[iLegend] + "'><tr><td> </td></tr></table> </td> <td align='center' style=\"white-space:nowrap;\">" + lblCodesArray[iLegend] + "</td>";
 
@@ -1635,7 +1638,9 @@
     String r(Object re, String result) {
         String ret = "";
         if (re instanceof java.lang.String) {
-            if (re != null && re.equals("1")) {
+            if ("-1".equals(re)) {
+                ret = "style=\"background: #fff3cd;\"";
+            } else if ("1".equals(re)) {
                 ret = "style=\"background: #FFDDDD;\"";
             } else if (re != null && re.equals("2")) {
                 ret = "style=\"background: #FFCC24;\"";
@@ -1645,8 +1650,6 @@
                 ret = "style=\"background: #BDFCC9;\"";
             } else if (result != null && result.equals("abnormal")) {
                 ret = "style=\"background: #ee5f5b;\"";
-            } else if ("-1".equals(re)) {
-                ret = "style=\"background: #fff3cd;\"";
             }
         }
         return ret;

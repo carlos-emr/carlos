@@ -96,6 +96,13 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
             var rows = responseJson(response).path("preventions");
             assertThat(rows).hasSize(2);
             assertThat(rows.get(0).path("statusUnknown").asBoolean()).isTrue();
+            if (path.endsWith("/precision")) {
+                assertThat(rows.get(0).path("preventionDate").isNull()).isTrue();
+                assertThat(rows.get(0).at("/preventionDateInfo/precision").asText()).isEqualTo("YEAR");
+                assertThat(rows.get(0).at("/preventionDateInfo/originalValue").asText()).isEqualTo("2019");
+            } else {
+                assertThat(rows.get(0).path("preventionDate").asLong()).isEqualTo(unknown.getPreventionDate().getTime());
+            }
             assertThat(rows.get(0).path("refused").asBoolean()).isFalse();
             assertThat(rows.get(0).path("ineligible").asBoolean()).isFalse();
             assertThat(rows.get(1).has("statusUnknown")).isFalse();

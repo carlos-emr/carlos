@@ -231,9 +231,9 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         var chosen = selection("all");
         for (Document page : List.of(chosen, preview(chosen))) {
             assertThat(page.select(".preventionProcedure:contains(2025-10-05) strong").text())
-                    .isEqualTo("Status not known");
+                    .isEqualTo("Unknown status");
             assertThat(page.select(".preventionProcedure:contains(2024-10-04)").text())
-                    .contains("2024-10-04").doesNotContain("Status not known");
+                    .contains("2024-10-04").doesNotContain("Unknown status");
         }
     }
 

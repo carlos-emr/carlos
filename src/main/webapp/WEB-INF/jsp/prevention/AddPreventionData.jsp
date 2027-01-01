@@ -833,7 +833,7 @@
                 <h3 class="alert alert-danger"><fmt:message key="oscarprevention.addpreventiondata.preventionNotFound"/></h3>
                 <%} else { %>
                 <% if ("-1".equals(completed)) { %>
-                <div class="alert alert-warning"><fmt:message key="prevention.statusUnknown"/></div>
+                <div class="alert alert-warning" role="alert"><fmt:message key="prevention.statusUnknown"/></div>
                 <% } %>
                 <% if ("true".equals(prevHash.get("catalogueUncertain"))) { %>
                 <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>

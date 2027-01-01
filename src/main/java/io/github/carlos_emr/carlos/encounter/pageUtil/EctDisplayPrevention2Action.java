@@ -231,7 +231,8 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                         if (timingReview) {
                             description += " — Timing requires review";
                         } else if (unknownStatus) {
-                            description += " — " + getText("prevention.statusUnknown");
+                            description = getText("prevention.statusDescription",
+                                    new String[]{description, getText("prevention.statusUnknown")});
                         }
                         item.setLinkTitle(description);
                         item.setURL(canWritePrevention && !timingReview ? buildItemHandler(request.getContextPath(), bean.demographicNo, h, newestRecordId) : url);

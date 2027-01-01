@@ -884,7 +884,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>"
                                 data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>">
                             Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
-                            <% if ("-1".equals(hdata.get("refused"))) { %><strong><fmt:message key="prevention.statusUnknown"/></strong><br/><% } %>Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
+                            <% if ("-1".equals(hdata.get("refused"))) { %><strong><fmt:message key="prevention.print.statusUnknown"/></strong><br/><% } %>Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
                             <%if (comb) {%>
                             <span class="footnote"><%=comments.size()%></span>
                             <%}%>

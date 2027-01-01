@@ -146,7 +146,8 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
                     date = EctDisplayPrevention2Action.preventionDate(newest);
                     state = recordState(newest, reads.recordExtras((String) newest.get("id")));
                 }
-                if (!timingReview && Boolean.parseBoolean(configured.get("catalogueUncertain"))) {
+                if (!timingReview && state != PreventionBlockDto.State.STATUS_UNKNOWN
+                        && Boolean.parseBoolean(configured.get("catalogueUncertain"))) {
                     state = PreventionBlockDto.State.CATALOGUE_REVIEW;
                 } else if (!timingReview && state != PreventionBlockDto.State.STATUS_UNKNOWN
                         && warnings != null && warnings.containsKey(name)) {

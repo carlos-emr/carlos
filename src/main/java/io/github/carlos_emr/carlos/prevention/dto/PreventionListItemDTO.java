@@ -63,13 +63,22 @@ public class PreventionListItemDTO implements Serializable {
     public PreventionListItemDTO() {
     }
 
-    /** Preserves the existing constructor for callers projecting native rows. */
+    /** Retain the primitive signatures used by existing native callers. */
     public PreventionListItemDTO(Integer id, Integer demographicNo, String preventionType,
                                  Date preventionDate, Date creationDate, String providerNo,
-                                 String creatorProviderNo, char deleted, Character refused, Character never,
+                                 String creatorProviderNo, char deleted, char refused, char never,
                                  Date nextDate, Date lastUpdateDate, String preventionDateFormat) {
         this(id, demographicNo, preventionType, preventionDate, creationDate, providerNo,
                 creatorProviderNo, deleted, refused, never, nextDate, lastUpdateDate, preventionDateFormat, false);
+    }
+
+    public PreventionListItemDTO(Integer id, Integer demographicNo, String preventionType,
+                                 Date preventionDate, Date creationDate, String providerNo,
+                                 String creatorProviderNo, char deleted, char refused, char never,
+                                 Date nextDate, Date lastUpdateDate, String preventionDateFormat, boolean cdsImported) {
+        this(id, demographicNo, preventionType, preventionDate, creationDate, providerNo,
+                creatorProviderNo, deleted, Character.valueOf(refused), Character.valueOf(never),
+                nextDate, lastUpdateDate, preventionDateFormat, cdsImported);
     }
 
     /**

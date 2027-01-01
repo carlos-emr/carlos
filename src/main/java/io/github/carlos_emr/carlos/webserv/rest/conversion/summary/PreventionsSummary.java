@@ -190,14 +190,19 @@ public class PreventionsSummary implements Summary {
                 String unknown = messages.getString("prevention.statusUnknown");
                 String warning = summaryItem.getWarning();
                 summaryItem.setWarning(warning == null ? unknown : warning + " " + unknown);
-            } else if (prevention.isRefused()) {
+            }
+            // An abnormal or pending result remains clinically relevant even if the outcome is unknown.
+            if (prevention.isRefused()) {
                 summaryItem.setIndicatorClass("refused");
             } else if (prevention.isIneligible()) {
                 summaryItem.setIndicatorClass("ineligible");
-            } else if (PreventionData.getExtValue(String.valueOf(prevention.getId()), "result").equals("abnormal")) {
-                summaryItem.setIndicatorClass("abnormal-prev");
-            } else if (PreventionData.getExtValue(String.valueOf(prevention.getId()), "result").equals("pending")) {
-                summaryItem.setIndicatorClass("pending");
+            } else {
+                String result = PreventionData.getExtValue(String.valueOf(prevention.getId()), "result");
+                if ("abnormal".equals(result)) {
+                    summaryItem.setIndicatorClass("abnormal-prev");
+                } else if ("pending".equals(result)) {
+                    summaryItem.setIndicatorClass("pending");
+                }
             }
 
             list.add(summaryItem);
