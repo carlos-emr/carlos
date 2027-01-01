@@ -144,6 +144,9 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public List<DxRegistedPTInfo> getPatientRegisted(List<Dxresearch> dList, List<String> doctorList) {
+        if (demographicDao == null) {
+            throw new IllegalStateException("DemographicDao is required for getPatientRegisted");
+        }
 
         List<DxRegistedPTInfo> rList = new ArrayList<DxRegistedPTInfo>();
         SimpleDateFormat startDateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
