@@ -4,20 +4,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { parseFragment } = require('parse5');
 
-function scripts(node) {
-  if (node.tagName === 'script') {
-    return [node.childNodes.map(child => child.value).join('')];
-  }
-  return (node.childNodes || []).flatMap(scripts);
+// These three JSPs keep the save handlers and validation helpers together in one inline script.
+function handlerScript(markup, jsp) {
+  // Match HTML tag boundaries, including whitespace before '>', but never a longer tag name.
+  const scripts = markup.matchAll(/<script(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/script(?=[\t\n\f\r />])[^>]*>/gi);
+  const handlers = Array.from(scripts, match => match[1])
+    .filter(script => script.includes('function onSaveExit('));
+  assert.equal(handlers.length, 1, `Expected one save script in ${jsp}`);
+  return handlers[0];
 }
 
 function editor(jsp, ...answers) {
   const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form', jsp), 'utf8');
-  const handlers = scripts(parseFragment(markup)).find(script => script.includes('function onSaveExit('));
-  assert.ok(handlers, `Missing save handlers in ${jsp}`);
-  const source = handlers
+  const source = handlerScript(markup, jsp)
     .replace(/<%=.*?%>/g, value => value.includes('project_home') ? 'carlos' : '/carlos')
     .replace(/<(?:fmt:message|carlos:encode)\b[^>]*\/>/g, 'Localized message');
   const form = { submit: { value: 'exit' }, elements: [], target: '_blank', action: '/print' };
@@ -57,3 +57,12 @@ for (const jsp of ['formGrowth0_36.jsp', 'formGrowthChart.jsp', 'formInvoice.jsp
     assert.equal(form.submit.value, 'save');
   });
 }
+
+test('the fixture reader keeps script-like text and stops at the actual end tag', () => {
+  const source = 'function onSaveExit() { return "</script-not-real>"; }';
+  const fixture = '<SCRIPT title="a > b">function onSaveExit() { return "</script-not-real>"; }</sCrIpT >after';
+  assert.equal(handlerScript(fixture, 'synthetic.jsp'), source);
+  assert.throws(() => handlerScript(fixture.repeat(2), 'synthetic.jsp'), /Expected one save script/);
+  assert.throws(() => handlerScript('<script-example>function onSaveExit() {}</script-example>', 'synthetic.jsp'),
+    /Expected one save script/);
+});
