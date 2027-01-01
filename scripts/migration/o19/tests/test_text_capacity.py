@@ -156,7 +156,9 @@ class TestPhysicalColumnInventory(TestCase):
     def test_existing_columns_keep_attributes_and_never_lose_capacity(self):
         """Compare old and new physical contracts for unintended destructive changes."""
         contracts = ROOT / "database/mysql/schema-contract"
+        manifest = json.loads((ROOT / "debian/assets/o19-manifest/o19map_schema.json").read_text())
         for province in ("on", "bc"):
+            profile = manifest if province == "on" else manifest["PROFILES"][province]
             before = json.loads((contracts / ("o19-pre-copy-" + province + ".json")).read_text())
             after = json.loads((contracts / (province + ".json")).read_text())
             columns = {tuple(row[:2]): row for row in after["schema"]["columns"]}
@@ -174,6 +176,20 @@ class TestPhysicalColumnInventory(TestCase):
                         # to preserve alphanumeric and zero-padded provider.provider_no values.
                         self.assertEqual(new[2], "varchar(6)")
                         self.assertEqual(new[6], "utf8mb4")
+                        continue
+                    if tuple(old[:2]) in {
+                        ("FaxClientLog", "requestId"), ("FaxClientLog", "faxId"),
+                        ("HRMDocumentToDemographic", "demographicNo"),
+                        ("HRMDocumentToDemographic", "hrmDocumentId"),
+                        ("HRMDocumentToProvider", "hrmDocumentId"),
+                    }:
+                        # V1.0.59.135 archives changed spellings. The importer also
+                        # needs a lossless source twin for a post-Flyway copy.
+                        self.assertEqual(old[2], "varchar(10)" if old[0] == "FaxClientLog" else "varchar(20)")
+                        self.assertEqual(new[2:-1], ["int(11)", "YES", "NULL", "", None, None, None])
+                        entry = profile["TABLES"][old[0]]
+                        self.assertIn(old[1], entry["dropped"])
+                        self.assertIn(old[1], entry["value_exprs"])
                         continue
                     # Adding a column before an existing one changes its absolute ordinal.
                     # Retain every other attribute; relative order is checked below.

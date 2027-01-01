@@ -448,11 +448,13 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"printRx,_rx", "printLabs,_lab", "printPreventions,_prevention", "printAllergies,_allergy"})
+    @CsvSource({"printRx,_rx", "printLabs,_lab", "printPreventions,_prevention", "printAllergies,_allergy",
+            "printDocuments,_edoc", "printHRM,_hrm"})
     void shouldRefuseASectionBeforeTheCdsCheckOrThePdf_whenTheReaderMayNotReadIt(String section, String object)
             throws Exception {
         when(security.hasPrivilege(login, object, "r", "101")).thenReturn(false);
         request.setParameter(section, "true");
+        request.setParameter("notes2print", "ALL_NOTES");
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
             entry.print();
             assertThat(renderer.constructed()).isEmpty();
@@ -463,6 +465,62 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         verify(security).hasPrivilege(login, object, "r", "101");
         // The CDS check would tell a reader without the section's object whether imported data exists there.
         verifyNoInteractions(projections);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"printDocuments,_edoc", "printHRM,_hrm"})
+    void shouldRefuseTheSection_whenOnlyThePatientPrivilegeIsPresent(String section, String object) throws Exception {
+        request.setParameter("notes2print", "ALL_NOTES");
+        request.setParameter(section, "true");
+        when(security.hasPrivilege(login, object, "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, object, "r", null)).thenReturn(false);
+        entry.print();
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldRejectAContradictoryScope_whenASelectedNotePrintSuppliesTheAllNotesToken() throws Exception {
+        request.setParameter("notes2print", "ALL_NOTES");
+        request.setParameter("pType", "selected");
+        request.setParameter("printDocuments", "true");
+        entry.print();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldLeaveRecordPrivilegesOutOfTheLegacyPrintCheck_whenNoRecordOptionsAreAvailable() {
+        assertThat(CaseManagementPrint.unreadablePrintedSection(
+                object -> !Set.of("_edoc", "_hrm").contains(object), true, true, true, true)).isNull();
+    }
+
+    @Test
+    void shouldRejectRecordOptions_whenPrintingExplicitNotes() throws Exception {
+        request.setParameter("printDocuments", "true");
+        entry.print();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldShowOnlyAGenericMessage_whenAnAuthorizedDocumentCannotBePrinted() throws Exception {
+        request.setParameter("notes2print", "ALL_NOTES");
+        request.setParameter("printDocuments", "true");
+        when(security.hasPrivilege(login, "_edoc", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_edoc", "r", null)).thenReturn(true);
+        try (var renderer = mockConstruction(CaseManagementPrint.class, (mock, context) ->
+                doThrow(new java.io.IOException("FAKE-private-document.pdf")).when(mock).doPrint(
+                        eq(login), eq(101), eq(true), any(String[].class), anyBoolean(), anyBoolean(),
+                        anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any(), eq(request), any()))) {
+            entry.print();
+        }
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verify(projections).requireSupported(101, Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds", "Reports"));
+        assertThat(response.getContentAsString()).contains("could not be printed").doesNotContain("FAKE", "101");
     }
 
     @Test

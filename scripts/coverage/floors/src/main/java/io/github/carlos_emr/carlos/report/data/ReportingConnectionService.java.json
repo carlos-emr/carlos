@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingConnectionService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 193,
-    "lines": 88.08,
-    "instructions": 87.43,
+    "executableLines": 194,
+    "lines": 88.14432989690722,
+    "instructions": 87.5,
     "branches": 79.46,
-    "sourceBlob": "e5930141659f259a40717b3d1a226533766174d6"
+    "sourceBlob": "3d74ee18704b5e9fd9d029541dd160d969784e90"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "6f627207f70224f1c03d081050d669962014ed8a0eb9146bc763beb1334f825f"
 }

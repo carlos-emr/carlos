@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1587ee87f9ee730cee8a171feebe6198b123883f",
+  "comparisonSha256": "c41aa91b919aa32c9d48c39be8cb32ba91cb5fabe22c41c71b0e69634b21ca16",
+  "baselineCommit": "2daa47e83a751155ae6efe20b71e58dae667ac6f",
+  "baselineSourceTree": "1587ee87f9ee730cee8a171feebe6198b123883f",
+  "baselineReportSha256": "8826a279bae31f6849bca6b0d3497aff6709ef01bd3e51f6a11660df97a68abb",
+  "baselineLane": "Issue #7127, PR #7990. Ubuntu 26.04, JDK 25, JaCoCo 0.8.16 union of focused lab, OLIS, inbox, login, HCV, CDS export, reporting and JDBC runs on H2 and MariaDB. All 2626 test executions passed, including repeated suites. Existing higher thresholds retained.",
+  "files": {
+    "src/main/java/ca/ontario/health/hcv/HCValidationImpl.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "022cc2a909807e1db90dcf104f48afa695accebb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDao.java": {
+      "executableLines": 5,
+      "lines": 80.0,
+      "instructions": 83.63636363636364,
+      "branches": 100.0,
+      "sourceBlob": "c0acbc2f8170d72ecb02f7ffc8031738e5a4165f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "executableLines": 266,
+      "lines": 55.26315789473684,
+      "instructions": 48.229740361919745,
+      "branches": 43.54838709677419,
+      "sourceBlob": "4b8cdb2ce86d608eb7cadb4e146b0fc87b53fefe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisNormalizedReport.java": {
+      "executableLines": 386,
+      "lines": 95.33678756476684,
+      "instructions": 92.88107202680067,
+      "branches": 82.74509803921569,
+      "sourceBlob": "de761b80a22b42806d0fc65827ce150ec462eee8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "executableLines": 932,
+      "lines": 82.93991416309012,
+      "instructions": 83.25897187196897,
+      "branches": 73.42931937172774,
+      "sourceBlob": "1fcc599d5a3d5d31b76aa2af88771ac44fdc8258"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/SpireResultsData.java": {
+      "executableLines": 71,
+      "lines": 60.563380281690144,
+      "instructions": 65.9090909090909,
+      "branches": 42.5,
+      "sourceBlob": "abb8931bbb3183b30cc78e1144988f9f0db2808e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MessageHandler.java": {
+      "executableLines": 79,
+      "lines": 84.81012658227849,
+      "instructions": 83.49705304518665,
+      "branches": 80.95238095238095,
+      "sourceBlob": "f5ba2b6f72fde39c4697e99e90ca5d429912d50b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "executableLines": 806,
+      "lines": 93.67245657568238,
+      "instructions": 94.93212669683258,
+      "branches": 81.37755102040816,
+      "sourceBlob": "03570ce9493adf31f75f047066325d9012384ba8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingConnectionService.java": {
+      "executableLines": 194,
+      "lines": 88.14432989690722,
+      "instructions": 87.5,
+      "branches": 78.57142857142857,
+      "sourceBlob": "3d74ee18704b5e9fd9d029541dd160d969784e90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbCompatibilityDriver.java": {
+      "executableLines": 500,
+      "lines": 95.8,
+      "instructions": 94.52796151533373,
+      "branches": 88.90701468189233,
+      "sourceBlob": "694402df21e8d60cf3d61e60009189c819f5e7b6"
+    }
+  }
+}

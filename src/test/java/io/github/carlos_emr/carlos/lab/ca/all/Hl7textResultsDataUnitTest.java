@@ -73,6 +73,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
@@ -209,25 +210,50 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(page.isReportCancelled()).isEqualTo("X".equals(status));
     }
 
-    @Test
-    void shouldKeepAcknowledgementSeparateFromAbnormality_whenListingProviderLabs() {
+    @ParameterizedTest
+    @CsvSource({"123,N", "0,U"})
+    void shouldKeepAcknowledgementSeparateFromAbnormality_whenListingProviderLabs(String provider, String expected) {
         createAndRegisterMock(QueueDocumentLinkDao.class);
         createAndRegisterMock(SecurityInfoManager.class);
         var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
         var info = new Hl7TextInfo();
         info.setLabNumber(501);
         info.setResultStatus("A");
-        var route = new io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel();
+        var route = new ProviderLabRoutingModel();
         route.setLabNo(501);
         route.setStatus("N");
-        when(infos.findLabsViaMagic("N", "123", "", "", null))
+        when(infos.findLabsViaMagic("N", provider, "", "", null))
                 .thenReturn(Collections.singletonList(new Object[]{info, route}));
 
-        var hl7 = Hl7textResultsData.populateHl7ResultsData("123", null, "", "", "", "N", null);
-        var spire = SpireResultsData.populateSpireResultsData("123", null, "", "", "", "N");
+        var hl7 = Hl7textResultsData.populateHl7ResultsData(provider, null, "", "", "", "N", null);
+        var spire = SpireResultsData.populateSpireResultsData(provider, null, "", "", "", "N");
         for (var result : List.of(hl7.getFirst(), spire.getFirst())) {
             assertThat(result.segmentID).isEqualTo("501");
-            assertThat(result.acknowledgedStatus).isEqualTo("N");
+            assertThat(result.acknowledgedStatus).isEqualTo(expected);
+            assertThat(result.abn).isTrue();
+        }
+    }
+
+    @Test
+    void shouldKeepAcknowledgementUnknown_whenListingPatientLabsWithoutAProviderRoute() {
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
+        var info = new Hl7TextInfo();
+        info.setLabNumber(502);
+        info.setResultStatus("A");
+        var patient = new PatientLabRouting();
+        patient.setLabNo(502);
+        patient.setDemographicNo(42);
+        when(infos.findByDemographicId(42)).thenReturn(Collections.singletonList(new Object[]{info, patient}));
+        when(infos.findByLabId(502)).thenReturn(List.of(info));
+
+        var chart = Hl7textResultsData.populateHl7ResultsData("123", "42", "", "", "", "", null);
+        var spire = SpireResultsData.populateSpireResultsData("123", "42", "", "", "", "");
+        var single = Hl7textResultsData.populateHl7ResultsData("123", "42", "", "", "", "", 502);
+        for (var result : List.of(chart.getFirst(), spire.getFirst(), single.getFirst())) {
+            assertThat(result.segmentID).isEqualTo("502");
+            assertThat(result.acknowledgedStatus).isEqualTo("U");
             assertThat(result.abn).isTrue();
         }
     }

@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 package io.github.carlos_emr.carlos.oscarLab.ca.all.upload.handlers;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -30,6 +33,8 @@ import static org.mockito.Mockito.*;
 @Isolated("Overrides legacy lab configuration and routing")
 class ExcellerisOntarioUploadUnitTest {
     private static final String FEED = "ExcellerisON";
+    // The vendor samples follow the Excelleris Technologies EMR Interface Guide
+    // for Ontario, version 1.3.3 (18 October 2023).
     private static final String DIRECTORY = "/labs/Excelleris-ON/";
     static final String DISCIPLINE = "PROTEIN ELECTROPHORESIS/PROTEIN ELECTROPHORESIS/ACUTE HEPATITIS: "
             + "BIOCHEMISTRY / ".repeat(19) + "Anti-Phospholipid Antibody";
