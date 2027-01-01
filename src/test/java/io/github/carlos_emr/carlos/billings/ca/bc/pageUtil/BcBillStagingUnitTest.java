@@ -387,6 +387,19 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldLeaveTheDraftUnchanged_whenCleanupHasNoMatchingSave() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        var editor = request();
+        editor.setAttribute(BcBillStaging.KEY_ATTRIBUTE, "invalid");
+        BcBillStaging.endSave(editor);
+        editor.setAttribute(BcBillStaging.KEY_ATTRIBUTE, key);
+        BcBillStaging.endSave(editor);
+        assertThat(revisionShownFor(key)).isEqualTo(shown);
+        assertThat(BcBillStaging.beginSave(saveRequest(key, shown), shown).outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+    }
+
+    @Test
     void shouldForgetTheSaveState_whenTheBillIsClosedOrDropped() {
         String saved = open(bill("100"));
         List<String> others = new ArrayList<>();

@@ -104,8 +104,17 @@ public class WCBAction22Action extends ActionSupport {
 
         // A saved form opens for viewing only (#4947). Every save inserts a new row, so a post that names a
         // saved form would store a second copy of it.
+        String[] ids = request.getParameterValues("wcbFormId");
+        if (ids != null && ids.length != 1) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         String postedFormId = request.getParameter("wcbFormId");
-        if (BillingCreateBilling2Action.positiveId(postedFormId) != 0) {
+        if (postedFormId != null && !postedFormId.isEmpty() && !"0".equals(postedFormId)) {
+            if (BillingCreateBilling2Action.positiveId(postedFormId) == 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType("text/plain;charset=UTF-8");

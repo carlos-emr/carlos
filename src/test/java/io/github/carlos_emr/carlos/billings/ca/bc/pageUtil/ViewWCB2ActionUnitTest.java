@@ -217,6 +217,22 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(form.getW_lname()).isEqualTo("FAKE-PW-test");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    void shouldIssueANewToken_whenPhoneAndProviderDetailsAreUnavailable(String phone) {
+        patient(null).setPhone(phone);
+        when(providerDao.getProvider(PROVIDER)).thenReturn(null);
+        assertThat(open("0").getW_pracno()).isNullOrEmpty();
+        assertThat(request.getAttribute("formSubmissionToken")).isNotNull();
+    }
+
+    @Test
+    void shouldRefuseAReport_whenItsIdDoesNotBelongToThePatient() {
+        prepareRequest("7");
+        org.assertj.core.api.Assertions.assertThatThrownBy(new ViewWCB2Action()::execute).isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute("WCBForm")).isNull();
+    }
+
     @Test
     void shouldStillRenderPatientDetails_whenProviderLookupFails() {
         patient("V6B 1A1");

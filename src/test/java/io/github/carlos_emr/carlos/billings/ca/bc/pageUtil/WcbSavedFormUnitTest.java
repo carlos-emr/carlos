@@ -132,6 +132,33 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(billingmasterDao);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"00", " 0", "042", "+7", "-1", "2147483648", "invalid"})
+    void shouldRejectMalformedIds_beforeClaimAndOnReplay(String invalid) throws Exception {
+        request.setParameter("wcbFormId", invalid);
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(billingmasterDao);
+
+        response.reset();
+        request.setParameter("wcbFormId", "0");
+        request.setParameter("saveAndClose", "Save and Close");
+        assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        request.setParameter("wcbFormId", invalid);
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+        org.mockito.Mockito.verifyNoMoreInteractions(billingmasterDao);
+    }
+
+    @Test
+    void shouldRejectAmbiguousIds_whenNewAndSavedMarkersArePostedTogether() throws Exception {
+        request.setParameter("wcbFormId", new String[]{"0", "7"});
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(billingmasterDao);
+    }
+
     @ParameterizedTest(name = "wcbFormId={0}")
     @NullSource
     @ValueSource(strings = {"0", ""})
