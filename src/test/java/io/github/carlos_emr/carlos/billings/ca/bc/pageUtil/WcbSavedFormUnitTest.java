@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.form.OriginalFormFixture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -81,7 +82,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.form.OriginalFormTable.class);
+        registerMock(io.github.carlos_emr.carlos.form.OriginalFormTable.class, OriginalFormFixture.writableTables());
         request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
         request.setContextPath("/carlos");
         MockHttpSession session = new MockHttpSession();

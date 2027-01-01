@@ -120,7 +120,7 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
-        var originals = mock(OriginalFormTable.class);
+        var originals = OriginalFormFixture.writableTables();
         var clinics = mock(ClinicDAO.class);
         var allergies = mock(AllergyDao.class);
         var server = JspRenderServer.builder(directory)

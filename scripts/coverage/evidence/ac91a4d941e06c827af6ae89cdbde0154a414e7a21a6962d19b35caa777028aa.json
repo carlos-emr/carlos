@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "387f6c05a56bcf17a23aea2ddf9714b4a3fe3bf9",
+  "comparisonSha256": "bfb1f29da2194638a6b161f1b283894caf3e5df03f0b860d26ca44061a89e35e",
+  "baselineCommit": "ec1c99b2e078a785189bba678a036bb54d3322dd",
+  "baselineSourceTree": "387f6c05a56bcf17a23aea2ddf9714b4a3fe3bf9",
+  "baselineReportSha256": "c638d0b6bb3325c263c04e40243c958618df5fb0042e8cb1f18627135980d904",
+  "baselineLane": "Issue #7947 CodeRabbit follow-up: Java 25 JaCoCo, MariaDB 11.8.8 packaged Ontario (836) and BC (844), 3717 form engine, original writer, JSP and XML tests, and targeted WCB and writer binding reruns (23 ON, 12 BC) plus 7 directory cache and recovery cases (release changed lines via check-coverage-floors.py measure)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 20,
+      "sourceBlob": "005ff0fddad5493db404569b05b320cf02ddb2e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRecordHelp.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 18,
+      "sourceBlob": "8ba556b07b11b6e87176752c6cee4ac03e39100e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.15384615384616,
+      "missedLines": [],
+      "missedBranchLines": [
+        91
+      ],
+      "executableLines": 19,
+      "sourceBlob": "b298f8499b728d7564a7a80e464f3c57cb449028"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/GenericStore.java": {
+      "lines": 91.86046511627907,
+      "instructions": 90.1015228426396,
+      "branches": 78.57142857142857,
+      "missedLines": [
+        64,
+        66,
+        67,
+        82,
+        83,
+        137,
+        138
+      ],
+      "missedBranchLines": [
+        63,
+        105,
+        116,
+        162,
+        168,
+        169,
+        177,
+        199
+      ],
+      "executableLines": 86,
+      "sourceBlob": "8dee0d19afc83ba2a81eaf1f704ff5a9f07e9e9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectoryDao.java": {
+      "lines": 87.97814207650273,
+      "instructions": 88.96683673469387,
+      "branches": 93.18181818181819,
+      "missedLines": [
+        136,
+        137,
+        138,
+        214,
+        216,
+        217,
+        323,
+        328,
+        329,
+        330,
+        331,
+        348,
+        349,
+        350,
+        367,
+        368,
+        369,
+        397,
+        402,
+        403,
+        406,
+        407
+      ],
+      "missedBranchLines": [
+        234,
+        329,
+        330,
+        364
+      ],
+      "executableLines": 183,
+      "sourceBlob": "3e04cb143a8f2d6fef129a83005e32d1ba1bb87e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/WriterBindings.java": {
+      "lines": 96.75324675324676,
+      "instructions": 88.92921960072596,
+      "branches": 71.34146341463415,
+      "missedLines": [
+        159,
+        182,
+        203,
+        215,
+        216
+      ],
+      "missedBranchLines": [
+        150,
+        155,
+        158,
+        168,
+        176,
+        179,
+        180,
+        181,
+        186,
+        190,
+        194,
+        200,
+        202,
+        207,
+        225,
+        247,
+        248,
+        250,
+        259,
+        264,
+        275,
+        276,
+        277,
+        278
+      ],
+      "executableLines": 154,
+      "sourceBlob": "d5e39d9c0565203ce65be33f14af28013959a805"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "lines": 92.94117647058823,
+      "instructions": 94.04677533664068,
+      "branches": 84.40366972477064,
+      "missedLines": [
+        466,
+        467,
+        478,
+        479,
+        480,
+        494,
+        495,
+        496,
+        497,
+        498,
+        499,
+        500,
+        502,
+        503,
+        504,
+        505,
+        506,
+        507
+      ],
+      "missedBranchLines": [
+        274,
+        275,
+        286,
+        287,
+        297,
+        460,
+        465,
+        467,
+        469,
+        476,
+        477,
+        486,
+        488,
+        493,
+        495,
+        497,
+        502,
+        504
+      ],
+      "executableLines": 255,
+      "sourceBlob": "901946a57802fe92d6221d0e30aab0ca022731bf"
+    }
+  }
+}

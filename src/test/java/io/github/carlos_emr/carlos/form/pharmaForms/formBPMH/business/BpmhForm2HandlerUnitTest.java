@@ -14,6 +14,7 @@
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
+import io.github.carlos_emr.carlos.form.OriginalFormFixture;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -78,7 +79,7 @@ class BpmhForm2HandlerUnitTest {
 
     /** What a save asks first. This one lets every save pass. */
     private OriginalFormTable originals() {
-        var originals = mock(OriginalFormTable.class);
+        var originals = org.mockito.Mockito.spy(OriginalFormFixture.writableTables());
         beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
         beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         return originals;
