@@ -15,16 +15,8 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("rest")
 class PreventionConverterClinicalStateUnitTest extends CarlosUnitTestBase {
-    @org.junit.jupiter.api.Test
-    void shouldRejectUnknownStoredStatus_beforeReportingClinicalFlags() {
-        var dto = new io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionTo1();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                dto.applyClinicalState(false, -1, false, null, null))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 2, 3})
+    @ValueSource(ints = {-1, 0, 1, 2, 3, 4})
     void shouldPreserveClinicalStateAndOriginalDates_forEveryRefusalStatus(int status) throws Exception {
         Prevention source = mock(Prevention.class);
         Date created = new Date(1000), updated = new Date(2000), given = new Date(3000);
@@ -38,6 +30,7 @@ class PreventionConverterClinicalStateUnitTest extends CarlosUnitTestBase {
         when(dates.getDate(source)).thenReturn(PreventionDateDTO.from(given, null));
         for (boolean precision : new boolean[]{false, true}) {
             var dto = new PreventionConverter(dates, precision).getAsTransferObject(null, source);
+            assertThat(dto.isStatusUnknown()).isEqualTo(status < 0 || status > 3);
             assertThat(dto.isRefused()).isEqualTo(status == 1);
             assertThat(dto.isIneligible()).isEqualTo(status == 2);
             assertThat(dto.isDeleted()).isTrue();

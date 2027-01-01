@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d25a90ef190b28ba875ca18b0ef753a08f445775",
+  "comparisonSha256": "22536bc0b94444af5733d930537ea520ba096a35c083479178380f40346da252",
+  "baselineCommit": "4225ea9766d92f0cdb9c9cfd1b5a51a4feba3eff",
+  "baselineSourceTree": "d25a90ef190b28ba875ca18b0ef753a08f445775",
+  "baselineReportSha256": "6b47aa79ce6c08f1a14d5a22d7250479cafe34b6f4cf2581578b03d3bd682f50",
+  "baselineLane": "124 screening, prevention, DAO and JSP policy tests covering mixed FOBT histories on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 220,
+      "lines": 79.54545454545455,
+      "instructions": 83.4106728538283,
+      "branches": 67.14285714285714,
+      "sourceBlob": "02438800929984f1c55ac6112b947fa204de6233"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 182,
+      "lines": 59.89010989010989,
+      "instructions": 59.31232091690544,
+      "branches": 48.46938775510204,
+      "sourceBlob": "9d8e2c04614aab51f5e140381b655e274c9193bf"
+    }
+  }
+}

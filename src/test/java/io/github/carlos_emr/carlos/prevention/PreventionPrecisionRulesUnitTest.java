@@ -32,6 +32,51 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("unit")
 class PreventionPrecisionRulesUnitTest {
     @Test
+    void shouldCountOnlyRecordedDoses_whenHistoryIsBuiltFromStatusStrings() {
+        Date date = Date.valueOf("2025-01-01");
+        for (String status : new String[] {null, "", " ", "-1", "4"}) {
+            var item = new PreventionItem("Td", date, "0", null, status);
+            assertThat(item.isPerformed()).isFalse();
+            assertThat(item.getRefusedStatus()).isEqualTo(-1);
+        }
+        for (int status = 0; status <= 3; status++) {
+            var item = new PreventionItem("Td", date, "0", null, String.valueOf(status));
+            assertThat(item.getRefusedStatus()).isEqualTo(status);
+            assertThat(item.isPerformed()).isEqualTo(status == 0 || status == 3);
+        }
+    }
+
+    @Test
+    void shouldExcludeUnknownOutcomes_whenCountingNativePreventionHistory() {
+        var history = new Prevention("F", Date.valueOf("2000-01-01"));
+        for (Character status : new Character[] {null, ' ', '4', '?'}) {
+            var record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+            record.setPreventionType("Td");
+            record.setPreventionDate(Date.valueOf("2025-01-01"));
+            org.springframework.test.util.ReflectionTestUtils.setField(record, "refused", status);
+            history.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+        }
+        assertThat(history.getNumberOfPreventionType("Td")).isZero();
+        assertThat(history.getLastPreventionDate("Td")).isNull();
+    }
+
+    @Test
+    void shouldOnlyCountAnsweredAssessments_whenSmokingStatusIsMissing() {
+        var history = new Prevention("F", Date.valueOf("2000-01-01"));
+        var record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        record.setPreventionType("Smoking");
+        record.setIneligible(true); // Previous smoker
+        record.setPreventionDate(Date.valueOf("2024-01-01"));
+        history.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+        record.setPreventionDate(Date.valueOf("2025-01-01"));
+        org.springframework.test.util.ReflectionTestUtils.setField(record, "refused", null);
+        history.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+
+        assertThat(history.getNumberOfPreventionType("Smoking")).isEqualTo(1);
+        assertThat(history.getLastPreventionDate("Smoking")).isEqualTo(Date.valueOf("2024-01-01"));
+    }
+
+    @Test
     void shouldEvaluateDrools_forNativeYearOnlyPrevention() throws Exception {
         var record = new io.github.carlos_emr.carlos.commn.model.Prevention();
         record.setPreventionType("Td");
