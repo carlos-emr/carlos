@@ -15,12 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.text.DateFormat;
-import java.text.FieldPosition;
-import java.text.SimpleDateFormat;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -164,8 +160,15 @@ public final class WebAppCompilationProbe {
             var params = new HashMap<String, Object>();
             String name = path.getFileName().toString();
             if (name.equals("pdf_rep_payref.jrxml") || name.equals("pdf_rep_payref_sum.jrxml")) {
-                // The run timestamp can wrap and move every row before digest() masks the date.
-                params.put(JRParameter.REPORT_FORMAT_FACTORY, new FixedRunDateFormatFactory());
+                // These print timestamps stretch the header by a line for some hours and months.
+                // Fix the timestamp before layout, while still compiling the unmodified templates.
+                params.put(JRParameter.REPORT_FORMAT_FACTORY, new DefaultFormatFactory() {
+                    @Override
+                    public DateFormat createDateFormat(String pattern, Locale locale, TimeZone zone) {
+                        return super.createDateFormat("dd-MMM-yy 'at' h:mm aaa".equals(pattern)
+                                ? "'26-Dec-26 at 7:22 p.m.'" : pattern, locale, zone);
+                    }
+                });
             }
             if (List.of("SexualHealthClinicLabel.xml", "pdf_rep_account_rec.jrxml", "pdf_rep_invoice.jrxml",
                     "pdf_rep_rej.jrxml", "pdf_rep_wo.jrxml").contains(name)) {
@@ -179,23 +182,6 @@ public final class WebAppCompilationProbe {
                 return digest(JasperFillManager.fillReport(report, params, new JRMapCollectionDataSource(List.of(row))));
             }
             return digest(JasperFillManager.fillReport(report, params, new JREmptyDataSource()));
-        }
-    }
-
-    private static final class FixedRunDateFormatFactory extends DefaultFormatFactory {
-        @Override
-        public DateFormat createDateFormat(String pattern, Locale locale, TimeZone zone) {
-            if (!"dd-MMM-yy 'at' h:mm aaa".equals(pattern)) {
-                return super.createDateFormat(pattern, locale, zone);
-            }
-            var format = new SimpleDateFormat(pattern, Locale.CANADA) {
-                @Override
-                public StringBuffer format(Date date, StringBuffer result, FieldPosition pos) {
-                    return super.format(Date.from(Instant.parse("2026-12-26T12:00:00Z")), result, pos);
-                }
-            };
-            format.setTimeZone(TimeZone.getTimeZone("UTC"));
-            return format;
         }
     }
 

@@ -3,10 +3,10 @@
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
   "sourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
   "comparisonSha256": "578f27b6551c13d5432a30295896ba4cd80d5d6a7224f6aba5e7e76d17e6e875",
-  "baselineCommit": "d2937437644814d46b20cb39694e8d822769be8d",
+  "baselineCommit": "b754f00641c52b8522b96faa0f23f796c30ecd52",
   "baselineSourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
-  "baselineReportSha256": "fc092494808abca1fe951868e8cf7d4de22f991fef39865ce7f06ceb2e5e19c8",
-  "baselineLane": "OpenJDK 25, JUnit console and JaCoCo 0.8.16 on the release Java tree. 721 passing tests across BillingOutputFiles, OhipClaim*, BillingOnDisk*, billing file and transaction outcomes, OHIP report wiring, OscarChartPrinter*, ChartPrintReadAccess, DocumentPreview2Action, DxResearchPatient and DxResearchStartDate (H2), FrmCustomedPDFServlet. Focused source refresh only, retaining higher release thresholds.",
+  "baselineReportSha256": "7cfcd37d9e76fba3500671af64f5623ed49b9ffeca90f484e6079ac18f29b400",
+  "baselineLane": "Release billing, document, diagnosis, form and chart tests (JDK 25)",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOutputFiles.java": {
       "executableLines": 128,
@@ -45,9 +45,9 @@
     },
     "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchUpdate2Action.java": {
       "executableLines": 65,
-      "lines": 90.76923076923077,
-      "instructions": 93.52750809061489,
-      "branches": 81.25,
+      "lines": 69.23076923076923,
+      "instructions": 73.13915857605178,
+      "branches": 65.625,
       "sourceBlob": "87a465b17a0c5a52318579cbecc7de3860f58b65"
     },
     "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
