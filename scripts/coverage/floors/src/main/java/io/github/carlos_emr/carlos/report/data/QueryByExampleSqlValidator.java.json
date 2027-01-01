@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 219,
+    "executableLines": 309,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4b3edca1a1155cd52d976c51272020a0dc11cce3"
+    "sourceBlob": "4bffe6b0c9bc5e2b7269e08b1890f76c3cfe5ed5"
   },
-  "evidenceSha256": "a7cc7814fe88ac3c396c18b5b144462083ff325cad9b895a6fb0b2bde923ecf6"
+  "evidenceSha256": "cde91d63ef946a4a30c1f1fce9c190d1ed65f0b86780c90050461d7511d64f41"
 }
