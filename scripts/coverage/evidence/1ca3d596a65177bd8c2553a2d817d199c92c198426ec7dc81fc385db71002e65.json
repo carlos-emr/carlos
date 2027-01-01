@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5ac7f774c34cc6888c1ce09150d084eec0d5154d",
+  "comparisonSha256": "aca17b75541928ea402cd6f0b116df05cbb67880a1010299fc65cc36758cf1d2",
+  "baselineCommit": "061f1db95e076aa7d782a3f4f764be1d707b8854",
+  "baselineSourceTree": "5ac7f774c34cc6888c1ce09150d084eec0d5154d",
+  "baselineReportSha256": "f6f9ef2c9d1f6781fa4278715fcf027e063d4e421e199efc158675478f5a3a24",
+  "baselineLane": "Issue #8008. Ubuntu 26.04, JDK 25, JaCoCo 0.8.16, BC billing and guard suites plus Teleplan and original form writers on MariaDB 11.8.8. Accumulated matching bytecode counters with temporary OpenSAML exclusion. Measurements against currentMain for source freshness only. Higher prior thresholds retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "lines": 46.76258992805755,
+      "instructions": 49.89590562109646,
+      "branches": 56.71641791044776,
+      "executableLines": 278,
+      "sourceBlob": "68887cebb2673e63becbc9136eeb4ce008f21b78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java": {
+      "lines": 100.0,
+      "instructions": 94.84536082474227,
+      "branches": 66.66666666666667,
+      "executableLines": 25,
+      "sourceBlob": "9531cf5d3ecc1cb9044981901647a5b803518f07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667,
+      "executableLines": 56,
+      "sourceBlob": "866fa6ba1bfd68c83d77fade6d1f9c46995d2d97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 97.68339768339769,
+      "branches": 70.0,
+      "executableLines": 37,
+      "sourceBlob": "737b3e36016e32cf25981e0192a86c99d6537461"
+    }
+  }
+}
