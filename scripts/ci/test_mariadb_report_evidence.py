@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import defusedxml.ElementTree as ET
+from junit_source import java_test_methods
 from junit_evidence import display_literal, EvidenceError, read_surefire
 
 SPEC = importlib.util.spec_from_file_location("mariadb_reports", Path(__file__).with_name("verify-mariadb-dao-reports.py"))
@@ -569,7 +570,7 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
     def assert_ontario_flyway_cases(self, family, names):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'src/test/java' / (MODULE.BOUND_FAMILIES[family].replace('.', '/') + '.java')).read_text()
-        self.assertEqual(set(re.findall(r'@Test\s+void (\w+)\(', source)), names)
+        self.assertEqual(java_test_methods(source), names)
         plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
         checks = {check['id']: check for check in plan['checks']}
         route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
