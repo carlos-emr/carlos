@@ -341,8 +341,7 @@
                 container.appendChild(alertDiv);
             }
 
-            function submitForm(actionPath) {
-                var form = document.forms[2];
+            function submitForm(form, actionPath) {
                 if (verifyChecks(form)) {
                     form.action = actionPath;
                     form.submit();
@@ -489,11 +488,12 @@
         <oscar:nameage demographicNo="<%= moduleid %>"/>
         <%} %>
 
-        <jsp:include page="addDocument.jsp">
-            <jsp:param name="appointmentNo" value="<%=appointmentNo%>"/>
-            <jsp:param name="addDocument" value="${param.mode}"/>
-        </jsp:include>
-
+        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_edoc" rights="w">
+            <jsp:include page="addDocument.jsp">
+                <jsp:param name="appointmentNo" value="<%=appointmentNo%>"/>
+                <jsp:param name="addDocument" value="${param.mode}"/>
+            </jsp:include>
+        </security:oscarSec>
 
         <%-- i18n strings for category headings used in the scriptlet below --%>
         <fmt:message key="dms.documentReport.msgPrivateDocuments" var="msgPrivateDocs"/>
@@ -768,7 +768,7 @@
                         value="<fmt:message key='dms.documentReport.btnDoneClose'/>"
                         onclick="window.closeWindow()"/>
                 <input type="button" value="<fmt:message key='dms.documentReport.btnCombinePDF'/>" class="btn btn-secondary"
-                       onclick="return submitForm('<rewrite:reWrite jspPage="/documentManager/combinePDFs" context="javaScriptAttribute"/>');"/>
+                       onclick="return submitForm(this.form, '<rewrite:reWrite jspPage="/documentManager/combinePDFs" context="javaScriptAttribute"/>');"/>
             </div>
 
         </form>
