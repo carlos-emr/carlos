@@ -264,6 +264,10 @@ class WriterBindingsIntegrationTest {
         assertThat(database.inventory.writers(List.of(later), null, List.of(), false).get(mapping.id()).problem()).isNull();
         assertThat(activate().problem()).isNull();
         assertThatThrownBy(() -> original.requireWritable("formFakeOther")).isInstanceOf(StaleFormRevisionException.class);
+        String evidence = database.one("SELECT evidence FROM native_form_binding WHERE form_key = ?", mapping.id());
+        var sources = new com.fasterxml.jackson.databind.ObjectMapper().readTree(evidence).path("sources");
+        assertThat(sources.has("fakeShapes")).isTrue();
+        assertThat(sources.has("fakeOther")).isTrue();
         assertThat(database.one("SELECT LOWER(HEX(manifest_sha256)) FROM native_form_binding WHERE form_key = ?", mapping.id()))
                 .isEqualTo(mapping.manifest());
     }
