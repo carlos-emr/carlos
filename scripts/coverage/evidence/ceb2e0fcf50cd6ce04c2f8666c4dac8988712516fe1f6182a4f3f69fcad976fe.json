@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
-  "sourceTree": "426f8e056338f8e3750f8b945e4ac210a0ae0a52",
-  "comparisonSha256": "b6bed2d968bbf96b2018e018952d6f2ae58772b441a776ce3355b3da93636dfa",
-  "baselineCommit": "35e9f4381ec17e6a64863361a15692c2bbf5bcaf",
-  "baselineSourceTree": "426f8e056338f8e3750f8b945e4ac210a0ae0a52",
-  "baselineReportSha256": "43b2a9f8ca4cdb0c69a1f44375ba67b8bbb627201e5b570b0de88e9f6e5098ba",
+  "sourceTree": "ab0c6428fddc9315c2b619caa9f3bd72d7975daa",
+  "comparisonSha256": "7b43b8b409ae2132946e40da48192f6d19828cc994ba2d2fd3639b3b9758bc8e",
+  "baselineCommit": "a36f13da69d85ee726e766704575b0309a8c04f1",
+  "baselineSourceTree": "ab0c6428fddc9315c2b619caa9f3bd72d7975daa",
+  "baselineReportSha256": "41f642600d82899d2093b682f4cadffaeba9f5dc23b8af34105b7b300953f6db",
   "baselineLane": "Issue #8008. Ubuntu 26.04, JDK 25, JaCoCo 0.8.16, BC billing and guard suites plus Teleplan and original form writers on MariaDB 11.8.8. Accumulated matching bytecode counters with temporary OpenSAML exclusion. Measurements against currentMain for source freshness only. Higher prior thresholds retained.",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
@@ -18,23 +18,23 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillStaging.java": {
       "lines": 100.0,
       "instructions": 100.0,
-      "branches": 94.73684210526316,
-      "executableLines": 101,
-      "sourceBlob": "a4651d660085baf3317c3e68257836d7cb9a573c"
+      "branches": 95.83333333333333,
+      "executableLines": 107,
+      "sourceBlob": "4aad993efcb1c825ed61129b06e44760768d71ab"
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetup2Action.java": {
       "lines": 100.0,
       "instructions": 100.0,
       "branches": 100.0,
-      "executableLines": 39,
-      "sourceBlob": "553a00d50430b54af5f9f1b294e90eecda404358"
+      "executableLines": 46,
+      "sourceBlob": "77096e06d250497caf4b956414e1744daebcbc8e"
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
-      "lines": 65.9090909090909,
-      "instructions": 54.8780487804878,
-      "branches": 50.0,
-      "executableLines": 44,
-      "sourceBlob": "22d1fd3e0b8f11b1afd0cbd315ab85db54050d4d"
+      "lines": 70.0,
+      "instructions": 58.582089552238806,
+      "branches": 55.88235294117647,
+      "executableLines": 50,
+      "sourceBlob": "4d939180ee27c9dc01b08230b3f8c6ffc491e472"
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java": {
       "lines": 100.0,
@@ -46,9 +46,9 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
       "lines": 100.0,
       "instructions": 100.0,
-      "branches": 97.05882352941177,
-      "executableLines": 64,
-      "sourceBlob": "f6bfae1817339960ee547db2477161279c95f90a"
+      "branches": 97.22222222222223,
+      "executableLines": 66,
+      "sourceBlob": "37afd6a6c87a8cf1621e92700965ef066d869171"
     },
     "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
       "lines": 100.0,
