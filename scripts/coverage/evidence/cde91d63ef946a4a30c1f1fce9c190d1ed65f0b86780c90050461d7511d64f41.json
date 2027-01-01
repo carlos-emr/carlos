@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "comparisonSha256": "578f27b6551c13d5432a30295896ba4cd80d5d6a7224f6aba5e7e76d17e6e875",
+  "baselineCommit": "977b157209eba552baf9c75e37e74a0cbfb0af7f",
+  "baselineSourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "baselineReportSha256": "4e589bf16527514a91bf641affd540406fcefaa62524cb8988dd86b31799ed8c",
+  "baselineLane": "JDK 25 CDS export, fax, reporting and MariaDB DAO tests (#7553)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "executableLines": 834,
+      "lines": 98.8009592326139,
+      "instructions": 98.61563517915309,
+      "branches": 83.8160136286201,
+      "sourceBlob": "3c8c307bf5d10c5646a625269d6ba8d6c4af97f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportProviderReadSupport.java": {
+      "executableLines": 100,
+      "lines": 97.0,
+      "instructions": 94.94949494949495,
+      "branches": 74.4186046511628,
+      "sourceBlob": "81074ea5d1c99fd5f9f3d0ccae4cea55ff8746f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxClientLog.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0cbbe6817dec1128c1781eb6745ceec7a182801d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java": {
+      "executableLines": 585,
+      "lines": 73.84615384615384,
+      "instructions": 71.74340810704447,
+      "branches": 66.06060606060606,
+      "sourceBlob": "5ffb778294d522e56d3473e1d2056480fa67d1a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 309,
+      "lines": 94.8220064724919,
+      "instructions": 97.34513274336283,
+      "branches": 82.28346456692914,
+      "sourceBlob": "4bffe6b0c9bc5e2b7269e08b1890f76c3cfe5ed5"
+    }
+  }
+}
