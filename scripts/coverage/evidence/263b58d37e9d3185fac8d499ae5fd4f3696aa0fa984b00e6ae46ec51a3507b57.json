@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "comparisonSha256": "578f27b6551c13d5432a30295896ba4cd80d5d6a7224f6aba5e7e76d17e6e875",
+  "baselineCommit": "2edcf0a745e2422c3a36f2521b12cdc7f13bc84a",
+  "baselineSourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "baselineReportSha256": "4db494fd86169659e7b230c74b69fb2874d683b6c34946fcecc38bdd1ecc4bfb",
+  "baselineLane": "Focused Ontario billing run on Ubuntu 26.04 with OpenJDK 25, H2 and JaCoCo 0.8.16. All 1061 tests in 51 suites passed with no skips. The local Maven descriptor excluded unavailable OpenSAML dependencies. Coverage measures the three OHIP writers against the reviewed release comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOutputFiles.java": {
+      "lines": 97.16981132075472,
+      "instructions": 91.28540305010893,
+      "branches": 82.5,
+      "executableLines": 106,
+      "sourceBlob": "3fc78aecc06571b8090e03eb7823c8c3f98df6d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimExtractService.java": {
+      "lines": 85.0,
+      "instructions": 87.17948717948718,
+      "branches": 100.0,
+      "executableLines": 20,
+      "sourceBlob": "a0947e15b1b770c1164d73840ac360fd25d79c0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "lines": 97.1590909090909,
+      "instructions": 97.53208292201381,
+      "branches": 100.0,
+      "executableLines": 176,
+      "sourceBlob": "794a80e40099ea9173d27d7e7db34dda9f8f3fe4"
+    }
+  }
+}
