@@ -112,6 +112,8 @@ APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES = {
 
 JDBC_REQUIRED_CASES = {
     "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
+    "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[1]",
+    "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[2]",
     "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
     "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
@@ -556,8 +558,19 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
             'shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain',
             'shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow',
         }
+        self.check_ontario_flyway_cases(family, names)
+
+    def test_inpatient_form_requires_each_ontario_flyway_case(self):
+        self.check_ontario_flyway_cases('BillingOnFormInpatientMariaDbIntegrationTest', {
+            'shouldUseGeneralPractice_whenOntarioSeedHasNoInpatientForm',
+            'shouldUseGeneralPractice_whenInpatientShortcutsAreDisabled',
+            'shouldUseClinicLayoutOnlyForInpatientVisits_whenInpatientShortcutsAreActive',
+        })
+
+    def check_ontario_flyway_cases(self, family, names):
         root = Path(__file__).resolve().parents[2]
-        source = (root / 'src/test/java/io/github/carlos_emr/carlos/commn/dao' / f'{family}.java').read_text()
+        suite = MODULE.BOUND_FAMILIES[family]
+        source = (root / 'src/test/java' / (suite.replace('.', '/') + '.java')).read_text()
         self.assertEqual(set(re.findall(r'@Test\s+void (\w+)\(', source)), names)
         plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
         checks = {check['id']: check for check in plan['checks']}
@@ -1018,12 +1031,18 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 result = self.invoke(optimized)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_another_package_cannot_supply_required_unmerge_or_prescribing_coverage(self):
+    def test_another_package_cannot_supply_required_mariadb_coverage(self):
         self.seed()
-        for family in ('DemographicWebUnmergeIntegrationTest', 'RxPrescribeMariaDbIntegrationTest'):
+        all_modes = ('generated', 'flyway', 'bc-flyway')
+        for family, modes in (
+            ('DemographicWebUnmergeIntegrationTest', all_modes),
+            ('RxPrescribeMariaDbIntegrationTest', all_modes),
+            ('JdbcConnectorMariaDbIntegrationTest', ('generated',)),
+            ('BillingOnFormInpatientMariaDbIntegrationTest', ('flyway',)),
+        ):
             suite = self.suite(family)
             wrong_class = 'other.package.' + family
-            for mode in ('generated', 'flyway', 'bc-flyway'):
+            for mode in modes:
                 suffix = '' if mode == 'generated' else '-' + mode
                 report = self.reports / f'TEST-{suite}{suffix}.xml'
                 replacement = self.reports / f'TEST-{wrong_class}{suffix}.xml'
