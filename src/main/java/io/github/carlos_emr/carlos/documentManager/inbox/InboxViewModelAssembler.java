@@ -133,9 +133,6 @@ public class InboxViewModelAssembler {
         Boolean isListViewParam = parseNullableBoolean(request != null ? request.getParameter("isListView") : null);
         boolean incomplete = request != null && Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete"));
 
-        String contextPath = request != null && request.getContextPath() != null ? request.getContextPath() : "";
-        String baseHref = contextPath + "/documentManager/inboxManage";
-
         CarlosProperties props = CarlosProperties.getInstance();
         boolean legacyUpload = props.getBooleanProperty("legacy_document_upload_enabled", "true");
         boolean bcRegion = "BC".equalsIgnoreCase(props.getProperty("billregion", ""));
@@ -198,7 +195,6 @@ public class InboxViewModelAssembler {
                 incomplete,
                 legacyUpload,
                 bcRegion,
-                baseHref,
                 lnameParam,
                 fnameParam,
                 hnumParam,

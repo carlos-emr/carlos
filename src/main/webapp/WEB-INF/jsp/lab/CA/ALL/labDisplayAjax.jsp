@@ -272,8 +272,8 @@
     }
     handleLab = function (formid, labid, action, version) {
         var contextPath = '${pageContext.request.contextPath}';
-        var url = contextPath + '/documentManager/inboxManage';
-        var data = 'method=isLabLinkedToDemographic&labid=' + labid;
+        var url = contextPath + '/documentManager/InboxManageLabPatient';
+        var data = 'labid=' + encodeURIComponent(labid);
         CarlosAjax.request(url, {
             method: 'POST', parameters: data, onSuccess: function (transport) {
                 var json = JSON.parse(transport.responseText);

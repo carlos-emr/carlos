@@ -95,7 +95,7 @@ function fixture(host = 'inbox') {
     if (host === 'queue') {
         fragment('oscarMDS/documentsInQueues.jsp', '        function redrawDocument(num)', '        function updateStatus(');
         fragment('oscarMDS/documentsInQueues.jsp', '        function removeLink(', '        function handleDocSave(');
-        fragment('oscarMDS/documentsInQueues.jsp', '        function updateStatus(formid', '        function showPatientPreview');
+        fragment('oscarMDS/documentsInQueues.jsp', '        function updateStatus(formid', '        function showPageImg(');
     } else if (host === 'multipage') {
         fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateDocument = function', '                                    </script>');
         fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateStatus = function', '                                        function sendMRP');
@@ -286,8 +286,9 @@ for (const host of ['inbox', 'queue', 'popup']) {
     test(host + ': Save & Next confirms queue disposition before removing or closing', async () => {
         const f = fixture(host); f.save(true); await f.answer(0);
         assert.equal(f.nodes.get('saved42').value, 'true'); assert.equal(f.calls.length, 0);
-        assert.equal(f.requests.length, 2); assert.equal(f.requests[1].url, '/carlos/documentManager/inboxManage');
+        assert.equal(f.requests.length, 2); assert.equal(f.requests[1].url, '/carlos/documentManager/InboxManageRemoveDocumentFromQueues');
         assert.equal(new URLSearchParams(f.requests[1].options.body).get('docid'), '42');
+        assert.equal(new URLSearchParams(f.requests[1].options.body).has('method'), false);
         f.save(true); assert.equal(f.requests.length, 2);
         await f.answer(1, {body: {success: true, accepted: true, document: 42}});
         assert(f.calls.length > 0); if (host === 'popup') assert(f.calls.some(call => call[0] === 'close'));

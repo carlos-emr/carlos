@@ -10,13 +10,11 @@ import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -32,8 +30,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Actual queue filing action, real database rollback and contention between independent sessions. */
 @Tag("integration") @Tag("document")
@@ -86,15 +82,23 @@ class DmsQueueFilingPersistenceIntegrationTest extends CarlosTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
-                Class<?> type = call.getArgument(0);
-                if (type == DocumentDao.class) return documentBean;
-                if (type == QueueDocumentLinkDao.class) return queueBean;
-                if (type == SecurityInfoManager.class) return security;
-                return applicationContext.getBean(type);
-            });
-            newController(DmsInboxManageController.class).updateDocStatusInQueue(request, response); return response;
+        try {
+            var tx = new io.github.carlos_emr.carlos.documentManager.ConfirmedTransaction(transactionManager);
+            var service = new io.github.carlos_emr.carlos.documentManager.DocumentQueueService(
+                    applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.QueueDao.class),
+                    queueBean,
+                    applicationContext.getBean(io.github.carlos_emr.carlos.daos.security.SecObjectNameDao.class),
+                    documentBean,
+                    security,
+                    tx,
+                    transactionManager);
+            var controller = new QueuedDocumentsController(
+                    mock(io.github.carlos_emr.carlos.documentManager.inbox.QueuedDocumentsLoader.class),
+                    service);
+            controller.removeFromQueues(request, info, response);
+            return response;
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
         }
     }
 

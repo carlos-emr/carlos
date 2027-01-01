@@ -48,8 +48,8 @@ Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory o
 2. **SonarCloud.** The owner: "we need to keep clearing sonarcloud unless it is wrong". The gate first (reliability B or better on new code), then what is left by severity. Findings that are wrong stay as they are in the code and are listed with the reason in [sonar.md](sonar.md), so that the owner can mark them there.
 3. **Follow the release.** `34d7cf4b228` of `release/2026.08` is in, with #7932, #7945, #7946 and #7949. When it moves: first move `release/xray` forward to its exact commit, never forced, then merge it here. A repair in a class that this branch has replaced has to be carried over by hand, with its test.
 4. **Finish the open points of the modules**, faults first. The notes name them, the most important first.
-5. **Convert the rest of the old form.** `git grep -l "^@PageController" -- src/main/java` lists 24 classes; 503 have the finished form:
-   - documents, 13: `AddEditDocument`, `AddEditHtml`, `AnnotateDocument`, `CombinePDF`, `DmsInboxManage` (a draft is in the patches), `DocumentDelete`, `DocumentRefile`, `DocumentTextBoxes`, `DocumentUndelete`, `RemoveUnavailableHrm`, `SaveAnnotatedDocument`, `StoredDocumentPageMutation`, `SaveSignatureUpload` ([documents.md](documents.md));
+5. **Convert the rest of the old form.** `git grep -l "^@PageController" -- src/main/java` lists 23 classes; 506 have the finished form:
+   - documents, 12: `AddEditDocument`, `AddEditHtml`, `AnnotateDocument`, `CombinePDF`, `DocumentDelete`, `DocumentRefile`, `DocumentTextBoxes`, `DocumentUndelete`, `RemoveUnavailableHrm`, `SaveAnnotatedDocument`, `StoredDocumentPageMutation`, `SaveSignatureUpload` (`DmsInboxManage` is finished; see [documents.md](documents.md));
    - forms, 5: `FrmController`, `FrmFormController`, `FrmBCAR2020Controller`, `FormForwardNamedController`, `BpmhFormRetrieveController` ([eform.md](eform.md), point 4);
    - the bill of British Columbia, 3: `BillingBCSetup`, `BillingCreateBilling`, `BillingSaveBilling` ([bc-common.md](bc-common.md), "The bill: what to keep");
    - one each: `CaseManagementEntryController` ([chart.md](chart.md), point 1), `ViewDxResearchController` ([demographic.md](demographic.md), point 4), `Login2Action` (with step 5 of Spring Security).
@@ -57,7 +57,7 @@ Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory o
    Then the last five of the 17 old servlets, all for the PDF of an eForm ([eform.md](eform.md), point 3; the terminal servlet of the FHIR protocol stays), and the helper classes that fetch their own services (SCOPE rows 10 and 11).
 6. **Declared checks, tracing, writes only in services**: [common-parts.md](common-parts.md) lists class by class what each module still has to do.
 7. **Compare with the Struts version again**, both provinces, on the converted controllers and before pages are rewritten ([VALIDATION.md](../VALIDATION.md)). The first comparison covered 5 of 30 Ontario groups; the other 25, the checks of D164 and all of British Columbia are open.
-8. **Rewrite the pages**: about 1,033 files in 123 portions, [pages.md](pages.md) and [page-portions.tsv](page-portions.tsv).
+8. **Rewrite the pages**: about 1,032 files in 123 portions, [pages.md](pages.md) and [page-portions.tsv](page-portions.tsv).
 9. **Spring Security's web part** in five steps, each proven alone ([design](spring-security-design.md)): the chain carries today's filters, headers, sessions and sign-out, forged requests, and last sign-in with second factor and ONE ID. Record today's behaviour before any code changes. The order in detail, with the rules and what must not change: [spring-security.md](spring-security.md).
 10. **Take the transitional form out**: `@PageController`, `PageSupport`, `@Outcome`, `HttpMethodGuardFilter` (last patch `filter-out` in `work.tar.xz`), then the names in `app/mvc`.
 11. **The complete proof**: both provinces, all browser checks (1,154) on both versions, upgrade and way back, load, coverage records of about 939 renamed classes, `release-2026.08-node-cases.json` made anew, documents, an independent review of the whole. Then this folder goes and the pull request leaves draft. The owner merges.
@@ -79,7 +79,7 @@ Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory o
 
 ## Issues on the release
 
-Filed on 31 December for faults that `release/2026.08` has as well and that are repaired on this branch: #7950 ("Unbill" can delete a bill of another patient), #7951 (group appointments show a booked provider as free), #7952 (BC bills with the wrong fee), #7953 (chronic disease reports), #7954 (alternating weeks). Earlier ones: #7900, #7914, #7915, #7926, #7940, #7941, #7947, #7948.
+Filed on 31 December / 1 January for faults that `release/2026.08` has as well and that are repaired on this branch: #7950 ("Unbill" can delete a bill of another patient), #7951 (group appointments show a booked provider as free), #7952 (BC bills with the wrong fee), #7953 (chronic disease reports), #7954 (alternating weeks), #8003 (Add New Queue clears typed name and flashes success before confirming `addNewQueue`). Earlier ones: #7900, #7914, #7915, #7926, #7940, #7941, #7947, #7948.
 
 ## For the owner
 

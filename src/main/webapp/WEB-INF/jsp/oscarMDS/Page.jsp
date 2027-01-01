@@ -23,7 +23,7 @@
 
     Purpose:
         Scriptlet-free MVC fragment for List View and Reader Mode inbox pages.
-        Consumes the immutable InboxPageViewModel prepared by DmsInboxManageController.
+        Consumes the immutable InboxPageViewModel prepared by DocumentInboxController.
 
     @since 2026-12-19
 --%>
@@ -270,10 +270,4 @@
             </c:choose>
         </div>
     </c:if>
-</c:if>
-
-<c:if test="${not empty requestScope.oldestLab}">
-    <script>
-        oldestLab = "${carlos:forJavaScriptBlock(requestScope.oldestLab)}";
-    </script>
 </c:if>

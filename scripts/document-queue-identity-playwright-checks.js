@@ -70,14 +70,14 @@ async function workflow(s) {
     await link.click();
     await admin.locator('#dynamic-content #newQueueName').fill(adminName);
     const [response] = await Promise.all([
-      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/inboxManage')
+      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/InboxManageAddQueue')
         && r.request().method() === 'POST'),
       admin.locator('#dynamic-content #add-btn').click(),
     ]);
     h.assert(response.status() === 200 && (await response.json()).addNewQueue === true,
       'Administration did not confirm queue creation');
     const posted = new URLSearchParams(response.request().postData());
-    h.assert(posted.get('newQueueName') === adminName && posted.getAll('method').length === 1,
+    h.assert(posted.get('newQueueName') === adminName && !posted.has('method'),
       'Queue punctuation or Unicode changed in the submitted form body');
     await expectValue(sql, `SELECT COUNT(*) FROM queue q JOIN secObjectName s ON s.objectName=CONCAT('_queue.',q.id)
       WHERE BINARY q.name=BINARY ${q(adminName)} AND BINARY s.description=BINARY ${q(adminName)}`, '1', 'Security object belongs to a different queue');
@@ -106,7 +106,7 @@ DELIMITER ;`);
     const add = async () => {
       await adminPage.locator('#dynamic-content #newQueueName').fill(rollbackName);
       const [response] = await Promise.all([
-        adminPage.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/inboxManage')
+        adminPage.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/InboxManageAddQueue')
           && r.request().method() === 'POST'),
         adminPage.locator('#dynamic-content #add-btn').click(),
       ]);

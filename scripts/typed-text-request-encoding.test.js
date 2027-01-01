@@ -91,40 +91,33 @@ test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {
   assert.equal(received.get('keyword'), TYPED);
 });
 
-test('shouldEncodeEveryField_whenTheLabSearchBuildsItsAddress', () => {
+test('shouldPostFormDirectlyToInboxManageIndex_whenTheLabSearchSubmits', () => {
   const page = read('oscarMDS', 'Search.jsp');
-  const script = slice(page, 'function onSubmitCheck() {', '$("#searchFrm").attr("action", url);', 'the lab search')
-    .replace('<%=request.getContextPath()%>', '/carlos')
-    .replace('<%= encodedProviderNo %>', '999998') + '\n}';
+  assert.match(page, /<form id="searchFrm" method="POST" action="<%=request\.getContextPath\(\)%>\/documentManager\/InboxManageIndex"/);
+  assert.ok(!page.includes('name="method"'), 'the lab search form must not send a method parameter');
+  const script = slice(page, 'function onSubmitCheck() {', 'return true;', 'the lab search') + 'return true;\n}';
   assert.ok(!script.includes('<%'), 'the lab search script has a JSP expression this test does not know');
 
-  const fields = {
-    '#provfind': TYPED, '#lname': 'O%Brien & Sons', '#fname': TYPED, '#hnum': '9999 999 99%',
-    '#startDate': '2026-01-01', '#endDate': '2026-12-31',
-    "input[name='searchProviderAll']": '-1', "input[name='searchProviderAll']:checked": '-1',
-    "input[name='status']": 'N', "input[name='status']:checked": 'N',
-  };
-  let action;
+  let provfind = TYPED;
   const context = {
     check_date: () => true,
     $: (selector) => ({
-      val: () => fields[selector],
-      is: () => true,
-      attr: (name, value) => { action = value; },
+      val: (...args) => {
+        if (selector === '#provfind') {
+          if (args.length) { provfind = args[0]; }
+          return provfind;
+        }
+        return undefined;
+      },
     }),
   };
   vm.createContext(context);
   vm.runInContext(script, context);
-  vm.runInContext('onSubmitCheck()', context);
-
-  const [route, query] = action.split('?');
-  assert.equal(route, '/carlos/documentManager/inboxManage');
-  assertDecodable(query, 'the lab search');
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
-    method: 'prepareForIndexPage', providerNo: '999998', searchProviderNo: TYPED,
-    lname: 'O%Brien & Sons', fname: TYPED, hnum: '9999 999 99%',
-    startDate: '2026-01-01', endDate: '2026-12-31', searchProviderAll: '-1', status: 'N',
-  });
+  assert.equal(vm.runInContext('onSubmitCheck()', context), true);
+  assert.equal(provfind, TYPED);
+  provfind = '   ';
+  assert.equal(vm.runInContext('onSubmitCheck()', context), true);
+  assert.equal(provfind, '-1');
 });
 
 // Clean-room oscarMDS/Index.jsp builds inbox requests via oscarMDSIndex.js (covered by

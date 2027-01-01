@@ -133,8 +133,8 @@
             } else {
 
                 if (qn.length > 0) {
-                    var data = { method: 'addNewQueue', newQueueName: qn };
-                    var url = "${ctx}/documentManager/inboxManage";
+                    var data = { newQueueName: qn };
+                    var url = "${ctx}/documentManager/InboxManageAddQueue";
 
                     $.ajax({
                         url: url,
@@ -142,30 +142,20 @@
                         data: data,
                         dataType: "json",
                         success: function (data) {
-                            $('.alert').addClass('alert-success');
-                            $('.alert').show();
+                            if (data && data.addNewQueue === true) {
+                                $('.alert').removeClass('alert-danger');
+                                $('.alert').addClass('alert-success');
+                                $('.alert').show();
 
-                            $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgSuccess'/></strong> <fmt:message key='admin.addQueue.msgQueueAddedPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueAddedSuffix'/>");
-                            $('#newQueueName').val("");
+                                $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgSuccess'/></strong> <fmt:message key='admin.addQueue.msgQueueAddedPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueAddedSuffix'/>");
+                                $('#newQueueName').val("");
+                            } else {
+                                $('.alert').removeClass('alert-success');
+                                $('.alert').addClass('alert-danger');
+                                $('.alert').show();
 
-                            var json = data.addNewQueue;
-                            if (json != null) {
-                                if (json == true) {
-                                    $('.alert').removeClass('alert-danger');
-                                    $('.alert').addClass('alert-success');
-                                    $('.alert').show();
-
-                                    $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgSuccess'/></strong> <fmt:message key='admin.addQueue.msgQueueAddedPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueAddedSuffix'/>");
-                                    $('#newQueueName').val("");
-                                } else {
-                                    $('.alert').removeClass('alert-success');
-                                    $('.alert').addClass('alert-danger');
-                                    $('.alert').show();
-
-                                    $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgError'/></strong> <fmt:message key='admin.addQueue.msgQueueNotAddedPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueNotAddedSuffix'/>");
-                                }
+                                $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgError'/></strong> <fmt:message key='admin.addQueue.msgQueueNotAddedPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueNotAddedSuffix'/>");
                             }
-
                         },
                         error: function (data) {
                             $('.alert').removeClass('alert-success');

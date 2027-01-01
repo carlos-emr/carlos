@@ -49,16 +49,16 @@ async function workflow(s) {
       await h.gotoApp(page, config.baseUrl, '/oscarMDS/ViewSearch?providerNo=' + encodeURIComponent(s.provider), 'load');
       await page.locator('#lname').fill(typed);
       const opened = page.waitForResponse(response => response.request().isNavigationRequest()
-        && h.pathOnly(response.url()).endsWith('/documentManager/inboxManage'), { timeout: TIMEOUT });
+        && h.pathOnly(response.url()).endsWith('/documentManager/InboxManageIndex'), { timeout: TIMEOUT });
       // The inbox then asks for its list in a request of its own, which repeats the search text.
       const listed = page.waitForResponse(response => !response.request().isNavigationRequest()
-        && new URL(response.url()).searchParams.get('method') === 'prepareForContentPage', { timeout: TIMEOUT });
+        && h.pathOnly(response.url()).endsWith('/documentManager/InboxManageContent'), { timeout: TIMEOUT });
       await page.locator('#searchFrm input[type="submit"]').click();
       const response = await opened;
-      const query = new URL(response.url()).search;
-      h.assert(query.includes(`lname=${encodeURIComponent(typed)}`),
+      const body = response.request().postData() || '';
+      h.assert(body.includes(`lname=${encodeURIComponent(typed)}`) || body.includes(`lname=${encodeURIComponent(typed).replace(/%20/g, '+')}`),
         'The search did not send the typed name encoded');
-      h.assert(new URL(response.url()).searchParams.get('lname') === typed, 'The search text did not arrive as it was typed');
+      h.assert(new URLSearchParams(body).get('lname') === typed, 'The search text did not arrive as it was typed');
       h.assert(response.status() === 200, `The inbox search was answered HTTP ${response.status()}`);
       await page.waitForLoadState('load', { timeout: TIMEOUT });
       const list = await listed;

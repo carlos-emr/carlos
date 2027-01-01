@@ -44,19 +44,10 @@
     height=800, width=1000) shares the same Bootstrap lg-breakpoint
     gutter as Doc Upload and the other inbox sub-pages.
 
-    Required request attributes (set by DmsInboxManageController#execute when
-    method=getDocumentsInQueues):
-      queueIdNames         Map<Integer,String>  — queue id → display name
-      queueDocNos          Map<Integer,List>    — queue id → doc/lab ids
-      providerNo           String               — viewing provider
-      searchProviderNo     String               — provider filter applied
-      patientIdNamesStr    String               — ";id=last,first;..." packed list
-      patientIdStr         String               — packed patient id list
-      patientDocs          Map<Integer,List>    — patient id → doc/lab ids
-      docStatus            Map<Integer,String>  — doc/lab id → status flag (N/A/I/...)
-      docType              Map<Integer,String>  — doc/lab id → "DOC" or "HL7"
-      typeDocLab           Map<String,List>     — type → ids of that type
-      normals / abnormals  List<String>         — flag categorisation for display
+    Required request attributes (set by QueuedDocumentsController#showDocuments):
+      page                 QueuedDocumentsViewModel — queue names, doc lists, patients, statuses
+      providerNo           String                   — viewing provider
+      searchProviderNo     String                   — provider filter applied
 
     Required privilege: _lab read (enforced by <security:oscarSec> at the
     top of the page; missing privilege redirects to /securityError).
@@ -83,6 +74,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ page import="java.util.*" %>
+<%@ page import="io.github.carlos_emr.carlos.documentManager.inbox.QueuedDocumentsViewModel" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <!DOCTYPE HTML >
 
@@ -172,8 +164,8 @@
         }
 
         function handleDocSave(docid, action) {
-            var url = contextpath + "/documentManager/inboxManage";
-            var data = 'method=isDocumentLinkedToDemographic&docId=' + docid;
+            var url = contextpath + "/documentManager/InboxManageDocumentPatient";
+            var data = 'docId=' + encodeURIComponent(docid);
             CarlosAjax.request(url, {
                 method: 'post', parameters: data, onSuccess: function (transport) {
                     var json = JSON.parse(transport.responseText);
@@ -2181,35 +2173,6 @@
             });
         }
 
-        function showPatientPreview(pid, providerNo, searchProviderNo, ackStatus) {
-            var labdocsArr = getLabDocFromPatientId(pid);
-            var docs = '';
-            var labs = '';
-            for (var i = 0; i < labdocsArr.length; i++) {
-                var labdoc = labdocsArr[i];
-                labdoc = labdoc.replace(' ', '');
-
-                var type = checkType(labdoc);
-                if (type == 'DOC')
-                    docs += labdoc + ",";
-                else if (type == 'HL7')
-                    labs += labdoc + ",";
-            }
-            if (docs.lastIndexOf(",") == docs.length - 1) {
-                docs = docs.substring(0, docs.length - 1);
-            }
-            if (labs.lastIndexOf(",") == labs.length - 1) {
-                labs = labs.substring(0, labs.length - 1);
-            }
-            var url = '<%=request.getContextPath()%>/documentManager/inboxManage?';
-            var data = 'method=previewPatientDocLab&demog=' + pid + '&docs=' + docs + '&labs=' + labs + '&providerNo=' + providerNo + '&searchProviderNo=' + searchProviderNo + '&ackStatus=' + ackStatus;
-            url = url + data;
-            var windowprops = "height=800,width=800,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
-            var w = window.open(url, "PreviewDocumentandLab", windowprops);
-            if (w != null)
-                w.focus();
-        }
-
         function showPageImg(docid, pn, cp) {
             if (docid && pn && cp) {
                 var e = $('docImg_' + docid);
@@ -2321,20 +2284,21 @@
 
 <body>
 <%
-    HashMap queueIdNames = (HashMap) request.getAttribute("queueIdNames");//each queue id has a corresponding name
-    HashMap queueDocNos = (HashMap) request.getAttribute("queueDocNos");//one queue id is linked to a list of docs
+    QueuedDocumentsViewModel queued = (QueuedDocumentsViewModel) request.getAttribute("page");
+    Map<Integer, String> queueIdNames = queued.queueNames();
+    Map<Integer, List<Integer>> queueDocNos = queued.documentsOfQueues();
     String providerNo = (String) request.getAttribute("providerNo");
     String searchProviderNo = (String) request.getAttribute("searchProviderNo");
-    Set keys = queueDocNos.keySet();
-    Iterator itr = keys.iterator();
-    String patientIdNamesStr = (String) request.getAttribute("patientIdNamesStr");
-    HashMap docStatus = (HashMap) request.getAttribute("docStatus");
-    String patientIdStr = (String) request.getAttribute("patientIdStr");
-    HashMap typeDocLab = (HashMap) request.getAttribute("typeDocLab");
-    HashMap docType = (HashMap) request.getAttribute("docType");
-    HashMap patientDocs = (HashMap) request.getAttribute("patientDocs");
-    List<String> normals = (List<String>) request.getAttribute("normals");
-    List<String> abnormals = (List<String>) request.getAttribute("abnormals");
+    Set<Integer> keys = queueDocNos.keySet();
+    Iterator<Integer> itr = keys.iterator();
+    String patientIdNamesStr = queued.patientNames();
+    Map<Integer, String> docStatus = queued.statuses();
+    String patientIdStr = queued.patientIdString();
+    Map<String, List<Integer>> typeDocLab = queued.typeDocLab();
+    Map<Integer, String> docType = queued.docTypes();
+    Map<Integer, List<Integer>> patientDocs = queued.documentsOfPatients();
+    List<Integer> normals = queued.documents();
+    List<Integer> abnormals = List.of();
 
 %>
 

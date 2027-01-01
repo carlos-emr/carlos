@@ -359,8 +359,8 @@
             }
 
             function handleDocSave(docid, action) {
-                var url = contextpath + "/documentManager/inboxManage";
-                var params = new URLSearchParams({method: 'isDocumentLinkedToDemographic', docId: docid, 'CSRF-TOKEN': getCsrfToken()});
+                var url = contextpath + "/documentManager/InboxManageDocumentPatient";
+                var params = new URLSearchParams({docId: docid, 'CSRF-TOKEN': getCsrfToken()});
 
                 fetch(url, {
                     method: 'POST',
@@ -1041,13 +1041,13 @@
 
     // Macro support: check if document is linked to patient, then apply macro
     function runDocMacro(name, formid, closeOnSuccess) {
-        var url = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/documentManager/inboxManage';
+        var url = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/documentManager/InboxManageDocumentPatient';
         // Several documents can be open on one page (the inbox, Pending Docs), and each one's
         // fragment defines this function again. The document to check is therefore read from the
         // clicked document's own form id, never from the fragment that happened to load last:
         // otherwise the macro would run on one document with another document's patient.
         var macroDocId = String(formid).replace(/^acknowledgeForm_/, '');
-        var params = new URLSearchParams({method: 'isDocumentLinkedToDemographic', docId: macroDocId});
+        var params = new URLSearchParams({docId: macroDocId});
         // The macro's link check is a POST too; it must not go out with an empty token either (#1408).
         carlosEnsureCsrfParam(params, '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>').then(function () {
             return fetch(url, {

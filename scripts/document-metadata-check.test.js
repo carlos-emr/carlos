@@ -8,11 +8,11 @@ const hash = digit => digit.repeat(64);
 const clone = value => JSON.parse(JSON.stringify(value));
 function intent(kind = 'metadata') {
   const fields = kind === 'metadata' ? {documentId: '42', demog: '77', documentDescription: 'Owned revised', docType: 'Consult'}
-    : kind === 'queue' ? {method: 'updateDocStatusInQueue', docid: '42'}
+    : kind === 'queue' ? {docid: '42'}
       : {docId: '42', providerNo: '999998', docType: 'DOC'};
   fields['CSRF-TOKEN'] = 'owned-token';
   return {kind, document: '42', patient: '77', provider: '999998', description: 'Owned revised', classification: 'Consult',
-    endpoint: 'https://owned.invalid/' + (kind === 'queue' ? 'inboxManage' : 'ManageDocumentUpdate'), token: 'owned-token', body: new URLSearchParams(fields).toString()};
+    endpoint: 'https://owned.invalid/' + (kind === 'queue' ? 'InboxManageRemoveDocumentFromQueues' : 'ManageDocumentUpdate'), token: 'owned-token', body: new URLSearchParams(fields).toString()};
 }
 function request(value) {return {method: () => 'POST', url: () => value.endpoint, postData: () => value.body, headers: () => ({'csrf-token': value.token})};}
 function state() {

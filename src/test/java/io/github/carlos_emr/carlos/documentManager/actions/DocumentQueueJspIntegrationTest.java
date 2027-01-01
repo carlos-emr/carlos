@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
+import io.github.carlos_emr.carlos.documentManager.DocumentQueueService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
@@ -44,10 +45,11 @@ class DocumentQueueJspIntegrationTest {
         QueueDao queues = mock(QueueDao.class);
         when(queues.getQueues()).thenReturn(List.of(
                 new Hashtable<>(Map.of("id", 1, "queue", "default")), new Hashtable<>(Map.of("id", 2, "queue", "FAKE <b>North</b> & \"South\""))));
+        DocumentQueueService queueService = mock(DocumentQueueService.class);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/admin/addQueue.jsp")
                 .grantRole("admin", "r", rights)
-                .controller(DocumentQueueController.class, () -> new DocumentQueueController(queues))
+                .controller(DocumentQueueController.class, () -> new DocumentQueueController(queues, queueService))
                 .start();
     }
 

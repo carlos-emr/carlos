@@ -5,7 +5,7 @@ const test = require('node:test');
 const {isOwnedUnlinkAnchor, metadataEnabled, recorderSnapshot, reconcileFault, actionIntent} = require('./lib/document-metadata-installed');
 const identity = {document: '42', patient: '77', provider: '999998'};
 function ledger(mode = 'rejected500') {
-  const intent = actionIntent('queue', identity, 'https://owned.invalid/inboxManage', 'pin');
+  const intent = actionIntent('queue', identity, 'https://owned.invalid/InboxManageRemoveDocumentFromQueues', 'pin');
   const request = {url: () => intent.endpoint, method: () => 'POST', resourceType: () => 'fetch', failure: () => ({errorText: 'net::ERR_FAILED'})};
   const old = {label: 'old', status: 500, url: intent.endpoint, method: 'POST', contentType: 'application/json'};
   const recorder = {badResponses: [old], requestFailures: [], consoleIssues: []};
@@ -44,7 +44,7 @@ test('fault reconciliation leaves unrelated endpoint/label/console errors for st
 });
 test('queue and unlink keep exact document/provider/session scope and contain no metadata replay', () => {
   const queue = actionIntent('queue', identity, 'https://owned.invalid/queue', 'pin');
-  assert.deepEqual([...new URLSearchParams(queue.body)], [['method', 'updateDocStatusInQueue'], ['docid', '42'], ['CSRF-TOKEN', 'pin']]);
+  assert.deepEqual([...new URLSearchParams(queue.body)], [['docid', '42'], ['CSRF-TOKEN', 'pin']]);
   const unlink = actionIntent('unlink', identity, 'https://owned.invalid/manage', 'pin');
   assert.equal(new URLSearchParams(unlink.body).get('providerNo'), identity.provider);
   assert(Object.isFrozen(queue)); assert(Object.isFrozen(unlink));

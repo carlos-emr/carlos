@@ -57,7 +57,7 @@ function faultLedger(page, recorder, label, intent, transport, mode) {
 }
 function actionIntent(kind, identity, endpoint, token) {
   assert(['queue', 'unlink'].includes(kind));
-  const fields = kind === 'queue' ? {method: 'updateDocStatusInQueue', docid: identity.document, 'CSRF-TOKEN': token}
+  const fields = kind === 'queue' ? {docid: identity.document, 'CSRF-TOKEN': token}
     : {docType: 'DOC', docId: identity.document, providerNo: identity.provider, 'CSRF-TOKEN': token};
   return Object.freeze({kind, document: identity.document, patient: identity.patient, provider: identity.provider,
     endpoint, token, body: new URLSearchParams(fields).toString()});
@@ -72,7 +72,7 @@ async function waitStatus(page, id, state) {
 /** Dedicated opt-in phase: queue/provider dispositions are not shared with page-mutation tests. */
 async function runInstalledMetadata(session, fixture, schema) {
   const id = fixture.sourceId, root = String(session.config.baseUrl).replace(/\/?$/, '/');
-  const manage = new URL('documentManager/ManageDocumentUpdate', root).href, unlink = new URL('documentManager/ManageDocumentRemoveProviderLink', root).href, queue = new URL('documentManager/inboxManage', root).href;
+  const manage = new URL('documentManager/ManageDocumentUpdate', root).href, unlink = new URL('documentManager/ManageDocumentRemoveProviderLink', root).href, queue = new URL('documentManager/InboxManageRemoveDocumentFromQueues', root).href;
   const identity = {document: id, patient: session.patient, provider: session.provider, marker: session.marker,
     file: fixture.sourceFile, store: path.dirname(fixture.sourceFile)};
   const contexts = [], pages = new Set(), pending = new Set(), transports = new Set(), bindings = new WeakMap();
@@ -113,7 +113,7 @@ async function runInstalledMetadata(session, fixture, schema) {
           assert(['ViewPage', 'ShowPage', 'Display'].includes(operation), 'Unexpected metadata document read');
         }
       }
-      assert(!['/documentManager/SplitDocument', '/documentManager/inboxManage', '/oscarMDS/UpdateStatus', '/oscarMDS/FileReport']
+      assert(!['/documentManager/SplitDocument', '/documentManager/InboxManageRemoveDocumentFromQueues', '/oscarMDS/UpdateStatus', '/oscarMDS/FileReport']
         .some(action => url.pathname.endsWith(action)), 'Metadata phase attempted another action through GET');
       if (url.pathname.endsWith('/documentManager/ViewShowDocument')) {
         assert.deepEqual(url.searchParams.getAll('segmentID'), [id]);

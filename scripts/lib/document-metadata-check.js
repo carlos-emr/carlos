@@ -9,7 +9,7 @@ const KEYS = {document: ['document_no'], ctl_document: ['module_id', 'module', '
   patientLabRouting: ['id'], providerLabRouting: ['id'], queue_document_link: ['id']};
 const MUTABLE = {metadata: {document: ['docdesc', 'doctype', 'updatedatetime']},
   queue: {queue_document_link: ['status']}, unlink: {providerLabRouting: ['status', 'timestamp']}};
-const METHODS = {metadata: [], queue: ['updateDocStatusInQueue'], unlink: []};
+const METHODS = {metadata: [], queue: [], unlink: []};
 function identifier(value) {assert(typeof value === 'string' && value.length && !/[^A-Za-z0-9_]/.test(value), 'Unsafe metadata fixture schema'); return '`' + value + '`';}
 function positive(value) {assert(/^[1-9][0-9]*$/.test(String(value)) && Number(value) <= 2147483647, 'Invalid owned metadata identity'); return String(value);}
 function condition(table, id) {

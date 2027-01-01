@@ -141,7 +141,7 @@ async function workflow(s) {
     // Load the same owned lab through the real inline queue host as well. Its client-side
     // fixture map selects this lab without changing any shared queue membership.
     inlineLab = await context.newPage();
-    await h.gotoApp(inlineLab, s.config.baseUrl, '/documentManager/inboxManage?method=getDocumentsInQueues');
+    await h.gotoApp(inlineLab, s.config.baseUrl, '/documentManager/InboxManageDocumentsInQueues');
     await h.assertNotErrorPage(inlineLab, 'inline queue host');
     await inlineLab.evaluate(({ id, provider }) => {
       window.docType[id] = 'HL7';

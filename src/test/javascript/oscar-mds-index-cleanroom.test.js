@@ -80,9 +80,9 @@ function createMockElement(tagName, id) {
 function loadScriptSandbox(overrides = {}) {
     const elementsById = new Map(overrides.elementsById || []);
     const location = {
-        href: overrides.href || 'https://clinic.example/carlos/documentManager/inboxManage?method=prepareForIndexPage&providerNo=999',
-        search: overrides.search || '?method=prepareForIndexPage&providerNo=999',
-        pathname: '/carlos/documentManager/inboxManage',
+        href: overrides.href || 'https://clinic.example/carlos/documentManager/InboxManageIndex?providerNo=999',
+        search: overrides.search || '?providerNo=999',
+        pathname: '/carlos/documentManager/InboxManageIndex',
         reloaded: false,
         reload() {
             this.reloaded = true;
@@ -241,8 +241,8 @@ test('refreshView reloads when #summaryView is visible and navigates with select
     hiddenSummary.style.display = 'none';
     const sbHidden = loadScriptSandbox({
         elementsById: [['summaryView', hiddenSummary]],
-        href: 'https://clinic.example/carlos/documentManager/inboxManage?method=prepareForIndexPage&selectedCategory=1',
-        search: '?method=prepareForIndexPage&selectedCategory=1',
+        href: 'https://clinic.example/carlos/documentManager/InboxManageIndex?selectedCategory=1',
+        search: '?selectedCategory=1',
         globals: {
             carlosInboxState: { category: 5 }
         }
@@ -252,16 +252,16 @@ test('refreshView reloads when #summaryView is visible and navigates with select
     assert.equal(sbHidden.location.reloaded, false);
     assert.equal(
         sbHidden.location.href,
-        'https://clinic.example/carlos/documentManager/inboxManage?method=prepareForIndexPage&selectedCategory=5&inPreview=1'
+        'https://clinic.example/carlos/documentManager/InboxManageIndex?selectedCategory=5&inPreview=1'
     );
 
     const sbFallback = loadScriptSandbox({
-        href: 'https://clinic.example/carlos/documentManager/inboxManage?method=prepareForIndexPage&selectedCategory=4',
-        search: '?method=prepareForIndexPage&selectedCategory=4'
+        href: 'https://clinic.example/carlos/documentManager/InboxManageIndex?selectedCategory=4',
+        search: '?selectedCategory=4'
     });
     sbFallback.refreshView();
     assert.equal(
         sbFallback.location.href,
-        'https://clinic.example/carlos/documentManager/inboxManage?method=prepareForIndexPage&selectedCategory=4&inPreview=1'
+        'https://clinic.example/carlos/documentManager/InboxManageIndex?selectedCategory=4&inPreview=1'
     );
 });

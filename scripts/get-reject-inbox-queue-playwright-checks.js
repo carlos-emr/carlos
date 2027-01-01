@@ -3,9 +3,9 @@
 /*
  * GET-rejection sweep, document queues. User path: Schedule ▸ Administration ▸ Add New
  * Queue (admin/ViewAddQueue in #dynamic-content) ▸ type a name ▸ Add
- * (POST documentManager/inboxManage, method=addNewQueue).
+ * (POST documentManager/InboxManageAddQueue).
  *
- * addNewQueue inserts a `queue` row AND a `secObjectName` row (_queue.<id>). Since #4428 it
+ * addQueue inserts a `queue` row AND a `secObjectName` row (_queue.<id>). Since #4428 it
  * requires POST and `_edoc` write, and answers 400 (not an NPE) for a blank name. The check adds
  * one marker-named queue through the page and asserts both rows, posts a blank name and asserts
  * 400 with no new rows, then replays the request as GET/HEAD with a second marker name (a name no
@@ -43,7 +43,7 @@ async function workflow(s) {
   let added;
   let adminPage;
 
-  await s.step('Administration ▸ Add New Queue ▸ Add creates the queue and its security object (POST method=addNewQueue)', async () => {
+  await s.step('Administration ▸ Add New Queue ▸ Add creates the queue and its security object (POST InboxManageAddQueue)', async () => {
     const { page: admin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
       { context: s.context, recorder: s.recorder, label: 'administration', timeout: 20000 });
     const link = admin.locator('a.contentLink[href$="/admin/ViewAddQueue"]').first();
@@ -53,9 +53,9 @@ async function workflow(s) {
     const input = admin.locator('#dynamic-content #newQueueName');
     await input.waitFor({ state: 'visible', timeout: 20000 });
     await input.fill(uiName);
-    added = await captureRequest(admin, url => url.pathname.endsWith('/documentManager/inboxManage'),
+    added = await captureRequest(admin, url => url.pathname.endsWith('/documentManager/InboxManageAddQueue'),
       () => admin.locator('#dynamic-content #add-btn').click());
-    h.assert(added.params.get('method') === 'addNewQueue', 'Add did not post method=addNewQueue');
+    h.assert(!added.params.has('method'), 'Add must not post a method parameter');
     await expectValue(sql, rows(uiName), '1|1', 'Add did not create the queue and its _queue security object');
   });
 
@@ -64,7 +64,7 @@ async function workflow(s) {
     const secBefore = sql.value("SELECT COUNT(*) FROM secObjectName WHERE objectName LIKE '\\_queue.%'");
     // jQuery's POST carries the CSRF token the way the Add button does; only the name is blank.
     const status = await adminPage.evaluate(url => new Promise(resolve => {
-      window.jQuery.ajax({ url, method: 'POST', data: { method: 'addNewQueue', newQueueName: '   ' }, dataType: 'json' })
+      window.jQuery.ajax({ url, method: 'POST', data: { newQueueName: '   ' }, dataType: 'json' })
         .always((a, b, c) => resolve((a && a.status) || (c && c.status) || 0));
     }), added.path);
     // The 400 is the behaviour under test; move exactly that response (and the browser's console echo of
@@ -77,8 +77,8 @@ async function workflow(s) {
       'A blank-name POST created a _queue security object');
   });
 
-  await s.step('the addNewQueue replayed as GET/HEAD with a new marker name is recorded', async () => {
-    await ledger.probe(s, { label: 'documentManager/inboxManage?method=addNewQueue', path: added.path,
+  await s.step('the addQueue replayed as GET/HEAD with a new marker name is recorded', async () => {
+    await ledger.probe(s, { label: 'documentManager/InboxManageAddQueue', path: added.path,
       params: replayParams(added.params, { newQueueName: probeName }), snapshot: () => sql.value(rows(probeName)) });
   });
 

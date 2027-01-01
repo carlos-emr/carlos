@@ -23,7 +23,7 @@
 
     Purpose:
         Scriptlet-free MVC shell for the CARLOS clinical document and lab inbox.
-        Consumes the immutable InboxIndexViewModel prepared by DmsInboxManageController.
+        Consumes the immutable InboxIndexViewModel prepared by DocumentInboxController.
 
     @since 2026-12-19
 --%>
@@ -139,7 +139,7 @@
             <fmt:message key="inboxmanager.document.incomingDocs"/>
         </button>
         <button type="button" class="btn btn-sm btn-light"
-                onclick="popupStart(800, 1000, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/inboxManage?method=getDocumentsInQueues', 'pendingDocs');">
+                onclick="popupStart(800, 1000, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/InboxManageDocumentsInQueues', 'pendingDocs');">
             <fmt:message key="inboxmanager.document.pendingDocs"/>
         </button>
         <c:choose>
@@ -354,7 +354,6 @@
 <script>
     var ctx = "${carlos:forJavaScriptBlock(ctxPath)}";
     var contextpath = ctx;
-    oldestLab = "";
 
     (function () {
         var urlParams = new URLSearchParams(window.location.search);
@@ -437,7 +436,6 @@
 
         function buildContentQuery(pageOneBased) {
             var params = new URLSearchParams();
-            params.set("method", "prepareForContentPage");
             params.set("searchProviderNo", state.searchProviderNo);
             params.set("providerNo", state.providerNo);
             params.set("status", state.status);
@@ -459,7 +457,6 @@
 
         function buildIndexQuery() {
             var params = new URLSearchParams();
-            params.set("method", "prepareForIndexPage");
             params.set("searchProviderNo", state.searchProviderNo);
             params.set("providerNo", state.providerNo);
             params.set("status", state.status);
@@ -561,7 +558,6 @@
                 state.endReached = false;
                 state.listLoaded = false;
                 state.loadAll = false;
-                oldestLab = "";
                 // The rows belong to the previous selection; under the new one they would mislead.
                 document.getElementById("docViews").textContent = "";
             } else if (state.loading || state.endReached || state.failed) {
@@ -575,7 +571,7 @@
             state.activeAbortController = controller;
             var requestToken = ++state.activeRequestToken;
             var targetPage = state.page + 1;
-            var url = ctx + "/documentManager/inboxManage?" + buildContentQuery(targetPage).toString();
+            var url = ctx + "/documentManager/InboxManageContent?" + buildContentQuery(targetPage).toString();
 
             return fetch(url, {
                 credentials: "same-origin",
@@ -738,7 +734,7 @@
             // Sidebar requests can overlap, independently of the content pages they restart.
             var requestToken = ++state.activeCategoryRequestToken;
             startPagesAgain();
-            var url = ctx + "/documentManager/inboxManage?" + buildIndexQuery().toString();
+            var url = ctx + "/documentManager/InboxManageIndex?" + buildIndexQuery().toString();
             return fetch(url, { credentials: "same-origin", cache: "no-store" })
                 .then(function (resp) {
                     if (!resp.ok) {

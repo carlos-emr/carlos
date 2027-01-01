@@ -811,6 +811,13 @@
 /documentManager/DocumentTextBoxes	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController#execute	right:_edoc:r	-
 /documentManager/DocumentUndelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController#execute	right:_admin.edocdelete,_edoc:w	-
 /documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#prepare	right:_edoc:r	view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
+/documentManager/InboxManageAddQueue	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentQueueController#addQueue	right:_edoc:w	-
+/documentManager/InboxManageContent	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentInboxController#showContent	right:_edoc:r	view:/WEB-INF/jsp/error/errorpage.jsp view:/WEB-INF/jsp/oscarMDS/Page.jsp
+/documentManager/InboxManageDocumentPatient	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.InboxPatientLinkController#showPatientOfDocument	right:_edoc:r	-
+/documentManager/InboxManageDocumentsInQueues	GET	io.github.carlos_emr.carlos.documentManager.actions.QueuedDocumentsController#showDocuments	right:_edoc:r	view:/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp
+/documentManager/InboxManageIndex	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentInboxController#showIndex	right:_edoc:r	view:/WEB-INF/jsp/error/errorpage.jsp view:/WEB-INF/jsp/oscarMDS/Index.jsp
+/documentManager/InboxManageLabPatient	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.InboxPatientLinkController#showPatientOfLab	right:_lab:r	-
+/documentManager/InboxManageRemoveDocumentFromQueues	POST	io.github.carlos_emr.carlos.documentManager.actions.QueuedDocumentsController#removeFromQueues	sign-in	-
 /documentManager/IncomingDocsDeletePage	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#deletePage	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
 /documentManager/IncomingDocsDeletePdf	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#deletePdf	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
 /documentManager/IncomingDocsExtractPages	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#extractPages	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
@@ -851,7 +858,6 @@
 /documentManager/addLink	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addLink	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/documentReport.jsp
 /documentManager/combinePDFs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.CombinePDFController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentReport.jsp
 /documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#upload	right:_edoc:w uploads	-
-/documentManager/inboxManage	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController#execute	sign-in	dms_index=view:/WEB-INF/jsp/oscarMDS/Index.jsp dms_page=view:/WEB-INF/jsp/oscarMDS/Page.jsp document_in_queues=view:/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp
 /documentManager/removeUnavailableHrm	POST	io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrmController#execute	right:_con:w	-
 /dxCodeSearchICD10JSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#searchICD10	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-
 /dxCodeSearchICD9JSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#searchICD9	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-

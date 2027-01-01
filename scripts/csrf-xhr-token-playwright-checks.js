@@ -62,8 +62,8 @@ const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart } = require('./echart-navbar-modules-playwright-checks');
 
 /** A read-only POST every logged-in provider may make; answers JSON. */
-const PROBE_ENDPOINT = '/documentManager/inboxManage';
-const PROBE_BODY = 'method=isDocumentLinkedToDemographic&docId=0';
+const PROBE_ENDPOINT = '/documentManager/InboxManageDocumentPatient';
+const PROBE_BODY = 'docId=0';
 
 /**
  * POST through the page's own CarlosAjax and report what the browser sent.

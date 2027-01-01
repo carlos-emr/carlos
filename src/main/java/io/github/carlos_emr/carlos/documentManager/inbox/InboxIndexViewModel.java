@@ -45,7 +45,6 @@ import java.util.List;
  * @param inboxDocumentsIncomplete     boolean whether document totals or pages are incomplete
  * @param legacyDocumentUploadEnabled  boolean whether legacy document uploader toggle is enabled
  * @param britishColumbiaBillingRegion boolean whether clinic billing region is British Columbia
- * @param baseHref                     String canonical base path for inbox navigation links
  * @param lnameParam                   String nullable raw {@code lname} request parameter
  * @param fnameParam                   String nullable raw {@code fname} request parameter
  * @param hnumParam                    String nullable raw {@code hnum} request parameter
@@ -80,7 +79,6 @@ public record InboxIndexViewModel(
         boolean inboxDocumentsIncomplete,
         boolean legacyDocumentUploadEnabled,
         boolean britishColumbiaBillingRegion,
-        String baseHref,
         String lnameParam,
         String fnameParam,
         String hnumParam,
@@ -112,7 +110,6 @@ public record InboxIndexViewModel(
         endDate = endDate == null ? "" : endDate;
         activePatientId = activePatientId == null ? "" : activePatientId;
         activeCategoryKind = activeCategoryKind == null ? "all" : activeCategoryKind;
-        baseHref = baseHref == null ? "" : baseHref;
         patients = patients == null ? List.of() : List.copyOf(patients);
     }
 

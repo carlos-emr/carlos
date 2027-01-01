@@ -565,11 +565,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.FrmController",
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
-                    // Inbox queue admin (#4428): the view methods permit GET; method=addNewQueue
-                    // inserts a queue
-                    // and its security object and must be a POST with _edoc write. Covered by
-                    // DmsInboxManageControllerUnitTest (shouldReturn405_whenAddNewQueueIsNotPost).
-                    "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
                     // BPMH form: method=save and method=print store the form and must be POST;

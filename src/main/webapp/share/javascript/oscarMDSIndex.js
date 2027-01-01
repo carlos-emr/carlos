@@ -24,7 +24,6 @@
 
 
 /************init global data methods*****************/
-let oldestLab;
 
 // Shared by standalone lab displays and inline inbox/queue hosts. COOP may sever
 // the matching popup's opener, but same-origin BroadcastChannel still reaches both.
@@ -2731,8 +2730,8 @@ function showNext(docid) {
 }
 
 function handleDocSave(docid, action) {
-    const url = contextpath + "/documentManager/inboxManage";
-    const data = 'method=isDocumentLinkedToDemographic&docId=' + docid;
+    const url = contextpath + "/documentManager/InboxManageDocumentPatient";
+    const data = 'docId=' + encodeURIComponent(docid);
 
     postForm(url, data)
     .then(response => response.json())

@@ -98,7 +98,7 @@ function contentHtml(rows, {page, listView, end}) {
         html += '<div class="text-center text-muted py-2" data-carlos-inbox-end="true">'
             + `${label(page === 0 ? 'oscarMDS.index.msgNoReports' : 'oscarMDS.index.msgNoMoreReports')}</div>`;
     }
-    return html + `<script>oldestLab = "2026-08-0${page + 1} 00:00:00";</script>`;
+    return html;
 }
 
 /**
@@ -126,7 +126,7 @@ async function withInbox({listView = true, docs = [], labs = [], height = 700, h
             res.writeHead(status, {'Content-Type': type});
             res.end(text);
         };
-        if (url.pathname === '/documentManager/inboxManage' && url.searchParams.get('method') === 'prepareForContentPage') {
+        if (url.pathname === '/documentManager/InboxManageContent') {
             const page = Number(url.searchParams.get('page'));
             state.pages.push(page);
             const normal = () => send(contentFor(url.searchParams));
@@ -134,7 +134,7 @@ async function withInbox({listView = true, docs = [], labs = [], height = 700, h
             if (!taken) normal();
             return;
         }
-        if (url.pathname === '/documentManager/inboxManage' || url.pathname === '/oscarMDS/Index') return send(index);
+        if (url.pathname === '/documentManager/InboxManageIndex' || url.pathname === '/oscarMDS/Index') return send(index);
         if (url.pathname === '/csrfguard') return send('var masterTokenValue = "FAKE-TOKEN";', 'application/javascript');
         if (url.pathname === '/oscarMDS/FileLabs') {
             let data = '';
@@ -206,7 +206,7 @@ test('shouldOpenTheToolbarActions_forTheCurrentProvider', async () => withInbox(
     });
     const actions = {
         'inboxmanager.document.incomingDocs': '/documentManager/ViewIncomingDocs',
-        'inboxmanager.document.pendingDocs': '/documentManager/inboxManage?method=getDocumentsInQueues',
+        'inboxmanager.document.pendingDocs': '/documentManager/InboxManageDocumentsInQueues',
         'inboxmanager.document.uploadDoc': '/documentManager/ViewDocumentUploader',
         'admin.admin.hl7LabUpload': '/lab/CA/ALL/ViewInsideLabUpload',
         'global.createLab': '/oscarMDS/ViewCreateLab',
@@ -526,7 +526,7 @@ for (const [order, sequence] of [['InOrder', [0, 1]], ['InReverseOrder', [1, 0]]
                 window.replies = [];
                 window.refreshes = [];
                 window.fetch = (url, options) => {
-                    if (new URL(url, location.href).searchParams.get('method') !== 'prepareForIndexPage') {
+                    if (!new URL(url, location.href).pathname.endsWith('/documentManager/InboxManageIndex')) {
                         return fetchPage(url, options);
                     }
                     return new Promise(resolve => window.replies.push(resolve));

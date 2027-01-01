@@ -165,15 +165,18 @@ io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController	ap
 io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController	categorykey:String curUser:String delDocumentNo:String doctype:String function:String functionid:String source:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController	curPage:int documentNo:int dpi:String method:String page:int	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController	editDocumentNo:String	-
+io.github.carlos_emr.carlos.documentManager.actions.DocumentInboxController	abnormalStatus:String demographicNo:String endDate:String fname:String hnum:String lname:String page:String pageSize:String searchProviderAll:String searchProviderNo:String startDate:String status:String view:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController	demographicNo:int documentNo:int term:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController	destFolder:String destination:String docFile:MultipartFile filedata:MultipartFile provider:String queue:String source:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController	categorykey:String demographicID:String doctype:String function:String functionid:String queueId:String refileDocumentNo:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController	categorykey:String curUser:String doctype:String function:String functionid:String source:String undelDocumentNo:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController	demographicNo:int eFormId:int renderApproval:String	-
 io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController	docId:int	-
+io.github.carlos_emr.carlos.documentManager.actions.InboxPatientLinkController	docId:String labid:String	-
 io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentPreviewController	curPage:int pdfDir:String pdfName:String queueId:String	-
 io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController	defaultEntryMode:String defaultImageType:String defaultQueue:String degrees:int entryMode:String imageType:String lastdemographic_no:String pdfDir:String pdfExtractPageNumber:String pdfName:String pdfNo:String pdfPageNumber:String queueId:String sourceRevision:String	-
 io.github.carlos_emr.carlos.documentManager.actions.PreparedPdfController	previewToken:String	-
+io.github.carlos_emr.carlos.documentManager.actions.QueuedDocumentsController	searchProviderNo:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxAssociationsController	file:MultipartFile replace:Boolean	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchController	codeType:String xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController	codeSystem:String keyword:String	-

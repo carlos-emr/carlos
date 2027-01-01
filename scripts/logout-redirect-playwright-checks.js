@@ -85,9 +85,9 @@ const findings = [];
 const visited = [];
 
 const pageRoutes = [
-  { label: 'dms-index', path: '/documentManager/inboxManage?method=prepareForIndexPage' },
-  { label: 'dms-content', path: '/documentManager/inboxManage?method=prepareForContentPage&page=1&pageSize=20&view=all&status=N', fragment: true },
-  { label: 'dms-queues', path: '/documentManager/inboxManage?method=getDocumentsInQueues' },
+  { label: 'dms-index', path: '/documentManager/InboxManageIndex' },
+  { label: 'dms-content', path: '/documentManager/InboxManageContent?page=1&pageSize=20&view=all&status=N', fragment: true },
+  { label: 'dms-queues', path: '/documentManager/InboxManageDocumentsInQueues' },
 ];
 
 const affectedRoutes = [
@@ -388,7 +388,7 @@ function checkLogDelta(snapshot) {
   }
 
   const responseCommitFailure = /(Cannot call sendRedirect|Cannot redirect after response has been committed|response[^.\n]{0,80}committed|IllegalStateException:[^\n]*committed)/i;
-  const affectedActionStacktrace = /(?:Exception|Error)[\s\S]{0,1200}(DmsInboxManageController|MeasurementGraphController)|(DmsInboxManageController|MeasurementGraphController)[\s\S]{0,1200}(?:Exception|Error)/i;
+  const affectedActionStacktrace = /(?:Exception|Error)[\s\S]{0,1200}(DocumentInboxController|QueuedDocumentsController|DocumentQueueController|InboxPatientLinkController|DmsInboxManageController|MeasurementGraphController)|(DocumentInboxController|QueuedDocumentsController|DocumentQueueController|InboxPatientLinkController|DmsInboxManageController|MeasurementGraphController)[\s\S]{0,1200}(?:Exception|Error)/i;
   const signals = [];
   if (responseCommitFailure.test(delta)) {
     signals.push('response-commit-failure');

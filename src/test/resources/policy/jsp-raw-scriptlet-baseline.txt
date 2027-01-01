@@ -440,7 +440,6 @@
 4	0	src/main/webapp/WEB-INF/jsp/oscarMDS/ForwardingRules.jsp
 8	0	src/main/webapp/WEB-INF/jsp/oscarMDS/OpenEChart.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarMDS/PatientSearch.jsp
-1	0	src/main/webapp/WEB-INF/jsp/oscarMDS/Search.jsp
 37	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
 4	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
 6	0	src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp

@@ -33,15 +33,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%
-    // Keep the encoding outside the script block so server-side tags cannot leak into JavaScript.
-    // providerNo becomes a URL query value inside a JavaScript variable assignment.
-    // URI-component encoding must happen before JavaScript string encoding to avoid double-encoding URL escapes.
-    String encodedProviderNo = SafeEncode.forJavaScript(
-            SafeEncode.forUriComponent(StringUtils.noNull(request.getParameter("providerNo"))));
-%>
 
 <!DOCTYPE html>
 <html>
@@ -68,36 +59,10 @@
                 return false;
             }
 
-            var url = "<%=request.getContextPath()%>/documentManager/inboxManage?method=prepareForIndexPage&providerNo=<%= encodedProviderNo %>";
-            if ($("#provfind").val().trim() != "") {
-                url += "&searchProviderNo=" + encodeURIComponent($("#provfind").val().trim());
-            } else {
-                url += "&searchProviderNo=-1";
+            if ($("#provfind").val().trim() == "") {
+                $("#provfind").val("-1");
             }
-            if ($("#lname").val().trim() != "") {
-                url += "&lname=" + encodeURIComponent($("#lname").val().trim());
-            }
-            if ($("#fname").val().trim() != "") {
-                url += "&fname=" + encodeURIComponent($("#fname").val().trim());
-            }
-            if ($("#hnum").val().trim() != "") {
-                url += "&hnum=" + encodeURIComponent($("#hnum").val().trim());
-            }
-            if ($("#startDate").val().trim() != "") {
-                url += "&startDate=" + encodeURIComponent($("#startDate").val().trim());
-            }
-            if ($("#endDate").val().trim() != "") {
-                url += "&endDate=" + encodeURIComponent($("#endDate").val().trim());
-            }
-            if ($("input[name='searchProviderAll']").is(':checked')) {
-                url += "&searchProviderAll=" + encodeURIComponent($("input[name='searchProviderAll']:checked").val());
-            }
-            if ($("input[name='status']").is(':checked')) {
-                url += "&status=" + encodeURIComponent($("input[name='status']:checked").val());
-            }
-
-            $("#searchFrm").attr("action", url);
-
+            return true;
         }
 
         $(function () {
@@ -137,8 +102,7 @@
 
 <body>
 <div id="content-wrapper">
-    <form id="searchFrm" method="POST" action="" onSubmit="return onSubmitCheck();">
-        <input type="hidden" name="method" value="prepareForIndexPage"/>
+    <form id="searchFrm" method="POST" action="<%=request.getContextPath()%>/documentManager/InboxManageIndex" onSubmit="return onSubmitCheck();">
         <table style="width: 100%;height: 100vh;">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRow">

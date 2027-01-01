@@ -105,7 +105,7 @@
         show(entry, 'queuePending');
         try {
             if (!current(entry)) throw new Error('Document context changed');
-            const response = await fetch(root.CarlosDocumentMetadataContext + '/documentManager/inboxManage', {
+            const response = await fetch(root.CarlosDocumentMetadataContext + '/documentManager/InboxManageRemoveDocumentFromQueues', {
                 method: 'POST', credentials: 'same-origin', redirect: 'error',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': entry.token},
                 body: entry.queueBody
@@ -146,7 +146,7 @@
             if (options.queue) {
                 entry.metadataResponse = body;
                 entry.onSuccess = onSuccess;
-                entry.queueBody = new URLSearchParams({method: 'updateDocStatusInQueue', docid: entry.id, 'CSRF-TOKEN': entry.token}).toString();
+                entry.queueBody = new URLSearchParams({docid: entry.id, 'CSRF-TOKEN': entry.token}).toString();
                 await finishQueue(entry);
             } else if (onSuccess) onSuccess(body, entry.id);
         } catch (_) {

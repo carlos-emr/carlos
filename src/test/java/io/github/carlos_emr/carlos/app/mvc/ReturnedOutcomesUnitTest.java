@@ -42,8 +42,6 @@ class ReturnedOutcomesUnitTest {
 
     /** Names that have no outcome where they are returned. The answer is the error page with status 500. */
     private static final String WITHOUT_OUTCOME = """
-            # Only a request made by hand asks this address for something that belongs to another one.
-            documentManager.actions.DmsInboxManageController#execute doclabPreview
             """;
 
     /** Names that the code of a controller does not show, by where they come from. */

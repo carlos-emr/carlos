@@ -38,7 +38,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Counts;
@@ -53,10 +53,16 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
-import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController;
+import io.github.carlos_emr.carlos.documentManager.actions.DocumentInboxController;
+import io.github.carlos_emr.carlos.documentManager.inbox.DocumentInboxLoader;
+import io.github.carlos_emr.carlos.documentManager.inbox.DocumentInboxSearchForm;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.inboxhub.InboxDateSearchService;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
@@ -79,7 +85,6 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,16 +96,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import org.springframework.ui.ExtendedModelMap;
 
 /**
  * Pure black-box characterization tests for Track 1 Batch 6b external contracts:
  * {@link CategoryData} and {@link PatientInfo} (minimal Tier B ABI),
- * {@code documentManager/inboxManage} index/content page contracts, and rendered
+ * classic inbox index/content page contracts, and rendered
  * {@code oscarMDS/Index.jsp} and {@code oscarMDS/Page.jsp} HTML invariants.
  *
  * @since 2026-12-19
@@ -118,12 +123,15 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private InboxResultsDao inboxResultsDao;
     private InboxCategoryDao inboxCategoryDao;
+    private HrmVersionService hrmVersionService;
+    private OlisFeatureAvailability olisFeatureAvailability;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() throws Exception {
-        registerMock(OlisFeatureAvailability.class, new OlisFeatureAvailability());
+        olisFeatureAvailability = new OlisFeatureAvailability();
+        registerMock(OlisFeatureAvailability.class, olisFeatureAvailability);
         securityInfoManager = mock(SecurityInfoManager.class);
         inboxResultsDao = mock(InboxResultsDao.class);
         inboxCategoryDao = mock(InboxCategoryDao.class);
@@ -149,17 +157,44 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         registerMock(OscarLogDao.class, mock(OscarLogDao.class));
         registerMock(SystemPreferencesDao.class, systemPreferencesDao);
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
-                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
+        hrmVersionService = new HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class),
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                securityInfoManager);
+        registerMock(HrmVersionService.class, hrmVersionService);
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
     }
 
+    @SuppressWarnings("unchecked")
+    private DocumentInboxController documentInboxController() {
+        return new DocumentInboxController(new DocumentInboxLoader(
+                securityInfoManager,
+                hrmVersionService,
+                inboxResultsDao,
+                new InboxViewModelAssembler(),
+                olisFeatureAvailability,
+                mock(ObjectProvider.class)));
+    }
+
+    private static LoggedInInfo signedInUser(String providerNo) {
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider(providerNo));
+        return user;
+    }
+
     @Test
-    void shouldDeclareInboxManageRoute_forDocuments() {
-        assertThat(PageRoutes.has("/" + INBOX_MANAGE_ACTION)).isTrue();
+    void shouldDeclareInboxManageRoutes_forDocuments() {
+        assertThat(PageRoutes.has("/" + INBOX_MANAGE_ACTION)).isFalse();
+        assertThat(PageRoutes.has("/documentManager/InboxManageIndex")).isTrue();
+        assertThat(PageRoutes.has("/documentManager/InboxManageContent")).isTrue();
+        assertThat(PageRoutes.has("/documentManager/InboxManageDocumentsInQueues")).isTrue();
+        assertThat(PageRoutes.has("/documentManager/InboxManageAddQueue")).isTrue();
+        assertThat(PageRoutes.has("/documentManager/InboxManageRemoveDocumentFromQueues")).isTrue();
+        assertThat(PageRoutes.has("/documentManager/InboxManageDocumentPatient")).isTrue();
+        assertThat(PageRoutes.has("/documentManager/InboxManageLabPatient")).isTrue();
     }
 
     @Test
@@ -286,100 +321,115 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldThrowSecurityException_whenMissingEdocReadForInboxViews() {
-        request.setParameter("method", "prepareForIndexPage");
+    void shouldReturn403_whenMissingEdocReadForInboxViews() throws Exception {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(DmsInboxManageController.class).execute(request, response))
-                .isInstanceOf(SecurityException.class);
+        try (PageServletFixture servlet = PageServletFixture.with(
+                securityInfoManager, DocumentInboxController.class, this::documentInboxController)) {
+            assertThat(servlet.send(servlet.signedIn("GET", "/documentManager/InboxManageIndex")).getStatus())
+                    .isEqualTo(403);
+            assertThat(servlet.send(servlet.signedIn("GET", "/documentManager/InboxManageContent")).getStatus())
+                    .isEqualTo(403);
+        }
+        verifyNoInteractions(inboxCategoryDao, inboxResultsDao);
     }
 
     @Test
-    void shouldRedirectToLogoutPage_whenPrepareForIndexPageSessionUnauthenticated() {
-        String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+    void shouldReturn403_whenIndexSessionUnauthenticated() throws Exception {
+        try (PageServletFixture servlet = PageServletFixture.with(
+                securityInfoManager, DocumentInboxController.class, this::documentInboxController)) {
+            assertThat(servlet.send(servlet.request("GET", "/documentManager/InboxManageIndex")).getStatus())
+                    .isEqualTo(403);
+        }
+        verifyNoInteractions(inboxCategoryDao, inboxResultsDao);
     }
 
     @Test
-    void shouldRedirectToLogoutPage_whenPrepareForContentPageSessionUnauthenticated() {
-        String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
+    void shouldReturn403_whenContentSessionUnauthenticated() throws Exception {
+        try (PageServletFixture servlet = PageServletFixture.with(
+                securityInfoManager, DocumentInboxController.class, this::documentInboxController)) {
+            assertThat(servlet.send(servlet.request("GET", "/documentManager/InboxManageContent")).getStatus())
+                    .isEqualTo(403);
+        }
+        verifyNoInteractions(inboxCategoryDao, inboxResultsDao);
     }
 
     @Test
-    void shouldReturnError_whenPrepareForContentPageHasMalformedStartDate() {
-        request.getSession().setAttribute("userrole", "doctor");
-        request.getSession().setAttribute("user", "999998");
-        request.setParameter("startDate", "not-a-date");
+    void shouldReturnError_whenContentPageHasMalformedStartDate() {
+        ExtendedModelMap model = new ExtendedModelMap();
 
-        String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
+        String result = documentInboxController().showContent(
+                null, null, null, null, null, null,
+                null, null, null, "not-a-date", null,
+                signedInUser("999998"), request, response, model);
 
-        assertThat(result).isEqualTo("error");
+        assertThat(result).isEqualTo("error/errorpage");
+        assertThat(response.getStatus()).isEqualTo(400);
     }
 
     @Test
     void shouldFlagInboxPageFiltered_whenAllDocumentsOnPageAreLockedOut() {
-        request.getSession().setAttribute("userrole", "doctor");
-        request.getSession().setAttribute("user", "999998");
-        request.setParameter("view", "documents");
         request.setParameter("isListView", "true");
-
-        LabResultData hiddenDoc = new LabResultData(LabResultData.DOCUMENT);
-        hiddenDoc.setSegmentID("77");
+        LabResultData hidden = hiddenDoc77();
         when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
                 nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
                 eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
-                .thenReturn(new InboxDocumentResults(List.of(hiddenDoc), 0));
+                .thenReturn(new InboxDocumentResults(List.of(hidden), 0));
 
+        ExtendedModelMap model = new ExtendedModelMap();
         try (var hrm = mockConstruction(HRMResultsData.class);
              var access = mockStatic(IncomingDocumentCapacityResponse.class, CALLS_REAL_METHODS)) {
             access.when(() -> IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(any(), any(), eq(77)))
                     .thenThrow(new SecurityException("locked patient"));
 
-            String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
+            String result = documentInboxController().showContent(
+                    null, null, null, null, null, null,
+                    null, null, "documents", null, null,
+                    signedInUser("999998"), request, response, model);
 
-            assertThat(result).isEqualTo("dms_page");
-            assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
-            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
-            assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.FALSE);
+            assertThat(result).isEqualTo("oscarMDS/Page");
+            InboxPageViewModel vm = (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
+            assertThat(vm).isNotNull();
+            assertThat(vm.rows()).isEmpty();
+            assertThat(vm.pageFiltered()).isTrue();
+            assertThat(vm.inboxDocumentsIncomplete()).isFalse();
         }
     }
 
     @Test
     void shouldFlagInboxDocumentsIncomplete_whenReadDocumentResultsOmitsRows() {
-        request.getSession().setAttribute("userrole", "doctor");
-        request.getSession().setAttribute("user", "999998");
-        request.setParameter("view", "documents");
         request.setParameter("isListView", "true");
-
         when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
                 nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
                 eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
                 .thenReturn(new InboxDocumentResults(List.of(), 2));
 
+        ExtendedModelMap model = new ExtendedModelMap();
         try (var hrm = mockConstruction(HRMResultsData.class)) {
-            String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
+            String result = documentInboxController().showContent(
+                    null, null, null, null, null, null,
+                    null, null, "documents", null, null,
+                    signedInUser("999998"), request, response, model);
 
-            assertThat(result).isEqualTo("dms_page");
-            assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
-            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
+            assertThat(result).isEqualTo("oscarMDS/Page");
+            InboxPageViewModel vm = (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
+            assertThat(vm).isNotNull();
+            assertThat(vm.inboxDocumentsIncomplete()).isTrue();
+            assertThat(vm.pageFiltered()).isTrue();
         }
     }
 
     @Test
     void shouldRenderIndexShellWithCsrfFetchAndNoNestedForms_whenPreparingIndexPage(@TempDir Path tempDir)
             throws Exception {
-        request.getSession().setAttribute("userrole", "doctor");
-        request.getSession().setAttribute("user", "999998");
+        DocumentInboxSearchForm form = new DocumentInboxSearchForm(
+                null, null, null, null, null, null, null, null, null);
+        ExtendedModelMap model = new ExtendedModelMap();
 
-        String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
-        assertThat(result).isEqualTo("dms_index");
-        Map<String, Object> attrs = snapshotAttributes(request);
+        String result = documentInboxController().showIndex(form, signedInUser("999998"), request, response, model);
+        assertThat(result).isEqualTo("oscarMDS/Index");
+        Map<String, Object> attrs = new LinkedHashMap<>(model.asMap());
 
         try (JspRenderServer server = JspRenderServer.builder(tempDir)
                 .jsp(INDEX_JSP)
@@ -422,19 +472,19 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                 .servlet("/hospitalReportManager/Display", hrmDisplayStub)
                 .start()) {
             // 1. Locked-out empty page suppresses end-of-results marker and renders incomplete banner when flagged
-            request.getSession().setAttribute("userrole", "doctor");
-            request.getSession().setAttribute("user", "999998");
-            request.setParameter("view", "documents");
             request.setParameter("isListView", "true");
             when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
                     nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
                     eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
                     .thenReturn(new InboxDocumentResults(List.of(), 2));
-            Map<String, Object> filteredAttrs;
+            ExtendedModelMap filteredModel = new ExtendedModelMap();
             try (var hrm = mockConstruction(HRMResultsData.class)) {
-                assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
-                filteredAttrs = snapshotAttributes(request);
+                assertThat(documentInboxController().showContent(
+                        null, null, null, null, null, null,
+                        null, null, "documents", null, null,
+                        signedInUser("999998"), request, response, filteredModel)).isEqualTo("oscarMDS/Page");
             }
+            Map<String, Object> filteredAttrs = new LinkedHashMap<>(filteredModel.asMap());
             Document filteredHtml = server.request(PAGE_JSP)
                     .parameter("isListView", "true")
                     .render(tomcatReq -> {
@@ -448,19 +498,19 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             // 2. Truly empty page emits data-carlos-inbox-end="true"
             request = new MockHttpServletRequest();
             request.setContextPath("/carlos");
-            request.getSession().setAttribute("userrole", "doctor");
-            request.getSession().setAttribute("user", "999998");
-            request.setParameter("view", "documents");
             request.setParameter("isListView", "true");
             when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
                     nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
                     eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
                     .thenReturn(new InboxDocumentResults(List.of(), 0));
-            Map<String, Object> emptyAttrs;
+            ExtendedModelMap emptyModel = new ExtendedModelMap();
             try (var hrm = mockConstruction(HRMResultsData.class)) {
-                assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
-                emptyAttrs = snapshotAttributes(request);
+                assertThat(documentInboxController().showContent(
+                        null, null, null, null, null, null,
+                        null, null, "documents", null, null,
+                        signedInUser("999998"), request, response, emptyModel)).isEqualTo("oscarMDS/Page");
             }
+            Map<String, Object> emptyAttrs = new LinkedHashMap<>(emptyModel.asMap());
             Document emptyHtml = server.request(PAGE_JSP)
                     .parameter("isListView", "true")
                     .render(tomcatReq -> {
@@ -473,24 +523,24 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             // 3. Reader mode includes /hospitalReportManager/Display directly and isolates item failures via c:catch
             request = new MockHttpServletRequest();
             request.setContextPath("/carlos");
-            request.getSession().setAttribute("userrole", "doctor");
-            request.getSession().setAttribute("user", "999998");
-            request.setParameter("view", "documents");
             request.setParameter("isListView", "false");
 
             LabResultData hrmRow = new LabResultData(LabResultData.HRM);
             hrmRow.setSegmentID("55");
             hrmRow.patientName = "FAKE-Pat, FAKE-Sample";
-            Map<String, Object> readerAttrs;
+            ExtendedModelMap readerModel = new ExtendedModelMap();
             try (var hrm = mockConstruction(HRMResultsData.class, (mock, ctx) ->
                     when(mock.populateHRMdocumentsResultsData(any(), anyString(), nullable(String.class),
                             nullable(String.class), nullable(String.class), nullable(String.class),
                             anyString(), nullable(Date.class), nullable(Date.class), anyBoolean(),
                             any(), any()))
                             .thenReturn(List.of(hrmRow)))) {
-                assertThat(newController(DmsInboxManageController.class).prepareForContentPage(request, response)).isEqualTo("dms_page");
-                readerAttrs = snapshotAttributes(request);
+                assertThat(documentInboxController().showContent(
+                        null, null, null, null, null, null,
+                        null, null, "documents", null, null,
+                        signedInUser("999998"), request, response, readerModel)).isEqualTo("oscarMDS/Page");
             }
+            Map<String, Object> readerAttrs = new LinkedHashMap<>(readerModel.asMap());
 
             failHrmInclude.set(false);
             Document readerHtml = server.request(PAGE_JSP)
@@ -513,13 +563,9 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         }
     }
 
-    private static Map<String, Object> snapshotAttributes(MockHttpServletRequest req) {
-        Map<String, Object> attrs = new LinkedHashMap<>();
-        Enumeration<String> names = req.getAttributeNames();
-        while (names.hasMoreElements()) {
-            String name = names.nextElement();
-            attrs.put(name, req.getAttribute(name));
-        }
-        return attrs;
+    private static LabResultData hiddenDoc77() {
+        LabResultData hiddenDoc = new LabResultData(LabResultData.DOCUMENT);
+        hiddenDoc.setSegmentID("77");
+        return hiddenDoc;
     }
 }

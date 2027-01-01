@@ -47,9 +47,11 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
-import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController;
+import io.github.carlos_emr.carlos.documentManager.actions.DocumentInboxController;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
@@ -58,6 +60,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.mds.data.PatientInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -65,31 +68,34 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import org.springframework.ui.ExtendedModelMap;
 
 /**
  * Clean-room unit tests for {@link InboxViewModelAssembler}, {@link InboxIndexViewModel},
- * {@link InboxPageViewModel}, and {@link DmsInboxManageController} MVC publication.
+ * {@link InboxPageViewModel}, and {@link DocumentInboxController} MVC publication.
  *
  * @since 2026-12-19
  */
 @Tag("unit")
 @Tag("cleanroom")
-@DisplayName("Inbox ViewModels and DmsInboxManageController MVC unit tests")
+@DisplayName("Inbox ViewModels and DocumentInboxController MVC unit tests")
 class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private InboxResultsDao inboxResultsDao;
     private InboxCategoryDao inboxCategoryDao;
+    private HrmVersionService hrmVersionService;
+    private OlisFeatureAvailability olisFeatureAvailability;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() throws Exception {
-        registerMock(OlisFeatureAvailability.class, new OlisFeatureAvailability());
+        olisFeatureAvailability = new OlisFeatureAvailability();
+        registerMock(OlisFeatureAvailability.class, olisFeatureAvailability);
         securityInfoManager = mock(SecurityInfoManager.class);
         inboxResultsDao = mock(InboxResultsDao.class);
         inboxCategoryDao = mock(InboxCategoryDao.class);
@@ -112,12 +118,32 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentDao.class, mock(DocumentDao.class));
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
         registerMock(SystemPreferencesDao.class, systemPreferencesDao);
-        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
-                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
+        hrmVersionService = new HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class),
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                securityInfoManager);
+        registerMock(HrmVersionService.class, hrmVersionService);
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
+    }
+
+    @SuppressWarnings("unchecked")
+    private DocumentInboxController documentInboxController() {
+        return new DocumentInboxController(new DocumentInboxLoader(
+                securityInfoManager,
+                hrmVersionService,
+                inboxResultsDao,
+                new InboxViewModelAssembler(),
+                olisFeatureAvailability,
+                mock(ObjectProvider.class)));
+    }
+
+    private static LoggedInInfo signedInUser(String providerNo) {
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider(providerNo));
+        return user;
     }
 
     @Test
@@ -150,7 +176,6 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(vm.isListViewParam()).isFalse();
         assertThat(vm.categoryDigest()).isEqualTo(424242L);
         assertThat(vm.unmatchedTotal()).isEqualTo(4);
-        assertThat(vm.baseHref()).isEqualTo("/carlos/documentManager/inboxManage");
         assertThat(vm.lnameParam()).isEqualTo("FAKE-Smith");
         assertThat(vm.fnameParam()).isNull();
         assertThat(vm.patients()).hasSize(1);
@@ -229,38 +254,29 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldHonorSearchProviderAllAndAllowlistAbnormalStatus_whenPreparingIndexPage() {
-        request.getSession().setAttribute("userrole", "doctor");
-        request.getSession().setAttribute("user", "999998");
-        request.setParameter("searchProviderNo", "111111");
-        request.setParameter("searchProviderAll", "-1");
-        request.setParameter("status", "-1");
-        request.setParameter("abnormalStatus", "bogusValue");
+        DocumentInboxSearchForm form = new DocumentInboxSearchForm(
+                "111111", "-1", "-1", "bogusValue", null, null, null, null, null);
+        ExtendedModelMap model = new ExtendedModelMap();
 
-        String result = newController(DmsInboxManageController.class).prepareForIndexPage(request, response);
+        String result = documentInboxController().showIndex(form, signedInUser("999998"), request, response, model);
 
-        assertThat(result).isEqualTo("dms_index");
-        assertThat(request.getAttribute("searchProviderNo")).isEqualTo("-1");
-        assertThat(request.getAttribute("ackStatus")).isEqualTo("");
-        assertThat(request.getAttribute("abnormalStatus")).isEqualTo("all");
-        InboxIndexViewModel vm = (InboxIndexViewModel) request.getAttribute("inboxIndexViewModel");
+        assertThat(result).isEqualTo("oscarMDS/Index");
+        InboxIndexViewModel vm = (InboxIndexViewModel) model.getAttribute("inboxIndexViewModel");
         assertThat(vm).isNotNull();
         assertThat(vm.selectedCategory()).isEqualTo(1);
         assertThat(vm.searchProviderNo()).isEqualTo("-1");
+        assertThat(vm.ackStatus()).isEqualTo("");
+        assertThat(vm.abnormalStatus()).isEqualTo("all");
     }
 
     @Test
     void shouldDecrementOneBasedPageAndSkipHrmForAbnormalView_whenPreparingContentPage() {
-        request.getSession().setAttribute("userrole", "doctor");
-        request.getSession().setAttribute("user", "999998");
-        request.setParameter("view", "abnormal");
-        request.setParameter("page", "3");
-        request.setParameter("pageSize", "15");
-
         when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
                 nullable(String.class), nullable(String.class), anyString(), eq(true), eq(2), eq(15),
                 eq(false), eq(Boolean.TRUE), nullable(Date.class), nullable(Date.class), nullable(Date.class)))
                 .thenReturn(new InboxDocumentResults(List.of(), 0));
 
+        ExtendedModelMap model = new ExtendedModelMap();
         try (var labs = mockConstruction(CommonLabResultData.class, (mock, ctx) ->
                 when(mock.populateLabResultsData(any(), anyString(), nullable(String.class),
                         nullable(String.class), nullable(String.class), nullable(String.class),
@@ -268,12 +284,14 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                         nullable(Date.class), nullable(Date.class)))
                         .thenReturn(new ArrayList<>()));
              var hrm = mockConstruction(HRMResultsData.class)) {
-            String result = newController(DmsInboxManageController.class).prepareForContentPage(request, response);
+            String result = documentInboxController().showContent(
+                    null, null, null, null, null, null,
+                    "3", "15", "abnormal", null, null,
+                    signedInUser("999998"), request, response, model);
 
-            assertThat(result).isEqualTo("dms_page");
-            assertThat(request.getAttribute("pageNum")).isEqualTo(2);
+            assertThat(result).isEqualTo("oscarMDS/Page");
             assertThat(hrm.constructed()).isEmpty();
-            InboxPageViewModel vm = (InboxPageViewModel) request.getAttribute("inboxPageViewModel");
+            InboxPageViewModel vm = (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
             assertThat(vm).isNotNull();
             assertThat(vm.pageNum()).isEqualTo(2);
             assertThat(vm.pageSize()).isEqualTo(15);

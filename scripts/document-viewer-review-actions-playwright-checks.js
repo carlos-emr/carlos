@@ -154,8 +154,8 @@ async function workflow(s) {
   const isComment = (response) => response.request().method() === 'POST'
     && new URL(response.url()).pathname.endsWith('/oscarMDS/AddReportComment');
   const isQueueCompletion = (response) => response.request().method() === 'POST'
-    && new URL(response.url()).pathname.endsWith('/documentManager/inboxManage')
-    && new URLSearchParams(response.request().postData() || '').get('method') === 'updateDocStatusInQueue';
+    && new URL(response.url()).pathname.endsWith('/documentManager/InboxManageRemoveDocumentFromQueues')
+    && !new URLSearchParams(response.request().postData() || '').has('method');
 
   /**
    * Acknowledge > OK with `text`: the acknowledgement and its queue completion both answer, and the viewer closes.

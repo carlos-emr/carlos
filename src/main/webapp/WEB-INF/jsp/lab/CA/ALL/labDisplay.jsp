@@ -756,8 +756,8 @@ input[id^='acklabel_']{
         }
 
         function handleLab(formid, labid, action, beforeAcknowledge) {
-            var url = '<%= request.getContextPath() %>/documentManager/inboxManage';
-            var params = new URLSearchParams({method: 'isLabLinkedToDemographic', labid: labid});
+            var url = '<%= request.getContextPath() %>/documentManager/InboxManageLabPatient';
+            var params = new URLSearchParams({labid: labid});
             // This link check gates Acknowledge and Comment; the page's CSRF-TOKEN input can still be
             // empty here, and a rejected check would stop either action (#1408).
             return carlosEnsureCsrfParam(params, '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>').then(function () {
@@ -1352,8 +1352,8 @@ input[id^='acklabel_']{
 <script>
     //first check to see if lab is linked, if it is, we can send the demographicNo to the macro
     function runMacro(name, formid, closeOnSuccess) {
-        var url = '<%=request.getContextPath()%>/documentManager/inboxManage';
-        var params = new URLSearchParams({method: 'isLabLinkedToDemographic', labid: '<carlos:encode value='<%= segmentID %>' context="javaScript"/>'});
+        var url = '<%=request.getContextPath()%>/documentManager/InboxManageLabPatient';
+        var params = new URLSearchParams({labid: '<carlos:encode value='<%= segmentID %>' context="javaScript"/>'});
         // The macro's link check is a POST too; it must not go out with an empty token either (#1408).
         carlosEnsureCsrfParam(params, '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>').then(function () {
             return fetch(url, {
