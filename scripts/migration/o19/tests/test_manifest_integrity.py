@@ -15,6 +15,7 @@ Run (from the repository root):
     python3 -m unittest discover -s scripts/migration/o19/tests -t .
 """
 
+import ast
 import contextlib
 import importlib.util
 import io
@@ -1415,6 +1416,19 @@ class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.exprs = load_overrides().VALUE_EXPRS.get("Consent", {})
+
+    def test_consent_can_be_located_without_executing_the_overlay(self):
+        # carlos-ctl rejects computed keys or dictionary unpacking anywhere
+        # in VALUE_EXPRS because they could replace the Consent ruling.
+        module = ast.parse(OVERRIDES.read_text(encoding="utf-8"))
+        expressions, = [node.value for node in module.body if isinstance(node, ast.Assign)
+                        and any(isinstance(t, ast.Name) and t.id == "VALUE_EXPRS" for t in node.targets)]
+        self.assertIsInstance(expressions, ast.Dict)
+        for key, value in zip(expressions.keys, expressions.values):
+            self.assertIsInstance(key, ast.Constant)
+            self.assertIsInstance(key.value, str)
+            self.assertIsInstance(value, ast.Dict)
+        self.assertCountEqual([key.value for key in expressions.keys], load_overrides().VALUE_EXPRS.keys())
 
     def test_a_null_optout_is_stored_as_an_opt_out(self):
         self.assertEqual(self.exprs.get("optout"), "COALESCE(s.`optout`, 1)")
