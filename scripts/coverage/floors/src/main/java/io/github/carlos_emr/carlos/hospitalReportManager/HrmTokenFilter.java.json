@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmTokenFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 47,
+    "executableLines": 42,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9a450ad89a6dfb8785619a3abb5e6c0852f94f17"
+    "sourceBlob": "427f06e9ed2df1af31e2a861d4eda6732c4d9107"
   },
-  "evidenceSha256": "45bf4f3f5e6211b0ff0bb72cfe5c285b2e8ecdcdf17a84754267e79df96bc575"
+  "evidenceSha256": "8e100d63e0def217783b84a22c3863e5a833ae8330a5d634dfccfb27f170b0c7"
 }

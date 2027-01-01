@@ -202,6 +202,17 @@ class HrmJaxbReadCompatibilityUnitTest {
     }
 
     @Test
+    @DisplayName("should preserve non-XML spaces that make a code invalid")
+    void shouldRejectNonXmlSpaces_whenValidatingTokenElementsAndAttributes() throws Exception {
+        String spec = Files.readString(SPEC_REPORT);
+        String element = replaceOnce(spec, "<Gender>F</Gender>", "<Gender>&#x2003;F</Gender>");
+        String attribute = replaceOnce(spec, "namePurpose=\"HC\"", "namePurpose=\"HC&#xA0;\"");
+
+        assertThat(readWithSchema(element.getBytes(UTF_8)).succeeded()).isFalse();
+        assertThat(readWithSchema(attribute.getBytes(UTF_8)).succeeded()).isFalse();
+    }
+
+    @Test
     @DisplayName("should read every property of every reachable binding class and every code from the per-spec inputs")
     void shouldReadEveryPropertyAndCode_fromThePerSpecInputs() {
         Map<String, Property> properties = new TreeMap<>();
