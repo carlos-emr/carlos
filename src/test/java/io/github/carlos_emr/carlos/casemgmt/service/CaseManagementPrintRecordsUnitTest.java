@@ -183,15 +183,36 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
         Document other = document(1, 202, DAY);
         Document removed = document(2, 101, DAY);
         filedDocuments.getLast().setStatus("D");
+        Document removedLowercase = document(5, 101, DAY);
+        filedDocuments.getLast().setStatus("d");
         Document own = document(3, 101, DAY);
         Document undated = document(4, 101, null);
-        when(documents.findActiveByDemographicId(101)).thenReturn(List.of(other, removed, undated, own));
+        when(documents.findActiveByDemographicId(101)).thenReturn(List.of(other, removed, removedLowercase, undated, own));
         Files.write(directory.resolve("3.PDF"), pdf("FAKEDATED"));
         Files.write(directory.resolve("4.PDF"), pdf("FAKEUNDATED"));
         print(new ChartPrintRecords(true, false), false);
         try (var result = Loader.loadPDF(output.toByteArray())) {
             assertThat(result.getNumberOfPages()).isEqualTo(3);
             assertThat(new PDFTextStripper().getText(result)).containsSubsequence("FAKENOTE", "FAKEDATED", "FAKEUNDATED");
+        }
+    }
+
+    @Test
+    void shouldRecognizeOnlyAsciiMediaTypes_whenTheFilenameHasNoPdfExtension() throws Exception {
+        Document pdf = document(1, 101, DAY);
+        pdf.setDocfilename("scan");
+        pdf.setContenttype("ApPlIcAtIoN/PdF");
+        Document lookalike = document(2, 101, DAY);
+        lookalike.setDocfilename("other");
+        // A dotless i compares equal to ASCII i under Java's Unicode case folding.
+        lookalike.setContenttype("appl\u0131cation/pdf");
+        when(documents.findActiveByDemographicId(101)).thenReturn(List.of(pdf, lookalike));
+        Files.write(directory.resolve("scan"), pdf("FAKESCAN"));
+        Files.write(directory.resolve("other"), pdf("FAKEOTHER"));
+        print(new ChartPrintRecords(true, false), true);
+        try (var result = Loader.loadPDF(output.toByteArray())) {
+            assertThat(result.getNumberOfPages()).isEqualTo(2);
+            assertThat(new PDFTextStripper().getText(result)).containsOnlyOnce("FAKESCAN").doesNotContain("FAKEOTHER");
         }
     }
 
