@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
-import jakarta.xml.bind.annotation.adapters.CollapsedStringAdapter;
 import java.util.Set;
 import org.xml.sax.Attributes;
 import org.xml.sax.SAXException;
@@ -23,9 +22,7 @@ public final class HrmTokenFilter extends XMLFilterImpl {
             "Gender", "PreferredPhone", "PreferredOfficialLanguage", "Media", "Format", "Class");
     private static final Set<String> NAME_CODES = Set.of("NamePrefix", "PartType", "PartQualifier");
 
-    private enum State { PASS_THROUGH, LEADING, WORD, GAP }
-
-    private State state = State.PASS_THROUGH;
+    private Token currentToken;
 
     /**
      * @param parent namespace-aware, hardened HRM reader, optionally with media spooling
@@ -38,7 +35,7 @@ public final class HrmTokenFilter extends XMLFilterImpl {
     public void startElement(String uri, String localName, String qName, Attributes attributes) throws SAXException {
         boolean token = ("cds".equals(uri) && REPORT_CODES.contains(localName))
                 || ("cds_dt".equals(uri) && NAME_CODES.contains(localName));
-        state = token ? State.LEADING : State.PASS_THROUGH;
+        currentToken = token ? new Token() : null;
 
         Attributes normalized = attributes;
         if ("cds".equals(uri) && "PhoneNumber".equals(localName)) {
@@ -54,36 +51,24 @@ public final class HrmTokenFilter extends XMLFilterImpl {
         if (index < 0) {
             return attributes;
         }
+        // An attribute arrives complete. With no pending separator, it can collapse in place.
+        char[] value = attributes.getValue(index).toCharArray();
+        int count = new Token().collapse(value, 0, value.length, value);
         AttributesImpl copy = new AttributesImpl(attributes);
-        copy.setValue(index, new CollapsedStringAdapter().unmarshal(attributes.getValue(index)));
+        copy.setValue(index, new String(value, 0, count));
         return copy;
     }
 
     @Override
     public void characters(char[] ch, int start, int length) throws SAXException {
-        if (state == State.PASS_THROUGH) {
+        if (currentToken == null) {
             super.characters(ch, start, length);
             return;
         }
 
-        // SAX may split a word or a whitespace run anywhere. Defer the separating space
-        // until the next word, even if it starts in a later callback.
+        // A separator pending from the previous callback may precede this entire chunk.
         char[] output = new char[length + 1];
-        int count = 0;
-        for (int i = start; i < start + length; i++) {
-            char c = ch[i];
-            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
-                if (state == State.WORD) {
-                    state = State.GAP;
-                }
-            } else {
-                if (state == State.GAP) {
-                    output[count++] = ' ';
-                }
-                output[count++] = c;
-                state = State.WORD;
-            }
-        }
+        int count = currentToken.collapse(ch, start, length, output);
         if (count > 0) {
             super.characters(output, 0, count);
         }
@@ -92,7 +77,33 @@ public final class HrmTokenFilter extends XMLFilterImpl {
     @Override
     public void endElement(String uri, String localName, String qName) throws SAXException {
         // All token enums have simple content.
-        state = State.PASS_THROUGH;
+        currentToken = null;
         super.endElement(uri, localName, qName);
+    }
+
+    /** One xs:token value. Emit a pending space only when another word starts. */
+    private static final class Token {
+        private enum State { LEADING, WORD, GAP }
+
+        private State state = State.LEADING;
+
+        int collapse(char[] ch, int start, int length, char[] output) {
+            int count = 0;
+            for (int i = start; i < start + length; i++) {
+                char c = ch[i];
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                    if (state == State.WORD) {
+                        state = State.GAP;
+                    }
+                } else {
+                    if (state == State.GAP) {
+                        output[count++] = ' ';
+                    }
+                    output[count++] = c;
+                    state = State.WORD;
+                }
+            }
+            return count;
+        }
     }
 }

@@ -188,7 +188,9 @@ class HrmJaxbReadCompatibilityUnitTest {
     @Test
     @DisplayName("should preserve name codes and collapse XML whitespace across SAX callbacks")
     void shouldReadTheSameCodes_whenTokensSpanTextAndCdata() throws Exception {
-        String xml = replaceOnce(Files.readString(SPEC_REPORT), "namePurpose=\"HC\"", "namePurpose=\" HC \"");
+        String xml = replaceOnce(Files.readString(SPEC_REPORT), "namePurpose=\"HC\"", "namePurpose=\"&#x9; HC &#xD;\"");
+        xml = replaceOnce(xml, "<PhoneNumber phoneNumberType=\"R\"><cdsd:phoneNumber>555-0100",
+                "<PhoneNumber phoneNumberType=\"&#xA; R &#x9;\"><cdsd:phoneNumber>555-0100");
         xml = replaceOnce(xml, "<cdsd:PartQualifier>BR</cdsd:PartQualifier>",
                 "<cdsd:PartQualifier> B<![CDATA[R]]> </cdsd:PartQualifier>");
         xml = replaceOnce(xml, "<Class>Diagnostic Imaging Report</Class>",
