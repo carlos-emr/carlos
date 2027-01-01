@@ -65,7 +65,12 @@ public class PreventionReportDisplay implements Comparable {
 
     public static final String STATE_UNKNOWN_STATUS = "Status not known";
 
-    /** Keep the same restrictions on recall and billing as an unreadable chart. */
+    /**
+     * Marks an unknown prevention outcome for review and withholds billing and recall.
+     *
+     * @param demographicNo Integer the patient's demographic number
+     * @return PreventionReportDisplay a row with unknown status for the patient
+     */
     public static PreventionReportDisplay unknownStatus(Integer demographicNo) {
         PreventionReportDisplay row = unreadable(demographicNo);
         row.state = STATE_UNKNOWN_STATUS;

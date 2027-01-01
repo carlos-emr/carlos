@@ -1635,9 +1635,7 @@
     String r(Object re, String result) {
         String ret = "";
         if (re instanceof java.lang.String) {
-            if ("-1".equals(re)) {
-                ret = "style=\"background: #fff3cd;\"";
-            } else if (re != null && re.equals("1")) {
+            if (re != null && re.equals("1")) {
                 ret = "style=\"background: #FFDDDD;\"";
             } else if (re != null && re.equals("2")) {
                 ret = "style=\"background: #FFCC24;\"";
@@ -1647,7 +1645,8 @@
                 ret = "style=\"background: #BDFCC9;\"";
             } else if (result != null && result.equals("abnormal")) {
                 ret = "style=\"background: #ee5f5b;\"";
-
+            } else if ("-1".equals(re)) {
+                ret = "style=\"background: #fff3cd;\"";
             }
         }
         return ret;

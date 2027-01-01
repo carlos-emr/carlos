@@ -222,6 +222,22 @@ class TemplateFlowSheetPrintJspIntegrationTest {
     }
 
     @Test
+    void shouldLabelAnUnknownDose_whenShowingAndPrintingAllResults() throws Exception {
+        var unknown = dose(13, "2025-10-05");
+        ReflectionTestUtils.setField(unknown, "refused", null);
+        when(preventions.findByTypeAndDemoNo("Flu", PATIENT)).thenReturn(List.of(
+                dose(12, "2024-10-04"), unknown));
+
+        var chosen = selection("all");
+        for (Document page : List.of(chosen, preview(chosen))) {
+            assertThat(page.select(".preventionProcedure:contains(2025-10-05) strong").text())
+                    .isEqualTo("Status not known");
+            assertThat(page.select(".preventionProcedure:contains(2024-10-04)").text())
+                    .contains("2024-10-04").doesNotContain("Status not known");
+        }
+    }
+
+    @Test
     void shouldPrintOnlyTheMarkedValues_whenOutOfRangeIsChosen() throws Exception {
         Document chosen = selection("outOfRange");
         assertThat(a1c(chosen)).containsExactly("8.8", "9.4");

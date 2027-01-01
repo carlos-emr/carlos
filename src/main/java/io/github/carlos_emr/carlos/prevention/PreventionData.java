@@ -518,6 +518,17 @@ public class PreventionData {
         private static final long serialVersionUID = 1L;
     }
 
+    /**
+     * Returns report rows only when every imported date is exact and every outcome is known.
+     *
+     * @param loggedInInfo LoggedInInfo the user requesting the report
+     * @param preventionType String the prevention type, or {@code null} for all types
+     * @param demographicId Integer the patient's demographic number
+     * @return ArrayList&lt;Map&lt;String, Object&gt;&gt; report rows, oldest first
+     * @throws UnknownStatusException if a row has a missing, blank or unsupported status
+     * @throws PreventionDatePrecisionException if an imported date needs review
+     * @throws PreventionSourceUnavailableException if the patient or prevention data cannot be read
+     */
     public static ArrayList<Map<String, Object>> getExactPreventionData(LoggedInInfo loggedInInfo,
             String preventionType, Integer demographicId) {
         ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId, true);
