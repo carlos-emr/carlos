@@ -306,7 +306,7 @@ def run_rewrite(block, variables):
         elif name == "return":
             return (args[0], expand(args[1], variables) if len(args) > 1 else None)
         else:
-            assert name in ("access_log", "include", "listen", "server_name", "server_tokens"), (
+            assert name in ("access_log", "add_header", "include", "listen", "server_name", "server_tokens"), (
                 f"catch_all_answer() does not model the {name} directive")
     return None
 
@@ -700,6 +700,51 @@ class TestCdsExportDownloadWait(unittest.TestCase):
                 modifier, pattern, body = route(path)
                 self.assertEqual((modifier, pattern), ("", "/carlos/"))
                 self.assertEqual(directives(body, "proxy_read_timeout"), [])
+
+
+class TestCrawlerPolicy(unittest.TestCase):
+
+    def test_https_sends_one_robots_header_even_on_local_errors(self):
+        headers = SITE.parent / "snippets" / "carlos-emr-headers.conf"
+        snippet = parse(tokenize(headers.read_text(encoding="utf-8")))[0]
+        robots = [args for args in directives(snippet, "add_header")
+                  if args[0].lower() == "x-robots-tag"]
+        self.assertEqual(robots, [["X-Robots-Tag", "noindex, nofollow", "always"]])
+        server = https_server()
+        for block in [server, *blocks(server)]:
+            # A local add_header stops nginx inheriting the server's headers.
+            if block is server or directives(block, "add_header"):
+                self.assertEqual(includes(block).count("/etc/nginx/snippets/carlos-emr-headers.conf"), 1)
+        # A nested location such as CDS download inherits proxy_hide_header from its parent.
+        for name, _, block in server:
+            if name == "location" and directives(block, "proxy_pass"):
+                self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(block))
+        proxy = parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
+        self.assertIn(["X-Robots-Tag"], directives(proxy, "proxy_hide_header"))
+
+    def test_plain_http_redirects_also_discourage_indexing(self):
+        for server in servers():
+            if LISTEN_HTTP in includes(server):
+                block = find_location(server, "/")[0][2] if SERVER_NAME in includes(server) else server
+                self.assertIn(["X-Robots-Tag", "noindex, nofollow", "always"],
+                              directives(block, "add_header"))
+
+    def test_crawling_policy_is_optional_and_scoped_to_the_host_root(self):
+        hook = "/etc/carlos-emr/nginx/robots[.]conf"
+        server = https_server()
+        self.assertEqual(includes(server).count(hook), 1)
+        self.assertEqual(answer("/robots.txt"), refused("404"))
+        # Exercise the exact opt-in example operators copy from the package guide.
+        guide = (ROOT / "debian" / "carlos-emr.README.Debian").read_text(encoding="utf-8")
+        example = re.search(r"location = /robots\.txt \{[^}]*\}", guide)
+        self.assertIsNotNone(example)
+        configured = server + parse(tokenize(example.group()))[0]
+        location, _ = find_location(configured, "/robots.txt")
+        self.assertEqual(location[:2], ("=", "/robots.txt"))
+        self.assertEqual(directives(location[2], "default_type"), [["text/plain"]])
+        self.assertEqual(directives(location[2], "return"), [["200", r"User-agent: *\nDisallow: /\n"]])
+        for path in ("/robots.txt/other", "/other", "/carlos/login"):
+            self.assertEqual(find_location(configured, path), find_location(server, path))
 
 
 class TestCarlosScopedProxy(unittest.TestCase):

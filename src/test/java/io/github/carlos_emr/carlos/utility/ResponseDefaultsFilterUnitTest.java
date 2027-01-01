@@ -70,6 +70,47 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     @Test
+    @DisplayName("should retain the indexing policy and PDF metadata when a download commits")
+    void shouldKeepRobotsHeader_onPdfDownload() throws Exception {
+        var config = new MockFilterConfig();
+        config.addInitParameter("warnCharsetCacheChange", "true");
+        var filter = new ResponseDefaultsFilter();
+        filter.init(config);
+        var request = new MockHttpServletRequest("GET", "/form/createpdf");
+        var response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            var http = (HttpServletResponse) res;
+            http.setContentType("application/pdf");
+            http.setHeader("ETag", null);
+            http.setHeader("ETag", "\"pdf-fixture\"");
+            http.setHeader("X-Robots-Tag", null);
+            http.flushBuffer();
+        });
+
+        assertThat(response.getContentType()).startsWith("application/pdf");
+        assertThat(response.getHeader("ETag")).isEqualTo("\"pdf-fixture\"");
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+    }
+
+    @Test
+    @DisplayName("should keep one copy of each policy when a download repeats its configured headers")
+    void shouldKeepBothPolicies_whenScopedDirectiveComesFirst() {
+        var raw = new MockHttpServletResponse();
+        String invariant = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
+        String baseline = "form-action 'self'; " + invariant;
+        raw.setHeader("Content-Security-Policy", baseline);
+        raw.setHeader("X-Robots-Tag", "noindex, nofollow");
+        var wrapped = new ResponseDefaultsFilterResponseWrapper(raw, false, false, baseline, invariant, null);
+
+        wrapped.addHeader("X-Robots-Tag", "noindex, nofollow");
+        wrapped.setHeader("Content-Security-Policy", baseline);
+
+        assertThat(raw.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+        assertThat(raw.getHeaders("Content-Security-Policy")).containsExactly(baseline);
+    }
+
+    @Test
     @DisplayName("should apply the indexing policy on an error dispatch")
     void shouldSetRobotsHeader_onErrorDispatch() throws Exception {
         var request = new MockHttpServletRequest("GET", "/error.jsp");

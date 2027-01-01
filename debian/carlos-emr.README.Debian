@@ -517,6 +517,37 @@ What the front door refuses before the rule set sees it
     obtained one that does. Another site on this host keeps its own names, and
     answers unknown ones instead when it holds the port-443 default server.
 
+  * Search indexing and crawling
+
+    CARLOS asks crawlers to omit its responses from search results and avoid
+    following links with X-Robots-Tag: noindex, nofollow. The packaged proxy
+    sends one copy, including on redirects and errors. The WAR also sets it
+    for deployments behind other proxies or directly on Tomcat. Keep access
+    controls in place. Crawlers can ignore these instructions.
+
+    By default /robots.txt returns 404. This lets crawlers see the header on
+    public pages such as the login page. A crawler blocked from fetching a
+    URL cannot see its noindex instruction and may still list the URL.
+
+    To discourage all crawling on a dedicated EMR host, create the following
+    operator-owned file at /etc/carlos-emr/nginx/robots.conf:
+
+        location = /robots.txt {
+            default_type text/plain;
+            charset utf-8;
+            return 200 "User-agent: *\nDisallow: /\n";
+        }
+
+    Run `sudo nginx -t && sudo systemctl reload nginx` and check /robots.txt
+    at the host root. To restore the default, remove the file and repeat the
+    check and reload. The package leaves this file alone. On a shared host,
+    have the site owner manage the policy for all applications together.
+
+    If you retained local nginx configuration on upgrade, merge the changes
+    to the carlos-emr site, carlos-emr-headers.conf and proxy-params.conf
+    together. Verify that a request to /carlos/ returns one X-Robots-Tag
+    header. An older site file may lack the optional robots.conf include.
+
   * /carlos/monitoring and everything below it (the JavaMelody monitoring
     pages) answers 404. To open it to an administration network, create
     /etc/carlos-emr/nginx/monitoring-access.conf holding one EXACT-match
