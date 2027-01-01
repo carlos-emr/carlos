@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -77,6 +78,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -424,6 +426,21 @@ class FrmVtSaveIntegrityIntegrationTest {
         for (String key : List.of("surname", "givenName", "dob", "Diagnosis", "Subjective", "Objective", "Assessment", "Plan")) {
             assertThat(saved.getValue().getProperty(key)).as(key).isEmpty();
         }
+    }
+
+    @Test
+    void shouldReturnConflict_whenAnIncompleteFormIsStale() throws Exception {
+        request.removeParameter("value(plan)");
+        request.setParameter("value(BPValue)", "120/80");
+        var originals = SpringUtils.getBean(OriginalFormTable.class);
+        doThrow(new StaleFormRevisionException()).when(originals)
+                .requireWritable(anyString());
+
+        submit("exit");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(formRows()).isZero();
+        assertThat(measurementRows()).isZero();
     }
 
     @Test

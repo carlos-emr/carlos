@@ -174,8 +174,15 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDispatchReadOnlyPage_whenPatientAccessGranted() throws Exception {
         when(request.getMethod()).thenReturn("GET");
+        assertThatThrownBy(new FrmBCAR20202Action()::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(securityInfoManager);
+
         String patient = String.valueOf(PATIENT);
         when(request.getParameter("demographic_no")).thenReturn(patient);
+        assertThatThrownBy(new FrmBCAR20202Action()::execute).isInstanceOf(SecurityException.class);
+        verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(loggedInInfo, PATIENT);
+
+
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)).thenReturn(true);
         assertThatThrownBy(new FrmBCAR20202Action()::execute).isInstanceOf(SecurityException.class);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, PATIENT)).thenReturn(true);
