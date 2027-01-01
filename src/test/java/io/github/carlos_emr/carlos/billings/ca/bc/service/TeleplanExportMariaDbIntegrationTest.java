@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -438,9 +439,21 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     private record WcbPost(String result, MockHttpServletRequest request, MockHttpServletResponse response) {}
 
     private WcbPost postWcb(String operation, String extraFee) {
+        return postWcb(operation, extraFee, null);
+    }
+
+    private WcbPost postWcb(String operation, String extraFee, MockHttpServletRequest previousPost) {
         var request = new MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
         var response = new MockHttpServletResponse();
-        request.getSession().setAttribute("user","BC60"); request.setParameter(operation,"true");
+        if (previousPost == null) {
+            request.getSession().setAttribute("user", "BC60");
+            request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                    FormSubmissionGuard.Scope.WCB_REPORT_ADD, "985560"));
+        } else {
+            request.setSession(previousPost.getSession());
+            request.setParameter(FormSubmissionGuard.PARAMETER, previousPost.getParameter(FormSubmissionGuard.PARAMETER));
+        }
+        request.setParameter(operation, "true");
         var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var previous=org.apache.struts2.ActionContext.getContext();
@@ -481,6 +494,19 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560 AND provider_no='BC60' "
                 + "AND w_feeitem='19950' AND w_extrafeeitem='19951' AND billing_no=0 AND bill_amount IS NULL",
                 Integer.class)).isEqualTo(request.getAttribute("WCBFormId"));
+    }
+
+    @Test
+    void shouldHandOffOnePersistedReport_whenSaveAndBillIsRepeated() {
+        var first = postWcb("saveandbill", "19951");
+        assertThat(first.result()).isEqualTo("newbill");
+        var repeat = postWcb("saveandbill", "19952", first.request());
+
+        assertThat(repeat.result()).isEqualTo("newbill");
+        assertThat(repeat.request().getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950", "19951"));
+        assertThat(repeat.request().getAttribute("WCBFormId")).isEqualTo(first.request().getAttribute("WCBFormId"));
+        assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560", Integer.class))
+                .isEqualTo(first.request().getAttribute("WCBFormId"));
     }
 
     @Test

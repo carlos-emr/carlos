@@ -463,6 +463,10 @@
                value="<%= SafeEncode.forHtmlAttribute(form.getProviderNo()) %>"/>
         <input type="hidden" name="bNewForm" value="1"/>
         <input type="hidden" name="fromBilling" value="<carlos:encode value='<%= fromBilling %>' context="htmlAttribute"/>"/>
+        <c:if test="${not empty requestScope.formSubmissionToken}">
+            <input type="hidden" name="carlosFormSubmission"
+                   value="<carlos:encode value='${requestScope.formSubmissionToken}' context='htmlAttribute'/>"/>
+        </c:if>
         <input type="hidden" name="wcbFormId" id="wcbFormId" value="<%= SafeEncode.forHtmlAttribute(bound.getWcbFormId()) %>"/>
 
         <%

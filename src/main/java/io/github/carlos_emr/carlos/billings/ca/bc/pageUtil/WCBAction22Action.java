@@ -38,6 +38,7 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.Misc;
@@ -83,8 +84,6 @@ public class WCBAction22Action extends ActionSupport {
     public String execute() throws Exception {        return save();
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String save() throws Exception {
         // A save writes a wcb row, so only the form's own POST may do it (issue #4864 item 8).
         if (!"POST".equals(request.getMethod())) {
@@ -115,8 +114,21 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
+                FormSubmissionGuard.Scope.WCB_REPORT_ADD, demographic_no, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
+            // Billing must take the codes from the stored report, never from a repeated POST.
+            WCB saved = BillingCreateBilling2Action.patientsWcbForm(SpringUtils.getBean(BillingmasterDAO.class),
+                    attempt.result(), Integer.valueOf(demographic_no));
+            return saved == null ? FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED)
+                    : showResult(saved);
+        }
+        if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
+            return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+        }
+
         final WCB wcb;
-        try {
+        try (var claim = attempt.claim()) {
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
             SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb");
@@ -125,7 +137,10 @@ public class WCBAction22Action extends ActionSupport {
             if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
             if (wcb.getFormEdited() == null) wcb.setFormEdited(new Date());
             wcb.setStatus("W");
-            SpringUtils.getBean(BillingmasterDAO.class).save(wcb);
+            SpringUtils.getBean(BillingmasterDAO.class).save(wcb, claim);
+            if (wcb.getId() > 0) {
+                claim.saved(Integer.toString(wcb.getId()));
+            }
         } catch (SecurityException denied) {
             throw denied;
         } catch (StaleFormRevisionException _) {
@@ -136,6 +151,12 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
+        return showResult(wcb);
+    }
+
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    private String showResult(WCB wcb) throws java.io.IOException {
         if (request.getParameter("saveAndClose") != null) {
             MiscUtils.getLogger().debug("QUITINN");
             request.setAttribute("WCBFormId", wcb.getId());

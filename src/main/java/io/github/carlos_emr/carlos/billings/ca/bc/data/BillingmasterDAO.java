@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 
 import java.time.LocalDate;
@@ -322,6 +323,12 @@ public class BillingmasterDAO {
         }
         entityManager.persist(report);
         return report.getId();
+    }
+
+    /** Observe the same REQUIRES_NEW transaction that persists the report, including its rollback. */
+    public void save(WCB wcb, FormSubmissionGuard.Claim claim) {
+        claim.storageStarted();
+        save(wcb);
     }
 
     public void save(WCB wcb) {

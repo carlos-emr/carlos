@@ -53,6 +53,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -88,6 +89,8 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "97001");
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
+        request.setParameter(FormSubmissionGuard.PARAMETER,
+                FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_REPORT_ADD, "42"));
         response = new MockHttpServletResponse();
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
@@ -132,7 +135,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
 
         assertThat(postedForm().execute()).isEqualTo("saveAndClose");
 
-        verify(billingmasterDao).save(any(WCB.class));
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
 
     @Test
@@ -141,7 +144,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             ((WCB) invocation.getArgument(0)).setId(55);
             return null;
-        }).when(billingmasterDao).save(any(WCB.class));
+        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
 
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
 

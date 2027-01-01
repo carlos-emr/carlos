@@ -46,6 +46,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
@@ -166,6 +167,12 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
 
         WCBForm form = open("0");
 
+        String token = (String) request.getAttribute("formSubmissionToken");
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.WCB_REPORT_ADD, PATIENT, 0);
+        try (var claim = attempt.claim()) {
+            assertThat(claim).isNotNull();
+        }
+
         assertThat(form.getDemographic()).isEqualTo(PATIENT);
         assertThat(form.getW_fname()).isEqualTo("Workflow");
         assertThat(form.getW_lname()).isEqualTo("FAKE-PW-test");
@@ -233,6 +240,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         when(billingmasterDao.getWCBForm("7")).thenReturn(saved);
 
         WCBForm form = open("7");
+        assertThat(request.getAttribute("formSubmissionToken")).isNull();
 
         assertThat(request.getAttribute("readonly")).isEqualTo("true");
         assertThat(form.getDemographic()).isEqualTo(PATIENT);

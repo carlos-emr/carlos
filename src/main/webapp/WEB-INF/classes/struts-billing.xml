@@ -83,6 +83,7 @@
         </action>
 
         <action name="billing/CA/BC/formwcb" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action">
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp</result>
             <result name="newbill">/billing?newWCBClaim=1</result>
             <result name="viewformwcb">/billing/CA/BC/viewformwcb</result>

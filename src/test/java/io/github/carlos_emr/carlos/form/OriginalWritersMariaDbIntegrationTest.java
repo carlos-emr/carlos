@@ -29,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -419,6 +420,8 @@ class OriginalWritersMariaDbIntegrationTest {
         var response = new MockHttpServletResponse();
         request.getSession().setAttribute("user", PROVIDER);
         request.setParameter("saveandbill", "FAKE");
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.WCB_REPORT_ADD, Integer.toString(patient)));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);

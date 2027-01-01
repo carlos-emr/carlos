@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -51,6 +52,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.web.context.WebApplicationContext;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
@@ -96,10 +98,82 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "97001");
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
+        request.setParameter(FormSubmissionGuard.PARAMETER,
+                FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_REPORT_ADD, "42"));
         response = new MockHttpServletResponse();
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndClose", "saveandbill"})
+    void shouldReplaySavedReport_whenSubmittedTwice(String button) throws Exception {
+        request.setMethod("POST");
+        request.setParameter(button, "FAKE");
+        doAnswer(call -> {
+            WCB report = call.getArgument(0);
+            report.setId(55);
+            return null;
+        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+
+        WCBAction22Action first = postedForm();
+        first.setW_feeitem("19950");
+        first.setW_icd9("250");
+        first.setW_servicedate("2026-11-01");
+        String result = first.execute();
+        var stored = ArgumentCaptor.forClass(WCB.class);
+        verify(billingmasterDao).save(stored.capture(), any(FormSubmissionGuard.Claim.class));
+        when(billingmasterDao.getWCBForm("55")).thenReturn(stored.getValue());
+
+        response = new MockHttpServletResponse();
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        request.removeAttribute("WCBFormId");
+        request.removeAttribute("billingcodes");
+        request.removeAttribute("icd9");
+        WCBAction22Action repeat = postedForm();
+        repeat.setW_feeitem("99999");
+        assertThat(repeat.execute()).isEqualTo(result);
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+        if ("save".equals(button)) {
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/viewformwcb?demographic_no=42&formId=55");
+        } else {
+            assertThat(request.getAttribute("WCBFormId")).isEqualTo(55);
+            if ("saveandbill".equals(button)) {
+                assertThat(result).isEqualTo("newbill");
+                assertThat(request.getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950"));
+                assertThat(request.getAttribute("icd9")).isEqualTo("250");
+            } else {
+                assertThat(result).isEqualTo("saveAndClose");
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseMissingTokenOrDifferentPatient_beforeSaving() throws Exception {
+        request.setMethod("POST");
+        var other = postedForm();
+        other.setDemographic_no("43");
+        assertThat(other.execute()).isEqualTo("submissionRefused");
+        assertThat(response.getStatus()).isEqualTo(409);
+        request.removeParameter(FormSubmissionGuard.PARAMETER);
+        assertThat(postedForm().execute()).isEqualTo("submissionRefused");
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    @Test
+    void shouldAllowRetry_whenConversionFailsBeforeStorage() throws Exception {
+        request.setMethod("POST");
+        var invalid = postedForm();
+        invalid.setW_duration("invalid");
+        assertThat(invalid.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(billingmasterDao);
+        response = new MockHttpServletResponse();
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("saveAndClose", "FAKE");
+        assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
 
     @AfterEach
@@ -153,7 +227,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
-        verify(billingmasterDao).save(saved.capture());
+        verify(billingmasterDao).save(saved.capture(), any(FormSubmissionGuard.Claim.class));
         assertThat(saved.getValue().getDemographic_no()).isEqualTo(42);
         assertThat(saved.getValue().getW_lname()).isEqualTo("FAKE-PW-saved");
         assertThat(saved.getValue().getProvider_no()).isEqualTo("97001");
@@ -174,7 +248,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
-        verify(billingmasterDao).save(saved.capture());
+        verify(billingmasterDao).save(saved.capture(), any(FormSubmissionGuard.Claim.class));
         assertThat(saved.getValue().getW_clinicinfo()).isEqualTo("FAKE fracture seen. No numbness.");
         assertThat(saved.getValue().getW_problem()).isEqualTo("FAKE none. Old strain.");
         assertThat(saved.getValue().getW_capreason()).isEqualTo("No lifting. No bending.");
@@ -197,7 +271,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         action.execute();
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
-        verify(billingmasterDao).save(saved.capture());
+        verify(billingmasterDao).save(saved.capture(), any(FormSubmissionGuard.Claim.class));
         assertThat(saved.getValue().getW_ftreatment()).isEqualTo("FAKE a b");
         assertThat(saved.getValue().getW_problem()).isEqualTo("FAKE first line second line");
         assertThat(saved.getValue().getW_diagnosis()).isEqualTo("FAKE c d");

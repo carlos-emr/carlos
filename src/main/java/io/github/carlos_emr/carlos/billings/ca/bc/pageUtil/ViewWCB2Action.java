@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.text.SimpleDateFormat;
@@ -147,6 +148,8 @@ public class ViewWCB2Action extends ActionSupport {
                 SimpleDateFormat fm = new SimpleDateFormat("yyyy-MM-dd");
                 String fmtStrDate = fm.format(new Date());
                 form.setW_servicedate(fmtStrDate);
+                request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                        FormSubmissionGuard.Scope.WCB_REPORT_ADD, form.getDemographic()));
             }
         }
         //If the incoming request is for an existing form, retrieve the WCB form data
