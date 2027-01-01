@@ -59,6 +59,11 @@ public class CaseManagementTmpSaveDaoIntegrationTest extends CarlosTestBase {
     @Qualifier("caseManagementTmpSaveDao")
     private CaseManagementTmpSaveDao dao;
 
+    @Test
+    void shouldSupportTransactionalNoteSave_onTheTestSchema() {
+        assertThat(dao.supportsTransactionalNoteSave()).isTrue();
+    }
+
     @Nested
     @DisplayName("create tests")
     @Tag("create")

@@ -36,6 +36,8 @@ import java.util.List;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
+import org.hibernate.dialect.H2Dialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -45,6 +47,20 @@ public class CaseManagementTmpSaveDaoImpl extends AbstractDaoImpl<CaseManagement
 
     public CaseManagementTmpSaveDaoImpl() {
         super(CaseManagementTmpSave.class);
+    }
+
+    @Override
+    public boolean supportsTransactionalNoteSave() {
+        var factory = entityManager.getEntityManagerFactory().unwrap(SessionFactoryImplementor.class);
+        if (factory.getJdbcServices().getDialect() instanceof H2Dialect) return true;
+
+        // An adopted OSCAR database can retain MyISAM tables despite the InnoDB baseline.
+        Number tables = (Number) entityManager.createNativeQuery("""
+                SELECT COUNT(*) FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND ENGINE = 'InnoDB'
+                   AND TABLE_NAME IN ('casemgmt_tmpsave', 'casemgmt_note')
+                """).getSingleResult();
+        return tables.intValue() == 2;
     }
 
     @Override

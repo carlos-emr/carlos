@@ -77,6 +77,9 @@ formed"`, and the service is not started.
   (`security`). `V1.0.59.34`, `V1.0.59.35` and `V1.0.59.62` need
   `demographic`, `DigitalSignature` and `hl7TextMessage` in InnoDB and do not
   convert them: check these three before an upgrade.
+  Also check `casemgmt_tmpsave` and `casemgmt_note`. Adding a prescription
+  to a new encounter draft requires both tables to use InnoDB. If either
+  table uses another engine, CARLOS refuses the append and keeps the draft.
 
 ---
 

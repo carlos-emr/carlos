@@ -2252,6 +2252,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
+    public void saveNewNoteFromDraft(CaseManagementNote note, int draftId) {
+        if (!caseManagementTmpSaveDao.supportsTransactionalNoteSave()) {
+            throw new IllegalStateException("Saving a new encounter draft requires InnoDB for casemgmt_tmpsave and casemgmt_note");
+        }
+        // New notes have no previous revision to lock. Only the transaction that
+        // deletes this exact draft may insert the note.
+        if (caseManagementTmpSaveDao.removeCaptured(draftId) != 1) {
+            throw new StaleNoteRevisionException();
+        }
+        caseManagementNoteDAO.saveNote(note);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveTicklerNote(CaseManagementNote note, long ticklerId) {
         caseManagementNoteDAO.saveNote(note);

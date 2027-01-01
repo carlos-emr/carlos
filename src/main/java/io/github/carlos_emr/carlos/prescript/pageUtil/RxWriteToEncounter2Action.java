@@ -161,6 +161,7 @@ public class RxWriteToEncounter2Action extends ActionSupport {
             return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
         }
         CaseManagementNote saved;
+        Integer revisionDraftId = null;
         Date today = new Date();
         if (tmpSave != null) {
             // Persist clinical text, not a JavaScript string literal. Apply output
@@ -186,9 +187,17 @@ public class RxWriteToEncounter2Action extends ActionSupport {
                         || note.getUpdate_date().after(tmpSave.getUpdateDate())) {
                     return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
                 }
+                revisionDraftId = capturedDraftId;
                 saved = appendRevision(caseManagementMgr, note, tmpSave.getNote() + "\n" + noteBody, today);
             } else {
-                saved = createAndSaveNewNote(loggedInInfo, demographicNo, programNo, caseManagementMgr, today, tmpSave.getNote() + "\n" + noteBody, request.getParameter("sign"));
+                saved = createNewNote(loggedInInfo, demographicNo, programNo, today,
+                        tmpSave.getNote() + "\n" + noteBody, request.getParameter("sign"));
+                try {
+                    caseManagementMgr.saveNewNoteFromDraft(saved, capturedDraftId);
+                } catch (RuntimeException failure) {
+                    if (!StaleNoteRevisionException.isConflict(failure)) throw failure;
+                    return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
+                }
             }
         } else {
             CaseManagementNote note = editor == null
@@ -205,14 +214,16 @@ public class RxWriteToEncounter2Action extends ActionSupport {
                 // or protected note. Prescribing still
                 // works by adding a fresh note owned by this provider in this chart program.
                 String noteBody = generateNote(loggedInInfo, request.getParameter("body"), true);
-                saved = createAndSaveNewNote(loggedInInfo, demographicNo, programNo, caseManagementMgr, today, noteBody, request.getParameter("sign"));
+                saved = createNewNote(loggedInInfo, demographicNo, programNo, today, noteBody, request.getParameter("sign"));
+                caseManagementMgr.saveNoteSimple(saved);
             }
         }
         if (saved == null) return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
         // The popup can stay open for another paste without reloading the chart.
         // Advance only the editor that supplied this selection, even for a signed note.
         if (editor != null) editor.advanceIfSelected(opened, capturedDraftId, saved);
-        if (capturedDraftId != null) caseManagementTmpSaveDao.removeCaptured(capturedDraftId);
+        // Revision saves already serialize on the note. A newer autosave may have replaced the draft.
+        if (revisionDraftId != null) caseManagementTmpSaveDao.removeCaptured(revisionDraftId);
         if (saved.getId() != null && !saved.isSigned()) {
             response.setHeader("X-Carlos-Encounter-Note-Id", saved.getId().toString());
         }
@@ -293,7 +304,7 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         return caseManagementMgr.getLastSaved(programId, demono, providerNo);
     }
 
-    private CaseManagementNote createAndSaveNewNote(LoggedInInfo loggedInInfo, String demographicNo, String programNo, CaseManagementManager caseManagementMgr, Date today, String noteBody, String signNote) {
+    private CaseManagementNote createNewNote(LoggedInInfo loggedInInfo, String demographicNo, String programNo, Date today, String noteBody, String signNote) {
         CaseManagementNote note;
         note = new CaseManagementNote();
         note.setObservation_date(today);
@@ -324,7 +335,6 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         note.setLocked(false);
         note.setHistory(noteBody);
         note.setUpdate_date(today);
-        caseManagementMgr.saveNoteSimple(note);
         return note;
     }
 

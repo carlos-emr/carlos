@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "221ed5975df236728c8a04ee0ff08b0d863354e9",
+  "comparisonSha256": "6683a6fbd1c55892292cdbd3e1a8ce4b18a598b94d810809385a4a4ec83e9b21",
+  "baselineCommit": "50b517dfcaec525f3c270b467bef4bd92a0dcb92",
+  "baselineSourceTree": "221ed5975df236728c8a04ee0ff08b0d863354e9",
+  "baselineReportSha256": "140eae92a402e6172f210430968c0a2b43d2b79f3717381ebf8f9c0c804be3c7",
+  "baselineLane": "Focused Java 25 chart, Rx and draft tests for #8009, H2 and JaCoCo 0.8.16. Changed lines against the release comparison base. Local POM excludes unavailable OpenSAML dependencies. Higher existing floors retained. Test selection: CaseManagementAppointmentArchiveIntegrationTest,CaseManagementAppointmentArchiveUnitTest,CaseManagementAutosaveContextUnitTest,CaseManagementClinicIssueAccessUnitTest,CaseManagementCompactSaveTransactionIntegrationTest,CaseManagementCppRevisionTransactionIntegrationTest,CaseManagementDurationStrutsBindingIntegrationTest,CaseManagementEntryIssueDeleteUnitTest,CaseManagementEntryRequestIsolationUnitTest,CaseManagementGroupNoteHistoryIntegrationTest,CaseManagementGroupNoteHistoryUnitTest,CaseManagementIssueHistoryAccessUnitTest,CaseManagementIssueProgramIdUnitTest,CaseManagementIssueWriteAuthorizationUnitTest,CaseManagementLastSavedProgramUnitTest,CaseManagementLegacyNoteRevisionIntegrationTest,CaseManagementManagerEditorsBatchUnitTest,CaseManagementManagerImplAmendmentAuditTrailUnitTest,CaseManagementNewNoteReasonUnitTest,CaseManagementNoteDraftCleanupIntegrationTest,CaseManagementNoteHistoryAccessUnitTest,CaseManagementNoteHistoryAuditUnitTest,CaseManagementNoteRevisionConflictUnitTest,CaseManagementNoteRevisionIntegrationTest,CaseManagementNoteRevisionUnitTest,CaseManagementNoteRoleFilterUnitTest,CaseManagementNoteWriteAuthorizationUnitTest,CaseManagementObservationDateUnitTest,CaseManagementOwnedNoteLockSaveIntegrationTest,CaseManagementPrintAllergiesUnitTest,CaseManagementPrintConcurrencyUnitTest,CaseManagementPrintLabsUnitTest,CaseManagementPrintLockedNotesUnitTest,CaseManagementPrintMessengerNotesUnitTest,CaseManagementPrintMrpUnitTest,CaseManagementPrintRecordsUnitTest,CaseManagementPrintSelectedNotesUnitTest,CaseManagementPrintSizeLimitUnitTest,CaseManagementPrintVisibilityIntegrationTest,CaseManagementProgramAccessUnitTest,CaseManagementStaleDraftUnitTest,CaseManagementTmpSaveDaoIntegrationTest,CaseManagementTmpSaveRestoreUnitTest,CaseManagementTmpSaveSnapshotIntegrationTest,CaseManagementTmpSaveTransactionIntegrationTest,CaseManagementView2ActionChartPathsUnitTest,CaseManagementViewBatchNotesUnitTest,CaseManagementViewFilterUnitTest,CaseManagementViewGroupNoteAccessIntegrationTest,CaseManagementViewIssueUsageUnitTest,CaseManagementViewNoteAccessUnitTest,CaseManagementViewPatientIsolationUnitTest,CaseManagementViewStaleNotePreferencesUnitTest,RxWriteToEncounter2ActionUnitTest,RxWriteToEncounterFacilityPolicyUnitTest,CaseManagementDraftStorageUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "0032d879122d7161cc660fd5d67de144cf5b0238"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "lines": 81.84019370460048,
+      "instructions": 80.71514664523905,
+      "branches": 68.03652968036529,
+      "executableLines": 413,
+      "sourceBlob": "466627661881ea7d41ea793808b4701654ffe43b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CaseManagementTmpSaveDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f4256a9316aa817744a6b0018688330eb7240310"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CaseManagementTmpSaveDaoImpl.java": {
+      "lines": 90.47619047619048,
+      "instructions": 89.25619834710744,
+      "branches": 100.0,
+      "executableLines": 21,
+      "sourceBlob": "8a999e950d53d9fbfe6ba7465c4d4f7da33b3c1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteToEncounter2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.91666666666667,
+      "executableLines": 54,
+      "sourceBlob": "032e904bfb2f458af5520f8298779b4b67e69827"
+    }
+  }
+}

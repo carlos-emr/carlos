@@ -67,6 +67,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.ArrayList;
 import java.util.Date;
@@ -417,6 +420,69 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         Integer stored = service.replaceTmpSaveWithOwnedLock(lock, program, reference, text, openedDraftId);
         ownedDraftIds.add(stored);
         return stored;
+    }
+
+    @Test
+    void shouldStoreOnlyOneNewNote_whenTwoRequestsCapturedTheSameDraft() throws Exception {
+        tx().executeWithoutResult(status -> seed("999998", 1, 8, 0, "New encounter"));
+        int draftId = ownedDraftIds.getLast();
+        var ready = new CyclicBarrier(2);
+        Callable<Boolean> append = () -> {
+            CaseManagementNote note = submitted.copyForRevision();
+            note.setNote("New encounter with prescription");
+            ready.await(10, TimeUnit.SECONDS);
+            try {
+                service.saveNewNoteFromDraft(note, draftId);
+                return true;
+            } catch (StaleNoteRevisionException conflict) {
+                return false;
+            }
+        };
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(append);
+            var second = pool.submit(append);
+            assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+
+        assertThat(snapshot()).extracting(Draft::id).doesNotContain(draftId);
+        assertThat(noteTexts()).containsExactly("Original shared assessment", "New encounter with prescription");
+    }
+
+    @Test
+    void shouldRefuseBeforeDeletingTheDraft_whenStorageCannotRollBack() {
+        tx().executeWithoutResult(status -> seed("999998", 1, 8, 0, "New encounter"));
+        int draftId = ownedDraftIds.getLast();
+        var legacy = mock(CaseManagementTmpSaveDao.class, delegatesTo(drafts));
+        doReturn(false).when(legacy).supportsTransactionalNoteSave();
+        target.setCaseManagementTmpSaveDao(legacy);
+
+        assertThatThrownBy(() -> service.saveNewNoteFromDraft(submitted.copyForRevision(), draftId))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("InnoDB");
+
+        verify(legacy, never()).removeCaptured(anyInt());
+        assertThat(snapshot()).extracting(Draft::id).contains(draftId);
+        assertThat(noteTexts()).containsExactly("Original shared assessment");
+    }
+
+    @Test
+    void shouldRestoreCapturedDraft_whenNewNoteStorageFails() {
+        tx().executeWithoutResult(status -> seed("999998", 1, 8, 0, "New encounter"));
+        int draftId = ownedDraftIds.getLast();
+        List<Draft> before = snapshot();
+        CaseManagementNoteDAO failingNotes = mock(CaseManagementNoteDAO.class, delegatesTo(caseManagementNoteDAO));
+        doAnswer(call -> {
+            caseManagementNoteDAO.saveNote(call.getArgument(0));
+            throw new IllegalStateException("New note storage failed");
+        }).when(failingNotes).saveNote(any());
+        target.setCaseManagementNoteDAO(failingNotes);
+
+        assertThatThrownBy(() -> service.saveNewNoteFromDraft(submitted.copyForRevision(), draftId))
+                .isInstanceOf(IllegalStateException.class).hasMessage("New note storage failed");
+
+        assertThat(snapshot()).containsExactlyElementsOf(before);
+        assertThat(noteTexts()).containsExactly("Original shared assessment");
     }
 
     @Test
