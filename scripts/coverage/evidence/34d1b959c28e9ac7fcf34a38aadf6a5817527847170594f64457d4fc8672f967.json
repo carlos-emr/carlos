@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b118b58ffda9f861b3a0e2d42cb4e902fa1d7b0e",
+  "comparisonSha256": "d9736dbc84327fddfa9c37ff4e29e0a223837ae45394cb9a64f51c88553ff9b9",
+  "baselineCommit": "7ac12f4e51386065a529fea56186cd66b8c922b7",
+  "baselineSourceTree": "b118b58ffda9f861b3a0e2d42cb4e902fa1d7b0e",
+  "baselineReportSha256": "99582311dfce9dd6a949700b65aa8bb3374933a526ed8b702759bd0eae315a61",
+  "baselineTestReportsSha256": "290847d8ab574475d71603308d1ccf62dc56d36ca8b01c673292624c78609522",
+  "baselineLane": "Focused #7311 chart, prescription, document and JSP suites plus prior release regression checks on JDK 25, JaCoCo 0.8.16. 1400 tests across 40 Surefire XML reports in filename order, no failures, errors or skips. Temporary local build excluded unavailable OpenSAML dependencies. Changed lines against the reviewed release base. Source freshness only, retaining higher prior floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/print/OscarChartPrinter.java": {
+      "sourceBlob": "43ea65280649bfd7ef0a32e8a6bc19082d5df082",
+      "executableLines": 130,
+      "lines": 92.3076923076923,
+      "instructions": 94.38775510204081,
+      "branches": 80.32786885245902
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "sourceBlob": "622c12f86f044de7c003984e73f66db0dca799ce",
+      "executableLines": 527,
+      "lines": 94.11764705882354,
+      "instructions": 95.78336557059961,
+      "branches": 85.76779026217228
+    }
+  }
+}
