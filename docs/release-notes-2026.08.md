@@ -154,6 +154,18 @@ one row of a custom prevention selection, so check compatibility before rollback
 
 ## Changes to know before upgrading or rolling back
 
+- **Search engines and crawlers.** CARLOS now sends `X-Robots-Tag: noindex, nofollow`
+  on application responses. The WAR no longer supplies `robots.txt`. If Tomcat
+  serves CARLOS at the host root and you want to keep discouraging all crawling,
+  serve `User-agent: *` and `Disallow: /` on separate lines at `/robots.txt`
+  through the host's web server before upgrading. Keep this file outside the
+  exploded WAR so redeployment preserves it.
+  Crawlers look at the host root even when CARLOS runs under `/carlos/`.
+  On a shared host, coordinate with the site owner before changing crawler rules.
+  A crawler denied access cannot read the indexing header. Keep authentication
+  in place regardless of the crawler policy.
+  For the Debian package, see “Search indexing and crawling” in the
+  [operator guide](https://github.com/carlos-emr/carlos/blob/release/2026.08/debian/carlos-emr.README.Debian).
 - **Alternating schedules.** Week A and week B now alternate every Sunday,
   even across New Year. Upgrading leaves stored days unchanged. Saving an
   older period again restores the rotation from its original start date.

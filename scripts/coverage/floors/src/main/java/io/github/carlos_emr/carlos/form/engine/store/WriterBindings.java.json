@@ -3,11 +3,44 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/WriterBindings.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 134,
-    "lines": 96.26865671641791,
-    "instructions": 88.51148851148851,
-    "branches": 68.42105263157895,
-    "sourceBlob": "352105648de38a3d5e8c20a4cfcf0ec5a33bd69a"
+    "lines": 96.75324675324676,
+    "instructions": 88.92921960072596,
+    "branches": 71.34146341463415,
+    "missedLines": [
+      159,
+      182,
+      203,
+      215,
+      216
+    ],
+    "missedBranchLines": [
+      150,
+      155,
+      158,
+      168,
+      176,
+      179,
+      180,
+      181,
+      186,
+      190,
+      194,
+      200,
+      202,
+      207,
+      225,
+      247,
+      248,
+      250,
+      259,
+      264,
+      275,
+      276,
+      277,
+      278
+    ],
+    "executableLines": 154,
+    "sourceBlob": "d5e39d9c0565203ce65be33f14af28013959a805"
   },
-  "evidenceSha256": "9872142d2bed19e86008215c3821852e775141a047f4e9364d01732ff69203ae"
+  "evidenceSha256": "ac91a4d941e06c827af6ae89cdbde0154a414e7a21a6962d19b35caa777028aa"
 }
