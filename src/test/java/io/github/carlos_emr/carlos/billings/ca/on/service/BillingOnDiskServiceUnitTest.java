@@ -209,7 +209,8 @@ class BillingOnDiskServiceUnitTest {
     void shouldDeleteWrittenFiles_whenDbFinalizationFails() {
         var request = prepareNewSoloDiskWithRealFiles();
         Mockito.doAnswer(call -> {
-            assertThat(outputDirectory.resolve("ohip.txt")).hasContent("claim-body");
+            assertThat(outputDirectory.resolve("ohip.txt"))
+                    .hasBinaryContent("claim-body\032".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             assertThat(outputDirectory.resolve("ohip.html")).hasContent("<html>claim</html>");
             throw new IllegalStateException("db down");
         }).when(transactionService).finalizeGeneratedDisk(eq(claimFileService), eq(12), any(BillingOnDiskTransactionService.Outcome.class));
@@ -253,7 +254,8 @@ class BillingOnDiskServiceUnitTest {
         var preview = outputDirectory.resolve("ohip.html");
         var failure = new IllegalStateException("fixture database failure");
         Mockito.doAnswer(call -> {
-            assertThat(claim).hasContent("claim-body");
+            assertThat(claim)
+                    .hasBinaryContent("claim-body\032".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             assertThat(preview).hasContent("<html>claim</html>");
             var other = java.nio.file.Files.writeString(outputDirectory.resolve("independent"), "independent archive");
             java.nio.file.Files.move(other, claim, java.nio.file.StandardCopyOption.ATOMIC_MOVE,

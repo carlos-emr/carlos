@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/decisionSupport/BillingGuidelines.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 80,
-    "lines": 6.25,
-    "instructions": 15.15,
-    "branches": 0.0,
-    "sourceBlob": "1f71121a3e4ba78766c77e288735c93d73164072"
+    "executableLines": 78,
+    "lines": 25.641025641025642,
+    "instructions": 30.625,
+    "branches": 28.571428571428573,
+    "sourceBlob": "8945f0d188cbc95223f37f4db715c34908ed5d0c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "53d0f3f321758883b6ea560285287412928c2fc551751413920c9d801e86dff6"
 }

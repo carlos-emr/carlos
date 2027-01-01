@@ -110,6 +110,17 @@ public class CaseManagementPrint {
 
     private static Logger logger = MiscUtils.getLogger();
 
+    private final ChartPrintRecords records;
+
+    public CaseManagementPrint() {
+        this(ChartPrintRecords.NONE);
+    }
+
+    /** Only the interactive chart print opts in. Never infer attachments from servlet parameters here. */
+    public CaseManagementPrint(ChartPrintRecords records) {
+        this.records = records;
+    }
+
 
     CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
 
@@ -243,10 +254,19 @@ public class CaseManagementPrint {
      */
     public static String unreadablePrintedSection(Predicate<String> canRead, boolean printRx, boolean printLabs,
                                                   boolean printPreventions, boolean printAllergies) {
+        return unreadablePrintedSection(canRead, printRx, printLabs, printPreventions, printAllergies,
+                ChartPrintRecords.NONE);
+    }
+
+    /** Interactive print also checks the document and HRM sections before any clinical lookup. */
+    public static String unreadablePrintedSection(Predicate<String> canRead, boolean printRx, boolean printLabs,
+            boolean printPreventions, boolean printAllergies, ChartPrintRecords records) {
         if (printRx && !canRead.test("_rx")) return "_rx";
         if (printLabs && !canRead.test("_lab")) return "_lab";
         if (printPreventions && !canRead.test("_prevention")) return "_prevention";
         if (printAllergies && !canRead.test("_allergy")) return "_allergy";
+        if (records.documents() && !canRead.test("_edoc")) return "_edoc";
+        if (records.hrm() && !canRead.test("_hrm")) return "_hrm";
         return null;
     }
 
@@ -554,6 +574,7 @@ public class CaseManagementPrint {
                 }
 
             }
+            records.appendTo(pdfDocs, loggedInInfo, demographicNo, printRange);
             mergeCompletePdf(pdfDocs, os, completePdfMaxBytes);
         } catch (CompletePdfTooLargeException tooLarge) {
             // A size refusal the caller asked for, not a failure: passed on as it is, so the caller can
