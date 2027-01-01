@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9f1fe5e3e81bbde6eb8e64c173b18fe8341278e0",
+  "comparisonSha256": "2cbea1ed9513060492283e350a2f85ec2c51e6d29803db527515a8c2ff0b6c8a",
+  "baselineCommit": "206feda0faec7b2e2c1a2ef338851d463da3c295",
+  "baselineSourceTree": "9f1fe5e3e81bbde6eb8e64c173b18fe8341278e0",
+  "baselineReportSha256": "35f16b92feb0b0fc92e5be4dfb8dacffc9b9da255ae38bdb889f694ac1b1f625",
+  "baselineLane": "Issue #7408 follow-up to #7984. Ubuntu 26.04, Java 25, JUnit Console and JaCoCo 0.8.16. Direct compilation with lock-verified jars excluding unavailable Shibboleth and OpenSAML. All 300 focused print, HRM, document access and JSP checks passed without skips. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/ChartPrintRecords.java": {
+      "executableLines": 36,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.5,
+      "sourceBlob": "8e7516d52b74c0d08db114302498573c3aa1f00c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentListAccess.java": {
+      "executableLines": 66,
+      "lines": 98.48484848484848,
+      "instructions": 97.459584295612,
+      "branches": 73.61111111111111,
+      "sourceBlob": "62a7df90f49f533249fc7ea96187d76599c1c7ac"
+    }
+  }
+}

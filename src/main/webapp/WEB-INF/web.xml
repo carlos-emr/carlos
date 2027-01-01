@@ -67,7 +67,7 @@
          monitoring, and Struts execution so every response — including 400/429 edge refusals and
          Struts action responses — receives UTF-8 defaults, Cache-Control, and security headers
          (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy,
-         X-Permitted-Cross-Domain-Policies). It touches neither JDBC nor request bodies. -->
+         X-Permitted-Cross-Domain-Policies, X-Robots-Tag). It touches neither JDBC nor request bodies. -->
     <filter>
         <filter-name>ResponseDefaultsFilter</filter-name>
         <filter-class>io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter</filter-class>
