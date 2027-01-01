@@ -217,7 +217,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"0", "-7", "7x", "12345678901"})
+    @ValueSource(strings = {"0", "-7", "07", "+7", " 7", "7x", "2147483648", "12345678901"})
     void shouldRefuseTheWcbForm_whenItsIdIsMalformed(String wcbId) {
         BillingmasterDAO dao = mock(BillingmasterDAO.class);
 

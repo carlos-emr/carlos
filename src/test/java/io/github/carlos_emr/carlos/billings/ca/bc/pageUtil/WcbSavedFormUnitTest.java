@@ -115,10 +115,11 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         return action;
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"7", "2147483647"})
     @DisplayName("should refuse a save that names a saved form, and write nothing")
-    void shouldRefuseWithoutSaving_whenThePostNamesASavedForm() throws Exception {
-        request.setParameter("wcbFormId", "7");
+    void shouldRefuseWithoutSaving_whenThePostNamesASavedForm(String report) throws Exception {
+        request.setParameter("wcbFormId", report);
         request.setParameter("saveAndClose", "Save and Close");
 
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);

@@ -329,9 +329,16 @@ public class BillingCreateBilling2Action extends ActionSupport {
         }
     }
 
-    /**
-     * The bill form of this window's own bill: back to it after a validation failure.
-     */
+    /** Canonical positive INT as stored for a WCB report or its patient, or zero if invalid. */
+    static int positiveId(String value) {
+        try {
+            int id = Integer.parseInt(value);
+            return id > 0 && Integer.toString(id).equals(value) ? id : 0;
+        } catch (NumberFormatException _) {
+            return 0;
+        }
+    }
+
     /**
      * The WCB form a WCB bill names, when it is one of the bill's own patient's forms. The bill form
      * lists only that patient's forms; a form of another patient would be billed, and its report
@@ -341,7 +348,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
      *         patient's form
      */
     static WCB patientsWcbForm(BillingmasterDAO dao, String wcbId, Integer patient) {
-        if (wcbId == null || !wcbId.matches("[1-9]\\d{0,8}")) {
+        if (positiveId(wcbId) == 0) {
             return null;
         }
         WCB form = dao.getWCBForm(wcbId);

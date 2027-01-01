@@ -168,6 +168,11 @@ public final class BcBillStaging {
         if (key == null && request.getAttribute(KEY_ATTRIBUTE) instanceof String forwarded) {
             key = forwarded;
         }
+        return resume(request, key);
+    }
+
+    /** Resume only the server-recorded draft, never a different bill supplied by a retry. */
+    static BillingSessionBean resume(HttpServletRequest request, String key) {
         if (!isKey(key)) {
             return null;
         }

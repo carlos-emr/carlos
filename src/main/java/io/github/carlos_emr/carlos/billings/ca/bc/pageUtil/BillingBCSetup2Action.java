@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -81,6 +82,9 @@ public final class BillingBCSetup2Action extends ActionSupport {
      */
     public static final String WCB_BILL_SEED = "wcbBillSeed";
 
+    /** Server-issued token shared by all forwards of one Save and Bill. */
+    static final String WCB_HANDOFF = BillingBCSetup2Action.class.getName() + ".wcbHandoff";
+
     private BillingCreateBilling2Form form;
 
     @Override
@@ -96,7 +100,10 @@ public final class BillingBCSetup2Action extends ActionSupport {
         if (request.getParameter("demographic_no") != null
                 && request.getParameter("appointment_no") != null) {
             String demoNo = request.getParameter("demographic_no");
-            if (!demoNo.matches("[0-9]{1,9}") || Integer.parseInt(demoNo) == 0) {
+            boolean validPatient = request.getAttribute(WCB_HANDOFF) == null
+                    ? demoNo.matches("[0-9]{1,9}") && Integer.parseInt(demoNo) != 0
+                    : BillingCreateBilling2Action.positiveId(demoNo) > 0;
+            if (!validPatient) {
                 _log.warn("Invalid demographic_no rejected");
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -159,7 +166,12 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 bean.setApptDate((String) request.getAttribute("serviceDate"));
             }
 
-            if (RequestNegotiation.isAjax(request)) {
+            if (request.getAttribute(WCB_HANDOFF) instanceof String token) {
+                int report = (Integer) request.getAttribute("WCBFormId");
+                if (!openReportBill(request, token, report, bean)) {
+                    return WCBAction22Action.showSavedReport(request, response, Integer.parseInt(demoNo), report);
+                }
+            } else if (RequestNegotiation.isAjax(request)) {
                 // The open bill form reloading its patient bar or code table in place after a
                 // provider, bill type or form change. It keeps posting the bill it opened with, so
                 // this one is only rendered: staging every reload would push that bill, and other
@@ -200,6 +212,22 @@ public final class BillingBCSetup2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    /** Only the first forward opens a bill. Never replace a closed, evicted or subsequently edited draft. */
+    static boolean openReportBill(HttpServletRequest request, String token, int report, BillingSessionBean bean) {
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.WCB_BILL_OPEN,
+                Integer.toString(report), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        if (attempt.verdict() == FormSubmissionGuard.Verdict.PROCEED) {
+            try (var claim = attempt.claim()) {
+                claim.saved(BcBillStaging.open(request, bean));
+                return true;
+            }
+        }
+        // A later revision belongs to Continue or Another Bill. Reapplying the report seed would undo its edits.
+        return attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED
+                && BcBillStaging.resume(request, attempt.result()) != null
+                && "1".equals(BcBillStaging.revision(request));
+    }
+
     /** Gives the bill what a WCB report has for it: its number, diagnosis, date of service and the codes that are not blank. */
     static void handOver(HttpServletRequest request, WCB report) {
         request.setAttribute("WCBFormId", report.getId());
@@ -214,8 +242,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demographicNo)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        WCB report = number.matches("[1-9][0-9]{0,8}") ? SpringUtils.getBean(BillingmasterDAO.class).getWCBForm(number) : null;
-        return report != null && report.getDemographic_no() == demographicNo ? report : null;
+        return BillingCreateBilling2Action.patientsWcbForm(SpringUtils.getBean(BillingmasterDAO.class), number, demographicNo);
     }
 
     /**

@@ -24,6 +24,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.sql.Date;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -47,6 +51,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuideli
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -326,6 +331,83 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         openBill("101", "11");
 
         assertThat(request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED)).isNull();
+    }
+
+    @Test
+    void shouldStageJustOneDraft_whenSaveAndBillForwardsOverlap() throws Exception {
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7");
+        var ready = new CyclicBarrier(2);
+        Callable<String> forward = () -> {
+            var post = new MockHttpServletRequest();
+            post.setSession(session);
+            ready.await(10, TimeUnit.SECONDS);
+            assertThat(BillingBCSetup2Action.openReportBill(post, token, 7, new BillingSessionBean())).isTrue();
+            return (String) post.getAttribute(BcBillStaging.KEY_ATTRIBUTE);
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(forward);
+            var second = pool.submit(forward);
+            assertThat(first.get()).isNotNull().isEqualTo(second.get());
+        }
+    }
+
+    @Test
+    void shouldRejectInvalidPatientsBeforeOpeningAnyBill() throws Exception {
+        request.setParameter("demographic_no", "invalid");
+        request.setParameter("appointment_no", "0");
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        forwardReport("stale");
+        request.setParameter("demographic_no", "2147483648");
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void shouldReuseOnlyTheOriginalDraft_thenReturnTheReportOnceClosed() throws Exception {
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7");
+        forwardReport(token);
+        request.setParameter("providerview", "111");
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        String key = (String) request.getAttribute(BcBillStaging.KEY_ATTRIBUTE);
+
+        forwardReport(token);
+        request.setParameter("billKey", "unrelated");
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNotNull().isEqualTo(key);
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getProviderView()).isEqualTo("111");
+        BcBillStaging.finish(request);
+
+        forwardReport(token);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).endsWith("/viewformwcb?demographic_no=2147483647&formId=7");
+        assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void shouldNeverSeedTheNextBillOrOpenAnotherFromAnInvalidHandoff() throws Exception {
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7");
+        forwardReport(token);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        BcBillStaging.save(request, (BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE));
+
+        forwardReport(token);
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).endsWith("&formId=7");
+        forwardReport("stale");
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).endsWith("&formId=7");
+        assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNull();
+    }
+
+    private void forwardReport(String token) {
+        newRequest();
+        request.setParameter("demographic_no", "2147483647");
+        request.setParameter("appointment_no", "0");
+        request.setParameter("newWCBClaim", "1");
+        request.setAttribute("WCBFormId", 7);
+        request.setAttribute(BillingBCSetup2Action.WCB_HANDOFF, token);
     }
 
     private String openBill(String demographicNo, String appointmentNo) throws Exception {

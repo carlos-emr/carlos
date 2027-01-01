@@ -126,6 +126,8 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         first.setW_icd9("250");
         first.setW_servicedate("2026-11-01");
         String result = first.execute();
+        Object handoff = request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF);
+        request.removeAttribute(BillingBCSetup2Action.WCB_HANDOFF);
         var stored = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(stored.capture(), any(FormSubmissionGuard.Claim.class));
         when(billingmasterDao.getWCBForm("55")).thenReturn(stored.getValue());
@@ -149,12 +151,29 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("WCBFormId")).isEqualTo(55);
             if ("saveandbill".equals(button)) {
                 assertThat(result).isEqualTo("newbill");
+                assertThat(request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF)).isNotNull().isEqualTo(handoff);
                 assertThat(request.getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950"));
                 assertThat(request.getAttribute("icd9")).isEqualTo("250");
             } else {
                 assertThat(result).isEqualTo("saveAndClose");
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"billRegion", "billForm", "providerview", "apptProvider_no", "xml_provider", "user_no"})
+    void shouldNotRerouteTheBill_whenBillingContextChanges(String field) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveandbill", "FAKE");
+        request.setParameter("billRegion", "BC");
+        assertThat(postedForm().execute()).isEqualTo("newbill");
+        request.removeAttribute(BillingBCSetup2Action.WCB_HANDOFF);
+        request.setParameter(field, "ON");
+
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF)).isNull();
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
 
     @Test
@@ -183,26 +202,31 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSaveAndReplay_whenPatientIsTheLargestPositiveInteger() throws Exception {
+    void shouldSaveAndReplay_whenPatientAndReportAreTheLargestPositiveIntegers() throws Exception {
         String patient = Integer.toString(Integer.MAX_VALUE);
         request.setMethod("POST");
         request.setParameter("saveAndClose", "FAKE");
         request.setParameter(FormSubmissionGuard.PARAMETER,
                 FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.WCB_REPORT_ADD, patient));
 
+        doAnswer(call -> {
+            WCB report = call.getArgument(0);
+            report.setId(Integer.MAX_VALUE);
+            return null;
+        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
         var first = postedForm();
         first.setDemographic_no(patient);
         assertThat(first.execute()).isEqualTo("saveAndClose");
         var stored = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(stored.capture(), any(FormSubmissionGuard.Claim.class));
         assertThat(stored.getValue().getDemographic_no()).isEqualTo(Integer.MAX_VALUE);
-        when(billingmasterDao.getWCBForm("55")).thenReturn(stored.getValue());
+        when(billingmasterDao.getWCBForm("2147483647")).thenReturn(stored.getValue());
 
         request.removeAttribute("WCBFormId");
         var repeat = postedForm();
         repeat.setDemographic_no(patient);
         assertThat(repeat.execute()).isEqualTo("saveAndClose");
-        assertThat(request.getAttribute("WCBFormId")).isEqualTo(55);
+        assertThat(request.getAttribute("WCBFormId")).isEqualTo(Integer.MAX_VALUE);
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
 
