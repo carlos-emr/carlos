@@ -8,7 +8,7 @@ const vm = require('node:vm');
 // These three JSPs keep the save handlers and validation helpers together in one inline script.
 function handlerScript(markup, jsp) {
   // Only consider complete script blocks from the checked-in JSP fixture.
-  const scripts = markup.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi);
+  const scripts = markup.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi);
   const handlers = Array.from(scripts, match => match[1])
     .filter(script => script.includes('function onSaveExit('));
   assert.equal(handlers.length, 1, `Expected one save script in ${jsp}`);
