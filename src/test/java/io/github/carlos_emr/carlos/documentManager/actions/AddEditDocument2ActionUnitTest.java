@@ -1415,6 +1415,16 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRejectChartUpload_whenRequestIsNotPosted() {
+        request.setMethod("GET");
+        action.setMode("add");
+        assertThat(action.execute2()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        assertThat(transactions.begun).isZero();
+    }
+
     private CaseManagementManager prepareChartUpload() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document-note", ".txt");
         Files.writeString(tempUploadFile.toPath(), "test");
@@ -1448,7 +1458,6 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
                         .isActualTransactionActive()).isTrue();
                 return "321";
             });
-            documents.when(() -> EDocUtil.getProvider("999998")).thenReturn(null);
             return action.execute2();
         } finally {
             if (original == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
@@ -1457,21 +1466,25 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(strings = {"configured", "absent", "noId"})
     @Tag("create")
     @DisplayName("should link and audit the saved document with or without a doctor role")
-    void shouldLinkChartNoteToTheSavedDocument_whenAnotherUploadIsNewer(boolean doctorPresent,
+    void shouldLinkChartNoteToTheSavedDocument_whenAnotherUploadIsNewer(String role,
             @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         CaseManagementManager notes = prepareChartUpload();
         when(notes.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(77L);
         SecRoleDao roles = createAndRegisterMock(SecRoleDao.class);
-        if (doctorPresent) {
+        if (!"absent".equals(role)) {
             SecRole doctor = mock(SecRole.class);
-            when(doctor.getId()).thenReturn(5);
+            when(doctor.getId()).thenReturn("configured".equals(role) ? 5 : null);
             when(roles.findByName("doctor")).thenReturn(doctor);
         }
 
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            Provider creator = new Provider("999998");
+            creator.setFirstName("FAKE");
+            creator.setLastName("Provider");
+            eDocUtilMock.when(() -> EDocUtil.getProvider("999998")).thenReturn(creator);
             eDocUtilMock.when(EDocUtil::getLastDocumentNo).thenReturn("654");
             eDocUtilMock.when(EDocUtil::getLastDocumentDesc).thenReturn("FAKE-OTHER referral");
             eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
@@ -1493,8 +1506,9 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(note.getValue().getProgram_no()).isEqualTo("0");
             assertThat(note.getValue().getNote())
                     .startsWith("Document FAKE-DESCRIPTION consult letter created at ")
+                    .endsWith(" by FAKE Provider.")
                     .doesNotContain("FAKE-OTHER");
-            assertThat(note.getValue().getReporter_caisi_role()).isEqualTo(doctorPresent ? "5" : "0");
+            assertThat(note.getValue().getReporter_caisi_role()).isEqualTo("configured".equals(role) ? "5" : "0");
         }
     }
 
@@ -1531,6 +1545,54 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
                 assertThat(directory).isEmptyDirectory();
                 logActionMock.verifyNoInteractions();
             }
+        }
+    }
+
+    @Test
+    void shouldRollBackLinkedUpload_whenPatientAuditFails(
+            @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+        CaseManagementManager notes = prepareChartUpload();
+        createAndRegisterMock(SecRoleDao.class);
+        when(notes.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(77L);
+        logActionMock.when(() -> LogAction.addLogStrict("999998", LogConst.ADD, LogConst.CON_DOCUMENT,
+                "321", request.getRemoteAddr(), "987", null)).thenThrow(new IllegalStateException("audit failed"));
+        try (var documents = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            documents.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
+                    .thenAnswer(call -> null);
+            assertThat(uploadToChart(directory, documents)).isEqualTo("failAdd");
+            documents.verify(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)));
+            assertThat(transactions.rolledBack).isTrue();
+            assertThat(directory).isEmptyDirectory();
+        }
+    }
+
+    @Test
+    void shouldDiscardFileBeforeInsert_whenProgramLookupFails(
+            @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+        prepareChartUpload();
+        when(mockProgramManager.getCurrentProgramInDomain(mockLoggedInInfo, "999998"))
+                .thenThrow(new IllegalStateException("synthetic program failure"));
+        try (var documents = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            assertThat(uploadToChart(directory, documents)).isEqualTo("failAdd");
+            assertThat(directory).isEmptyDirectory();
+            assertThat(transactions.begun).isZero();
+            assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors")).get("savefailure"))
+                    .isEqualTo("dms.error.saveFailed");
+        }
+    }
+
+    @Test
+    void shouldDiscardFileAndDenyUpload_whenPatientAccessChangesBeforeInsert(
+            @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+        prepareChartUpload();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 987))
+                .thenReturn(true, false);
+        try (var documents = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            assertThatThrownBy(() -> uploadToChart(directory, documents)).isInstanceOf(SecurityException.class);
+            assertThat(transactions.rolledBack).isTrue();
+            assertThat(directory).isEmptyDirectory();
+            documents.verify(() -> EDocUtil.addDocumentSQL(any()), never());
+            logActionMock.verifyNoInteractions();
         }
     }
 
@@ -1682,11 +1744,12 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider"))
-                    .thenReturn(new ArrayList<>(List.of("Consultant Report")));
+                    .thenReturn(new ArrayList<>());
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
             assertThat(action.execute2()).isEqualTo(ActionSupport.NONE);
 
+            eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL("Consultant Report", "provider"));
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(stored.capture()));
         } finally {
             if (originalDocumentDir == null) {

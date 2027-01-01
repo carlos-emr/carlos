@@ -50,6 +50,24 @@ class DocumentReviewServiceUnitTest extends CarlosUnitTestBase {
         return service.edit(actor, edit, review, false, true, DocumentEditRevision.content(stored), DocumentEditRevision.metadata(stored));
     }
 
+    @Test
+    void shouldRefuseChartCreation_whenTargetOrUploaderIsInvalid() {
+        EDoc upload = edit("");
+        assertThatThrownBy(() -> service.createPatientUpload(actor, upload, "0", "127.0.0.1"))
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+        upload.setModule("demographic");
+        assertThatThrownBy(() -> service.createPatientUpload(null, upload, "0", "127.0.0.1"))
+                .hasCauseInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> service.createPatientUpload(actor, upload, "0", "127.0.0.1"))
+                .hasCauseInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(actor, "_edoc", "w", (String) null)).thenReturn(true);
+        upload.setModule("invalid");
+        assertThatThrownBy(() -> service.create(actor, upload, false))
+                .hasCauseInstanceOf(SecurityException.class);
+        persistence.verify(() -> EDocUtil.addDocumentSQL(any()), never());
+        assertThat(transactions.rollbacks).isEqualTo(4);
+    }
+
     @Test void shouldUseSessionActor_whenPostedReviewerIsForged() throws Exception {
         EDoc edit = edit("old content");
         assertThat(save(edit, true)).isEqualTo(DocumentReviewService.Outcome.FIRST);
