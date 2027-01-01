@@ -540,7 +540,7 @@
         <input type="button" class="btn btn-outline-secondary btn-sm" id="mainEchart_<%=docId%>"
                data-encounter-reason="${carlos:forHtmlAttribute(empty documentType ? documentLabel : documentType)}"
                value=" <fmt:message key="oscarMDS.segmentDisplay.btnEChart"/> "
-               onClick="popupPatient(710, 1024,'${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/encounter/IncomingEncounter?reason=' + encodeURIComponent(this.dataset.encounterReason) + '&amp;curDate=<%=currentDate%>&amp;appointmentNo=&amp;appointmentDate=&amp;startTime=&amp;status=&amp;demographicNo=', 'encounter', '<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>')" <%=btnDisabled %>>
+               onClick="popupPatient(710, 1024,'${carlos:forHtmlAttribute(carlos:forJavaScriptAttribute(pageContext.request.contextPath))}/encounter/IncomingEncounter?reason=' + encodeURIComponent(this.dataset.encounterReason) + '&amp;curDate=<%=currentDate%>&amp;appointmentNo=&amp;appointmentDate=&amp;startTime=&amp;status=&amp;demographicNo=', 'encounter', '<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>')" <%=btnDisabled %>>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="mainMaster_<%=docId%>" value=" <fmt:message key="oscarMDS.segmentDisplay.btnMaster"/>"
                onClick="popupPatient(710,1024,'${pageContext.servletContext.contextPath}/demographic/DemographicEdit?demographic_no=','master','<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>')" <%=btnDisabled %>>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="mainApptHistory_<%=docId%>"

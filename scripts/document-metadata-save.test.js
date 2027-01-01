@@ -448,3 +448,21 @@ test('legacy doc_no is copied exactly and conflicting aliases never dispatch', a
     await f.answer(0); assert.equal(f.nodes.get('saved42').value, 'true');
     const g = fixture(); g.form.elements.push({name: 'doc_no', value: '43', disabled: false}); g.save(); assert.equal(g.requests.length, 0);
 });
+
+test('a confirmed encounter reason uses Java whitespace rules, preserving nonbreaking spaces', async () => {
+    const f = fixture('queue');
+    const chart = f.nodes.get('mainEchart_42');
+    const type = '\u00a0Referral\u2007\u202f';
+    f.form.elements.docType.value = '\u001c\u3000' + type + '\u2003';
+    f.save();
+    await f.answer(0);
+    assert.equal(chart.dataset.encounterReason, type);
+    f.form.elements.docType.value = '\u001f\u2003';
+    f.save();
+    await f.answer(1);
+    assert.equal(chart.dataset.encounterReason, type);
+    f.form.elements.docType.value = '\u00a0';
+    f.save();
+    await f.answer(2);
+    assert.equal(chart.dataset.encounterReason, '\u00a0');
+});
