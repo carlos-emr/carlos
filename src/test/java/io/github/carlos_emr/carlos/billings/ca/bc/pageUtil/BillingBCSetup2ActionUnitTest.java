@@ -105,6 +105,9 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(true);
 
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("r"), anyString())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenAnswer(invocation -> request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenAnswer(invocation -> response);
@@ -133,6 +136,43 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(opened::execute).isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
         verifyNoInteractions(reports);
         assertThat(request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED)).isNull();
+    }
+
+    @Test
+    void shouldNotSeedOrStageBill_whenChartLocksDuringSaveAndBill() {
+        forwardReport(FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7"));
+        request.setAttribute("billingcodes", List.of("19937"));
+        request.setAttribute("icd9", "847");
+        when(security.isAllowedAccessToPatientRecord(any(), eq(Integer.MAX_VALUE))).thenReturn(false);
+
+        assertThatThrownBy(new BillingBCSetup2Action()::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        assertThat(request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED)).isNull();
+        assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNull();
+        verifyNoInteractions(properties);
+    }
+
+    @Test
+    void shouldRecheckTheStagedPatient_whenGoingBackToAnOpenBill() throws Exception {
+        String key = openBill("000101", "0");
+        newRequest();
+        request.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
+
+        assertThatThrownBy(new BillingBCSetup2Action()::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+    }
+
+    @Test
+    void shouldNotRenderPatient_whenChartLocksBeforeProviderReload() {
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        request.setParameter("demographic_no", "00101");
+        request.setParameter("appointment_no", "0");
+        when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
+
+        assertThatThrownBy(new BillingBCSetup2Action()::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -335,8 +375,6 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         saved.setW_servicedate(Date.valueOf("2026-12-21"));
         reports = createAndRegisterMock(BillingmasterDAO.class);
         when(reports.getWCBForm("7")).thenReturn(saved);
-        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), anyString())).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         request.setParameter("demographic_no", demographicNo);
         request.setParameter("appointment_no", "0");
         request.setParameter("newWCBClaim", "1");

@@ -108,10 +108,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
         if (request.getParameter("demographic_no") != null
                 && request.getParameter("appointment_no") != null) {
             String demoNo = request.getParameter("demographic_no");
-            // Keep the legacy short padded numbers. WCB's in-place reloads carry no handoff attribute.
-            boolean validPatient = demoNo.matches("[0-9]{1,9}")
-                    ? Integer.parseInt(demoNo) != 0 : BillingCreateBilling2Action.positiveId(demoNo) > 0;
-            if (!validPatient) {
+            int patient = BillingCreateBilling2Action.billingPatientId(demoNo);
+            if (patient <= 0) {
                 _log.warn("Invalid demographic_no rejected");
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -122,6 +120,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+            // A chart can lock between saving a report and opening the forwarded bill.
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), "_billing", "r");
             String newWCBClaim = request.getParameter("newWCBClaim");
             // If newWCBClaim == 1, this action was invoked from the WCB form,
             // so seed the form with the codes/diagnostic the WCB flow handed in.
@@ -136,7 +136,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 // The original page hands its report over within the request. A link of the form engine names the saved report.
                 String reportNo = request.getParameter("WCBFormId");
                 if (request.getAttribute("WCBFormId") == null && reportNo != null) {
-                    WCB report = savedReport(loggedInInfo, reportNo, Integer.parseInt(demoNo));
+                    WCB report = BillingCreateBilling2Action.patientsWcbForm(
+                            SpringUtils.getBean(BillingmasterDAO.class), reportNo, patient);
                     if (report == null) {
                         response.sendError(HttpServletResponse.SC_NOT_FOUND);
                         return NONE;
@@ -183,7 +184,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
                     bean.setBillForm(new BillingFormData().resolveBillingForm(configuredForm(properties, provider)));
                     return bean;
                 })) {
-                    return WCBAction22Action.showSavedReport(request, response, Integer.parseInt(demoNo), report);
+                    return WCBAction22Action.showSavedReport(request, response, patient, report);
                 }
             } else if (RequestNegotiation.isAjax(request)) {
                 // The open bill form reloading its patient bar or code table in place after a
@@ -221,6 +222,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 BillingSaveBilling2Action.rejectExpiredBillingSession(request, response);
                 return NONE;
             }
+            int patient = BillingCreateBilling2Action.billingPatientId(resumed.getPatientNo());
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), "_billing", "r");
             if (!showHeldRefusal(request, resumed)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
@@ -278,12 +281,6 @@ public final class BillingBCSetup2Action extends ActionSupport {
         request.setAttribute("serviceDate", UtilDateUtilities.DateToString(report.getW_servicedate()));
         request.setAttribute("billingcodes", Stream.of(report.getW_feeitem(), report.getW_extrafeeitem())
                 .filter(code -> code != null && !code.isBlank()).toList());
-    }
-
-    /** The saved report of this patient; null when there is none with this number, which does not say whether another patient has it. */
-    private WCB savedReport(LoggedInInfo loggedInInfo, String number, int demographicNo) {
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(demographicNo), "_billing", "r");
-        return BillingCreateBilling2Action.patientsWcbForm(SpringUtils.getBean(BillingmasterDAO.class), number, demographicNo);
     }
 
     /**

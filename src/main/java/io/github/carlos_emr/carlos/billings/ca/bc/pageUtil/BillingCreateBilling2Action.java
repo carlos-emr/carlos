@@ -122,11 +122,9 @@ public class BillingCreateBilling2Action extends ActionSupport {
             BillingSaveBilling2Action.rejectExpiredBillingSession(request, response);
             return NONE;
         }
-        if ("WCB".equals(getXml_billtype()) || request.getParameter("WCBid") != null) {
-            // The bill may have been opened with a zero-padded legacy patient number.
-            String patient = Integer.toString(Integer.parseInt(bean.getPatientNo()));
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_billing", "r");
-        }
+        // A change of bill type does not change the patient whose chart Continue reads.
+        int patient = billingPatientId(bean.getPatientNo());
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), "_billing", "r");
         Demographic demo = new DemographicData().getDemographic(loggedInInfo, bean.getPatientNo());
         this.patientDX = vldt.getPatientDxCodes(demo.getDemographicNo().toString());
         ArrayList<BillingItem> billItem;
@@ -337,6 +335,11 @@ public class BillingCreateBilling2Action extends ActionSupport {
         if (billForm != null && BILL_FORM_CODE.matcher(billForm).matches() && billform.serviceExists(billForm)) {
             bean.setBillForm(billForm);
         }
+    }
+
+    /** BC billing accepts short, zero-padded legacy patient numbers as well as canonical IDs. */
+    static int billingPatientId(String raw) {
+        return raw != null && raw.matches("[0-9]{1,9}") ? Integer.parseInt(raw) : positiveId(raw);
     }
 
     /** Canonical positive INT as stored for a WCB report or its patient, or zero if invalid. */

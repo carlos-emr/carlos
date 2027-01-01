@@ -63,9 +63,7 @@ public final class ViewWcbForms2Action extends ActionSupport {
         // The list displays the patient's diagnoses and fee codes before a report is opened.
         String[] ids = request.getParameterValues("demographicNo");
         String raw = ids != null && ids.length == 1 ? ids[0] : null;
-        // BC billing also accepts short, zero-padded legacy numbers when opening a bill.
-        int patient = raw != null && raw.matches("[0-9]{1,9}")
-                ? Integer.parseInt(raw) : BillingCreateBilling2Action.positiveId(raw);
+        int patient = BillingCreateBilling2Action.billingPatientId(raw);
         if (patient <= 0) {
             ServletActionContext.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;

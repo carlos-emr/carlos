@@ -119,9 +119,13 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"WCB,", "WCB,7", "MSP,7"})
+    @CsvSource({"WCB,", "WCB,7", "MSP,7", "MSP,"})
     void shouldNotLoadPatientOrReport_whenChartLocksBeforeContinue(String type, String reportId) {
         openBillForPatient(patient("9000000001", ""));
+        BillingSessionBean bill = BcBillStaging.resume(request);
+        bill.setBillingType("WCB");
+        BcBillStaging.save(request, bill);
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(request));
         if (reportId != null) request.setParameter("WCBid", reportId);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
 
