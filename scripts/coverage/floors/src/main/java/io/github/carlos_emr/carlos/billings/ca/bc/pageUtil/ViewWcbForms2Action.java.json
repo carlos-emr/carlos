@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWcbForms2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 19,
+    "executableLines": 18,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f659d40ed222f1148c2eaa4fb0bc6be63298a765"
+    "sourceBlob": "3f1061420b34def3b7cee453e947b73be4bb672f"
   },
-  "evidenceSha256": "b0c0bf24ac2fc9f8e64b55b3f246ab05afa62a9f6aef22d3875a963ba4e678e6"
+  "evidenceSha256": "b5f8c9eee1e596359aa07702175978e961a2415d04f72eb561b3e3994fc1715a"
 }
