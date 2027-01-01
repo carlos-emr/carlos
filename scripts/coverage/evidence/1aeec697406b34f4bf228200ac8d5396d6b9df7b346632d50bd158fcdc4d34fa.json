@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "28b4be3212e86f4840549a9a622ced32763605d3",
+  "comparisonSha256": "6bf35967a9e3e185c19a755b7f6732f9ae807120530f430492ce599680844e95",
+  "baselineCommit": "33390f52b083923d598c9ca85063410088e2c8c0",
+  "baselineSourceTree": "28b4be3212e86f4840549a9a622ced32763605d3",
+  "baselineReportSha256": "3cb4a3fcef5f8017a0449fe7b52b0fcb964bcefe0db0e96262dd74f7300cad39",
+  "baselineLane": "Prevention chart, summary, REST, clinic and screening reports, DAO projections, print, letters and related JDK 25 tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockLoader.java": {
+      "executableLines": 99,
+      "lines": 75.75757575757575,
+      "instructions": 76.67386609071275,
+      "branches": 92.5925925925926,
+      "sourceBlob": "8b30bcd26f4c2503f52074d9f3aa80ccb1e8ffa3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RtlPreventions2Action.java": {
+      "executableLines": 53,
+      "lines": 92.45283018867924,
+      "instructions": 93.60730593607306,
+      "branches": 93.75,
+      "sourceBlob": "5adcfc8bfdf1b0e51be020f47553b80cfc0cb3a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrevention2Action.java": {
+      "executableLines": 193,
+      "lines": 97.92746113989638,
+      "instructions": 98.85321100917432,
+      "branches": 96.92307692307692,
+      "sourceBlob": "2502094c544c62f6db1d8d0fa78307dbade3f43a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prev/reports/ReportBuilder.java": {
+      "executableLines": 335,
+      "lines": 67.46268656716418,
+      "instructions": 65.24176594253679,
+      "branches": 57.81990521327014,
+      "sourceBlob": "1c579e8e7336af60ac7724e292591a7eecfe712f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "executableLines": 459,
+      "lines": 28.32244008714597,
+      "instructions": 26.176336226587484,
+      "branches": 23.381294964028775,
+      "sourceBlob": "58174f54b14f63b3b39f515e341a0095d7778330"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/dto/PreventionListItemDTO.java": {
+      "executableLines": 62,
+      "lines": 59.67741935483871,
+      "instructions": 61.5916955017301,
+      "branches": 75.0,
+      "sourceBlob": "edf3aa7ee7c5568b4dcdfdc331cd9b993a8c5686"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/ChildImmunizationReport.java": {
+      "executableLines": 239,
+      "lines": 71.96652719665272,
+      "instructions": 74.51550387596899,
+      "branches": 56.86274509803921,
+      "sourceBlob": "7ea3bbd302e8de9343139bf37448dddc5dc94766"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 228,
+      "lines": 72.80701754385964,
+      "instructions": 76.49717514124293,
+      "branches": 55.46875,
+      "sourceBlob": "cb86c56dd90e7c247dfde2eb3b24106b3c9fe9e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FluReport.java": {
+      "executableLines": 217,
+      "lines": 78.3410138248848,
+      "instructions": 77.12344280860702,
+      "branches": 65.09433962264151,
+      "sourceBlob": "39801282a4cb2710a8fe596ea05f0513ac9b3cc6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java": {
+      "executableLines": 222,
+      "lines": 78.37837837837837,
+      "instructions": 81.73302107728337,
+      "branches": 66.39344262295081,
+      "sourceBlob": "fabd3916cebd630de8f37c494d3d1090502e3cf3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "executableLines": 229,
+      "lines": 76.41921397379913,
+      "instructions": 79.08045977011494,
+      "branches": 64.60176991150442,
+      "sourceBlob": "cf63a815f3354fbf09a9479071762f8464fe64dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 112,
+      "lines": 35.714285714285715,
+      "instructions": 35.7487922705314,
+      "branches": 20.37037037037037,
+      "sourceBlob": "46bd1111cb56cf0f24af878c6c44924f4e96a9b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/PreventionsSummary.java": {
+      "executableLines": 85,
+      "lines": 90.58823529411765,
+      "instructions": 90.93333333333334,
+      "branches": 84.21052631578948,
+      "sourceBlob": "ddc70773332d5373db720117919c6ef4590ba20d"
+    }
+  }
+}
