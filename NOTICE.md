@@ -142,6 +142,39 @@ copyright CARLOS Contributors, unless the file or its directory names someone
 else or another licence. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this
 for files that cannot hold a notice of their own.
 
+## GitHub dependency review workflow
+
+CARLOS adapted [GitHub's starter workflow](https://github.com/actions/starter-workflows/blob/e3c451d60f119b71caebf13c98ac45da6e15b4b7/code-scanning/dependency-review.yml)
+for [dependency review](.github/workflows/dependency-review.yml). The CARLOS
+additions, including the branch filters, concurrency rules and job settings,
+are copyright 2026 CARLOS Contributors under AGPL-3.0-or-later. The starter
+workflow retains [GitHub's MIT notice](https://github.com/actions/starter-workflows/blob/e3c451d60f119b71caebf13c98ac45da6e15b4b7/LICENSE).
+
+```text
+MIT License
+
+Copyright (c) 2020 GitHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE. THIS LICENSE DOES NOT GRANT YOU RIGHTS TO USE ANY CONTRIBUTORS'
+NAME, LOGO, OR TRADEMARKS.
+```
+
 ## SQL parser
 
 CARLOS distributes the unmodified [JSqlParser 5.4](https://github.com/JSQLParser/JSqlParser/tree/jsqlparser-5.4)
