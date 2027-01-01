@@ -435,11 +435,13 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUseTheSelectedOrLoggedInProvider_whenNoDefaultIsConfigured() {
         Property clinic = new Property();
-        clinic.setValue("clinicdefault");
+        clinic.setValue("CLINICDEFAULT");
         when(properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, "111"))
                 .thenReturn(null, java.util.Collections.singletonList(null), List.of(clinic));
         assertThat(BillingBCSetup2Action.defaultProvider(properties, "111", "")).isEqualTo("111");
         assertThat(BillingBCSetup2Action.defaultProvider(properties, "222", "111")).isEqualTo("111");
+        assertThat(BillingBCSetup2Action.defaultProvider(properties, "111", null)).isEqualTo("111");
+        clinic.setValue(null);
         assertThat(BillingBCSetup2Action.defaultProvider(properties, "111", null)).isEqualTo("111");
     }
 

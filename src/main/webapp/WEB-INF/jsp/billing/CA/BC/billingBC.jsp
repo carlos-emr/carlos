@@ -153,14 +153,17 @@
         targetProvider = "none";
     }
 
-    String configuredBillingForm;
-    if (request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF) != null) {
-        // This is the draft's original, resolved fee sheet even after a preference change.
-        configuredBillingForm = bean.getBillForm();
-    } else {
-        configuredBillingForm = BillingBCSetup2Action.configuredForm(propertyDao, targetProvider);
-        String selectedForm = "none".equals(targetProvider) ? bean.getBillForm() : configuredBillingForm;
-        bean.setBillForm(billform.resolveBillingForm(selectedForm));
+    // Steps 1-3 resolve the system, clinic and physician preferences. The WCB draft already
+    // holds the installed sheet selected at handoff, even if those preferences have changed.
+    boolean stagedWcb = request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF) != null;
+    String defaultBillingForm = stagedWcb ? bean.getBillForm() : BillingBCSetup2Action.configuredForm(propertyDao, targetProvider);
+    String configuredBillingForm = defaultBillingForm;
+    // 4. logged in user is overriding the billing form during an in-place reload.
+    if ("none".equals(targetProvider)) {
+        defaultBillingForm = bean.getBillForm();
+    }
+    if (!stagedWcb) {
+        bean.setBillForm(billform.resolveBillingForm(defaultBillingForm));
     }
 
     // 3.a. in some situations if the default billing form is set as Private it may be possible

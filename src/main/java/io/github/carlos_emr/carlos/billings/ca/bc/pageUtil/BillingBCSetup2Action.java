@@ -27,10 +27,12 @@ import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import com.google.common.base.Ascii;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -232,7 +234,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
         List<Property> defaults = properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, provider);
         if (defaults != null && !defaults.isEmpty() && defaults.getFirst() != null) {
             String value = defaults.getFirst().getValue();
-            if (!"clinicdefault".equalsIgnoreCase(value)) return value;
+            if (StringUtils.isNotBlank(value) && !Ascii.equalsIgnoreCase("clinicdefault", value.trim())) return value;
         }
         return provider;
     }
@@ -240,7 +242,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
     /** The provider's preferred sheet, falling back to clinic settings and then default_view. */
     public static String configuredForm(PropertyDao properties, String provider) {
         var key = Property.PROPERTY_KEY.default_billing_form;
-        String system = org.apache.commons.lang3.StringUtils.trim(CarlosProperties.getInstance().getProperty("default_view"));
+        String system = StringUtils.trim(CarlosProperties.getInstance().getProperty("default_view"));
         String clinic = preferredForm(properties.findGlobalByName(key.name()), system);
         return preferredForm(properties.findByNameAndProvider(key, provider), clinic);
     }
@@ -248,7 +250,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
     private static String preferredForm(List<Property> choices, String fallback) {
         if (choices == null || choices.isEmpty() || choices.getFirst() == null) return fallback;
         String value = choices.getFirst().getValue();
-        return org.apache.commons.lang3.StringUtils.isBlank(value) || "clinicdefault".equalsIgnoreCase(value.trim())
+        return StringUtils.isBlank(value) || Ascii.equalsIgnoreCase("clinicdefault", value.trim())
                 ? fallback : value;
     }
 
