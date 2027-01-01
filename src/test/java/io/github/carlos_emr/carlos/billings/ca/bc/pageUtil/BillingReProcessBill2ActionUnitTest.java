@@ -466,7 +466,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         service.setServiceCode("A12345");
         service.setValue(fee);
         service.setGstFlag(taxable);
-        // With no service date the resolver applies today's fee.
+        // When neither the form nor the stored claim supplies a day, the resolver prices it as of today.
         LocalDate serviceDay = date == null ? LocalDate.now() : LocalDate.parse(date);
         service.setBillingserviceDate(java.sql.Date.valueOf(serviceDay.minusMonths(1)));
         var future = service.nextFee("30.00", java.sql.Date.valueOf(serviceDay.plusMonths(1)));
