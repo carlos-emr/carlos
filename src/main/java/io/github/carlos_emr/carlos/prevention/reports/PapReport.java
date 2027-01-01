@@ -104,7 +104,7 @@ public class PapReport implements PreventionReport {
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
-            if (ineligible(noFutureItems)) {
+            if (ineligible(noFutureItems) || PreventionReportUtil.hasUndatedExclusion(prevs)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";

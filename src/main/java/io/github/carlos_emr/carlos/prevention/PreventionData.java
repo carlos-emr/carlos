@@ -514,7 +514,8 @@ public class PreventionData {
     }
 
     /**
-     * Returns exact-dated report rows, including unknown outcomes (refused = -1).
+     * Returns report rows, including undated native records and unknown outcomes (refused = -1).
+     * Only imported records are required to have exact dates.
      * Each report must apply its as-of cutoff before checking for unknown outcomes.
      *
      * @param loggedInInfo LoggedInInfo the user requesting the report

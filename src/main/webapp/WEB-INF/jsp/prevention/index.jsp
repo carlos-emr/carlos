@@ -929,7 +929,7 @@
                         lblCodesArray[4] = "Pending";
                         lblCodesArray[5] = "Abnormal";
                         lblCodesArray[6] = "Other";
-                        lblCodesArray[7] = SafeEncode.forHtml((String) pageContext.getAttribute("unknownStatusLegend"));
+                        lblCodesArray[7] = SafeEncode.forHtmlContent((String) pageContext.getAttribute("unknownStatusLegend"));
 
                         //Title ie: Legend or Profile Legend
                         String legend_title = "Legend: ";

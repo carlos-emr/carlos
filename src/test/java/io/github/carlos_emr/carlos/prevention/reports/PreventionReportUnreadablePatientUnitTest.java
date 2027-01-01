@@ -261,6 +261,27 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT"})
+    void shouldKeepUndatedExclusionsButIgnoreFutureOnes_whenCheckingScreeningRecall(
+            String reportName, String type) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "2"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-12-01", "2"))));
+
+            var report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+            var excluded = row(rows(report), UNREADABLE);
+            assertThat(excluded.state).isEqualTo("Ineligible");
+            assertThat(excluded.nextSuggestedProcedure).isEqualTo("----");
+            assertThat(row(rows(report), NO_HISTORY).state).isEqualTo("No Info");
+        }
+    }
+
     @ParameterizedTest(name = "{0} with missing {1} status")
     @CsvSource({
         "PAP,PAP",

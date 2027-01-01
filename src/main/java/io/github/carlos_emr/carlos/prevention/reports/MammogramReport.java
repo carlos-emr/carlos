@@ -102,7 +102,7 @@ public class MammogramReport implements PreventionReport {
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(noFutureItems)) {
+            if (ineligible(noFutureItems) || PreventionReportUtil.hasUndatedExclusion(prevs)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";

@@ -70,18 +70,27 @@ public final class PreventionReportUtil {
                 .filter(Objects::nonNull).max(String::compareTo).orElse("------");
     }
 
+    /** An undated screening exclusion still rules out recall. Dated exclusions use the report cutoff. */
+    static boolean hasUndatedExclusion(List<Map<String, Object>> history) {
+        return history.stream().anyMatch(event -> "2".equals(event.get("refused")) && !hasClinicalDay(event));
+    }
+
+    private static boolean hasClinicalDay(Map<String, Object> event) {
+        // Native year-only and month-only dates, like "Unknown", lack a full ISO calendar day.
+        return event.get("prevention_date") instanceof String date && date.length() >= 10;
+    }
+
     /** Include unknown native outcomes without dates. A dated future outcome belongs to a later report. */
     static PreventionReportDisplay unknownOutcome(Integer patient, Date asOf, Stream<Map<String, Object>> events) {
         String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
         List<Map<String, Object>> history = events.filter(event -> {
-            String date = (String) event.get("prevention_date");
-            if (date == null || date.length() < 10) return "-1".equals(event.get("refused"));
-            return date.substring(0, 10).compareTo(through) <= 0;
+            if (!hasClinicalDay(event)) return "-1".equals(event.get("refused"));
+            return ((String) event.get("prevention_date")).substring(0, 10).compareTo(through) <= 0;
         }).toList();
         if (history.stream().noneMatch(event -> "-1".equals(event.get("refused")))) return null;
         PreventionReportDisplay row = PreventionReportDisplay.unknownStatus(patient);
-        row.lastDate = history.stream().map(event -> (String) event.get("prevention_date"))
-                .filter(date -> date != null && date.length() >= 10).max(String::compareTo).orElse("------");
+        row.lastDate = history.stream().filter(PreventionReportUtil::hasClinicalDay)
+                .map(event -> (String) event.get("prevention_date")).max(String::compareTo).orElse("------");
         row.numShots = Long.toString(history.stream().filter(PreventionReportUtil::isRecordedDose).count());
         showElapsedMonths(row, asOf);
         return row;

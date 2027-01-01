@@ -110,7 +110,8 @@ public class FOBTReport implements PreventionReport {
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(noFutureItems) || colonoscopywith10(colonoscopys, asofDate)) {
+            if (ineligible(noFutureItems) || PreventionReportUtil.hasUndatedExclusion(prevs)
+                    || colonoscopywith10(colonoscopys, asofDate)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
