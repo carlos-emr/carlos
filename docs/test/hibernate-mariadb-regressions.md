@@ -29,8 +29,10 @@ The test account needs permission to create/drop `carlos_test_5399_*` schemas.
 Fixtures are synthetic. The suite verifies the MariaDB server identity and uses
 separate transactions to check committed results, stale ownership and rollback.
 It also checks rejected sources, duplicate extensions, unchanged clinical fields
-and extensions, invalid/detached inputs, pessimistic locks, numeric bounds and
-timestamp bindings. Without the URL it is skipped in ordinary H2 test runs.
+and extensions, invalid/detached inputs, pessimistic locks and timestamp
+bindings. The CDM regression checks that late entries and out-of-window imports
+cannot displace the latest observation and that qualified results and text reach
+the numeric comparisons intact. Without the URL the suite is skipped in H2 runs.
 The `mariadb-dao-tests` CI job supplies a physical MariaDB service and includes
 this suite. Empty or skipped required coverage fails the job.
 
@@ -44,7 +46,7 @@ Other JDBC failures, including the original SQL grammar error, fail the test.
 
 The existing `tests` job continues to run the full Java suite with H2. The
 separate `mariadb-dao-tests` job runs existing Spring DAO integration tests on
-MariaDB, plus the ten Patient Match regressions. It selects `*Dao*IntegrationTest`,
+MariaDB, plus all 11 cases in the Patient Match suite. It selects `*Dao*IntegrationTest`,
 `*DAO*IntegrationTest`, and `QueryReturnTypeIntegrationTest`, with the inherited
 `spring-context` tag identifying the configurable Spring harness. Standalone
 tests that explicitly create their own H2 factories remain covered by the full
