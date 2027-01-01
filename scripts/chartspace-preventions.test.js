@@ -59,6 +59,7 @@ const I18N = {
   prevention: {
     DUE: 'Due', TIMING_REVIEW: 'Timing needs review', UP_TO_DATE: 'Up to date', DECLINED: 'Declined',
     INELIGIBLE: 'Ineligible', PENDING: 'Pending', NOT_DOCUMENTED: 'Not documented',
+    STATUS_UNKNOWN: 'Status not known',
     CATALOGUE_REVIEW: 'Catalogue match uncertain. Check the original record.'
   }
 };
@@ -68,14 +69,14 @@ test('render gives each row its legacy symbol, its state as text and a state cla
     const body = doc.createElement('div');
     block.render(body, block.toViewModel({
       status: 'OK',
-      items: ['DUE', 'TIMING_REVIEW', 'UP_TO_DATE', 'DECLINED', 'INELIGIBLE', 'PENDING', 'NOT_DOCUMENTED']
+      items: ['DUE', 'TIMING_REVIEW', 'UP_TO_DATE', 'DECLINED', 'INELIGIBLE', 'PENDING', 'NOT_DOCUMENTED', 'STATUS_UNKNOWN']
         .map((state) => ({ name: 'p' + state, description: 'd', state, date: '' }))
     }), I18N);
     const rows = byTag(body, 'li');
     assert.deepEqual(rows.map((r) => byClass(r, 'cs-prev-symbol')[0].textContent),
-      ['⚠', '◷', '✓', '✗', '–', '⏳', '○']);
+      ['⚠', '◷', '✓', '✗', '–', '⏳', '○', '?']);
     assert.deepEqual(rows.map((r) => byClass(r, 'visually-hidden')[0].textContent),
-      ['Due', 'Timing needs review', 'Up to date', 'Declined', 'Ineligible', 'Pending', 'Not documented']);
+      ['Due', 'Timing needs review', 'Up to date', 'Declined', 'Ineligible', 'Pending', 'Not documented', 'Status not known']);
     assert.ok(rows[2].className.split(' ').includes('cs-prev-up-to-date'), rows[2].className);
     assert.equal(byClass(rows[0], 'cs-prev-symbol')[0].getAttribute('aria-hidden'), 'true');
   });

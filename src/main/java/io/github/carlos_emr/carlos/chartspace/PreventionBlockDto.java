@@ -48,6 +48,8 @@ public record PreventionBlockDto(BlockStatus status, List<Item> items) implement
         TIMING_REVIEW,
         /** The saved name does not identify one catalogue concept. */
         CATALOGUE_REVIEW,
+        /** The newest record has no recognised outcome. */
+        STATUS_UNKNOWN,
         /** The newest record is up to date (or completed externally). */
         UP_TO_DATE,
         /** The patient declined. */

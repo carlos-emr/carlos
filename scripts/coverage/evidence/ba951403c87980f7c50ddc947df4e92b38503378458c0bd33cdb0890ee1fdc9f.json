@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a0e46e6d953e56ecc0b82ec0c48c7bf8f9724db5",
+  "comparisonSha256": "9d4613d83792a04c0e6ad6a80404f3b8a6ba818ce2a078e1cd1faccbef83b254",
+  "baselineCommit": "292655fa9d30be538ccdcc9eeab1431a79592298",
+  "baselineSourceTree": "a0e46e6d953e56ecc0b82ec0c48c7bf8f9724db5",
+  "baselineReportSha256": "0eba0d8d56cea29e9b34c50e7371a990d7de9d375f5410738d62a4103a7b231b",
+  "baselineLane": "113 clinic, screening, data and DAO projection tests with mixed procedure histories on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 226,
+      "lines": 80.53097345132744,
+      "instructions": 84.37146092865233,
+      "branches": 65.67164179104478,
+      "sourceBlob": "d82e2d390ac793696d903fa305d918f40ce4551f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java": {
+      "executableLines": 226,
+      "lines": 78.76106194690266,
+      "instructions": 82.13058419243987,
+      "branches": 68.75,
+      "sourceBlob": "722722288d2a1d3ff81e0a317cef2c3ba104592a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "executableLines": 233,
+      "lines": 76.82403433476395,
+      "instructions": 79.6875,
+      "branches": 67.47967479674797,
+      "sourceBlob": "f3097965c2b9882ed339a2ac67269e6dd7dcc84d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 161,
+      "lines": 54.6583850931677,
+      "instructions": 54.10010649627263,
+      "branches": 42.93478260869565,
+      "sourceBlob": "616a038c60b060225a12c59206388639445ce3fb"
+    }
+  }
+}

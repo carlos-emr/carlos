@@ -79,6 +79,15 @@ class ImmunizationUnitTest {
     }
 
     @Test
+    void shouldWithholdCompletion_whenTheStoredOutcomeIsUnknown() {
+        var source = prevention("IM");
+        org.springframework.test.util.ReflectionTestUtils.setField(source, "refused", ' ');
+        var resource = new Immunization<>(source).getFhirResource();
+        assertThat(resource.getStatus()).isEqualTo(org.hl7.fhir.dstu3.model.Immunization.ImmunizationStatus.NULL);
+        assertThat(resource.getNotGiven()).isFalse();
+    }
+
+    @Test
     @DisplayName("should return prevention date from OSCAR resource")
     void shouldReturnPreventionDate_fromOscarResource() {
         assertThat(oscarFhirResource.getOscarResource().getPreventionDate()).isEqualTo(date);

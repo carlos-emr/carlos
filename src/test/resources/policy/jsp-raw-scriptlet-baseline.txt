@@ -348,7 +348,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/SelectMeasurementGroup.jsp
 53	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
-22	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
+21	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp
 25	1	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp
 8	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetAdd.jsp
@@ -548,7 +548,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionListManager.jsp
 15	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionManager.jsp
 34	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionReporting.jsp
-33	2	src/main/webapp/WEB-INF/jsp/prevention/index.jsp
+30	2	src/main/webapp/WEB-INF/jsp/prevention/index.jsp
 3	0	src/main/webapp/WEB-INF/jsp/prevention/review.jsp
 2	0	src/main/webapp/WEB-INF/jsp/prevention/test_case.jsp
 32	0	src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp

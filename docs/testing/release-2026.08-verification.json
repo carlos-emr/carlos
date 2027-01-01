@@ -1798,9 +1798,9 @@
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
         "CdsExportDataSummaryMariaDbIntegrationTest": 8,
-        "JdbcConnectorMariaDbIntegrationTest": 27,
         "CdsExportHospitalReportReadMariaDbIntegrationTest": 6,
-        "BillingOnFormInpatientMariaDbIntegrationTest": 3
+        "BillingOnFormInpatientMariaDbIntegrationTest": 3,
+        "JdbcConnectorMariaDbIntegrationTest": 27
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -10097,8 +10097,8 @@
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
-        "BillingOnFormInpatientMariaDbIntegrationTest": 3,
         "BillingOnInvoiceBalanceMariaDbIntegrationTest": 3,
+        "BillingOnFormInpatientMariaDbIntegrationTest": 3,
         "BillingOnFileAccessServiceIntegrationTest": 3,
         "BillingOnOutputFilenamesIntegrationTest": 3,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,

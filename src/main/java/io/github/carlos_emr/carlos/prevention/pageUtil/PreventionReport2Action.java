@@ -168,6 +168,7 @@ public class PreventionReport2Action extends ActionSupport {
         // per row as the page did, so that a row whose patient record is not found can be counted
         // before the page writes its notice: the page used to skip such a row with a log line.
         java.util.Map<Integer, Demographic> reportDemographics = new java.util.HashMap<>();
+        int unknownStatuses = 0;
         int unreadablePatients = parseCount(h.get(PreventionReport.UNREADABLE_COUNT));
         Object returnReport = h.get("returnReport");
         if (returnReport instanceof java.util.List<?> rows) {
@@ -179,6 +180,9 @@ public class PreventionReport2Action extends ActionSupport {
                 Demographic demographic = demographicData.getDemographic(loggedInInfo, display.demographicNo.toString());
                 if (demographic != null) {
                     reportDemographics.put(display.demographicNo, demographic);
+                    if (PreventionReportDisplay.STATE_UNKNOWN_STATUS.equals(display.state)) {
+                        unknownStatuses++;
+                    }
                 } else {
                     log.warn("Prevention report: no patient record for demographicNo={}",
                             LogSafe.sanitize(display.demographicNo.toString()));
@@ -189,6 +193,7 @@ public class PreventionReport2Action extends ActionSupport {
             }
         }
         request.setAttribute("reportDemographics", reportDemographics);
+        request.setAttribute("unknownStatuses", unknownStatuses);
         // Above zero when some charts could not be read: the page then says, above the totals,
         // that the report is incomplete and for how many patients.
         request.setAttribute("unreadablePatients", String.valueOf(unreadablePatients));
