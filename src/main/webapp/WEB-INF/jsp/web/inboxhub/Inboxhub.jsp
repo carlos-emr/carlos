@@ -26,7 +26,6 @@
   Parameters: scheduleNav optionally includes the schedule navigation.
   @since 2026.08
 --%>
-<%@ page import="java.util.*" %>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>

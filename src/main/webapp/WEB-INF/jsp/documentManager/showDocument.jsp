@@ -146,7 +146,6 @@
 <%@ page import="java.time.format.DateTimeFormatter" %>
 <%@ page import="java.util.*" %>
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
-<%@ page import="org.owasp.encoder.Encode"%>
 
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>

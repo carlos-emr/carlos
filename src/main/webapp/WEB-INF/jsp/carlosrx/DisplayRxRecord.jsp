@@ -34,22 +34,10 @@
 
     @since 2026-12-26
 --%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DrugReason" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DrugReasonDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
-<%@page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
-<%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
-<%@page import="io.github.carlos_emr.carlos.managers.PharmacyManager" %>
 
 
-<%@page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="java.text.SimpleDateFormat" %>
-<%@page import="io.github.carlos_emr.carlos.rx.StaticScriptBean" %>
-<%@page import="java.util.List" %>
-<%@page import="org.apache.commons.lang3.StringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -81,7 +69,6 @@
 %>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
 
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>

@@ -4448,7 +4448,8 @@
     "Reviewed the message about a course without an end date. RxPrescriptionData.isEndBeyondCalendar now also answers for a course that comes from a dispensed time, such as 90 days, and RxSubmittedCardsValidator and RxWriteScriptController refuse a card whose course would end after the year 9999. Such a prescription was stored without an end date before. No stored value is computed differently, an imported prescription keeps its recorded end date, and the CDS mappings are unchanged.",
     "Reviewed the favourites of a prescriber. RxPrescriptionData loses deleteFavorite: its only caller now deletes through FavoriteDao, in RxFavoriteService, after the row is locked and its owner is checked. Reading, staging and storing a favourite are the same, and the CDS mappings are unchanged.",
     "Reviewed ten implementation files updated during the Spring MVC migration (CaseManagementIssueDAOImpl, OmpO09Builder, CdsImportLedgerService, CdsImportedDispenseUnitResolver, SetupFormPageService, BpmhForm2Handler, RxManagerImpl, RxPrescriptionData, DemographicService, and RxWebService). The changes move lookups to Spring dependency injection, unify transaction execution, and fail on concurrent deletion of a stored issue, with no changes to CDS field mappings, normalization, or import/export behavior.",
-    "Reviewed DemographicService after restoring the SpringUtils.getBean(DemographicDao.class) fallback in applyIdentifierWritePolicy for callers using the legacy 1-arg constructor (production Spring wiring uses the @Autowired 2-arg constructor). CDS field mappings, normalization, and import/export behavior remain unchanged."
+    "Reviewed DemographicService after restoring the SpringUtils.getBean(DemographicDao.class) fallback in applyIdentifierWritePolicy for callers using the legacy 1-arg constructor (production Spring wiring uses the @Autowired 2-arg constructor). CDS field mappings, normalization, and import/export behavior remain unchanged.",
+    "Reviewed UniqueMedicationList after extracting statusKey(Drug, boolean, boolean) for the shared prescribing UI status badge and updating a comment (RxWriteScript2Action -> the prescribing page). CDS medication reading, grouping, normalization, and import/export mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "23b4a30073ee0e40c705ca8ac4bcffe514f8ab35de5f4e4d6510d0596703f6eb",
@@ -4588,7 +4589,7 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java": "5d55dc78920be91c18804bd0f19307836fdc51c8941e3a9894a2b68efd0ca371",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "3ff2bfb59ff0ac3340fe48fc57890ac46bcc6c76d28e3a6029c00890d857e7ac",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "b744d987bb16d19346a583c79e9cc71d7e0dea33eb64a97a67083c11173733ad",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "f45961aef8d37aeb7d0b48c7d2c72a260fed5f6e0f9c3976f37ded1b29470836",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "3e9aca76ceeb870f7d7bd21be5c7204ea0fbd8387e40dc48bc954f992f11cc16",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "d33143622201f496c4e5a1f4640412c1291489b420b589a62b837a028b04ca5d",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java": "73468a4e1b91f8ca1d99ba0915620113d9ed0f1035cdb95396c23e45e03f1132",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "93ceb4425b506515170511bcf04ba8e1db6e3b5f7d8e65b8c101d4b2eb840243",
