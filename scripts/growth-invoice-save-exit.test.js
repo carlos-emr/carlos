@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,6 +22,9 @@ for (const jsp of ['formGrowth0_36.jsp', 'formGrowthChart.jsp', 'formInvoice.jsp
     const { form, context } = editor(jsp, false, true);
     assert.equal(context.onSave(), false);
     assert.equal(form.submit.value, 'save');
+    // A print action may have changed the destination since the cancelled Save.
+    form.target = '_blank';
+    form.action = '/print';
     assert.equal(context.onSaveExit(), true);
     assert.equal(form.submit.value, 'exit');
     assert.equal(form.target, '');
