@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController;
@@ -15,6 +16,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController;
 import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportLoader;
 import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportService;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -585,6 +587,11 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                     "status", "W", "providerNo", "91234", "billingUnit", "2", "w_feeitem", fee).forEach(request::setParameter);
             java.util.Map.of("w_duration", "1", "w_doi", "2026-10-31", "w_servicedate", "2026-11-02", "w_icd9", "724")
                     .forEach(request::setParameter);
+            String correctionVersion = LegacyBillingCorrectionVersion.bcWcbCorrection(
+                    SpringUtils.getBean(BillingmasterDAO.class).getBillingmaster(MASTER),
+                    wcbId,
+                    SpringUtils.getBean(WcbDao.class).find(wcbId));
+            request.setParameter("correctionVersion", correctionVersion);
             assertThat(pages.send(request).getStatus()).isEqualTo(302);
         }
 
