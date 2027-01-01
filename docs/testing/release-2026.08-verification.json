@@ -13494,7 +13494,7 @@
         "CdsExportSavedFormXmlUnitTest": 6,
         "CdsExportHospitalReportReadMariaDbIntegrationTest": 6
       },
-      "minimumCases": 2477,
+      "minimumCases": 2483,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {
