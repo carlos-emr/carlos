@@ -466,7 +466,9 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         service.setValue(fee);
         service.setGstFlag(taxable);
         service.setBillingserviceDate(java.sql.Date.valueOf("2026-01-01"));
-        var future = service.nextFee("30.00", java.sql.Date.valueOf("2027-01-01"));
+        // A missing service date uses today. Keep the second rate in the future for that case too.
+        var serviceDay = date == null ? java.time.LocalDate.now() : java.time.LocalDate.parse(date);
+        var future = service.nextFee("30.00", java.sql.Date.valueOf(serviceDay.plusYears(1)));
         future.setGstFlag(!taxable);
         when(fees.findByServiceCode("A12345")).thenReturn(fee == null ? List.of() : List.of(future, service));
         when(createAndRegisterMock(GstSettingsService.class).getCurrentPercent()).thenReturn(new BigDecimal("5"));
