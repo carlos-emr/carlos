@@ -22,6 +22,14 @@ def native_family_selected(family, required_cases, selectors):
         f'{family}#{case}' in selectors for case in required_cases)
 
 
+def jdbc_boolean_methods(source):
+    # JUnit display patterns can contain parentheses inside quoted strings.
+    arguments = r'(?:\s*\((?:[^"()]|"(?:[^"\\]|\\.)*")*\))?'
+    annotation = r'@[\w.]+' + arguments
+    return re.findall(r'@ParameterizedTest\b' + arguments + r'(?:\s*' + annotation + r')*'
+                      r'\s*(?:public\s+)?void\s+(\w+)\s*\(\s*boolean\s+\w+\s*\)', source)
+
+
 class RequiredExecutionsTest(unittest.TestCase):
     def test_export_cutover_requires_active_chart_and_package_suites(self):
         plan = gate.load_plan()
@@ -210,6 +218,15 @@ class RequiredExecutionsTest(unittest.TestCase):
             with self.assertRaisesRegex(EvidenceError, 'Manual browser'):
                 gate.load_plan(path)
 
+    def test_jdbc_methods_include_named_parameterized_tests(self):
+        source = '''
+            @ParameterizedTest(name = "Report ({index})")
+            @ValueSource(booleans = {false, true})
+            void report(boolean legacy) {}
+            void helper(boolean legacy) {}
+        '''
+        self.assertEqual(jdbc_boolean_methods(source), ['report'])
+
     def test_jdbc_parameterized_routes_require_both_native_invocations(self):
         plan = gate.load_plan()
         checks = {check['id']: check for check in plan['checks']}
@@ -218,8 +235,9 @@ class RequiredExecutionsTest(unittest.TestCase):
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
         self.assertEqual(len(parameterized), 24)
         java = gate.ROOT / 'src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java'
-        methods = re.findall(r'@ParameterizedTest\s+(?:@[^\n]+\s+)*void\s+(\w+)\(boolean\s+\w+\)',
-                             java.read_text(encoding='utf-8'))
+        text = java.read_text(encoding='utf-8')
+        methods = jdbc_boolean_methods(text)
+        self.assertEqual(len(methods), len(re.findall(r'@ParameterizedTest\b', text)))
         self.assertCountEqual([case['name'] for case in parameterized], [name + '(boolean)' for name in methods])
         self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 51)
         for case in parameterized:
