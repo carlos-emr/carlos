@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FluReport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 217,
+    "executableLines": 220,
     "lines": 96.96969696969697,
     "instructions": 94.20289855072464,
     "branches": 100.0,
-    "sourceBlob": "39801282a4cb2710a8fe596ea05f0513ac9b3cc6"
+    "sourceBlob": "cf35c49a8954e377f558b92d67043fea24dab89a"
   },
-  "evidenceSha256": "1aeec697406b34f4bf228200ac8d5396d6b9df7b346632d50bd158fcdc4d34fa"
+  "evidenceSha256": "0beca44e0eb5330b3179882885485d9ec61226b283dc314e7af8fe8cebf06a28"
 }
