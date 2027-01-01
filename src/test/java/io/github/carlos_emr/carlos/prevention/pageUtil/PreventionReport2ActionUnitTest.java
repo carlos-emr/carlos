@@ -203,12 +203,16 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         java.util.ArrayList<PreventionReportDisplay> rows = new java.util.ArrayList<>();
         PreventionReportDisplay found = new PreventionReportDisplay();
         found.demographicNo = 101;
-        found.state = "Up to date";
+        found.state = PreventionReportDisplay.STATE_UNKNOWN_STATUS;
         PreventionReportDisplay missing = new PreventionReportDisplay();
         missing.demographicNo = 102;
         missing.state = "No Info";
         // Already counted by the report: must not be counted a second time for its missing record.
         PreventionReportDisplay unreadable = PreventionReportDisplay.unreadable(103);
+        PreventionReportDisplay known = new PreventionReportDisplay();
+        known.demographicNo = 104;
+        known.state = "Up to date";
+        rows.add(known);
         rows.add(found);
         rows.add(missing);
         rows.add(unreadable);
@@ -227,7 +231,10 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
                              .thenReturn(new java.util.ArrayList<>()));
              var demographics = org.mockito.Mockito.mockConstruction(
                      io.github.carlos_emr.carlos.demographic.data.DemographicData.class,
-                     (data, context) -> when(data.getDemographic(loggedInInfo, "101")).thenReturn(patient));
+                     (data, context) -> {
+                         when(data.getDemographic(loggedInInfo, "101")).thenReturn(patient);
+                         when(data.getDemographic(loggedInInfo, "104")).thenReturn(patient);
+                     });
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
@@ -236,11 +243,12 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
 
         // One from the report (103) and one whose patient record was not found (102).
         assertThat(request.getAttribute("unreadablePatients")).isEqualTo("2");
+        assertThat(request.getAttribute("unknownStatuses")).isEqualTo(1);
         // No row is dropped: the page lists 102 as "could not be read" for want of its record.
         assertThat(request.getAttribute("returnReport")).isSameAs(rows);
         @SuppressWarnings("unchecked")
         java.util.Map<Integer, Object> records = (java.util.Map<Integer, Object>) request.getAttribute("reportDemographics");
-        assertThat(records).containsOnlyKeys(101).containsEntry(101, patient);
+        assertThat(records).containsOnlyKeys(101, 104).containsEntry(101, patient);
     }
 
     @Test

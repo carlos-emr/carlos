@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockDto.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 17,
+    "executableLines": 18,
     "lines": 100.0,
-    "instructions": 94.17,
+    "instructions": 94.4954128440367,
     "branches": 60.0,
-    "sourceBlob": "e8274a0b3fff1d671b23a841817ecc851173cd6e"
+    "sourceBlob": "a6ed86ae6d1ab194bee477fb423c8a5ca56fc477"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "b237816fabdb95f1cc2154cc62f45a9a4cc80e332416f56fcf0f947a9840cf38"
 }

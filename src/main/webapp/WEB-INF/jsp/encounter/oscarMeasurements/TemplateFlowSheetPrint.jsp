@@ -209,6 +209,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 
 %>
 
+<fmt:setBundle basename="oscarResources"/>
 <html>
 
     <head>
@@ -540,7 +541,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                 <% if (printView && (lastOnly || outOfRange)) {
                     boolean ownChoice = forPrint.values().stream().anyMatch(choice -> !"all".equals(choice)); %>
                 <%-- A value the view leaves out must not read as one that was never recorded. --%>
-                <p id="print-view"><fmt:setBundle basename="oscarResources"/>
+                <p id="print-view">
                     <% if (outOfRange) { %><fmt:message key="encounter.templateflowsheet.printOutOfRange"/>
                     <% if (ownChoice) { %><fmt:message key="encounter.templateflowsheet.printOwnChoiceToo"/><% } %><% } else { %>
                     <fmt:message key="encounter.templateflowsheet.printLastOnly"/>
@@ -823,7 +824,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     </div><!--headPrevention-->
                     <% if (preventionUnreadable) { %>
                     <div class="prevention-unreadable" role="alert" style="color:#842029; font-weight:bold; padding:2px 4px;">
-                        <p><fmt:setBundle basename="oscarResources"/><fmt:message key="prevention.unreadable.message"/></p>
+                        <p><fmt:message key="prevention.unreadable.message"/></p>
                     </div>
                     <% } %>
                     <%
@@ -883,7 +884,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>"
                                 data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>">
                             Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
-                            <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
+                            <% if ("-1".equals(hdata.get("refused"))) { %><strong><fmt:message key="prevention.print.statusUnknown"/></strong><br/><% } %>Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
                             <%if (comb) {%>
                             <span class="footnote"><%=comments.size()%></span>
                             <%}%>
@@ -1260,21 +1261,12 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 </body>
 </html>
 <%!
-    String refused(Object re) {
-        String ret = "Given";
-        if (re instanceof java.lang.String) {
-
-            if (re != null && re.equals("1")) {
-                ret = "Refused";
-            }
-        }
-        return ret;
-    }
-
     String r(Object re) {
         String ret = "";
         if (re instanceof java.lang.String) {
-            if (re != null && re.equals("1")) {
+            if ("-1".equals(re)) {
+                ret = "style=\"background: #fff3cd;\"";
+            } else if (re != null && re.equals("1")) {
                 ret = "style=\"background: #FFDDDD;\"";
             } else if (re != null && re.equals("2")) {
                 ret = "style=\"background: #FFCC24;\"";
