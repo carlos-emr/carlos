@@ -1424,9 +1424,10 @@ class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
         expressions, = [node.value for node in module.body if isinstance(node, ast.Assign)
                         and any(isinstance(t, ast.Name) and t.id == "VALUE_EXPRS" for t in node.targets)]
         self.assertIsInstance(expressions, ast.Dict)
-        for key, value in zip(expressions.keys, expressions.values):
+        for key in expressions.keys:
             self.assertIsInstance(key, ast.Constant)
             self.assertIsInstance(key.value, str)
+        for value in expressions.values:
             self.assertIsInstance(value, ast.Dict)
         self.assertCountEqual([key.value for key in expressions.keys], load_overrides().VALUE_EXPRS.keys())
 
