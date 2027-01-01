@@ -182,9 +182,33 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(billingmasterDao);
     }
 
+    @Test
+    void shouldSaveAndReplay_whenPatientIsTheLargestPositiveInteger() throws Exception {
+        String patient = Integer.toString(Integer.MAX_VALUE);
+        request.setMethod("POST");
+        request.setParameter("saveAndClose", "FAKE");
+        request.setParameter(FormSubmissionGuard.PARAMETER,
+                FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.WCB_REPORT_ADD, patient));
+
+        var first = postedForm();
+        first.setDemographic_no(patient);
+        assertThat(first.execute()).isEqualTo("saveAndClose");
+        var stored = ArgumentCaptor.forClass(WCB.class);
+        verify(billingmasterDao).save(stored.capture(), any(FormSubmissionGuard.Claim.class));
+        assertThat(stored.getValue().getDemographic_no()).isEqualTo(Integer.MAX_VALUE);
+        when(billingmasterDao.getWCBForm("55")).thenReturn(stored.getValue());
+
+        request.removeAttribute("WCBFormId");
+        var repeat = postedForm();
+        repeat.setDemographic_no(patient);
+        assertThat(repeat.execute()).isEqualTo("saveAndClose");
+        assertThat(request.getAttribute("WCBFormId")).isEqualTo(55);
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+    }
+
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {" 42 ", "042"})
+    @ValueSource(strings = {" 42 ", "042", "+42", "0", "-1", "2147483648"})
     void shouldRejectNonCanonicalPatient_onReplay(String patient) throws Exception {
         request.setMethod("POST");
         request.setParameter("saveAndClose", "FAKE");

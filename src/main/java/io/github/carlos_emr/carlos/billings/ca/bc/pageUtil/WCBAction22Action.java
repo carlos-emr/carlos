@@ -75,8 +75,8 @@ import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class WCBAction22Action extends ActionSupport {
-    /** Canonical patient and report numbers used by BC billing. A new report posts 0 for its form id. */
-    private static final Pattern POSITIVE_ID = Pattern.compile("[1-9]\\d{0,8}");
+    /** A saved form's id, as the form posts it back in {@code wcbFormId}; a new form posts 0. */
+    private static final Pattern SAVED_FORM_ID = Pattern.compile("[1-9]\\d{0,8}");
 
     private enum Operation { SAVE, CLOSE, BILL }
 
@@ -109,7 +109,7 @@ public class WCBAction22Action extends ActionSupport {
         // A saved form opens for viewing only (#4947). Every save inserts a new row, so a post that names a
         // saved form would store a second copy of it.
         String postedFormId = request.getParameter("wcbFormId");
-        if (postedFormId != null && POSITIVE_ID.matcher(postedFormId).matches()) {
+        if (postedFormId != null && SAVED_FORM_ID.matcher(postedFormId).matches()) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType("text/plain;charset=UTF-8");
@@ -119,14 +119,21 @@ public class WCBAction22Action extends ActionSupport {
         }
 
         // The guard trims bindings. Only accept the canonical patient number rendered by the form.
-        if (demographic_no == null || !POSITIVE_ID.matcher(demographic_no).matches()) {
+        final int patient;
+        try {
+            patient = Integer.parseInt(demographic_no);
+        } catch (NumberFormatException _) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (patient <= 0 || !Integer.toString(patient).equals(demographic_no)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         var attempt = FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
                 FormSubmissionGuard.Scope.WCB_REPORT_ADD, demographic_no, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
-            return replay(attempt.result());
+            return replay(attempt.result(), patient);
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
             return FormSubmissionGuard.refuse(request, response, attempt.verdict());
@@ -186,7 +193,7 @@ public class WCBAction22Action extends ActionSupport {
         return DigestUtils.sha256Hex(content.toString());
     }
 
-    private String replay(String result) throws IOException {
+    private String replay(String result, int patient) throws IOException {
         String[] saved = result.split(":", 3);
         if (!reportDigest().equals(saved[2])) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.nativeForm.staleEditor",
@@ -195,7 +202,7 @@ public class WCBAction22Action extends ActionSupport {
         }
         // Use the original button and the stored report, including its billing codes.
         WCB report = BillingCreateBilling2Action.patientsWcbForm(SpringUtils.getBean(BillingmasterDAO.class),
-                saved[0], Integer.valueOf(demographic_no));
+                saved[0], patient);
         return report == null ? FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED)
                 : showResult(report, Operation.valueOf(saved[1]));
     }
