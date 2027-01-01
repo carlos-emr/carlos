@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "66da8c3b93a61f2bb4a005689219c355842458eb",
+  "comparisonSha256": "6fc70f8af9e7a092be2cc090074b3ab1888795157a0578860141fbbc6b7e1ae9",
+  "baselineCommit": "d87a68112249288ce27e14d1aba1f06cd127cce3",
+  "baselineSourceTree": "66da8c3b93a61f2bb4a005689219c355842458eb",
+  "baselineReportSha256": "f162b56cdf7433f39263638061cd286960509ca31606ebb7b1453a2fc030a774",
+  "baselineLane": "132 screening, prevention, DAO and JSP policy tests covering separate PAP and HPV outcomes on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "executableLines": 222,
+      "lines": 77.92792792792793,
+      "instructions": 80.4245283018868,
+      "branches": 70.54263565891473,
+      "sourceBlob": "2655fee7c87c4a69ace08bc83a3c9ca51fc93280"
+    }
+  }
+}

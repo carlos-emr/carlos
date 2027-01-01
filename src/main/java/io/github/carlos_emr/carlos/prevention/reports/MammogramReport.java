@@ -35,7 +35,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
@@ -68,7 +67,7 @@ public class MammogramReport implements PreventionReport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public Hashtable runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate) {
-        int inList = 0;
+        var totals = new PreventionReportUtil.ScreeningTotals();
         int unreadable = 0;
         double done = 0, doneWithGrace = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
@@ -90,19 +89,31 @@ public class MammogramReport implements PreventionReport {
                 continue;
             }
 
+            PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
+                    prevs.stream());
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
+            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
+            boolean excluded = ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate);
+            totals.record(excluded, uncertain);
+            if (unknown != null) {
+                returnReport.add(unknown);
+                continue;
+            }
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(prevs)) {
+            if (excluded) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
-                inList++;
+            } else if (uncertain != null) {
+                // A refusal or partial procedure already has a no-recall disposition.
+                returnReport.add(uncertain);
+                continue;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -199,26 +210,7 @@ public class MammogramReport implements PreventionReport {
             returnReport.add(prd);
 
         }
-        String percentStr = "0";
-        String percentWithGraceStr = "0";
-        double eligible = list.size() - inList;
-        if (eligible != 0) {
-            double percentage = (done / eligible) * 100;
-            double percentageWithGrace = (done + doneWithGrace) / eligible * 100;
-            percentStr = "" + Math.round(percentage);
-            percentWithGraceStr = "" + Math.round(percentageWithGrace);
-        }
-
-        Collections.sort(returnReport);
-
-        Hashtable<String, Object> h = new Hashtable<String, Object>();
-
-        h.put("up2date", "" + Math.round(done));
-        h.put("percent", percentStr);
-        h.put("percentWithGrace", percentWithGraceStr);
-        h.put("returnReport", returnReport);
-        h.put(UNREADABLE_COUNT, "" + unreadable);
-        h.put("inEligible", "" + inList);
+        Hashtable<String, Object> h = totals.results(returnReport, unreadable, done, doneWithGrace);
         h.put("eformSearch", "Mam");
         h.put("followUpType", "MAMF");
         h.put("BillCode", "Q002A");
@@ -248,6 +240,7 @@ public class MammogramReport implements PreventionReport {
         DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         for (int i = 0; i < list.size(); i++) {
             Map<String, Object> h = list.get(i);
+            if (!PreventionReportUtil.hasClinicalDay(h)) continue;
             String prevDateStr = (String) h.get("prevention_date");
             Date prevDate = null;
             try {
