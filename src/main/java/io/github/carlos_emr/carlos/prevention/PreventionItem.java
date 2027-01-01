@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * @author Jay Gallagher
@@ -74,15 +73,21 @@ public class PreventionItem {
         this.nextDate = dNext;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public PreventionItem(String name, Date dPreformed, String never, Date dNext, String result) {
         this.name = name;
         this.datePreformed = dPreformed;
         this.never = never;
         this.nextDate = dNext;
-        this.refused = "1".equals(result);
-        this.inelligible = "2".equals(result);
+        this.refusedStatus = switch (result) {
+            case "0" -> 0;
+            case "1" -> 1;
+            case "2" -> 2;
+            case "3" -> 3;
+            case null, default -> -1;
+        };
+        this.outcomeKnown = refusedStatus >= 0;
+        this.refused = refusedStatus == 1;
+        this.inelligible = refusedStatus == 2;
     }
 
     /** Native records require their external partial_date metadata at this boundary. */
@@ -95,13 +100,13 @@ public class PreventionItem {
         this.nextDate = pp.getNextDate();
         this.refused = pp.isRefused();
         this.refusedStatus = pp.getRefusedRawValue();
-        this.outcomeKnown = refusedStatus == 0 || refusedStatus == 3;
+        this.outcomeKnown = refusedStatus >= 0;
         this.inelligible = pp.isIneligible();
     }
 
     /** Smoking uses the status as an assessment answer, including former and never smokers. */
     public boolean isPerformed() {
-        return "Smoking".equals(name) || (outcomeKnown && !refused && !inelligible);
+        return outcomeKnown && ("Smoking".equals(name) || (!refused && !inelligible));
     }
 
     public boolean getNeverVal() {

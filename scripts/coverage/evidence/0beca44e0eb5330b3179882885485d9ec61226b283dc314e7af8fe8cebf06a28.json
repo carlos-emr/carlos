@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a788efb493a5f9e9ee54821884591bf5ce241391",
+  "comparisonSha256": "91d4968a4f35860c9e902b9700f171831ada328e1502a997ea0d2f0bbefdb39a",
+  "baselineCommit": "771f99d8ed477c3fec97708611e203e6e1443f63",
+  "baselineSourceTree": "a788efb493a5f9e9ee54821884591bf5ce241391",
+  "baselineReportSha256": "b1b256a735991c9015ba2ca283b042b6a0922d0bf59ba315e05a7b9b66b6ce6d",
+  "baselineLane": "136 screening, prevention, DAO and JSP policy tests covering mixed vaccination eligibility on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/ChildImmunizationReport.java": {
+      "executableLines": 240,
+      "lines": 72.08333333333333,
+      "instructions": 73.88282025819265,
+      "branches": 57.69230769230769,
+      "sourceBlob": "a55462ed6188b4f22c9bbb52f0a563cccc9de0b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FluReport.java": {
+      "executableLines": 220,
+      "lines": 78.63636363636364,
+      "instructions": 77.31843575418995,
+      "branches": 66.07142857142857,
+      "sourceBlob": "cf35c49a8954e377f558b92d67043fea24dab89a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 189,
+      "lines": 61.37566137566137,
+      "instructions": 61.182994454713494,
+      "branches": 52.9126213592233,
+      "sourceBlob": "4443515810726085fb75622c08c2abd6441e0a11"
+    }
+  }
+}

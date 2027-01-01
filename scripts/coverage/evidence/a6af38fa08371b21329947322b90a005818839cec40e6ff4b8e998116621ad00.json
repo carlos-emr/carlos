@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "01323503f160c30bddfa809f73c278a0c4d513b7",
+  "comparisonSha256": "abea78d9e7d43e279c5bfd9206167f09a7acf2cd0ba2202c1f16aa027524eced",
+  "baselineCommit": "b25e548e31bd272ff602d2715cac2884af9ed6fc",
+  "baselineSourceTree": "01323503f160c30bddfa809f73c278a0c4d513b7",
+  "baselineReportSha256": "7f46e9a2649f818e205a5916ee5133cbbb2761185dcce16abbec2fe73d17462c",
+  "baselineLane": "129 screening, prevention, DAO and JSP policy tests covering overlapping procedure dates on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 188,
+      "lines": 61.170212765957444,
+      "instructions": 60.71094480823199,
+      "branches": 51.98019801980198,
+      "sourceBlob": "e578c226b82439b7a05d71216f22ad096d11227c"
+    }
+  }
+}

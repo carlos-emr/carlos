@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d88e045bbe437703259dd0e5de04fcb5edcd5a13",
+  "comparisonSha256": "3cd19fb85a8dea9c531f3e38213817885c347f627a29394facf5a05f2ffcdb6b",
+  "baselineCommit": "98f45eb1d632c528e259f75cc25c1aaf24910e7a",
+  "baselineSourceTree": "d88e045bbe437703259dd0e5de04fcb5edcd5a13",
+  "baselineReportSha256": "be2e74e1c82300cab457964b94b4d2293af76ecaf8a8d341451dd4779f44018e",
+  "baselineLane": "109 clinic, screening, data and DAO projection tests with partial refusals and colonoscopies on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 225,
+      "lines": 80.0,
+      "instructions": 83.78684807256236,
+      "branches": 64.92537313432835,
+      "sourceBlob": "150883b299c25ee35e2889ae9699ba3f2792a865"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java": {
+      "executableLines": 225,
+      "lines": 78.66666666666667,
+      "instructions": 82.11009174311927,
+      "branches": 67.96875,
+      "sourceBlob": "649ffdfe9dace7f14e6a69ff78cf5b83b3d628c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "executableLines": 232,
+      "lines": 76.72413793103448,
+      "instructions": 79.50450450450451,
+      "branches": 66.38655462184875,
+      "sourceBlob": "bbfbadbf1f59226f233ed736ad5d8cbae203ea7d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 138,
+      "lines": 46.3768115942029,
+      "instructions": 48.97713598074609,
+      "branches": 36.36363636363637,
+      "sourceBlob": "1a759982963f76a918b21797eb2cd8ca96757b6f"
+    }
+  }
+}

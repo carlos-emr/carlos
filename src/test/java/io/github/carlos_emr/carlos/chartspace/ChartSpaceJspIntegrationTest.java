@@ -27,7 +27,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,6 +64,11 @@ class ChartSpaceJspIntegrationTest {
             assertThat(html.select("#cs-edit-bar")).isEmpty();
             assertThat(html.select("#cs-config").attr("data-can-write")).isEqualTo("true");
             assertThat(html.select("script:not([src]), script:not([integrity^=sha384-])")).isEmpty();
+            var script = html.expectFirst("script[src*=chartspace-preventions.js]");
+            byte[] source = Files.readAllBytes(Path.of(System.getProperty("basedir", "."),
+                    "src/main/webapp/js/chartspace/chartspace-preventions.js"));
+            byte[] digest = MessageDigest.getInstance("SHA-384").digest(source);
+            assertThat(script.attr("integrity")).isEqualTo("sha384-" + Base64.getEncoder().encodeToString(digest));
             assertThat(html.select("#cs-config [data-label=oceanUnavailable]").text()).startsWith("The Ocean toolbar");
             assertThat(html.select("#cs-config [data-label=oceanAddressRefused]").text()).contains("ocean_host");
             assertThat(rendered.body()).contains("chartspace-widgets.js?v=abc", "chartspace-init.js?v=abc");

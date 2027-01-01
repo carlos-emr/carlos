@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Guards the eDoc document-report page's dynamically built mutation form.
+ * Guards the eDoc document report and its forms.
  *
  * @since 2026-09-06
  */
@@ -35,7 +35,40 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DocumentReportJspRegressionTest {
 
     @Test
-    @DisplayName("should resolve staff and the administrator delete privilege before rendering rows")
+    @DisplayName("should include the upload forms only for eDoc writers and keep the report outside the guard")
+    void shouldGuardUploadForms_whenRenderingDocumentReport() throws IOException {
+        String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
+        assertThat(source)
+                .containsSubsequence("objectName=\"_edoc,_admin,_admin.edocdelete\" rights=\"r\" reverse=\"<%=true%>\"",
+                        "if (!authed)", "objectName=\"_edoc\" rights=\"w\"", "</security:oscarSec>",
+                        "<div class=\"documentLists\">")
+                .containsOnlyOnce("objectName=\"_edoc\" rights=\"w\"")
+                .containsOnlyOnce("page=\"addDocument.jsp\"")
+                .containsIgnoringWhitespaces("""
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_edoc" rights="w">
+                            <% canWriteEdoc = true; %>
+                            <jsp:include page="addDocument.jsp">
+                                <jsp:param name="appointmentNo" value="<%=appointmentNo%>"/>
+                                <jsp:param name="addDocument" value="${param.mode}"/>
+                            </jsp:include>
+                        </security:oscarSec>
+                        """);
+    }
+
+    @Test
+    @DisplayName("should offer PDF controls only to writers and submit the containing form")
+    void shouldUseContainingForm_whenCombiningDocuments() throws IOException {
+        String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
+        assertThat(source)
+                .contains("boolean canWriteEdoc = false;", "if (canWriteEdoc && curdoc.isPDF())")
+                .containsIgnoringWhitespaces("<% if (canWriteEdoc) { %> <input class=\"tightCheckbox\"",
+                        "<% if (canWriteEdoc) { %> <input type=\"button\" value=\"<fmt:message key='dms.documentReport.btnCombinePDF'")
+                .contains("function submitForm(form, actionPath)", "return submitForm(this.form, ")
+                .doesNotContain("document.forms[");
+    }
+
+    @Test
+    @DisplayName("should resolve staff and document privileges before rendering row actions")
     void shouldReuseStaffAndDeletePrivilege_forEveryDocument() throws IOException {
         String source = Files.readString(DOCUMENT_REPORT_JSP, StandardCharsets.UTF_8);
         int loop = source.indexOf("for (int i = 0; i < categories.size(); i++)");
@@ -44,12 +77,16 @@ class DocumentReportJspRegressionTest {
                 .contains("EDocUtil.getDocumentProviderNames(categories)")
                 .contains("boolean canDeleteOthers = false;")
                 .contains("objectName=\"_admin,_admin.edocdelete\" rights=\"r\"")
-                .contains("canDeleteOthers = true;");
+                .contains("canDeleteOthers = true;")
+                .contains("objectName=\"_admin.edocdelete\" rights=\"w\"")
+                .contains("canRestoreOthers = true;");
         assertThat(source.substring(loop))
                 .contains("providerNames.getOrDefault(curdoc.getCreatorId(), \"\") %>' context=\"html\"")
                 .contains("providerNames.getOrDefault(curdoc.getResponsibleId(), \"\") %>' context=\"html\"")
                 .contains("user_no.equalsIgnoreCase(curdoc.getCreatorId())")
-                .contains("if (creator || canDeleteOthers)")
+                .contains("if (deleted && (canRestoreOthers || (canWriteEdoc && creator)))")
+                .contains("else if (!deleted && canWriteEdoc && (creator || canDeleteOthers))")
+                .contains("if (canWriteEdoc && !deleted)")
                 .doesNotContain("curdoc.getCreatorName()", "curdoc.getResponsibleName()", "<security:oscarSec");
     }
 

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "df545787af5b39fac1bef5357168d20692fb86bb",
+  "comparisonSha256": "2ae5334f86c02e3c768c02a54c3206327fb628ae4cb14af1462a89d7e62c13a4",
+  "baselineCommit": "189500d4298672f50fb7e07f8f9e4e33127066e6",
+  "baselineSourceTree": "df545787af5b39fac1bef5357168d20692fb86bb",
+  "baselineReportSha256": "4aa30c1ec074ccfe316caed72f4753a20d13cf7045e846b1876421ce95e650c5",
+  "baselineLane": "142 screening, prevention, DAO and JSP policy tests covering mixed screening eligibility on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 221,
+      "lines": 80.54298642533936,
+      "instructions": 84.077892325315,
+      "branches": 69.71830985915493,
+      "sourceBlob": "145931c63755941d26c0e0aaba05c965103086cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java": {
+      "executableLines": 213,
+      "lines": 77.46478873239437,
+      "instructions": 80.90575275397796,
+      "branches": 67.96875,
+      "sourceBlob": "d4aa48f7e9a960eae3c2a6d0c4257fd2801cc6f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "executableLines": 223,
+      "lines": 78.02690582959642,
+      "instructions": 80.67520372526194,
+      "branches": 70.99236641221374,
+      "sourceBlob": "308664dcddb85e9caa4b20123982ee5cebb45f77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 194,
+      "lines": 62.371134020618555,
+      "instructions": 61.78343949044586,
+      "branches": 54.24528301886792,
+      "sourceBlob": "9c03956200e006abda664d233fb63ff7faa7415a"
+    }
+  }
+}

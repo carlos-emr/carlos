@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ecb71cff3ebf81a4677cd5739fdd277dac61243e",
+  "comparisonSha256": "352ce600a233db2846bf6e75491e61508eb91bc0725ecbb6ec11f3597b22f7a4",
+  "baselineCommit": "313d408069b1c8f025f0df5e35d10bc55c3b914c",
+  "baselineSourceTree": "ecb71cff3ebf81a4677cd5739fdd277dac61243e",
+  "baselineReportSha256": "60d7492399ab48ae9162655f76b355b66372b9f911cc2b93038434ed61270278",
+  "baselineLane": "Focused JDK 25 and H2 run for #7475 and release verification, 3184 passed with no skips. Changed lines against currentMain. Temporary OpenSAML exclusions for the local build.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "executableLines": 168,
+      "lines": 98.21428571428571,
+      "instructions": 98.568281938326,
+      "branches": 86.42857142857143,
+      "sourceBlob": "188dbdd64173e0b755beff23fffc138ea898a24a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionReportDisplay.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e700c085a781994e228e27e3b1b21d371179a3b4"
+    }
+  }
+}

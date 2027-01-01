@@ -49,7 +49,6 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessServiceIntegrationTest",
     "BillingOnSiteVisibilityIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
-    "JdbcConnectorMariaDbIntegrationTest": "io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest",
     "BillingOnFormInpatientMariaDbIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormInpatientMariaDbIntegrationTest",
     "BillingOnInvoiceBalanceMariaDbIntegrationTest":
@@ -272,9 +271,9 @@ REQUIRED_CASES = {
         for index in (1, 2, 3)
     },
     "JdbcConnectorMariaDbIntegrationTest": {
-        "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
         "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[1]",
         "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[2]",
+        "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
         "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
         "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
         "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
@@ -591,8 +590,8 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "BillingOnFileAccessServiceIntegrationTest": 3,
                        "BillingOnOutputFilenamesIntegrationTest": 3,
                        "BillingOnSiteVisibilityIntegrationTest": 8,
-                       "BillingOnFormInpatientMariaDbIntegrationTest": 3,
                        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 3,
+                       "BillingOnFormInpatientMariaDbIntegrationTest": 3,
                        "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                        "ScheduleDateOverrideServiceIntegrationTest": 19,
                        "ConsultationListProjectionIntegrationTest": 17,
