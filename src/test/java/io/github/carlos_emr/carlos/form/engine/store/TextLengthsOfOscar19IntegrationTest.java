@@ -379,7 +379,8 @@ class TextLengthsOfOscar19IntegrationTest {
             texts.forEach(column -> posted.setProperty(column, TINYTEXT));
             try (var beans = mockStatic(SpringUtils.class)) {
                 beans.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(database.dataSource());
-                beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(OriginalFormFixture.writableTables());
+                var originalTables = OriginalFormFixture.writableTables();
+                beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originalTables);
                 if (table.equals("formBCClientChartChecklist")) {
                     checkClinicalChecklist(record.getValue(), posted, texts, beans);
                     continue;
