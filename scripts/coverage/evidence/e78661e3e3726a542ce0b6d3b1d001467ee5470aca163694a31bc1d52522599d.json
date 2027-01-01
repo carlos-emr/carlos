@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e107fadd1d793f8c9eb47999f4d5060f1ea97e6d",
+  "comparisonSha256": "a2904968ce9940a025e7305adb861449b3f591c27d37679481c9472e9eae827d",
+  "baselineCommit": "677784f7de94a75de55b87699fc2e9b7a9abdfc5",
+  "baselineSourceTree": "e107fadd1d793f8c9eb47999f4d5060f1ea97e6d",
+  "baselineReportSha256": "28b6ed72beef2a331c5eafab2b509f5cac572347468e1e016251712d930ef887",
+  "baselineLane": "113 clinic, screening, data and DAO projection tests with eligibility totals on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 212,
+      "lines": 78.77358490566037,
+      "instructions": 82.47549019607843,
+      "branches": 65.15151515151516,
+      "sourceBlob": "e77ffaf3e8e0642628303d206c5ab93fd850a0ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java": {
+      "executableLines": 212,
+      "lines": 77.35849056603773,
+      "instructions": 80.64516129032258,
+      "branches": 67.46031746031746,
+      "sourceBlob": "de95228fcabc7852849c24326a7003150c0b7acd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "executableLines": 219,
+      "lines": 75.34246575342466,
+      "instructions": 77.99274486094316,
+      "branches": 66.38655462184875,
+      "sourceBlob": "894a0f7a0d7013d9cefb21e5e2c8dbf5af98ed87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 175,
+      "lines": 58.285714285714285,
+      "instructions": 58.317214700193425,
+      "branches": 44.73684210526316,
+      "sourceBlob": "9c9585c6cea797dbdca7d590ed51f7e09bd5a4d4"
+    }
+  }
+}
