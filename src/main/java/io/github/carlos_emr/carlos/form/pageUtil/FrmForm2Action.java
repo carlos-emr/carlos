@@ -290,25 +290,17 @@ public class FrmForm2Action extends ActionSupport {
         // Store form information as properties for saving to form table
         props.setProperty("demographic_no", demographicNo);
         props.setProperty("provider_no", providerNo);
-        props.setProperty("visitCod", (String) this.getValue("visitCod"));
-        props.setProperty("dob", DemographicData.getDob(demo, "-"));
+        props.setProperty("visitCod", visitCod);
+        props.setProperty("dob", StringUtils.defaultString(DemographicData.getDob(demo, "-")));
         props.setProperty("gender", StringUtils.defaultString(demo.getSex()));
-        props.setProperty("surname", demo.getLastName());
-        props.setProperty("givenName", demo.getFirstName());
+        props.setProperty("surname", StringUtils.defaultString(demo.getLastName()));
+        props.setProperty("givenName", StringUtils.defaultString(demo.getFirstName()));
 
-        String diagnosisVT = (String) this.getValue("diagnosisVT");
-
-        String subjective = (String) this.getValue("subjective");
-        String objective = (String) this.getValue("objective");
-        String assessment = (String) this.getValue("assessment");
-        String plan = (String) this.getValue("plan");
-
-        // for VTForm
-        props.setProperty("Diagnosis", diagnosisVT);
-        props.setProperty("Subjective", subjective);
-        props.setProperty("Objective", objective);
-        props.setProperty("Assessment", assessment);
-        props.setProperty("Plan", plan);
+        props.setProperty("Diagnosis", StringUtils.defaultString((String) getValue("diagnosisVT")));
+        props.setProperty("Subjective", StringUtils.defaultString((String) getValue("subjective")));
+        props.setProperty("Objective", StringUtils.defaultString((String) getValue("objective")));
+        props.setProperty("Assessment", StringUtils.defaultString((String) getValue("assessment")));
+        props.setProperty("Plan", StringUtils.defaultString((String) getValue("plan")));
 
         List<PendingMeasurement> measurementWrites = new ArrayList<>();
         startTime = System.currentTimeMillis();

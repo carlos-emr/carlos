@@ -139,6 +139,8 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         when(formDao.lockLatestRevision(PATIENT)).thenReturn(OWN_FORM);
         when(request.getParameterMap()).thenReturn(Map.of());
         when(request.getParameter("demographicNo")).thenReturn(String.valueOf(PATIENT));
+        when(request.getParameter("pageNo")).thenReturn("1");
+        when(request.getParameter("forwardTo")).thenReturn("1");
         when(request.getParameter("provNo")).thenReturn("999998");
     }
 
@@ -195,22 +197,25 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,1", "7,1", "1,0", "1,7"})
-    void rejectsInvalidSourceOrNavigationPageBeforeWriting(String page, String next) {
-        when(request.getParameter("pageNo")).thenReturn(page);
-        when(request.getParameter("forwardTo")).thenReturn(next);
-        var action = new FrmBCAR20202Action();
-        assertThatThrownBy(action::save).isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(formDao, dataDao, textDao);
-    }
+    @CsvSource({
+            "save,formId,", "save,formId,bad", "save,formId,-1",
+            "save,demographicNo,", "save,demographicNo,''", "save,demographicNo,0",
+            "save,pageNo,", "save,pageNo,bad", "save,pageNo,0", "save,pageNo,7",
+            "save,forwardTo,", "save,forwardTo,2147483648", "save,forwardTo,0", "save,forwardTo,7",
+            "saveAndExit,formId,", "saveAndExit,demographicNo,bad",
+            "print,formId,", "print,formId,bad", "print,formId,0",
+            "print,demographicNo,", "print,demographicNo,bad", "print,demographicNo,-1"
+    })
+    void shouldReturnBadRequest_whenRequiredNumberIsInvalid(String method, String parameter, String value) throws Exception {
+        when(request.getParameter("method")).thenReturn(method);
+        when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
+        when(request.getParameter(parameter)).thenReturn(value);
 
-    @Test
-    void missingPatientAndPageOutsideTheFormCannotCreateARevision() {
-        when(request.getParameter("demographicNo")).thenReturn("");
-        when(request.getParameter("pageNo")).thenReturn("0");
-        var action = new FrmBCAR20202Action();
-        assertThatThrownBy(action::save).isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(formDao, dataDao, textDao);
+        assertThat(new FrmBCAR20202Action().execute()).isEqualTo("none");
+
+        verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        verify(response, never()).sendRedirect(anyString());
+        verifyNoInteractions(formDao, dataDao, textDao, securityInfoManager);
     }
 
     @Test

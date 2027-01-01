@@ -29,7 +29,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -120,8 +120,17 @@ public class FrmBCAR20202Action extends ActionSupport {
             justification = "The target uses a validated BC-AR page and IDs from the committed header.")
     private String savePage(boolean exit) throws Exception {
         if (!acceptsPost()) return NONE;
+        int formId = NumberUtils.toInt(request.getParameter("formId"), -1);
+        int demographicNo = NumberUtils.toInt(request.getParameter("demographicNo"), -1);
+        int page = NumberUtils.toInt(request.getParameter("pageNo"), -1);
+        int forwardTo = NumberUtils.toInt(request.getParameter("forwardTo"), -1);
+        // Zero explicitly starts a new form. A missing or malformed ID must never start one.
+        if (formId < 0 || demographicNo < 1 || page < 1 || page > 6 || forwardTo < 1 || forwardTo > 6) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         try {
-            String next = persistForm();
+            String next = persistForm(formId, demographicNo, page, forwardTo);
             if (exit) return "exit";
             response.sendRedirect(request.getContextPath() + next);
         } catch (StaleFormRevisionException stale) {
@@ -139,14 +148,7 @@ public class FrmBCAR20202Action extends ActionSupport {
     }
 
     /** Stores a new version of the form from the request and returns the application path of the next page. */
-    private String persistForm() throws Exception {
-        int formId = StringUtils.isNotEmpty(request.getParameter("formId")) ? Integer.parseInt(request.getParameter("formId")) : 0;
-        int demographicNo = StringUtils.isNotEmpty(request.getParameter("demographicNo")) ? Integer.parseInt(request.getParameter("demographicNo")) : 0;
-        int page = StringUtils.isNotEmpty(request.getParameter("pageNo")) ? Integer.parseInt(request.getParameter("pageNo")) : 1;
-        int forwardTo = StringUtils.isNotEmpty(request.getParameter("forwardTo")) ? Integer.parseInt(request.getParameter("forwardTo")) : page;
-        if (page < 1 || page > 6 || forwardTo < 1 || forwardTo > 6) {
-            throw new IllegalArgumentException("Unknown BC-AR page");
-        }
+    private String persistForm(int formId, int demographicNo, int page, int forwardTo) throws Exception {
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         Map<String, String> values = new HashMap<>();
         for (String key : request.getParameterMap().keySet()) {
@@ -163,8 +165,12 @@ public class FrmBCAR20202Action extends ActionSupport {
      */
     public String print() {
         if (!acceptsPost()) return NONE;
-        Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
-        Integer formId = Integer.parseInt(request.getParameter("formId"));
+        int demographicNo = NumberUtils.toInt(request.getParameter("demographicNo"), -1);
+        int formId = NumberUtils.toInt(request.getParameter("formId"), -1);
+        if (demographicNo < 1 || formId < 1) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         requirePatientRights(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo, "r");
         FrmBCAR2020Record.requireFormOfPatient(bcar2020Dao, formId, demographicNo);
         LegacyFormRefusal.withoutPrintedPage(request, response);
