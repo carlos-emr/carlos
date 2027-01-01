@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -127,7 +128,12 @@ public class WcbCorrectionService {
         if (number == null || (form.openedReport() != null && !form.openedReport().equals(number.toString()))) {
             throw new ReportChangedException();
         }
-        return reports.find(number.intValue());
+        Wcb report = reports.findForUpdate(number.intValue());
+        if (report == null
+                || !LegacyBillingCorrectionVersion.bcWcbCorrection(claim, number.intValue(), report).equals(form.correctionVersion())) {
+            throw new ReportChangedException();
+        }
+        return report;
     }
 
     /**

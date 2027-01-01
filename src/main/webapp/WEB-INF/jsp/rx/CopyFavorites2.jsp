@@ -81,6 +81,7 @@
     </head>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
         <form action="${pageContext.request.contextPath}/rx/copyFavorite" method="post">
+        <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
 
             <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: collapse" width="100%">

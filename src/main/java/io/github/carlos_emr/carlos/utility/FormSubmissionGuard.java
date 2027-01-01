@@ -178,7 +178,12 @@ public final class FormSubmissionGuard {
          */
         INR_BATCH,
         /** {@code admin/SaveHrmCategory} from the page with the categories of hospital reports. */
-        HRM_CATEGORY_ADD
+        HRM_CATEGORY_ADD,
+        /**
+         * {@code billing/CA/BC/formwcb}, {@code formwcbSaveAndClose} and {@code formwcbSaveAndBill}
+         * from a new WorkSafeBC report form, bound to the patient.
+         */
+        WCB_REPORT_ADD
     }
 
     private enum State { ISSUED, SAVING, SAVED, REPLACED }

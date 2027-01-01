@@ -134,6 +134,19 @@ class EFormLibraryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepStoredFileName_whenUpdateSendsNoFileName() {
+        int id = library.add(template(name, "one")).getId();
+
+        assertThat(library.update(id, new Template(name, "FAKE subject", null, "two", true, true, "doctor"))).isPresent();
+        assertThat(forms.find(id).getFileName()).isEqualTo("form.html");
+        assertThat(forms.find(id).getFormHtml()).isEqualTo("two");
+
+        assertThat(library.update(id, new Template(name, "FAKE subject", "", "three", true, true, "doctor"))).isPresent();
+        assertThat(forms.find(id).getFileName()).isEqualTo("form.html");
+        assertThat(forms.find(id).getFormHtml()).isEqualTo("three");
+    }
+
+    @Test
     void shouldDeleteRestoreAndMark_oneFormOnly() {
         int id = library.add(template(name, "one")).getId();
         int other = library.add(template(name + " 2", "two")).getId();

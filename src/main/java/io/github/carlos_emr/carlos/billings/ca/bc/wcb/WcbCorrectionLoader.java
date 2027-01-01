@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MspErrorCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVisit;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 
 /**
@@ -75,8 +76,11 @@ public class WcbCorrectionLoader {
         if (rows.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new WcbCorrectionViewModel(new TeleplanCorrectionFormWCB(rows), ((Number) rows.getFirst()[REPORT]).intValue(),
-                physicians(), places.findBillingVisits("BC").stream().map(BillingVisit::new).toList(), refusals(claim)));
+        TeleplanCorrectionFormWCB shown = new TeleplanCorrectionFormWCB(rows);
+        int reportId = ((Number) rows.getFirst()[REPORT]).intValue();
+        return Optional.of(new WcbCorrectionViewModel(shown, reportId, physicians(),
+                places.findBillingVisits("BC").stream().map(BillingVisit::new).toList(), refusals(claim),
+                LegacyBillingCorrectionVersion.bcWcbCorrection(shown, reportId)));
     }
 
     private List<WcbCorrectionViewModel.Physician> physicians() {

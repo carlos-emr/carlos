@@ -31,6 +31,8 @@ package io.github.carlos_emr.carlos.eform.web;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -88,6 +90,8 @@ public class EFormLibraryController {
         }
         if (!messages.hasErrors()) {
             model.addAttribute("status", "success");
+        } else {
+            model.addAttribute("uploadForm", form);
         }
         return UPLOAD;
     }
@@ -110,9 +114,25 @@ public class EFormLibraryController {
     }
 
     @ExceptionHandler
-    public String refused(UploadRefusedException refused, PageMessages messages) {
+    public String refused(UploadRefusedException refused, PageMessages messages, HttpServletRequest request, Model model) {
         messages.addErrors(refused);
+        if (request != null) {
+            String formName = request.getParameter("formName");
+            String formSubject = request.getParameter("formSubject");
+            String showLatestFormOnly = request.getParameter("showLatestFormOnly");
+            String patientIndependent = request.getParameter("patientIndependent");
+            String roleType = request.getParameter("roleType");
+            if (formName != null || formSubject != null || showLatestFormOnly != null
+                    || patientIndependent != null || roleType != null) {
+                model.addAttribute("uploadForm", new EFormUploadForm(formName, formSubject,
+                        isChecked(showLatestFormOnly), isChecked(patientIndependent), roleType));
+            }
+        }
         return UPLOAD;
+    }
+
+    private static boolean isChecked(String value) {
+        return "true".equalsIgnoreCase(value) || "on".equalsIgnoreCase(value);
     }
 
     @PostMapping("/eform/delEForm")

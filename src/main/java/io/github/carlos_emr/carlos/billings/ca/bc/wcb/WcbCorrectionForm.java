@@ -46,16 +46,18 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
  * What the page that corrects a claim to WorkSafeBC sends. No text is longer than its column, which the database would cut
  * off without a word. The columns of the texts are the lines of the claim, so a line break in them becomes a blank.
  *
- * @param claimNumber    the {@code billingmaster} row
- * @param invoiceNumber  the {@code billing} row it belongs to
- * @param openedReport   the report that the page showed
- * @param adjustmentType {@code 1} for a debit
- * @param feeItem        {@code null} if the page did not send it: it sends the code of the claim, which is one of the two
+ * @param claimNumber       the {@code billingmaster} row
+ * @param invoiceNumber     the {@code billing} row it belongs to
+ * @param openedReport      the report that the page showed
+ * @param correctionVersion snapshot of the claim and report that the page showed
+ * @param adjustmentType    {@code 1} for a debit
+ * @param feeItem           {@code null} if the page did not send it: it sends the code of the claim, which is one of the two
  */
 public record WcbCorrectionForm(
         @NotNull(message = CHECK) @Pattern(regexp = "\\d{1,9}", message = CHECK) @BindParam("id") String claimNumber,
         @NotNull(message = CHECK) @Pattern(regexp = "\\d{1,9}", message = CHECK) @BindParam("billingNo") String invoiceNumber,
         @BindParam("correctionFormId") String openedReport,
+        String correctionVersion,
         @Size(max = 1, message = CHECK) String status,
         @BindParam("adjAmount") String adjustmentAmount,
         @BindParam("adjType") String adjustmentType,

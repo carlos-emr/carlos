@@ -37,6 +37,7 @@ import jakarta.validation.constraints.Pattern;
 import org.springframework.web.bind.annotation.BindParam;
 
 import io.github.carlos_emr.Misc;
+import io.github.carlos_emr.carlos.app.mvc.form.WholeNumber;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -60,7 +61,7 @@ public record WcbReportForm(@NotNull @BindParam("demographic_no") Integer demogr
                             @BindParam("w_empname") String employerName, @BindParam("w_emparea") String employerArea,
                             @BindParam("w_empphone") String employerPhone, @BindParam("w_wcbno") String claimNumber,
                             @BindParam("w_opaddress") String operationAddress, @BindParam("w_opcity") String operationCity,
-                            @BindParam("w_rphysician") String regularPhysician, @BindParam("w_duration") Integer duration,
+                            @BindParam("w_rphysician") String regularPhysician, @WholeNumber @BindParam("w_duration") String duration,
                             @BindParam("w_ftreatment") String firstTreatment, @BindParam("w_problem") String problem,
                             @BindParam("w_servicedate") String serviceDate, @BindParam("w_diagnosis") String diagnosis,
                             @BindParam("w_icd9") String diagnosisCode, @BindParam("w_bp") String bodyPart,
@@ -77,7 +78,7 @@ public record WcbReportForm(@NotNull @BindParam("demographic_no") Integer demogr
     public WcbReportForm {
         reportType = Objects.requireNonNullElse(reportType, "F");
         regularPhysician = Objects.requireNonNullElse(regularPhysician, "Y");
-        duration = Objects.requireNonNullElse(duration, 1);
+        duration = Objects.requireNonNullElse(duration, "1");
         firstTreatment = Misc.stripLineBreaks(firstTreatment);
         problem = Misc.stripLineBreaks(problem);
         diagnosis = Misc.stripLineBreaks(diagnosis);
@@ -115,7 +116,7 @@ public record WcbReportForm(@NotNull @BindParam("demographic_no") Integer demogr
         report.setW_opaddress(operationAddress);
         report.setW_opcity(operationCity);
         report.setW_rphysician(regularPhysician);
-        report.setW_duration(duration);
+        report.setW_duration(Integer.parseInt(duration));
         report.setW_ftreatment(firstTreatment);
         report.setW_problem(problem);
         report.setW_servicedate(day(serviceDate));

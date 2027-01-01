@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -114,6 +115,7 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
     @Mock private TeleplanC12Dao refusals;
 
     private Billingmaster lockedClaim;
+    private Wcb lockedReport;
     private Demographic chart;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -134,7 +136,8 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         lockedClaim.setBillingstatus("O");
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(lockedClaim);
         when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(43);
-        when(mockWcbDao.find(43)).thenReturn(new Wcb());
+        lockedReport = new Wcb();
+        when(mockWcbDao.findForUpdate(43)).thenReturn(lockedReport);
         chart = new Demographic(42, "Fixture", "Worker");
         chart.setYearOfBirth("1990");
         chart.setMonthOfBirth("01");
@@ -184,6 +187,7 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         field("w_workdate", "2026-01-03");
         field("w_estimatedate", "2026-01-10");
         field("w_doi", "2026-01-03");
+        field("correctionVersion", LegacyBillingCorrectionVersion.bcWcbCorrection(lockedClaim, 43, lockedReport));
     }
 
     private void field(String name, String value) {
@@ -339,7 +343,8 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         form.setAddress("1 Example St");
         form.setCity("Vancouver");
         form.setPostal("V0V0V0");
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
         chart.setFirstName(blank);
         chart.setLastName(blank);
         chart.setAddress(blank);
@@ -363,9 +368,11 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         Wcb form = new Wcb();
         form.setFeeItem("19950");
         form.setExtraFeeItem("19937");
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
         lockedClaim.setBillingCode("19950");
         lockedClaim.setBillAmount("12.34");
+        field("correctionVersion", LegacyBillingCorrectionVersion.bcWcbCorrection(lockedClaim, 43, lockedReport));
         field("w_feeitem", "19951");
         field("w_icd9", "724");
         field("status", "O");
@@ -397,8 +404,10 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         Wcb form = new Wcb();
         form.setFeeItem("19950");
         form.setExtraFeeItem(extra);
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
         lockedClaim.setBillingCode(selected);
+        field("correctionVersion", LegacyBillingCorrectionVersion.bcWcbCorrection(lockedClaim, 43, lockedReport));
         field("w_feeitem", replacement);
         field("w_extrafeeitem", newExtra);
 
@@ -419,9 +428,11 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         form.setFeeItem("19950");
         form.setExtraFeeItem("19937");
         form.setBillAmount("12.34");
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
         lockedClaim.setBillingCode("19937");
         lockedClaim.setBillAmount("7.25");
+        field("correctionVersion", LegacyBillingCorrectionVersion.bcWcbCorrection(lockedClaim, 43, lockedReport));
         field("w_feeitem", "19950");
         field("w_extrafeeitem", "19937");
 
@@ -461,7 +472,8 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         lockedClaim.setBillingCode("19950");
         form.setServiceDate(java.sql.Date.valueOf("2026-01-03"));
         form.setIcd9("780");
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
         lockedClaim.setServiceDate("20260103");
         lockedClaim.setDxCode1("780");
         correction(SETTLE);
@@ -589,7 +601,8 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldStoreASpaceForEachLineBreak_whenANoteFillsItsLimit() throws Exception {
         var form = new Wcb();
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
         correction(SAVE);
         // 160, 120 and 240 characters as they are sent. The CR LF of a browser would make one more.
         field("w_problem", "P".repeat(80) + "\r\n" + "Q".repeat(79));
@@ -792,11 +805,13 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         claim.setBp("020");
         claim.setNoi("012");
         claim.setExtraFeeItem("12345");
-        when(mockWcbDao.find(43)).thenReturn(claim);
+        lockedReport = claim;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(claim);
+        field("correctionVersion", LegacyBillingCorrectionVersion.bcWcbCorrection(lockedClaim, 43, claim));
 
         send();
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
-        verify(mockWcbDao).find(43);
+        verify(mockWcbDao).findForUpdate(43);
         verify(mockWcbDao).merge(claim);
         verifyNoMoreInteractions(mockWcbDao);
         return claim;
@@ -852,7 +867,9 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         claim.setCity("Vancouver");
         claim.setAddress("2 FAKE Way");
         claim.setPostal("V1V1V1");
-        when(mockWcbDao.find(43)).thenReturn(claim);
+        lockedReport = claim;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(claim);
+        field("correctionVersion", LegacyBillingCorrectionVersion.bcWcbCorrection(lockedClaim, 43, claim));
 
         send();
 
@@ -983,7 +1000,8 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
 
         Wcb form = new Wcb();
         form.setProviderNo("101");
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
 
         correction(SAVE);
         field("serviceLocation", null);
@@ -1061,7 +1079,8 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
     void shouldClearDuration_whenRegularPhysicianIsNotYes() throws Exception {
         Wcb form = new Wcb();
         form.setDuration(5);
-        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedReport = form;
+        when(mockWcbDao.findForUpdate(43)).thenReturn(form);
 
         correction(SAVE);
         field("w_rphysician", "N");
@@ -1071,5 +1090,62 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         assertThat(form.getDuration()).isZero();
         assertThat(ReflectionTestUtils.getField(form, "duration")).isNull();
         verify(mockWcbDao).merge(form);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            SAVE + ", null",
+            SAVE + ", ''",
+            SETTLE + ", null",
+            SETTLE + ", ''"
+    })
+    void shouldReturnConflict_whenCorrectionVersionIsMissing(String address, String version) throws Exception {
+        correction(address);
+        field("correctionVersion", version);
+
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("oscar.billing.CA.BC.billingBC.wcb.correction.changed");
+        verify(mockWcbDao, never()).merge(any(Wcb.class));
+        verify(transactions).rollback(transaction);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            SAVE + ", diagnosis",
+            SAVE + ", status",
+            SAVE + ", billingUnit",
+            SAVE + ", feeItem",
+            SETTLE + ", diagnosis",
+            SETTLE + ", status",
+            SETTLE + ", billingUnit",
+            SETTLE + ", feeItem"
+    })
+    void shouldReturnConflict_whenCorrectionVersionIsStale(String address, String changedField) throws Exception {
+        lockedReport.setDiagnosis("FAKE initial diagnosis");
+        lockedReport.setFeeItem("19950");
+        lockedClaim.setBillingstatus("O");
+        lockedClaim.setBillingUnit("1");
+        correction(address);
+
+        switch (changedField) {
+            case "diagnosis" -> lockedReport.setDiagnosis("FAKE concurrent diagnosis");
+            case "status" -> lockedClaim.setBillingstatus("B");
+            case "billingUnit" -> lockedClaim.setBillingUnit("2");
+            case "feeItem" -> lockedReport.setFeeItem("19951");
+            default -> throw new IllegalArgumentException(changedField);
+        }
+
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("oscar.billing.CA.BC.billingBC.wcb.correction.changed");
+        verify(mockWcbDao, never()).merge(any(Wcb.class));
+        verify(transactions).rollback(transaction);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
     }
 }

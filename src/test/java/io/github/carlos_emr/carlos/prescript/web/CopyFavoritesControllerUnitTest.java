@@ -164,6 +164,29 @@ class CopyFavoritesControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({
+            "rx, 999997, &ddl_provider=999997",
+            "carlosrx, 999997, &ddl_provider=999997",
+            "rx, '   ', ''",
+            "carlosrx, '   ', ''"
+    })
+    @DisplayName("should preserve a chosen provider and omit a blank one after saving sharing preference")
+    void shouldPreserveChosenProvider_whenSavingSharingPreference(String directory, String source,
+            String expectedProviderQuery) throws Exception {
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("userProviderNo", "999998");
+        request.setParameter("rb_share", "1");
+        request.setParameter("ddl_provider", source);
+
+        send("/" + directory + "/saveFavoriteSharing");
+
+        verify(privilegeDao).setFavoritesPrivilege("999998", true, false);
+        verifyNoInteractions(favoritesDao);
+        assertThat(response.getRedirectedUrl()).isEqualTo(
+                "/carlos/" + directory + "/copyFavorite?demographicNo=1001" + expectedProviderQuery);
+    }
+
+    @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"2", "true"})
     @DisplayName("should refuse a sharing choice that the page does not offer")

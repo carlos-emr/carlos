@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.eform.service;
 import java.util.Date;
 import java.util.Optional;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,7 +66,9 @@ public class EFormLibraryService {
         private void putInto(EForm form) {
             form.setFormName(name);
             form.setSubject(subject);
-            form.setFileName(fileName);
+            if (StringUtils.isNotEmpty(fileName) || form.getId() == null) {
+                form.setFileName(fileName);
+            }
             form.setFormHtml(html);
             form.setShowLatestFormOnly(showLatestFormOnly);
             form.setPatientIndependent(patientIndependent);

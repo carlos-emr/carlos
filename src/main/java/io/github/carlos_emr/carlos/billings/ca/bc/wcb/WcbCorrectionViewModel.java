@@ -37,14 +37,15 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVi
 /**
  * What the page that corrects a claim to WorkSafeBC shows.
  *
- * @param claim      the claim, its patient and its report
- * @param report     number of the report
- * @param physicians who can bill
- * @param places     where a service can take place
- * @param refusals   why WorkSafeBC refused the claim
+ * @param claim             the claim, its patient and its report
+ * @param report            number of the report
+ * @param physicians        who can bill
+ * @param places            where a service can take place
+ * @param refusals          why WorkSafeBC refused the claim
+ * @param correctionVersion snapshot of the claim and report shown on the page
  */
 public record WcbCorrectionViewModel(TeleplanCorrectionFormWCB claim, int report, List<Physician> physicians,
-                                     List<BillingVisit> places, List<String> refusals) {
+                                     List<BillingVisit> places, List<String> refusals, String correctionVersion) {
 
     /** A physician who can bill. */
     public record Physician(String number, String lastName, String firstName) {

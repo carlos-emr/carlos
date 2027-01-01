@@ -6,43 +6,49 @@ SPDX-License-Identifier: CC-BY-4.0
 
 31 December 2026. Three reviewers read what was joined after `e8ea1d6a0a9`, each a part that somebody else had written. They read code and compared each old operation with its new handler; they built and ran nothing. **All three approved. No critical and no important finding.** What follows is small and not repaired yet, unless it says so.
 
-## To repair (small)
+## To repair (next batch — from completed second-time reviews)
 
-| Where | What |
-|---|---|
-| `WEB-INF/jsp/rx/CopyFavorites2.jsp:118`, `carlosrx/CopyFavorites2.jsp:126` | "Save sharing preference" is the first submit button now, so Enter in the form stores the choice. Before, Enter only loaded the list again. See [enter-key.md](enter-key.md) |
-| `prescript/web/CopyFavoritesController.java:118,126` | After "Save sharing preference" the list of the chosen prescriber is gone. Before, it stayed |
-| `messenger/pageUtil/MessageListController.java` | `unchanged` stays in the address, so opening the list again repeats the message about messages that were not changed |
-| `billings/ca/bc/wcb/WcbReportForm.java` | An empty `w_duration=` is stored as 1; it was refused with 400. The page cannot send it. Refuse it, with a test |
-| `eform/service/EFormLibraryService.java` (`Template.putInto`) | The page of the eForm editor has no field `formFileName`, so each save there empties `eform.file_name`: the file icon goes from the library and the export takes another name. The release does the same. Keep the stored name when none is sent; the unit test posts a field that no page sends |
-| `WEB-INF/jsp/eform/partials/upload.jsp` | After a refused upload all fields are empty. Worth filling them from the form object |
-| `eform/web/EFormGroupController.java` (`removeForm`) | `fid=0` is accepted and removes the marker of an empty group. No page sends it |
-| `docs/ui-tests/playwright-coverage-plan-2026.08.md:504` | Names `ScatterPlotChartServlet` as something to test |
-| `schedule/workspace` | Two lines had converted these five classes. The version with forms and a validator stayed (`1ad459a1737`); nothing of the other one is missing by its tests, but nobody compared the two line by line |
-| WAF rules 1050 and 1119 | The comment at 1050 names `_eform` write, the code asks `_admin.eform` or `_admin` write. 1119 has no sender any more |
-| `RxEncounterNoteServiceIntegrationTest` | Proves the way back only for a new note, with a mocked draft store. A case for a new version of a stored note is missing |
+All 5 second-time reviews and the supplemental audits listed below are complete (0 Critical findings, 19 Important findings, plus WCB-box, document-JSP, and dropped-test gaps):
 
-## Older defects that the reviews met (the release has them too)
+- **Chart Note Entry** (`6ac0ecd8b80`): 0 Critical, 3 Important (`CaseManagementIssueDAOImpl.saveAndUpdateCaseIssues` deleted-row merge fallthrough, `CaseManagementManagerImpl` lock-order inversion risk across `removeUnusedIssue` and `saveAndUpdateCaseIssues`, `CaseManagementEntryController.ajaxsave` missing `!containsIssue` guard), plus 9 Minor items.
+- **Patient eForms** (`e642373fc33`): 0 Critical, 4 Important (`ApprovedEFormPdfController#addToDocuments` lockout/role check before token consume, `EFormPreviewController` temp PDF cleanup and `requireRole`, `EFormAttachmentController`/`EFormAttachmentService` `_eform:w` and lockout/order mismatch, `EFormOpenerLinks` session mutex), plus regression `FieldNoteService` NPE on blank `selected_eform=` and 5 pre-existing Minor items.
+- **Previews & Uploads** (`eb8a7243cf8` + 22-endpoint header parity table vs `34d7cf4b22`): 0 Critical, 6 Important (`AttachmentPreviewController` and `EFormPreviewController` ownership-check order, `EFormPreviewController` GET `renderApproval` consumption, `RxPrescriptionQrController` explicit `Cache-Control: no-store`, `DocumentUploadPreferencesService`/`UserPropertyDAOImpl` cache/lock race, `DocumentUploadService` silent non-numeric `queue`, `DocumentUploadService` MIME/`%PDF-` magic-byte/`source` bounds), plus 8 Minor items.
+- **Reports, Hub & Billing** (`b61468f6f89`, `f6fecb5384f`, `8709e45a8cc`, schedule/fax): 0 Critical, 6 Important (`FaxSourceService`/`FaxPreparationService` eForm read/lockout re-check, `SelectedBillsForm` lexicographic sort deadlock risk, `AgeSexReportService.rebuild()` missing concurrency serialization, `AdjustBillService` missing `flush()` before native archive SQL, `DocumentFaxValidator` vs `FaxSourceService` `DOCUMENT_DIR` resolution drift, `PreventionReportController`/`PreventionPrintController` logging `demographicNo`), plus 11 Minor items.
+- **WCB Boxes, WAF, Dropped Tests & Document JSPs**: `billType_frag.jsp` `toggleWCB` `ReferenceError`, missing date validation on `w_doi`/`w_workdate`/`w_estimatedate`, `w_icd9` clearing asymmetry, 10 `<select>`s dropping unlisted legacy values, `serviceLocation` divergence, negative `adjAmount` `Math.abs`, malformed `</tr>` and missing `<label for>` in `billingTeleplanCorrectionWCB.jsp`; `scripts/waf/check-clinical-policy.py` has 0 dead routes (needs method/sender drift checks); 4 dropped test assertion gaps (`StoredFileDownloadUnitTest`, `AddEFormController` fax redirect, `EFormUploadFilenameValidation`, BC Adjust Bill province guard); `oscarMDS/Search.jsp:132` broken `<label>` and `:118` stray `<td>`, `admin/addQueue.jsp:86-88` Enter trap, `incomingDocs.jsp:990` JS escaping, `showDocument.jsp`/`labDisplay.jsp` missing `response.ok` before `.json()`.
 
-- Two people correct the same WorkSafeBC claim: the second save overwrites the first without a word. Adjust Bill has `correctionVersion` for this.
-- A double click on Save, Save and Close or Save and Bill of a WorkSafeBC report stores two reports. `FormSubmissionGuard` is the answer.
-- "Go Back" of a saved WorkSafeBC bill opens the report without a patient, which is a 400 (`billingCreated.jsp:601`).
-- Filing an incoming document writes document, routing, link and note without a common transaction (`unfinished-writes.txt`).
-- Two requests at the same moment can both store a new note from the same draft of the encounter (`RxEncounterNoteService.append`).
+## Older defects still open
+
+- Filing an incoming document writes document, routing, link and note without a common transaction (`unfinished-writes.txt`, tracked with `AddEditDocument` in §3.5).
 
 ## Settled
 
 - `RxRePrescribeControllerUnitTest`, case 5: the changed fixture hides no change of behaviour. The old test did not look at the directions in this case.
 - The two removed addresses (`/servlet/OscarDownload`, the scatter chart): no caller in CARLOS, its sister repositories or 554 eForm archives.
 - The commit text of `b40c94121f0` says that the old controller wrote four records without a transaction. It had one.
-
 - `/billing/CA/BC/ViewGenTA` in `frozen.tsv` has no route any more: it was only the inner step after the upload of a remittance, which `POST /billing/CA/BC/TeleplanReportUpload` does now (`Dnew-bc-commn-47`). The three names `form/formmh…print` of WAF rule 1099 are answered through the closed list in `FormViewRoutes`.
+- `WEB-INF/jsp/rx/CopyFavorites2.jsp` and `carlosrx/CopyFavorites2.jsp`: bare hidden `<button type="submit" hidden aria-hidden="true" tabindex="-1"></button>` added as first element of `<form>` so Enter safely triggers the reload action instead of `saveFavoriteSharing` without adding inline handlers (verified in headless Chrome).
+- `prescript/web/CopyFavoritesController.java`: non-blank `ddl_provider` is preserved after `saveFavoriteSharing`.
+- `messenger/pageUtil/MessageListController.java`: one-shot `HttpSession` attribute (synchronized on `WebUtils.getSessionMutex(session)`) replaces the `unchanged` query parameter and clears when zero.
+- `billings/ca/bc/wcb/WcbReportForm.java`: `@WholeNumber` on `String duration` defaults `null` to `"1"` and rejects empty, blank, non-numeric, or overflowing `w_duration=` with HTTP 400.
+- `eform/service/EFormLibraryService.java` and `EFormEditorController.java`: stored `eform.file_name` is preserved when the editor sends no/empty `formFileName` (release issue [#8006](https://github.com/carlos-emr/carlos/issues/8006)).
+- `WEB-INF/jsp/eform/partials/upload.jsp` and `EFormLibraryController.java`: refused/error uploads expose `uploadForm` and repopulate fields with OWASP encoding (`EFormUploadJspIntegrationTest`).
+- `eform/web/EFormGroupController.java`: `/eforms/removeFromGroup` rejects `fid <= 0` with HTTP 400.
+- `docs/ui-tests/playwright-coverage-plan-2026.08.md:504`: obsolete `ScatterPlotChartServlet` reference removed.
+- `schedule/workspace` (`746a14da4` vs `1ad459a1737`): line-by-line comparison confirmed zero behaviour lost.
+- WAF rules 1050, 1119, and 1099 (`debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`): rule 1050 comment corrected to `_admin.eform` or `_admin` WRITE; dead rule 1119 removed together with `documentManager/ViewIncomingDocs|` from rule 1099.
+- `RxEncounterNoteServiceIntegrationTest`: expanded with real H2 `casemgmt_tmpsave` and revision rollback integration cases.
+- WorkSafeBC claim correction optimistic concurrency (`LegacyBillingCorrectionVersion.bcWcbCorrection`, `WcbDao.findForUpdate`, `WcbCorrectionService.openedReport`, `WcbCorrectionConcurrencyIntegrationTest`): 44-field SHA-256 `correctionVersion` checked under pessimistic write locks; stale or missing version returns HTTP 409 (release issue [#8007](https://github.com/carlos-emr/carlos/issues/8007)).
+- WorkSafeBC report duplicate submission guard (`FormSubmissionGuard.Scope.WCB_REPORT_ADD`, `WcbReportController`, `WcbReportService.add`, `BillingmasterDAO.saveInTransaction(WCB)` `Propagation.MANDATORY`, `formwcb.jsp`): replays saved outcome on double-click/retry across Save, Save and Close, and Save and Bill in the same transaction as `claim.storageStarted()` (release issue [#8008](https://github.com/carlos-emr/carlos/issues/8008)).
+- `WEB-INF/jsp/billing/CA/BC/billingCreated.jsp`: `GOBACKWCB` Go Back link now encodes `demographic_no` and `formId` (default `"0"`).
+- Concurrent Rx-to-encounter new-note append (`RxEncounterNoteService.append`): throws `StaleNoteRevisionException` (HTTP 409) when `removeCaptured(draftId) == 0 && source == null`, while preserving newer autosave replacement on serialized revision saves (release issue [#8009](https://github.com/carlos-emr/carlos/issues/8009)).
 
-## Nobody has read these a second time
+## Second-time reviews status
 
-1. **Saving a chart note** (`6ac0ecd8b80`, 184 files): the largest and most delicate change of all. The places to look at are named in [chart.md](chart.md). Do this first.
-2. **The eForms of a patient** (joined by `e642373fc33`, 110 files): saving, showing, attaching. Conflicts with the fax and e-mail addresses were settled by hand in `AddEFormController` (`prepareFax`, `prepareEmail`).
-3. **Previews, attachments and the routing of an upload** (`eb8a7243cf8`).
-4. **Joined last, without any reader:** reports, registry windows, prevention pages and the schedule workspace (`b61468f6f89`), the Inbox Hub (`f6fecb5384f`), Adjust Bill and Bill Status (`8709e45a8cc`).
-5. The last commits of the schedule and the fax page of a document, from before `e8ea1d6a0a9`.
-6. In the three parts that were reviewed: most unit tests (whether a removed test has a successor), the changed browser checks, `scripts/waf/check-clinical-policy.py`, the boxes of `billingTeleplanCorrectionWCB.jsp` between lines 102 and 520 one by one, response headers of pictures and PDFs compared with the old servlets, the document JSPs line by line.
+Completed on 1 January 2027 (read-only audits, 0 Critical findings):
+
+1. Saving a chart note (`6ac0ecd8b80`): complete — 3 Important, 9 Minor queued.
+2. Patient eForms (`e642373fc33`): complete — 4 Important, 1 regression + 5 Minor queued.
+3. Previews, attachments and upload routing (`eb8a7243cf8`): complete — 6 Important, 8 Minor queued; 22-endpoint header parity table recorded.
+4. Reports, registry windows, prevention, schedule workspace, Inbox Hub, Adjust Bill and Bill Status (`b61468f6f89`, `f6fecb5384f`, `8709e45a8cc`, schedule/fax): complete — 6 Important, 11 Minor queued.
+5. WCB boxes (`billingTeleplanCorrectionWCB.jsp:102-520`), `scripts/waf/check-clinical-policy.py`, deleted tests since `e8ea1d6a0a9`, and document JSPs: complete — findings queued above.
+6. Changed browser checks against live Struts vs Spring servers: still pending (§3.8 / §3.9).

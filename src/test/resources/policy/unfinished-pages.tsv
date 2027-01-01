@@ -763,9 +763,9 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 32	0	1	4	0	0	5	1	WEB-INF/jsp/oscarMDS/ForwardingRules.jsp
 0	2	2	10	11	0	23	1	WEB-INF/jsp/oscarMDS/Index.jsp
 15	0	1	0	1	0	1	1	WEB-INF/jsp/oscarMDS/OpenEChart.jsp
-0	0	1	4	0	0	0	0	WEB-INF/jsp/oscarMDS/Page.jsp
+0	0	0	4	0	0	0	0	WEB-INF/jsp/oscarMDS/Page.jsp
 17	1	1	4	0	0	3	1	WEB-INF/jsp/oscarMDS/PatientSearch.jsp
-13	0	1	4	0	0	6	1	WEB-INF/jsp/oscarMDS/Search.jsp
+10	0	1	4	0	0	6	1	WEB-INF/jsp/oscarMDS/Search.jsp
 205	2	1	17	2	0	6	1	WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
 13	0	1	2	0	0	6	1	WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
 0	0	1	0	0	0	7	1	WEB-INF/jsp/oscarMDS/Split.jsp

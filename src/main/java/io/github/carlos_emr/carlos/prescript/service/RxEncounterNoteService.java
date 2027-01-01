@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.LocalDate;
@@ -73,11 +74,12 @@ public class RxEncounterNoteService {
 
     /**
      * Stores the note and removes the draft that it now contains, both or none. A newer draft, written while this one is
-     * stored, stays.
+     * stored, stays: a revision save is already guarded by {@code saveNoteRevisionSimple}, while a new note must capture
+     * the draft and fails if another request already captured or replaced it.
      *
      * @return the stored note
      * @throws RuntimeException one that {@code StaleNoteRevisionException.isConflict} recognises if somebody else has
-     *         saved the note meanwhile
+     *         saved the note meanwhile, or captured or replaced the draft of a new note
      */
     @Transactional
     public CaseManagementNote append(RxEncounterNoteResolver.Target target, Text text, LoggedInInfo user) {
@@ -90,7 +92,13 @@ public class RxEncounterNoteService {
             saved = saveNew(text, target.draft() == null ? dated(text.body()) : before + "\n" + text.body(), user);
         }
         if (target.draft() != null) {
-            drafts.removeCaptured(target.draftId());
+            int removed = drafts.removeCaptured(target.draftId());
+            // A revision save is already guarded by saveNoteRevisionSimple, and a newer autosave
+            // may replace the draft while the revision is stored. A new note has no stored note
+            // to guard against two concurrent captures of the same draft.
+            if (removed == 0 && source == null) {
+                throw new StaleNoteRevisionException();
+            }
         }
         return saved;
     }

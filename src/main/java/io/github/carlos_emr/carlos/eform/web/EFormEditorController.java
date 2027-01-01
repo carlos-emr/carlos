@@ -99,7 +99,8 @@ public class EFormEditorController {
         shown.put("fid", stored.map(EForm::getId).or(() -> Optional.ofNullable(form.fid())).map(String::valueOf).orElse(""));
         shown.put("formName", form.formName());
         shown.put("formSubject", form.formSubject());
-        shown.put("formFileName", form.formFileName());
+        shown.put("formFileName", StringUtils.isNotEmpty(form.formFileName()) ? form.formFileName()
+                : stored.map(EForm::getFileName).orElse(form.formFileName()));
         shown.put("formHtml", form.formHtml());
         shown.put("showLatestFormOnly", form.showLatestFormOnly());
         shown.put("patientIndependent", form.patientIndependent());

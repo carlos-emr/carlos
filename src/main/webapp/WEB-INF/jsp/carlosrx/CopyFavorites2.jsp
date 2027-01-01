@@ -89,6 +89,7 @@
 </head>
     <body>
         <form action="${pageContext.request.contextPath}/carlosrx/copyFavorite" method="post">
+        <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
 
             <table role="presentation" style="border-collapse: collapse" class="rx-layout">

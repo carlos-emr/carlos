@@ -420,6 +420,9 @@
         <input type="hidden" name="providerNo"
                value="<%= SafeEncode.forHtmlAttribute(form.getProviderNo()) %>"/>
         <input type="hidden" name="wcbFormId" id="wcbFormId" value="<%= SafeEncode.forHtmlAttribute(bound.getWcbFormId()) %>"/>
+        <c:if test="${not empty formSubmissionToken}">
+            <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(formSubmissionToken)}"/>
+        </c:if>
 
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr bgcolor="#000000">

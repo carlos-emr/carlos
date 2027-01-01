@@ -11,7 +11,7 @@ Commits: pushed 9b8a4759cb..e2acf909cbe; from 858c09c435c: chart 504978c2411, rx
 BC 7f75c4971d3, demographics/reports 39ba62768b8, integration 8d30cf08a3b.
 Paths are below `src/main/webapp/WEB-INF/jsp/`. Line numbers are those of the new page (head of its line).
 
-**Status: open** at the commits named above; later repairs were not looked at. Start with section A.
+**Status (1 January 2027):** All 9 Section A pages already carry Enter-key guards on HEAD (`onkeydown` blocking non-button `INPUT` Enter, or `onsubmit="return false;"` on `ticklerMain.jsp`). `rx/CopyFavorites2.jsp` and `carlosrx/CopyFavorites2.jsp` use a bare hidden submit button (`<button type="submit" hidden aria-hidden="true" tabindex="-1"></button>`) verified in headless Chrome so Enter triggers the default reload action instead of `saveFavoriteSharing`. Section B and full cross-browser checks remain open (note: avoid adding inline `onclick` handlers that trip `PageSourcePolicyUnitTest`).
 
 ## Two corrections to the brief
 

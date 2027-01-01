@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
@@ -60,6 +62,7 @@ public class MessageListController {
     private static final String PATIENT_PAGE = "messenger/DisplayDemographicMessages";
     /** The box of the mailbox page that shows the messages of one patient. */
     private static final String PATIENT_BOX = "3";
+    private static final String UNCHANGED_SESSION_KEY = MessageListController.class.getName() + ".unchanged";
     private static final Pattern PATIENT_NUMBER = Pattern.compile("[1-9][0-9]{0,9}");
 
     private final MessagingManager messages;
@@ -75,16 +78,22 @@ public class MessageListController {
         this.rights = rights;
     }
 
-    /** @param unchanged how many of the ticked messages the change before could not reach */
     @GetOrPostMapping(value = "/messenger/DisplayMessages", params = {"!btnDelete", "!btnRead", "!btnUnread"})
     @RequiresPrivilege("_msg")
-    public String showMailbox(@RequestParam(defaultValue = "0") int unchanged, HttpServletRequest request,
-            LoggedInInfo user, Model model) {
+    public String showMailbox(HttpServletRequest request, LoggedInInfo user, Model model) {
         requireListedChart(request, user);
-        sessionBeans.resolve(request.getSession(), user);
+        HttpSession session = request.getSession();
+        sessionBeans.resolve(session, user);
         model.addAttribute("DisplayMessagesBeanId", openedList(request, user));
-        if (unchanged > 0) {
-            model.addAttribute("updateFailureCount", unchanged);
+        Object pending;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            pending = session.getAttribute(UNCHANGED_SESSION_KEY);
+            if (pending != null) {
+                session.removeAttribute(UNCHANGED_SESSION_KEY);
+            }
+        }
+        if (pending instanceof Integer count && count > 0) {
+            model.addAttribute("updateFailureCount", count);
         }
         return MAILBOX_PAGE;
     }
@@ -158,10 +167,15 @@ public class MessageListController {
 
     /** The user is resolved first: what can refuse the list must do so before anything is changed. */
     private String changeTicked(List<Long> ticked, String status, HttpServletRequest request, LoggedInInfo user) {
-        sessionBeans.resolve(request.getSession(), user);
+        HttpSession session = request.getSession();
+        sessionBeans.resolve(session, user);
         int unchanged = ticked == null ? 0 : messages.setStatusOfMessages(user, ticked, status);
-        LocalAddress list = mailbox(request);
-        return "redirect:" + (unchanged > 0 ? list.with("unchanged", unchanged) : list);
+        if (unchanged > 0) {
+            session.setAttribute(UNCHANGED_SESSION_KEY, Integer.valueOf(unchanged));
+        } else {
+            session.removeAttribute(UNCHANGED_SESSION_KEY);
+        }
+        return "redirect:" + mailbox(request);
     }
 
     /** The mailbox as it was open, with its order and its search. */

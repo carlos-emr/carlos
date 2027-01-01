@@ -338,6 +338,21 @@ public class BillingmasterDAO {
     }
 
     /**
+     * Stores a new WCB report within the caller's active transaction so it commits or rolls back
+     * atomically with the caller's submission guard and related writes.
+     *
+     * @param wcb WCB the report to persist
+     * @throws org.springframework.transaction.IllegalTransactionStateException if called without an active transaction
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveInTransaction(WCB wcb) {
+        if (wcb.getId() == 0 && wcb.getW_doi() == null) {
+            wcb.setW_doi(new Date()); //Fixes SF ID : 2962864
+        }
+        entityManager.persist(wcb);
+    }
+
+    /**
      * Stores a new invoice header within the caller's transaction, for the reason given on
      * {@link #save(Billingmaster)}.
      *

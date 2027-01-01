@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 /**
  * The physician's reports to WorkSafeBC. A saved report is never changed here: every save adds one.
@@ -61,20 +62,26 @@ public class WcbReportService {
     /**
      * Adds a report that waits for its bill.
      *
-     * @param author who saves it
+     * @param form   WcbReportForm the submitted report answers
+     * @param author String who saves it
+     * @param claim  FormSubmissionGuard.Claim optional idempotency claim notified once storage starts
+     * @return WCB the saved report
      * @throws io.github.carlos_emr.carlos.form.StaleFormRevisionException if an installed form keeps these reports: a second
      *         one beside its own would be sent to billing
      */
     @Transactional
-    public WCB add(WcbReportForm form, String author) {
+    public WCB add(WcbReportForm form, String author, FormSubmissionGuard.Claim claim) {
         originals.requireWritable("wcb");
+        if (claim != null) {
+            claim.storageStarted();
+        }
         WCB report = new WCB();
         form.fill(report);
         report.setProvider_no(author);
         report.setFormCreated(new Date());
         report.setFormEdited(new Date());
         report.setStatus("W");
-        reports.save(report);
+        reports.saveInTransaction(report);
         return report;
     }
 

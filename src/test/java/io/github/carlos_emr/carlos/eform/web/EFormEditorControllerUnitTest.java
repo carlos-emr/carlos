@@ -153,6 +153,22 @@ class EFormEditorControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepStoredFileName_whenEditorSendsNoFileName() throws Exception {
+        grant("_admin.eform", "w");
+        EForm existing = stored(42);
+        existing.setFileName("original.html");
+        Template withoutFileName = new Template("Synthetic template", "Subject", null, HTML, true, false, "doctor");
+        when(library.update(42, withoutFileName)).thenReturn(Optional.of(existing));
+
+        MockHttpServletResponse response = send("POST", "/eform/editForm", "fid", "42", "formName", "Synthetic template",
+                "formSubject", "Subject", "formHtml", HTML, "showLatestFormOnly", "true", "roleType", "doctor");
+
+        assertThat(response.getForwardedUrl()).isEqualTo(EDITOR);
+        verify(library).update(42, withoutFileName);
+        assertThat(submitted()).containsEntry("fid", "42").containsEntry("formFileName", "original.html");
+    }
+
+    @Test
     void shouldSaySo_whenTheStoredFormDoesNotExist() throws Exception {
         grant("_admin.eform", "w");
 

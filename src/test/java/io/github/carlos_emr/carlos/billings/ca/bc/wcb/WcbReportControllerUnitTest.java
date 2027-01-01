@@ -5,6 +5,9 @@ import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+import jakarta.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +36,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.support.ClinicSettings;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,8 +44,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -75,7 +81,7 @@ class WcbReportControllerUnitTest {
         doAnswer(saved -> {
             saved.<WCB>getArgument(0).setId(55);
             return null;
-        }).when(reports).save(any(WCB.class));
+        }).when(reports).saveInTransaction(any(WCB.class));
         pages = PageServletFixture.with(rights, WcbReportController.class, () -> new WcbReportController(
                 new WcbReportService(originals, reports), new WcbReportLoader(patients, providers)));
     }
@@ -92,6 +98,20 @@ class WcbReportControllerUnitTest {
         return pages.send(sent);
     }
 
+    private MockHttpServletResponse send(HttpSession session, String method, String address, Map<String, String> fields)
+            throws Exception {
+        sent = pages.request(method, address);
+        sent.setSession(session);
+        fields.forEach(sent::setParameter);
+        return pages.send(sent);
+    }
+
+    private String issueToken(String patientNo) throws Exception {
+        patient();
+        assertThat(open(patientNo, "0").getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/formwcb.jsp");
+        return (String) sent.getAttribute("formSubmissionToken");
+    }
+
     private MockHttpServletResponse open(String patient, String report) throws Exception {
         return send("GET", "/billing/CA/BC/viewformwcb", Map.of("demographic_no", patient, "formId", report, "provNo", PHYSICIAN));
     }
@@ -103,7 +123,7 @@ class WcbReportControllerUnitTest {
 
     private WCB stored() {
         ArgumentCaptor<WCB> stored = ArgumentCaptor.forClass(WCB.class);
-        verify(reports).save(stored.capture());
+        verify(reports).saveInTransaction(stored.capture());
         return stored.getValue();
     }
 
@@ -292,10 +312,163 @@ class WcbReportControllerUnitTest {
                 .returns("No lifting. No bending.", WCB::getW_capreason);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            SAVE + ", ''",
+            SAVE + ", ' '",
+            SAVE + ", abc",
+            SAVE + ", 99999999999",
+            SAVE_AND_CLOSE + ", ''",
+            SAVE_AND_CLOSE + ", ' '",
+            SAVE_AND_CLOSE + ", abc",
+            SAVE_AND_CLOSE + ", 99999999999",
+            SAVE_AND_BILL + ", ''",
+            SAVE_AND_BILL + ", ' '",
+            SAVE_AND_BILL + ", abc",
+            SAVE_AND_BILL + ", 99999999999"
+    })
+    void shouldReturnBadRequest_whenDurationIsBlankOrInvalid(String address, String duration) throws Exception {
+        MockHttpServletResponse answer = send("POST", address, Map.of("demographic_no", PATIENT, "w_duration", duration));
+
+        assertThat(answer.getStatus()).isEqualTo(400);
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldStoreOneWhenDurationOmitted_andExplicitValueWhenProvided() throws Exception {
+        send("POST", SAVE, Map.of("demographic_no", PATIENT));
+        assertThat(stored().getW_duration()).isEqualTo(1);
+
+        send("POST", SAVE, Map.of("demographic_no", PATIENT, "w_duration", "2"));
+        ArgumentCaptor<WCB> savedReports = ArgumentCaptor.forClass(WCB.class);
+        verify(reports, times(2)).saveInTransaction(savedReports.capture());
+        assertThat(savedReports.getAllValues().get(1).getW_duration()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldIssueSubmissionToken_onlyForNewReport() throws Exception {
+        patient();
+        assertThat(open(PATIENT, "0").getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/formwcb.jsp");
+        assertThat(sent.getAttribute("formSubmissionToken")).asString().isNotBlank();
+
+        WCB saved = new WCB();
+        saved.setId(7);
+        saved.setDemographic_no(42);
+        when(reports.getWCBForm("7")).thenReturn(saved);
+
+        assertThat(open(PATIENT, "7").getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/formwcb.jsp");
+        assertThat(sent.getAttribute("formSubmissionToken")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SAVE, SAVE_AND_CLOSE, SAVE_AND_BILL})
+    void shouldSaveOnceAndReplayOutcome_whenSubmissionTokenIsRepeated(String address) throws Exception {
+        String token = issueToken(PATIENT);
+        HttpSession session = sent.getSession();
+        Map<String, String> fields = Map.of(
+                "demographic_no", PATIENT,
+                "providerNo", PHYSICIAN,
+                "w_icd9", "780",
+                "w_feeitem", "19937",
+                "w_extrafeeitem", " ",
+                "w_servicedate", "2026-11-01",
+                FormSubmissionGuard.PARAMETER, token);
+        AtomicReference<WCB> savedRef = new AtomicReference<>();
+        doAnswer(invocation -> {
+            WCB report = invocation.getArgument(0);
+            report.setId(55);
+            savedRef.set(report);
+            return null;
+        }).when(reports).saveInTransaction(any(WCB.class));
+        when(reports.getWCBForm("55")).thenAnswer(_ -> savedRef.get());
+
+        MockHttpServletResponse first = send(session, "POST", address, fields);
+        MockHttpServletResponse repeat = send(session, "POST", address, fields);
+
+        verify(reports, times(1)).saveInTransaction(any(WCB.class));
+        if (SAVE.equals(address)) {
+            assertThat(first.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/viewformwcb?demographic_no=42&formId=55");
+            assertThat(repeat.getRedirectedUrl()).isEqualTo(first.getRedirectedUrl());
+        } else if (SAVE_AND_CLOSE.equals(address)) {
+            assertThat(first.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp");
+            assertThat(repeat.getForwardedUrl()).isEqualTo(first.getForwardedUrl());
+            assertThat(sent.getAttribute("WCBFormId")).isEqualTo(55);
+        } else {
+            assertThat(first.getForwardedUrl()).isEqualTo("/billing?newWCBClaim=1&billRegion=BC&billForm=GP&appointment_no=0"
+                    + "&appointment_date=" + LocalDate.now() + "&bNewForm=1&status=t&user_no=" + USER
+                    + "&providerview=97001&apptProvider_no=97001");
+            assertThat(repeat.getForwardedUrl()).isEqualTo(first.getForwardedUrl());
+            assertThat(sent.getAttribute("WCBFormId")).isEqualTo(55);
+            assertThat(sent.getAttribute("icd9")).isEqualTo("780");
+            assertThat(sent.getAttribute("serviceDate")).isEqualTo("2026-11-01");
+            assertThat(sent.getAttribute("billingcodes")).isEqualTo(List.of("19937"));
+        }
+    }
+
+    @Test
+    void shouldRefuseAsUnconfirmed_whenRepeatedSaveAndBillCannotReloadReport() throws Exception {
+        String token = issueToken(PATIENT);
+        HttpSession session = sent.getSession();
+        Map<String, String> fields = Map.of("demographic_no", PATIENT, "providerNo", PHYSICIAN,
+                FormSubmissionGuard.PARAMETER, token);
+
+        MockHttpServletResponse first = send(session, "POST", SAVE_AND_BILL, fields);
+        assertThat(first.getForwardedUrl()).startsWith("/billing?");
+        MockHttpServletResponse repeat = send(session, "POST", SAVE_AND_BILL, fields);
+
+        verify(reports, times(1)).saveInTransaction(any(WCB.class));
+        assertThat(repeat.getStatus()).isEqualTo(409);
+        assertThat(repeat.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(repeat.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        assertThat(sent.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SAVE, SAVE_AND_CLOSE, SAVE_AND_BILL})
+    void shouldRefuseWithoutSaving_forStaleOrCrossPatientToken(String address) throws Exception {
+        String token = issueToken(PATIENT);
+        HttpSession session = sent.getSession();
+
+        MockHttpServletResponse stale = send(session, "POST", address, Map.of(
+                "demographic_no", PATIENT, FormSubmissionGuard.PARAMETER, "00000000-0000-0000-0000-000000000000"));
+        assertThat(stale.getStatus()).isEqualTo(409);
+        assertThat(stale.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(stale.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        assertThat(sent.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.stale");
+
+        MockHttpServletResponse wrongPatient = send(session, "POST", address, Map.of(
+                "demographic_no", "43", FormSubmissionGuard.PARAMETER, token));
+        assertThat(wrongPatient.getStatus()).isEqualTo(409);
+        assertThat(wrongPatient.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        assertThat(sent.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.stale");
+        verifyNoInteractions(reports);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SAVE, SAVE_AND_CLOSE, SAVE_AND_BILL})
+    void shouldReleaseSubmissionToken_whenOriginalFormIsReadOnly(String address) throws Exception {
+        String token = issueToken(PATIENT);
+        HttpSession session = sent.getSession();
+        Map<String, String> fields = Map.of("demographic_no", PATIENT, "providerNo", PHYSICIAN,
+                FormSubmissionGuard.PARAMETER, token);
+        doThrow(new StaleFormRevisionException()).when(originals).requireWritable("wcb");
+
+        MockHttpServletResponse refused = send(session, "POST", address, fields);
+        assertThat(refused.getStatus()).isEqualTo(409);
+        assertThat(sent.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
+        verifyNoInteractions(reports);
+
+        doNothing().when(originals).requireWritable("wcb");
+        MockHttpServletResponse retried = send(session, "POST", address, fields);
+        assertThat(retried.getStatus()).isIn(200, 302);
+        verify(reports, times(1)).saveInTransaction(any(WCB.class));
+    }
+
     /** The question whether the report may be stored and the row belong together. */
     @Test
     void shouldSaveInOneTransaction_forEveryButton() throws Exception {
-        Method add = WcbReportService.class.getMethod("add", WcbReportForm.class, String.class);
+        Method add = WcbReportService.class.getMethod("add", WcbReportForm.class, String.class,
+                FormSubmissionGuard.Claim.class);
 
         assertThat(add.getAnnotation(Transactional.class)).isNotNull().returns(false, Transactional::readOnly);
     }

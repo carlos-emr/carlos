@@ -596,9 +596,17 @@
                         Save and Print Receipt
                     </button>
                     <%}%>
-                    <% if (request.getAttribute("GOBACKWCB") != null && request.getAttribute("GOBACKWCB").equals("true")) {%>
+                    <% if (request.getAttribute("GOBACKWCB") != null && request.getAttribute("GOBACKWCB").equals("true")) {
+                        String wcbBackFormId = bean.getWcbId();
+                        if (wcbBackFormId == null || wcbBackFormId.trim().isEmpty()) {
+                            wcbBackFormId = "0";
+                        }
+                        String wcbBackUrl = request.getContextPath() + "/billing/CA/BC/viewformwcb?demographic_no="
+                                + SafeEncode.forUriComponent(bean.getPatientNo())
+                                + "&formId=" + SafeEncode.forUriComponent(wcbBackFormId);
+                    %>
                     <input class="btn btn-warning" type="button" name="Submit3" value="Go Back"
-                           onClick="location.href='<%= request.getContextPath() %>/billing/CA/BC/viewformwcb'"/>
+                           onClick="location.href='<%= SafeEncode.forJavaScriptAttribute(wcbBackUrl) %>'"/>
                     <%} else {%>
                     <input class="btn btn-warning" type="button" name="Submit3" value="Go Back"
                            onClick="location.href='<%= SafeEncode.forJavaScriptAttribute(request.getContextPath() + "/billing?loadFromSession=yes&billKey=" + SafeEncode.forUriComponent((String) request.getAttribute("billKey"))) %>'"/>

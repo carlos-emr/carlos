@@ -111,19 +111,27 @@ public class CopyFavoritesController {
         return favorites.copy(source, user.getLoggedInProviderNo(), favoriteIds);
     }
 
-    /** @param share 1 if other prescribers may copy the favourites, 0 if not */
+    /**
+     * @param share  1 if other prescribers may copy the favourites, 0 if not
+     * @param source whose favourites are selected on the page, if any
+     */
     @PostMapping("/rx/saveFavoriteSharing")
-    public String saveSharing(@RequestParam("rb_share") String share, LoggedInInfo user, HttpServletRequest request) {
+    public String saveSharing(@RequestParam("rb_share") String share,
+            @RequestParam(name = "ddl_provider", defaultValue = "") String source,
+            LoggedInInfo user, HttpServletRequest request) {
         store(share, user, request);
-        return "redirect:" + page("/rx/copyFavorite", request);
+        return "redirect:" + page("/rx/copyFavorite", request)
+                .withOptional("ddl_provider", source.isBlank() ? null : source.strip());
     }
 
     /** The same for the pages of CARLOS Rx. */
     @PostMapping("/carlosrx/saveFavoriteSharing")
-    public String saveSharingInCarlosRx(@RequestParam("rb_share") String share, LoggedInInfo user,
-            HttpServletRequest request) {
+    public String saveSharingInCarlosRx(@RequestParam("rb_share") String share,
+            @RequestParam(name = "ddl_provider", defaultValue = "") String source,
+            LoggedInInfo user, HttpServletRequest request) {
         store(share, user, request);
-        return "redirect:" + page("/carlosrx/copyFavorite", request);
+        return "redirect:" + page("/carlosrx/copyFavorite", request)
+                .withOptional("ddl_provider", source.isBlank() ? null : source.strip());
     }
 
     private void store(String share, LoggedInInfo user, HttpServletRequest request) {

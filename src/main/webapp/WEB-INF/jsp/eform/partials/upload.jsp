@@ -43,9 +43,9 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
+        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
+        <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
+        <script src="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.js"></script>
         <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
         <link href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet">
 
@@ -95,37 +95,47 @@
 
         <div class='uploadEformTitle'>
             <fmt:message key="eform.uploadhtml.formName"/> <span class="text-danger textExists" style='display:none;'>Name already exists</span><br>
-            <input type="text" name="formName" size="30" class="check" required>
+            <input type="text" name="formName" size="30" class="check" value="${carlos:forHtmlAttribute(uploadForm.formName())}" required>
         </div>
 
         <div class='uploadEformTitle'>
             <fmt:message key="eform.uploadhtml.formSubject"/><br>
-            <input type="text" name="formSubject" size="30">
+            <input type="text" name="formSubject" size="30" value="${carlos:forHtmlAttribute(uploadForm.formSubject())}">
         </div>
 
         <div class='uploadEformTitle'>
             <fmt:message key="eform.uploadhtml.btnRoleType"/><br>
             <select name="roleType">
-                <option value="">- select one -</option>
+                <option value="" ${empty uploadForm or empty uploadForm.roleType() ? 'selected' : ''}>- select one -</option>
                 <% ArrayList<String> roleList = EFormUtil.listSecRole();
+                    Object submittedUpload = request.getAttribute("uploadForm");
+                    String selectedRole = submittedUpload instanceof io.github.carlos_emr.carlos.eform.web.EFormUploadForm
+                            ? ((io.github.carlos_emr.carlos.eform.web.EFormUploadForm) submittedUpload).roleType() : null;
                     for (int i = 0; i < roleList.size(); i++) {
+                        if (selectedRole != null && !selectedRole.isEmpty() && selectedRole.equals(roleList.get(i))) {
                 %>
+
+                <%-- Role names are administrator-entered text: encode them for each context (#4184). --%>
+                <option value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(roleList.get(i)) %>" selected><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(roleList.get(i)) %>
+                </option>
+
+                <% } else { %>
 
                 <%-- Role names are administrator-entered text: encode them for each context (#4184). --%>
                 <option value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(roleList.get(i)) %>"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(roleList.get(i)) %>
                 </option>
 
-                <%} %>
+                <% } } %>
             </select>
         </div>
 
         <div class='uploadEformTitle'>
             <div class="form-check">
-                <input type="checkbox" class="form-check-input" name="showLatestFormOnly" id="showLatestFormOnly" value="true"/>
+                <input type="checkbox" class="form-check-input" name="showLatestFormOnly" id="showLatestFormOnly" value="true" ${not empty uploadForm and uploadForm.showLatestFormOnly() ? 'checked' : ''}/>
                 <label class="form-check-label" for="showLatestFormOnly"><fmt:message key="eform.uploadhtml.showLatestFormOnly"/></label>
             </div>
             <div class="form-check">
-                <input type="checkbox" class="form-check-input" name="patientIndependent" id="patientIndependent" value="true"/>
+                <input type="checkbox" class="form-check-input" name="patientIndependent" id="patientIndependent" value="true" ${not empty uploadForm and uploadForm.patientIndependent() ? 'checked' : ''}/>
                 <label class="form-check-label" for="patientIndependent"><fmt:message key="eform.uploadhtml.patientIndependent"/></label>
             </div>
         </div>

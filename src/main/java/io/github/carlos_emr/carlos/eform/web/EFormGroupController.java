@@ -84,6 +84,9 @@ public class EFormGroupController {
 
     @PostMapping("/eforms/removeFromGroup")
     public String removeForm(@RequestParam Integer fid, @RequestParam String groupName, HttpServletRequest request) {
+        if (fid <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         groups.removeForm(groupName, fid);
         return groupsPage(groupName, request);
     }

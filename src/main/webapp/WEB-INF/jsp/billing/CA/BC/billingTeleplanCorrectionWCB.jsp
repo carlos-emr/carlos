@@ -527,6 +527,7 @@
         <table width="100%">
         </table>
         <input type="hidden" name="correctionFormId" value="${correction.report}"/>
+        <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(correction.correctionVersion)}"/>
         <input type="hidden" name="billingNo" id="billingNo" value="${carlos:forHtmlAttribute(claim.billingNo)}"/>
         <%-- The page's only id field: a repeated field arrives joined ("41, 41"), which the save cannot read. --%>
         <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(claim.id)}"/>

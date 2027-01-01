@@ -12,7 +12,9 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
@@ -214,7 +216,8 @@ class WcbCorrectionPageJspIntegrationTest {
 
     @Test
     void shouldSendBothSavesToTheirOwnAddress_withOneNumberOfTheClaim() throws Exception {
-        Document correction = page(claimWithoutAnswers());
+        Object[] rawClaim = claimWithoutAnswers();
+        Document correction = page(rawClaim);
         assertThat(correction.select("base").eachAttr("href")).containsExactly("/carlos/");
         Element form = correction.selectFirst("form[name=TeleplanCorrectionFormWCB]");
 
@@ -226,6 +229,9 @@ class WcbCorrectionPageJspIntegrationTest {
         assertThat(form.select("[name=id]").eachAttr("value")).containsExactly("41");
         assertThat(form.select("[name=billingNo]").eachAttr("value")).containsExactly("40");
         assertThat(form.select("[name=correctionFormId]").eachAttr("value")).containsExactly("43");
+        assertThat(form.select("[name=correctionVersion]").eachAttr("value"))
+                .containsExactly(LegacyBillingCorrectionVersion.bcWcbCorrection(
+                        new TeleplanCorrectionFormWCB(List.<Object[]>of(rawClaim)), 43));
     }
 
     @Test

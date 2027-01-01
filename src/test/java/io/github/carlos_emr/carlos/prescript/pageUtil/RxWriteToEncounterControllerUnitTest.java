@@ -94,6 +94,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
                 .thenAnswer(invocation -> new ArrayList<>(invocation.<Collection<CaseManagementNote>>getArgument(2)));
         when(notes.getLastSaved("0", "42", "999998")).thenReturn(note);
         when(notes.saveNoteRevisionSimple(any())).thenAnswer(call -> call.getArgument(0));
+        when(tmpDao.removeCaptured(anyInt())).thenReturn(1);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
         program = mockConstruction(EctProgram.class, (mock, context) ->
@@ -687,6 +688,21 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
         assertNoClinicalWrite();
         verifyNoInteractions(tmpDao);
+    }
+
+    @Test
+    void shouldReturnConflict_whenNewNoteDraftWasAlreadyCaptured() throws Exception {
+        CaseManagementTmpSave draft = referencedDraft();
+        when(draft.getNoteId()).thenReturn(0);
+        when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
+        when(tmpDao.removeCaptured(17)).thenReturn(0);
+
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
+        verify(tmpDao).removeCaptured(17);
+        verify(notes, never()).saveNoteRevisionSimple(any());
     }
 
     @Test

@@ -159,7 +159,8 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             text("w_payeeno"), text("w_pracno"));
 
     /** Whose report it is, which are not fields to fill in. */
-    private static final Set<String> PAGE_PARAMETERS = Set.of("demographic_no", "providerNo", "wcbFormId");
+    private static final Set<String> PAGE_PARAMETERS = Set.of("demographic_no", "providerNo", "wcbFormId",
+            "carlosFormSubmission");
 
     /** The entity's date columns, which WCBForm shows as yyyy-MM-dd. */
     private static final Set<String> DATE_FIELDS = Set.of("w_dob", "w_servicedate", "w_doi", "w_workdate",
@@ -435,7 +436,7 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             assertThat(pages.send(request).getStatus()).isEqualTo(302);
         }
         ArgumentCaptor<WCB> stored = ArgumentCaptor.forClass(WCB.class);
-        verify(reports).save(stored.capture());
+        verify(reports).saveInTransaction(stored.capture());
         return stored.getValue();
     }
 

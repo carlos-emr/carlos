@@ -147,7 +147,8 @@ class EFormGroupControllerUnitTest extends CarlosUnitTestBase {
     @CsvSource(value = {
         "/eform/addToGroup,not-a-form,FAKE group", "/eform/addToGroup,2147483648,FAKE group", "/eform/addToGroup,42,NULL",
         "/eforms/removeFromGroup,NULL,FAKE group", "/eforms/removeFromGroup,'',FAKE group",
-        "/eforms/removeFromGroup,not-a-form,FAKE group", "/eforms/removeFromGroup,42,NULL"}, nullValues = "NULL")
+        "/eforms/removeFromGroup,not-a-form,FAKE group", "/eforms/removeFromGroup,42,NULL",
+        "/eforms/removeFromGroup,0,FAKE group", "/eforms/removeFromGroup,-1,FAKE group"}, nullValues = "NULL")
     void shouldRefuse_withoutAFormOrAGroup(String address, String fid, String group) throws Exception {
         grant("_admin.eform", "w");
         assertThat(send("POST", address, "fid", fid, "groupName", group).getStatus()).isEqualTo(400);

@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.util.List;
 
+import jakarta.servlet.http.HttpSession;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -155,13 +157,40 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     void shouldTellThePageHowManyWereNotChanged_afterAChange(int unchanged, Integer told) throws Exception {
         when(messages.setStatusOfMessages(any(), any(), any())).thenReturn(unchanged);
 
-        String list = send("POST", "/messenger/ArchiveMessages", "messageNo", "100").getRedirectedUrl();
+        MockHttpServletRequest post = pages.signedIn("POST", "/messenger/ArchiveMessages");
+        post.addParameter("messageNo", "100");
+        HttpSession session = post.getSession();
+        String list = pages.send(post).getRedirectedUrl();
 
-        assertThat(list).isEqualTo(told == null ? MAILBOX_ADDRESS : MAILBOX_ADDRESS + "?unchanged=" + told);
-        MockHttpServletRequest request = pages.signedIn("GET", "/messenger/DisplayMessages");
-        request.addParameter("unchanged", String.valueOf(unchanged));
-        pages.send(request);
-        assertThat(request.getAttribute("updateFailureCount")).isEqualTo(told);
+        assertThat(list).isEqualTo(MAILBOX_ADDRESS);
+        MockHttpServletRequest first = pages.request("GET", "/messenger/DisplayMessages");
+        first.setSession(session);
+        pages.send(first);
+        assertThat(first.getAttribute("updateFailureCount")).isEqualTo(told);
+        MockHttpServletRequest second = pages.request("GET", "/messenger/DisplayMessages");
+        second.setSession(session);
+        pages.send(second);
+        assertThat(second.getAttribute("updateFailureCount")).isNull();
+    }
+
+    @Test
+    void shouldClearPendingUnchangedCount_whenSubsequentChangeSucceeds() throws Exception {
+        when(messages.setStatusOfMessages(any(), any(), any())).thenReturn(2, 0);
+
+        MockHttpServletRequest firstChange = pages.signedIn("POST", "/messenger/ArchiveMessages");
+        firstChange.addParameter("messageNo", "100");
+        HttpSession session = firstChange.getSession();
+        assertThat(pages.send(firstChange).getRedirectedUrl()).isEqualTo(MAILBOX_ADDRESS);
+
+        MockHttpServletRequest secondChange = pages.request("POST", "/messenger/MarkMessagesRead");
+        secondChange.setSession(session);
+        secondChange.addParameter("messageNo", "100");
+        assertThat(pages.send(secondChange).getRedirectedUrl()).isEqualTo(MAILBOX_ADDRESS);
+
+        MockHttpServletRequest mailbox = pages.request("GET", "/messenger/DisplayMessages");
+        mailbox.setSession(session);
+        pages.send(mailbox);
+        assertThat(mailbox.getAttribute("updateFailureCount")).isNull();
     }
 
     /** The window can be loaded again, and shows the box, the order and the search that were open. */

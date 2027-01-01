@@ -153,6 +153,7 @@ class EFormLibraryControllerUnitTest extends CarlosUnitTestBase {
         verify(library).addUnderNewName(new Template("FAKE form", "FAKE subject", "form.html",
                 "<script>alert('a\\\\nb')</script>\u0141", true, false, "doctor"));
         assertThat(model.getAttribute("status")).isEqualTo("success");
+        assertThat(model.getAttribute("uploadForm")).isNull();
         assertThat(errors()).isEmpty();
     }
 
@@ -164,6 +165,8 @@ class EFormLibraryControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(errors()).singleElement().asString().contains("FAKE form").doesNotContain("{0}");
         assertThat(model.getAttribute("status")).isNull();
+        assertThat(model.getAttribute("uploadForm"))
+                .isEqualTo(new EFormUploadForm("FAKE form", "FAKE subject", true, false, "doctor"));
     }
 
     @ParameterizedTest
@@ -173,6 +176,8 @@ class EFormLibraryControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(errors()).singleElement().asString().contains("Invalid filename");
         assertThat(model.getAttribute("status")).isNull();
+        assertThat(model.getAttribute("uploadForm"))
+                .isEqualTo(new EFormUploadForm("FAKE form", "FAKE subject", true, false, "doctor"));
         verifyNoInteractions(library);
     }
 
@@ -182,13 +187,23 @@ class EFormLibraryControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(errors()).hasSize(2).last().asString().contains("No file was selected");
         assertThat(model.getAttribute("status")).isNull();
+        assertThat(model.getAttribute("uploadForm"))
+                .isEqualTo(new EFormUploadForm("", "FAKE subject", true, false, "doctor"));
         verifyNoInteractions(library);
     }
 
     @Test
     void shouldShowTheReasonOnTheSamePage_whenTheFileIsRefusedBeforeItGetsHere() {
+        MockHttpServletRequest refusedRequest = new MockHttpServletRequest("POST", "/eform/uploadHtml");
+        refusedRequest.setParameter("formName", "FAKE form");
+        refusedRequest.setParameter("formSubject", "FAKE subject");
+        refusedRequest.setParameter("showLatestFormOnly", "on");
+        refusedRequest.setParameter("patientIndependent", "true");
+        refusedRequest.setParameter("roleType", "doctor");
         UploadRefusedException refusal = new UploadRefusedException(List.of(new UploadRefusal("upload.refused.emptyFile", List.of("form.html"))));
-        assertThat(new EFormLibraryController(library).refused(refusal, messages)).isEqualTo(UPLOAD);
+        assertThat(new EFormLibraryController(library).refused(refusal, messages, refusedRequest, model)).isEqualTo(UPLOAD);
         assertThat(errors()).containsExactly("The file \"form.html\" is empty.");
+        assertThat(model.getAttribute("uploadForm"))
+                .isEqualTo(new EFormUploadForm("FAKE form", "FAKE subject", true, true, "doctor"));
     }
 }
