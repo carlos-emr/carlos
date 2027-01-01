@@ -56,10 +56,20 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(582);
+        assertThat(catalogue.tables()).hasSize(583);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(532, 523);
+                .containsExactly(533, 524);
+        assertThat(catalogue.tables().get("LegacyIdentifierReview"))
+                .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+        assertThat(catalogue.tables().get("form_hsfo2_visit"))
+                .isEqualTo(CdsExportSourceCatalogue.Disposition.LISTED);
+        for (var profile : catalogue.profiles()) {
+            assertThat(profile.tables().get("form_hsfo2_visit").columns())
+                    .filteredOn(column -> column.name().equals("A1C"))
+                    .singleElement()
+                    .satisfies(column -> assertThat(column.type()).isEqualTo("double"));
+        }
         for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
                 "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
                 "dhdr_config", "dhdr_transaction_log", "cms_context_session",

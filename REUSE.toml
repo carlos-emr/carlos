@@ -60,6 +60,21 @@ path = "SECURITY.md"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
+# The synthetic chart-warming experiment from #7916 includes its recorded results.
+[[annotations]]
+path = [
+  "analysis/chart-warming/DESIGN.md",
+  "analysis/chart-warming/README.md",
+  "analysis/chart-warming/Replay.java",
+  "analysis/chart-warming/ReplayTest.java",
+  "analysis/chart-warming/fixture.sql",
+  "analysis/chart-warming/results.csv",
+  "analysis/chart-warming/run.sh",
+  "analysis/chart-warming/summarize.py",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # The repository owner maintains these CI files. Apply the later GPL version here
 # so that changing the licence leaves the workflow files and Maven settings intact.
 [[annotations]]

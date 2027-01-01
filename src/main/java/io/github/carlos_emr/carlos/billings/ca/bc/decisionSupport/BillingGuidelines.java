@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.Properties;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.logging.log4j.Logger;
@@ -68,8 +69,8 @@ public class BillingGuidelines {
     private static BillingGuidelines measurementTemplateFlowSheetConfig = new BillingGuidelines();
     private static String region;
 
-    private static final String[] filenamesBC = {"BC250.xml", "BC401a.xml", "BC401b.xml", "BC428.xml"};
-    private static final String[] filenamesON = {"ON250.xml", "ON428.xml", "ONA003A.xml", "ONK017A.xml", "ONK130A.xml", "ONK131A.xml", "ONK132A.xml"};
+    private static final List<String> ONTARIO_GUIDELINES =
+            List.of("ONA003A.xml", "ONK017A.xml", "ONK130A.xml", "ONK131A.xml", "ONK132A.xml");
 
     private static final Boolean DEFAULT_LOCATION = true;
 
@@ -99,32 +100,28 @@ public class BillingGuidelines {
         return measurementTemplateFlowSheetConfig;
     }
 
-    private Map<String, Boolean> populateFileList(String region) {
+    static Map<String, Boolean> populateFileList(String region, Properties properties) {
 
         Map<String, Boolean> filenamesList = new HashMap<String, Boolean>();
 
         //load internal billing rule files
         String defaultFileLocation = "oscar/oscarBilling/ca/decisionSupport/";
 
-        if (region.equals("BC")) {
-            for (String filename : filenamesBC) {
-                filenamesList.put(defaultFileLocation + filename, DEFAULT_LOCATION);
-            }
-        } else if (region.equals("ON")) {
-            for (String filename : filenamesON) {
+        if ("ON".equals(region)) {
+            for (String filename : ONTARIO_GUIDELINES) {
                 filenamesList.put(defaultFileLocation + filename, DEFAULT_LOCATION);
             }
         }
 
         //load external billing rule files
-        String fileLocation = CarlosProperties.getInstance().getProperty("decision_support_dir");
+        String fileLocation = properties.getProperty("decision_support_dir");
         if (fileLocation != null && !fileLocation.isEmpty()) {
 
             if (!fileLocation.endsWith("/")) {
                 fileLocation = fileLocation + "/";
             }
 
-            String[] filenamesLocal = CarlosProperties.getInstance().getProperty("decision_support_files").split(",");
+            String[] filenamesLocal = properties.getProperty("decision_support_files").split(",");
             if (filenamesLocal != null) {
                 for (String filename : filenamesLocal) {
                     filenamesList.put(fileLocation + filename, !DEFAULT_LOCATION);
@@ -144,7 +141,7 @@ public class BillingGuidelines {
         log.debug("LOADING GUIDELINES");
         billingGuideLines = new ArrayList<DSGuideline>();
 
-        Map<String, Boolean> files = populateFileList(regionCode);
+        Map<String, Boolean> files = populateFileList(regionCode, CarlosProperties.getInstance());
         if (files != null) {
             for (String streamToGet : files.keySet()) {
 

@@ -12,6 +12,7 @@
     }, true);
 
     document.addEventListener('change', function (event) {
+        if (event.target.name === 'printop') updatePrintRecordScope();
         if (event.target.id === 'reloadDiv') updateDiv();
     });
     document.addEventListener('dblclick', function (event) {
@@ -62,6 +63,7 @@
             case 'hide':
             case 'clear':
                 $('printOps').style.display = 'none';
+                if (data.encounterAction === 'hide') updatePrintRecordScope(true);
                 if (data.encounterAction === 'clear' && clearAll(event) === false) event.preventDefault();
                 break;
         }

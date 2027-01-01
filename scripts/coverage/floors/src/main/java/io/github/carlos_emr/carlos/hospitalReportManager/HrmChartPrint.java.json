@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmChartPrint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.82608695652173,
+    "instructions": 96.85039370078741,
+    "branches": 78.57142857142857,
+    "executableLines": 46,
+    "sourceBlob": "564f703cfeb408bc316a8b57635d50cd8b2a7ac3"
+  },
+  "evidenceSha256": "a261cc740e8e9d321cb094ed6b3bc6c6fd0de2e880dcc55bdd44527fc8b547f8"
+}
