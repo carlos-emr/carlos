@@ -27,6 +27,7 @@ import java.util.Date;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
@@ -60,6 +61,7 @@ public class InrBillPersister {
      * @param shownOn  the day on which the page was shown, as it sends it
      * @throws BillingValidationException if the clinic has no number
      */
+    @Transactional
     public void persist(SelectedRow row, LocalDate serviceDate, String clinicNo, String clinicRefCode, String creator,
                         String shownOn) {
         BillingInr inr = row.billing();

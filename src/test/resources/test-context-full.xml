@@ -660,6 +660,9 @@
     <bean id="consultationDirectoryPersister" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationDirectoryPersister" autowire="constructor" />
     <bean id="flowsheetDefinitionService" class="io.github.carlos_emr.carlos.flowsheet.FlowsheetDefinitionService" autowire="constructor" />
     <bean id="measurementPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementPersister" autowire="constructor" />
+    <bean id="measurementEntryPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister" autowire="constructor" />
+    <bean id="measurementMapService" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementMapService" autowire="constructor" />
+    <bean id="storedDocumentLifecycleService" class="io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService" autowire="constructor" />
     <bean id="measurementHistoryPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementHistoryPersister" autowire="constructor" />
     <bean id="measurementGroupPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupPersister" autowire="constructor" />
     <bean id="measurementTypePersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypePersister" autowire="constructor" />

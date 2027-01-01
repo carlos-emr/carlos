@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementMapService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -51,6 +51,12 @@ public class MeasurementMapController {
     private static final String TABLE = "encounter/oscarMeasurements/removeMeasurementMap";
     private static final String ADD_FORM = "encounter/oscarMeasurements/addMeasurementMap";
 
+    private final MeasurementMapService mappings;
+
+    public MeasurementMapController(MeasurementMapService mappings) {
+        this.mappings = mappings;
+    }
+
     @GetMapping("/encounter/oscarMeasurements/RemoveMeasurementMap")
     public String show() {
         return TABLE;
@@ -59,7 +65,7 @@ public class MeasurementMapController {
     @PostMapping("/encounter/oscarMeasurements/RemoveMeasurementMap")
     public String remove(LoggedInInfo user, Model model, @RequestParam(required = false) Integer id) {
         if (id != null) {
-            new MeasurementMapConfig().removeMapping(id, user.getLoggedInProviderNo());
+            mappings.remove(id, user.getLoggedInProviderNo());
         }
         model.addAttribute("outcome", id == null ? "failure" : "success");
         return TABLE;
@@ -88,29 +94,14 @@ public class MeasurementMapController {
     public String replace(LoggedInInfo user, Model model, @RequestParam int id, @RequestParam String identifier,
                           @RequestParam String name, @RequestParam String type,
                           @RequestParam("loinc_code") String loincCode) {
-        String outcome = map(identifier, type, name, loincCode);
-        if ("success".equals(outcome)) {
-            new MeasurementMapConfig().removeMapping(id, user.getLoggedInProviderNo());
-        }
+        String outcome = mappings.replace(id, identifier, type, name, loincCode, user.getLoggedInProviderNo());
         model.addAttribute("outcome", outcome);
         return "encounter/oscarMeasurements/remapMeasurementMap";
     }
 
     /** @param identifier "code,labType,name"; the name may itself contain commas */
-    private static String map(String identifier, String loincCode) {
+    private String map(String identifier, String loincCode) {
         String[] measurement = identifier.split(",", 3);
-        return measurement.length < 3 ? "failure" : map(measurement[0], measurement[1], measurement[2], loincCode);
-    }
-
-    private static String map(String code, String labType, String name, String loincCode) {
-        if (loincCode.isBlank() || "0".equals(loincCode)) {
-            return "failure"; // The list says "None Selected".
-        }
-        MeasurementMapConfig mappings = new MeasurementMapConfig();
-        if (mappings.checkLoincMapping(loincCode, labType)) {
-            return "failedcheck";
-        }
-        mappings.mapMeasurement(code, loincCode, name, labType);
-        return "success";
+        return measurement.length < 3 ? "failure" : mappings.map(measurement[0], measurement[1], measurement[2], loincCode);
     }
 }

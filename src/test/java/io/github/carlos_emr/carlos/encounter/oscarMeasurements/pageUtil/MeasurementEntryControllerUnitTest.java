@@ -440,7 +440,9 @@ class MeasurementEntryControllerUnitTest extends CarlosUnitTestBase {
     private String save(PageMessages texts) throws Exception {
         response = new MockHttpServletResponse();
         messages = texts;
-        var controller = new MeasurementEntryController(rights, transactions, measurements, notes, customizations,
+        var persister = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister(
+                transactions, measurements, notes);
+        var controller = new MeasurementEntryController(rights, persister, notes, customizations,
                 roles, drafts);
         return controller.save(request, response, user, messages, Integer.parseInt(request.getParameter("numType")),
                 Boolean.parseBoolean(request.getParameter("ajax")), request.getParameter("note"),

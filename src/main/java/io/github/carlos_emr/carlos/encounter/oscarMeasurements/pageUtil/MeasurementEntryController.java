@@ -54,9 +54,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -71,7 +68,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
 import io.github.carlos_emr.carlos.casemgmt.web.EncounterDraftService;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
@@ -81,9 +77,10 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister.Entry;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister.Reading;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -108,37 +105,23 @@ public class MeasurementEntryController {
             .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     private final SecurityInfoManager securityInfoManager;
-    private final PlatformTransactionManager transactionManager;
-    private final MeasurementDao measurementDao;
+    private final MeasurementEntryPersister persister;
     private final CaseManagementManager caseManagementManager;
     private final FlowSheetCustomizationDao flowSheetCustomizationDao;
     private final SecRoleDao secRoleDao;
     private final EncounterDraftService encounterDrafts;
 
     public MeasurementEntryController(SecurityInfoManager securityInfoManager,
-            PlatformTransactionManager transactionManager, MeasurementDao measurementDao,
+            MeasurementEntryPersister persister,
             CaseManagementManager caseManagementManager, FlowSheetCustomizationDao flowSheetCustomizationDao,
             SecRoleDao secRoleDao, EncounterDraftService encounterDrafts) {
         this.securityInfoManager = securityInfoManager;
-        this.transactionManager = transactionManager;
-        this.measurementDao = measurementDao;
+        this.persister = persister;
         this.caseManagementManager = caseManagementManager;
         this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.secRoleDao = secRoleDao;
         this.encounterDrafts = encounterDrafts;
     }
-
-    private record Reading(String type, String value, String instruction, String comment, Date observed) {}
-
-    /**
-     * What one form brings into a chart.
-     *
-     * @param text     the readings as the chart notes them
-     * @param openNote the note that is being written in the chart and gets the text, or null
-     * @param ownNote  the note that holds nothing but the text, or null
-     */
-    private record Entry(String patient, String provider, List<Reading> readings, String text, String openNote,
-                         CaseManagementNote ownNote) {}
 
     @GetMapping("/encounter/oscarMeasurements/SetupMeasurements")
     @RequiresSignIn("checks _measurement for the patient")
@@ -199,7 +182,7 @@ public class MeasurementEntryController {
                     return null; // The service has answered the refusal.
                 }
             }
-            store(entry, draftWriter, claim, request.getRemoteAddr());
+            persister.store(entry, draftWriter, claim, request.getRemoteAddr());
             if (claim != null) {
                 int draft = note == null ? 0
                         : NumberUtils.toInt(response.getHeader(EncounterDraftService.DRAFT_ID_HEADER));
@@ -348,40 +331,6 @@ public class MeasurementEntryController {
         return DigestUtils.sha256Hex(JSON.writeValueAsBytes(Arrays.asList(entry.provider(), entry.readings(),
                 entry.text(), entry.openNote(), entry.ownNote() != null, request.getParameter("chartContext"),
                 request.getParameter("note_id"), request.getParameter("encounterDraftId"))));
-    }
-
-    /** Stores everything or nothing. */
-    private void store(Entry entry, Predicate<String> draftWriter, FormSubmissionGuard.Claim claim, String ip) {
-        var transaction = new TransactionTemplate(transactionManager);
-        // The form counts as saved only when this transaction has committed.
-        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        transaction.executeWithoutResult(status -> {
-            if (claim != null) {
-                claim.storageStarted();
-            }
-            if (draftWriter != null && !draftWriter.test(entry.openNote() + entry.text())) {
-                throw new NoteLockLostException();
-            }
-            entry.readings().forEach(reading -> store(reading, entry, ip));
-            if (entry.ownNote() != null) {
-                caseManagementManager.saveNoteSimple(entry.ownNote());
-            }
-        });
-    }
-
-    private void store(Reading reading, Entry entry, String ip) {
-        Measurement measurement = new Measurement();
-        measurement.setType(reading.type());
-        measurement.setDemographicId(Integer.valueOf(entry.patient()));
-        measurement.setProviderNo(entry.provider());
-        measurement.setDataField(reading.value());
-        measurement.setMeasuringInstruction(reading.instruction());
-        measurement.setComments(reading.comment());
-        measurement.setDateObserved(reading.observed());
-        measurement.setAppointmentNo(0);
-        measurementDao.persist(measurement);
-        LogAction.addLogStrict(entry.provider(), LogConst.ADD, LogConst.CON_MEASUREMENT,
-                String.valueOf(measurement.getId()), ip, entry.patient(), null);
     }
 
     private static ObjectNode saved(Entry entry, String token) {

@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
@@ -70,6 +71,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
     @Mock private MessengerDemographicManager mockMessengerDemographicManager;
 
     private MessagingManagerImpl manager;
+    private RecordingTransactionManager transactions;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -83,12 +85,14 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, mock(UserPropertyDAO.class));
         registerMock(ProviderDataDao.class, mock(ProviderDataDao.class));
 
+        transactions = new RecordingTransactionManager();
         manager = new MessagingManagerImpl();
         injectDependency(manager, "messageListDao", mockMessageListDao);
         injectDependency(manager, "messageTblDao", mockMessageTblDao);
         injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
         injectDependency(manager, "oscarCommLocationsDao", mockOscarCommLocationsDao);
         injectDependency(manager, "messengerDemographicManager", mockMessengerDemographicManager);
+        injectDependency(manager, "transactionManager", transactions);
 
         loggedInInfo = mock(LoggedInInfo.class);
     }
@@ -526,6 +530,34 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_msg)");
 
             verifyNoInteractions(mockMessageListDao);
+        }
+
+        @Test
+        @DisplayName("should run each message in its own transaction and roll back only the failing one")
+        void shouldRollBackOnlyFailingMessage_whenBatchUpdatesMessages() {
+            grantMsgWritePrivilege();
+            MessageList first = received(0, 0);
+            first.setId(1);
+            first.setMessage(10L);
+            MessageList failing = received(0, 0);
+            failing.setId(2);
+            failing.setMessage(11L);
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 10L)).thenReturn(List.of(first));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 11L)).thenReturn(List.of(failing));
+            doAnswer(invocation -> {
+                if (invocation.getArgument(0) == failing) {
+                    throw new org.springframework.dao.DataRetrievalFailureException("simulated failure");
+                }
+                return null;
+            }).when(mockMessageListDao).merge(any());
+
+            int unchanged = manager.setStatusOfMessages(loggedInInfo, List.of(10L, 11L), MessageList.STATUS_READ);
+
+            assertThat(unchanged).isEqualTo(1);
+            assertThat(first.getStatus()).isEqualTo(MessageList.STATUS_READ);
+            assertThat(transactions.begun).isEqualTo(2);
+            assertThat(transactions.commits).isEqualTo(1);
+            assertThat(transactions.rollbacks).isEqualTo(1);
         }
     }
 

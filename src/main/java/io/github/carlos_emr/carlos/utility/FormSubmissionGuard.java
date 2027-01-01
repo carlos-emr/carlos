@@ -420,6 +420,7 @@ public final class FormSubmissionGuard {
         private final Entry issued;
         private boolean closed;
         private volatile int completion = NOT_STARTED;
+        private volatile boolean possiblyCommitted;
         private volatile String result;
 
         private Claim(HttpSession session, String token, Entry issued) {
@@ -431,7 +432,9 @@ public final class FormSubmissionGuard {
         /**
          * Called first inside the save's transaction, before anything is written, so the claim
          * learns whether that transaction committed or rolled back. Outside a transaction the
-         * outcome stays unknown and the token is never freed for a retry.
+         * outcome stays unknown and the token is never freed for a retry. If called across more
+         * than one transaction, any commit or unknown outcome permanently blocks retry even if a
+         * later transaction rolls back.
          */
         public void storageStarted() {
             completion = TransactionSynchronization.STATUS_UNKNOWN;
@@ -440,8 +443,13 @@ public final class FormSubmissionGuard {
                     @Override
                     public void afterCompletion(int status) {
                         completion = status;
+                        if (status != TransactionSynchronization.STATUS_ROLLED_BACK) {
+                            possiblyCommitted = true;
+                        }
                     }
                 });
+            } else {
+                possiblyCommitted = true;
             }
         }
 
@@ -457,7 +465,7 @@ public final class FormSubmissionGuard {
 
         /** Whether the outcome proves that this attempt wrote nothing, so the form may be submitted again. */
         public boolean canRetry() {
-            return result == null
+            return !possiblyCommitted && result == null
                     && (completion == NOT_STARTED || completion == TransactionSynchronization.STATUS_ROLLED_BACK);
         }
 

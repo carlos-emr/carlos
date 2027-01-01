@@ -72,6 +72,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
 
     private PageServletFixture pages;
     private MockedStatic<EDocUtil> documentChanges;
+    private io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService documentLifecycle;
     private SecurityInfoManager security;
     private RuntimeException failure;
 
@@ -102,6 +103,13 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
             if (failure != null) throw failure;
             return null;
         });
+        documentLifecycle = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService.class, change -> {
+                    if (failure != null) throw failure;
+                    return null;
+                });
+        registerMock(io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService.class,
+                documentLifecycle);
         pages = PageServletFixture.withRegisteredMocks(NoteBrowserDocumentController.class);
     }
 
@@ -167,6 +175,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).as(method).isNull();
         }
         documentChanges.verifyNoInteractions();
+        org.mockito.Mockito.verifyNoInteractions(documentLifecycle);
     }
 
     @ParameterizedTest
@@ -180,6 +189,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(request).getStatus()).isEqualTo(403);
 
         documentChanges.verifyNoInteractions();
+        org.mockito.Mockito.verifyNoInteractions(documentLifecycle);
     }
 
     @ParameterizedTest
@@ -192,6 +202,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(request).getStatus()).isEqualTo(403);
 
         documentChanges.verifyNoInteractions();
+        org.mockito.Mockito.verifyNoInteractions(documentLifecycle);
     }
 
     @ParameterizedTest
@@ -211,6 +222,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
 
         documentChanges.verifyNoInteractions();
+        org.mockito.Mockito.verifyNoInteractions(documentLifecycle);
     }
 
     /** Another window of the same user has the same patient open in program 8 meanwhile. */
@@ -260,6 +272,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(request).getStatus()).isEqualTo(403);
 
         documentChanges.verifyNoInteractions();
+        org.mockito.Mockito.verifyNoInteractions(documentLifecycle);
     }
 
     private static String programToken(MockHttpServletRequest request, String patient, String program) {
@@ -278,13 +291,22 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertChangeIsMade(String address) {
-        documentChanges.verify(() -> {
-            switch (address) {
-                case "/casemgmt/NoteBrowserDocumentDelete" -> EDocUtil.deleteDocument("42");
-                case "/casemgmt/NoteBrowserDocumentUndelete" -> EDocUtil.undeleteDocument("42");
-                default -> EDocUtil.refileDocument("42", "7");
+        switch (address) {
+            case "/casemgmt/NoteBrowserDocumentDelete" -> {
+                org.mockito.Mockito.verify(documentLifecycle).deleteDocument(42);
+                org.mockito.Mockito.verifyNoMoreInteractions(documentLifecycle);
+                documentChanges.verifyNoInteractions();
             }
-        });
-        documentChanges.verifyNoMoreInteractions();
+            case "/casemgmt/NoteBrowserDocumentUndelete" -> {
+                org.mockito.Mockito.verify(documentLifecycle).undeleteDocument(42);
+                org.mockito.Mockito.verifyNoMoreInteractions(documentLifecycle);
+                documentChanges.verifyNoInteractions();
+            }
+            default -> {
+                documentChanges.verify(() -> EDocUtil.refileDocument("42", "7"));
+                documentChanges.verifyNoMoreInteractions();
+                org.mockito.Mockito.verifyNoInteractions(documentLifecycle);
+            }
+        }
     }
 }

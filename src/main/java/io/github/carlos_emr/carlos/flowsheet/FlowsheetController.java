@@ -170,14 +170,14 @@ public class FlowsheetController {
             flowsheet.setXmlContent(definitions.copyOf(form.template(), flowsheet)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST)));
         }
-        flowsheets.persist(flowsheet);
+        definitions.add(flowsheet);
         JsonResponseWriter.write(response, new Stored(true, flowsheet.getId(), isRefreshPending(null)));
     }
 
     @PostMapping("/admin/FlowsheetDelete")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
     public void delete(@RequestParam int id, HttpServletResponse response) throws IOException {
-        flowsheets.remove(id);
+        definitions.delete(id);
         JsonResponseWriter.write(response, new Stored(true, id, isRefreshPending(id)));
     }
 

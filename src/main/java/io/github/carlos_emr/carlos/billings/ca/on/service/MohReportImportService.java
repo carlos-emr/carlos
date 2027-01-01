@@ -100,7 +100,7 @@ public class MohReportImportService {
      * @param reason             the text for the user, or {@code null} if the file has not the form of its kind
      * @param appliedEligibility what became of the answer about eligibility, {@code null} for the other kinds
      */
-    public record Refusal(Cause cause, String reason, ApplyResult appliedEligibility) implements Result { }
+    public record Refusal(Cause cause, String reason, ApplyResult appliedEligibility) implements Result, Lookup { }
 
     /** Why a file is refused; the later one says more if both directories refuse it. */
     public enum Cause { UNREADABLE, NOT_CONFIGURED, WRONG_FORMAT, NOT_IMPORTED, ELIGIBILITY_REFUSED }
@@ -151,22 +151,30 @@ public class MohReportImportService {
     }
 
     /**
-     * Reads a file of the inbox or, if that is not possible, of the archive.
+     * Reads a file of the inbox or, if no regular file with that name is found in the inbox, of the archive.
+     * Once a regular file exists in the inbox it is read directly and never replaced by an archive file of the same name,
+     * even if parsing, reading, or import fails.
      *
      * @param fileName the name of the file, never a path to one
      */
     public Result importStored(String fileName, LoggedInInfo user) {
         PathValidationUtils.validateStrictFileName(fileName);
-        Result fromInbox = read(user, fileName, INBOX);
-        // An answer about eligibility was found and refused. A different file of the archive with the same name must never
-        // take its place and change the records of patients.
-        if (!(fromInbox instanceof Refusal inboxRefusal) || inboxRefusal.cause() == Cause.ELIGIBILITY_REFUSED) {
-            return fromInbox;
+        Lookup fromInbox = locate(fileName, INBOX);
+        if (fromInbox instanceof Located located) {
+            return readFile(user, located.file(), located.setting());
         }
-        Result fromArchive = read(user, fileName, ARCHIVE);
-        return fromArchive instanceof Refusal archiveRefusal && inboxRefusal.cause().compareTo(archiveRefusal.cause()) >= 0
-                ? inboxRefusal : fromArchive;
+        Refusal inboxRefusal = (Refusal) fromInbox;
+        Lookup fromArchive = locate(fileName, ARCHIVE);
+        if (fromArchive instanceof Located located) {
+            return readFile(user, located.file(), located.setting());
+        }
+        Refusal archiveRefusal = (Refusal) fromArchive;
+        return inboxRefusal.cause().compareTo(archiveRefusal.cause()) >= 0 ? inboxRefusal : archiveRefusal;
     }
+
+    private sealed interface Lookup permits Located, Refusal { }
+
+    private record Located(File file, String setting) implements Lookup { }
 
     /** The name that an upload got in the document directory, and what became of its copy in the inbox. */
     private record Stored(String name, MohFileStore.InboxCopy inboxCopy) { }
@@ -221,19 +229,45 @@ public class MohReportImportService {
         return directory;
     }
 
-    private Result read(LoggedInInfo user, String fileName, String setting) {
+    private static Lookup locate(String fileName, String setting) {
         try {
             File report = report(fileName, setting);
-            try (FileInputStream content = new FileInputStream(report)) {
-                Result result = parse(user, content, report.getName());
-                if (result instanceof Refusal refusal && refusal.cause() == Cause.WRONG_FORMAT) {
-                    LOGGER.warn("MOH report file {} from {} has not the form of its kind", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                            () -> LogSafe.sanitize(report.getName()), () -> setting);
-                }
-                return result;
+            if (!report.isFile()) {
+                LOGGER.error("MOH report file {} could not be read from {}: not a regular file", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        () -> LogSafe.sanitize(fileName), () -> setting);
+                return refusal(Cause.UNREADABLE, NOT_READABLE);
             }
+            return new Located(report, setting);
         } catch (DirectoryNotSetException _) {
             return refusal(Cause.NOT_CONFIGURED, NOT_CONFIGURED);
+        } catch (IOException unreadable) {
+            LOGGER.error("MOH report file {} could not be read from {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(fileName), setting, LogSafe.exceptionTrace(unreadable));
+            return refusal(Cause.UNREADABLE, NOT_READABLE);
+        }
+    }
+
+    private Result read(LoggedInInfo user, String fileName, String setting) {
+        try {
+            return readFile(user, report(fileName, setting), setting);
+        } catch (DirectoryNotSetException _) {
+            return refusal(Cause.NOT_CONFIGURED, NOT_CONFIGURED);
+        } catch (IOException unreadable) {
+            LOGGER.error("MOH report file {} could not be read from {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(fileName), setting, LogSafe.exceptionTrace(unreadable));
+            return refusal(Cause.UNREADABLE, NOT_READABLE);
+        }
+    }
+
+    private Result readFile(LoggedInInfo user, File report, String setting) {
+        String fileName = report.getName();
+        try (FileInputStream content = new FileInputStream(report)) {
+            Result result = parse(user, content, fileName);
+            if (result instanceof Refusal refusal && refusal.cause() == Cause.WRONG_FORMAT) {
+                LOGGER.warn("MOH report file {} from {} has not the form of its kind", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        () -> LogSafe.sanitize(fileName), () -> setting);
+            }
+            return result;
         } catch (BillingFileImportException importFailure) {
             LOGGER.error("MOH report import failed for {} from {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(fileName), setting, LogSafe.exceptionTrace(importFailure));

@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import java.util.ArrayList;
@@ -63,10 +64,11 @@ class AppointmentGroupServiceUnitTest extends CarlosUnitTestBase {
     private final ScheduleDateDao schedules = mock(ScheduleDateDao.class);
     private final OtherIdDAO otherIds = mock(OtherIdDAO.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final RecordingTransactionManager transactions = new RecordingTransactionManager();
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final Runnable storageStarted = mock(Runnable.class);
     private final AppointmentGroupService service =
-            new AppointmentGroupService(appointments, archives, schedules, otherIds, rights);
+            new AppointmentGroupService(appointments, archives, schedules, otherIds, rights, transactions);
     private final Map<String, String> values = new HashMap<>();
 
     @BeforeEach
@@ -162,6 +164,43 @@ class AppointmentGroupServiceUnitTest extends CarlosUnitTestBase {
         assertThat(number.getValue().getTableName()).isEqualTo(OtherIdManager.APPOINTMENT);
         assertThat(number.getValue().getOtherKey()).isEqualTo("appt_mc_number");
         assertThat(number.getValue().getOtherId()).isEqualTo("FAKE-7");
+    }
+
+    @Test
+    void shouldRollBackTheRowTransaction_whenOtherIdSaveFailsDuringGroupAdd() {
+        values.put("appt_mc_number", "FAKE-7");
+        doThrow(new IllegalStateException("otherId failed")).when(otherIds).save(any());
+
+        assertThatIllegalStateException().isThrownBy(() ->
+                service.add(user, form(), List.of(row("101", null, null)), 0, storageStarted));
+
+        assertThat(transactions.begun).isEqualTo(1);
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldKeepSubmissionBlockedForRetry_whenSecondRowRollsBackAfterFirstCommits() {
+        values.put("appt_mc_number", "FAKE-7");
+        org.mockito.Mockito.doNothing()
+                .doThrow(new IllegalStateException("second row failed"))
+                .when(otherIds).save(any());
+        var session = new org.springframework.mock.web.MockHttpSession();
+        String token = io.github.carlos_emr.carlos.utility.FormSubmissionGuard.issue(
+                session, io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope.APPOINTMENT_GROUP, "42");
+        var attempt = io.github.carlos_emr.carlos.utility.FormSubmissionGuard.attempt(
+                session, token, io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope.APPOINTMENT_GROUP,
+                "42", 0);
+        try (var claim = attempt.claim()) {
+            assertThatIllegalStateException().isThrownBy(() ->
+                    service.add(user, form(), List.of(row("101", null, null), row("102", null, null)),
+                            0, claim::storageStarted));
+            assertThat(claim.canRetry()).isFalse();
+        }
+        assertThat(transactions.begun).isEqualTo(2);
+        assertThat(transactions.commits).isEqualTo(1);
+        assertThat(transactions.rollbacks).isEqualTo(1);
     }
 
     @Test

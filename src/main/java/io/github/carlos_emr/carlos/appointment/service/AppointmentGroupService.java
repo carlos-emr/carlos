@@ -74,7 +74,10 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Books, changes, cancels and deletes the appointments that several providers have at the same time.
@@ -97,26 +100,33 @@ public class AppointmentGroupService {
     private final ScheduleDateDao schedules;
     private final OtherIdDAO otherIds;
     private final SecurityInfoManager rights;
+    private final PlatformTransactionManager transactionManager;
 
     public AppointmentGroupService(OscarAppointmentDao appointments, AppointmentArchiveDao archives, ScheduleDateDao schedules,
-                                   OtherIdDAO otherIds, SecurityInfoManager rights) {
+                                   OtherIdDAO otherIds, SecurityInfoManager rights,
+                                   PlatformTransactionManager transactionManager) {
         this.appointments = appointments;
         this.archives = archives;
         this.schedules = schedules;
         this.otherIds = otherIds;
         this.rights = rights;
+        this.transactionManager = transactionManager;
     }
 
-    /** Books an appointment for each row. Each is stored on its own: if one fails, the earlier ones stay. */
+    /** Books an appointment for each row. Each is stored in its own transaction: if one fails, the earlier ones stay. */
     public boolean add(LoggedInInfo user, AppointmentForm form, List<AppointmentGroupRow> rows, int program,
                        Runnable storageStarted) {
         requireRight(user, "w");
         AppointmentPatientAccess.require(user, rights, form.patient(), "w");
+        TransactionTemplate each = new TransactionTemplate(transactionManager);
+        each.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         for (AppointmentGroupRow row : rows) {
-            storageStarted.run();
-            AppointmentAuditRows audit = new AppointmentAuditRows();
-            book(user, form, row, program, audit);
-            audit.writeAfterCommit(user);
+            each.executeWithoutResult(status -> {
+                storageStarted.run();
+                AppointmentAuditRows audit = new AppointmentAuditRows();
+                book(user, form, row, program, audit);
+                audit.writeAfterCommit(user);
+            });
         }
         return !rows.isEmpty();
     }

@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -56,10 +57,13 @@ public class NoteBrowserDocumentController {
 
     private final SecurityInfoManager security;
     private final CtlDocumentDao links;
+    private final StoredDocumentLifecycleService documentLifecycle;
 
-    public NoteBrowserDocumentController(SecurityInfoManager security, CtlDocumentDao links) {
+    public NoteBrowserDocumentController(SecurityInfoManager security, CtlDocumentDao links,
+            StoredDocumentLifecycleService documentLifecycle) {
         this.security = security;
         this.links = links;
+        this.documentLifecycle = documentLifecycle;
     }
 
     @PostMapping("/casemgmt/NoteBrowserDocumentDelete")
@@ -68,7 +72,7 @@ public class NoteBrowserDocumentController {
             HttpServletRequest request) {
         Chart chart = chart(request, delDocumentNo);
         requireDocumentOf(chart, user, delDocumentNo);
-        return change(chart, view, () -> EDocUtil.deleteDocument(Integer.toString(delDocumentNo)));
+        return change(chart, view, () -> documentLifecycle.deleteDocument(delDocumentNo));
     }
 
     @PostMapping("/casemgmt/NoteBrowserDocumentUndelete")
@@ -77,7 +81,7 @@ public class NoteBrowserDocumentController {
             HttpServletRequest request) {
         Chart chart = chart(request, undelDocumentNo);
         requireDocumentOf(chart, user, undelDocumentNo);
-        return change(chart, view, () -> EDocUtil.undeleteDocument(Integer.toString(undelDocumentNo)));
+        return change(chart, view, () -> documentLifecycle.undeleteDocument(undelDocumentNo));
     }
 
     @PostMapping("/casemgmt/NoteBrowserDocumentRefile")

@@ -157,6 +157,7 @@ class MessageComposeControllerUnitTest extends CarlosUnitTestBase {
         injectDependency(inbox, "securityInfoManager", rights);
         injectDependency(inbox, "messageListDao", messageListDao);
         injectDependency(inbox, "oscarCommLocationsDao", mock(OscarCommLocationsDao.class));
+        injectDependency(inbox, "transactionManager", new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
         when(contacts.getMemberData(any(), any(ContactIdentifier.class))).thenAnswer(call -> {
             ContactIdentifier contact = call.getArgument(1);
             if (noRecipients || !Set.of(RECIPIENT, USER).contains(contact.getContactId())) {

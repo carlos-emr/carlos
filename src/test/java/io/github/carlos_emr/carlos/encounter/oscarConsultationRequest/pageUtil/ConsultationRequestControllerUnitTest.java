@@ -673,12 +673,12 @@ class ConsultationRequestControllerUnitTest extends CarlosUnitTestBase {
         when(demographicDao.findForUpdate(1)).thenReturn(null);
         request.setParameter("service", "1");
         request.setParameter("specialist", "7");
-        when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
-                .thenReturn(new ConsultationStampOutcome(ConsultationStampOutcome.Status.SIGNATURES_DISABLED, null));
 
         save(operation);
 
         assertThat(response.getStatus()).isEqualTo(400);
+        verify(digitalSignatureManager, never()).processAndSaveDigitalSignature(any(), any(), any(), any());
+        verify(consultationSignatureService, never()).saveConsultationStamp(any(), any(), any());
         verify(consultationRequestDao, never()).persist(any());
         verify(consultationRequestDao, never()).lockForEdit(any());
         verify(consultationManager, never()).archiveConsultationRequest(anyInt());

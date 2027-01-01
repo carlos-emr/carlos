@@ -137,28 +137,27 @@ public class ConsultationRequestPersister {
      */
     Saved create(LoggedInInfo user, Submission submission, FormSubmissionGuard.Claim claim) {
         ConsultationRequestForm form = submission.form();
-        AppliedSignature signature = apply(user, submission.signature(), submission.demographicId(), null);
-
-        ConsultationRequest request = new ConsultationRequest();
-        fill(request, submission, signature.id());
-        request.setDemographicId(submission.demographicId());
-        request.setProviderNo(form.providerNo());
-        request.setReferralDate(submission.dates().referral());
-        request.setFollowUpDate(submission.dates().followUp());
-        request.setAppointmentInstructions(form.appointmentInstructions());
-        request.setPatientWillBook("1".equals(form.patientWillBook()));
-
-        int id = new TransactionTemplate(transactionManager).execute(status -> {
+        return new TransactionTemplate(transactionManager).execute(status -> {
             if (claim != null) {
                 claim.storageStarted();
             }
             requirePatient(submission.demographicId());
+            AppliedSignature signature = apply(user, submission.signature(), submission.demographicId(), null);
+
+            ConsultationRequest request = new ConsultationRequest();
+            fill(request, submission, signature.id());
+            request.setDemographicId(submission.demographicId());
+            request.setProviderNo(form.providerNo());
+            request.setReferralDate(submission.dates().referral());
+            request.setFollowUpDate(submission.dates().followUp());
+            request.setAppointmentInstructions(form.appointmentInstructions());
+            request.setPatientWillBook("1".equals(form.patientWillBook()));
+
             consultationRequestDao.persist(request);
             addExtensions(request.getId(), submission.extensions(), Set.of());
             attach(user, form, request);
-            return request.getId();
+            return new Saved(request.getId(), signature.failed());
         });
-        return new Saved(id, signature.failed());
     }
 
     /**

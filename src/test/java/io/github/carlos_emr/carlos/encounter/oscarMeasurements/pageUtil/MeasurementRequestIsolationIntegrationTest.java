@@ -258,6 +258,10 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(writer);
             spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(secRoles);
+            spring.when(() -> SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister.class))
+                    .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister(
+                            transactionManager, measurements, writer));
 
             var before = measurementSnapshot();
             assertThatThrownBy(() -> save(request)).isInstanceOf(IllegalStateException.class)

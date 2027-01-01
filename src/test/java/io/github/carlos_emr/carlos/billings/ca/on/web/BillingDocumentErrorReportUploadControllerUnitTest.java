@@ -221,6 +221,24 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     }
 
     @Test
+    void shouldNotFallBackToArchive_whenInboxClaimsErrorReportImportFails() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Path archive = Files.createDirectory(tempDir.resolve("archive"));
+        Files.writeString(inbox.resolve("Eboth.err"), "E malformed inbox report");
+        Files.writeString(archive.resolve("Eboth.err"), "E archive report with same name");
+
+        when(mockImportService.importStream(any(), eq("Eboth.err")))
+                .thenThrow(new BillingFileImportException("malformed Eboth.err", new RuntimeException("bad row")));
+
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "true")) {
+            assertThat(open("Eboth.err")).isEqualTo(FORM);
+            assertThat(messages.errors())
+                    .anySatisfy(error -> assertThat(error).contains("import failed"));
+            verify(mockImportService, org.mockito.Mockito.times(1)).importStream(any(), eq("Eboth.err"));
+        }
+    }
+
+    @Test
     void shouldNotApplyObecOutputSpec_whenRReportParseVerdictIsFalse() throws Exception {
         when(mockDemographicManager.searchByHealthCard(any(LoggedInInfo.class), any()))
                 .thenReturn(java.util.List.of());

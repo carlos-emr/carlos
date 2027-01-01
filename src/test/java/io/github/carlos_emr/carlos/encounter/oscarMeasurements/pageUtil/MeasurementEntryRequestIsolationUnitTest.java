@@ -62,7 +62,11 @@ class MeasurementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         measurements = createAndRegisterMock(MeasurementDao.class);
         types = createAndRegisterMock(MeasurementTypeDao.class);
         notes = createAndRegisterMock(CaseManagementManager.class);
-        registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
+        var transactions = new RecordingTransactionManager();
+        registerMock(PlatformTransactionManager.class, transactions);
+        registerMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister.class,
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister(
+                        transactions, measurements, notes));
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("w"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_measurement"), anyString(), anyString())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);

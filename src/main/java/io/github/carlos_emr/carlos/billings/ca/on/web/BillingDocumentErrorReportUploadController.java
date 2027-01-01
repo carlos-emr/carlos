@@ -74,7 +74,7 @@ public class BillingDocumentErrorReportUploadController {
     }
 
     /**
-     * Shows a report of the MOH inbox or, if it is not there, of the archive.
+     * Shows a report of the MOH inbox or, if no regular file with that name is found there, of the archive.
      *
      * @param filename the name of the file, never a path to one
      */

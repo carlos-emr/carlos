@@ -146,7 +146,7 @@ public class ConsultationSpecialistController {
             return FORM;
         }
         try {
-            phones.save(checked, () -> directory.save(user, specialist, claim), specialist::getId);
+            directory.saveSpecialist(user, specialist, phones, checked, claim);
         } catch (IllegalArgumentException unknownService) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, null, unknownService);
         }

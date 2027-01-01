@@ -121,7 +121,8 @@ public class ConsultationInstitutionController {
                         return INSTITUTION;
                     }
                     Institution institution = new Institution();
-                    if (!save(request, response, form, institution, () -> directory.add(institution, claim))) {
+                    if (!save(request, response, institution,
+                            (phones, checked) -> directory.addInstitution(form, institution, phones, checked, claim))) {
                         return "common/phoneFormError";
                     }
                     ConsultationDirectorySubmission.saved(request, claim, institution.getId());
@@ -148,7 +149,8 @@ public class ConsultationInstitutionController {
             model.addAttribute("institution", form);
             return INSTITUTION;
         }
-        return save(request, response, form, institution, () -> directory.change(institution))
+        return save(request, response, institution,
+                (phones, checked) -> directory.updateInstitution(form, institution, phones, checked))
                 ? INSTITUTIONS : "common/phoneFormError";
     }
 
@@ -256,9 +258,14 @@ public class ConsultationInstitutionController {
         return !messages.hasErrors();
     }
 
+    @FunctionalInterface
+    private interface InstitutionWriter {
+        void save(PhoneColumnForm phones, PhoneFormResult checked);
+    }
+
     /** Stores the form unless a new phone number is not readable; then the response is a refusal and nothing is stored. */
     private static boolean save(HttpServletRequest request, HttpServletResponse response,
-                                ConsultationInstitutionForm form, Institution institution, Runnable write) {
+                                Institution institution, InstitutionWriter write) {
         var phones = new PhoneColumnForm(request, "Institution",
                 "encounter.oscarConsultationRequest.config.EditSpecialists.Annotation");
         phones.add("phone", "phone", "appointment.addappointment.msgPhone", institution.getPhone(),
@@ -270,10 +277,7 @@ public class ConsultationInstitutionController {
             phones.refuse(checked, response);
             return false;
         }
-        phones.save(checked, () -> {
-            form.copyTo(institution);
-            write.run();
-        }, institution::getId);
+        write.save(phones, checked);
         return true;
     }
 }

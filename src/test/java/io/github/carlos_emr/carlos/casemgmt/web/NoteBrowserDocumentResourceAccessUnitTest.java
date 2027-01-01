@@ -152,6 +152,8 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         ChartProgramContext.remember(request, "7");
         request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        registerMock(io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService.class,
+                new io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService(documents, links));
         pages = PageServletFixture.withRegisteredMocks(NoteBrowserDocumentController.class);
     }
 

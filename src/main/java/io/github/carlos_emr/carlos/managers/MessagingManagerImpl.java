@@ -59,6 +59,10 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -90,6 +94,8 @@ public class MessagingManagerImpl implements MessagingManager {
     private MessengerDemographicManager messengerDemographicManager;
     @Autowired
     private MessageDeliveryService messageDeliveryService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /**
      * PREFERRED METHOD
@@ -252,7 +258,12 @@ public class MessagingManagerImpl implements MessagingManager {
      * @param status the new status
      * @return the message ID
      */
+    @Transactional
     public Long setMessageStatus(LoggedInInfo loggedInInfo, MessageList messageList, String status) {
+        return applyMessageStatus(loggedInInfo, messageList, status);
+    }
+
+    private Long applyMessageStatus(LoggedInInfo loggedInInfo, MessageList messageList, String status) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.UPDATE, null)) {
             throw new SecurityException("missing required sec object (_msg)");
         }
@@ -272,6 +283,7 @@ public class MessagingManagerImpl implements MessagingManager {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Transactional
     public void setMessageRead(LoggedInInfo loggedInInfo, Long messageId, String providerNo) {
         Set<Integer> localLocations = LocalMessageRecipients.locationIds(oscarCommLocationsDao);
         List<MessageList> messageList = messageListDao.findByProviderNoAndMessageNo(providerNo, messageId);
@@ -279,7 +291,7 @@ public class MessagingManagerImpl implements MessagingManager {
             if (!MessageList.STATUS_DELETED.equalsIgnoreCase(message.getStatus())
                     && !MessageList.STATUS_SENT.equalsIgnoreCase(message.getStatus())
                     && LocalMessageRecipients.includes(message, localLocations)) {
-                setMessageStatus(loggedInInfo, message, MessageList.STATUS_READ);
+                applyMessageStatus(loggedInInfo, message, MessageList.STATUS_READ);
             }
         }
     }
@@ -291,12 +303,13 @@ public class MessagingManagerImpl implements MessagingManager {
      * @param loggedInInfo LoggedInInfo the authenticated mailbox owner
      * @param messageId int the message whose local mailbox entries should be archived
      */
+    @Transactional
     public void deleteMessage(LoggedInInfo loggedInInfo, int messageId) {
         Set<Integer> localLocations = LocalMessageRecipients.locationIds(oscarCommLocationsDao);
         List<MessageList> messageList = messageListDao.findByProviderNoAndMessageNo(loggedInInfo.getLoggedInProviderNo(), (long) messageId);
         for (MessageList message : messageList) {
             if (LocalMessageRecipients.includes(message, localLocations)) {
-                setMessageStatus(loggedInInfo, message, MessageList.STATUS_DELETED);
+                applyMessageStatus(loggedInInfo, message, MessageList.STATUS_DELETED);
             }
         }
     }
@@ -322,14 +335,18 @@ public class MessagingManagerImpl implements MessagingManager {
             return false;
         }
         try {
-            List<MessageList> received = messageListDao.findByProviderNoAndMessageNo(loggedInInfo.getLoggedInProviderNo(), messageId);
-            List<MessageList> receivedHere = received.stream()
-                    .filter(message -> LocalMessageRecipients.includes(message, localLocations)).toList();
-            for (MessageList message : receivedHere) {
-                message.setStatus(status);
-                messageListDao.merge(message);
-            }
-            return received.isEmpty() || !receivedHere.isEmpty();
+            TransactionTemplate each = new TransactionTemplate(transactionManager);
+            each.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return Boolean.TRUE.equals(each.execute(tx -> {
+                List<MessageList> received = messageListDao.findByProviderNoAndMessageNo(loggedInInfo.getLoggedInProviderNo(), messageId);
+                List<MessageList> receivedHere = received.stream()
+                        .filter(message -> LocalMessageRecipients.includes(message, localLocations)).toList();
+                for (MessageList message : receivedHere) {
+                    message.setStatus(status);
+                    messageListDao.merge(message);
+                }
+                return received.isEmpty() || !receivedHere.isEmpty();
+            }));
         } catch (DataAccessException failure) {
             logger.error("The status of message {} was not changed: {}", messageId, LogSafe.exceptionTrace(failure));
             return false;

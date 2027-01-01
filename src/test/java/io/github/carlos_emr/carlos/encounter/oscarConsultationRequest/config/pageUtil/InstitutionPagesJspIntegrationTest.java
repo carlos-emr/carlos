@@ -70,7 +70,12 @@ class InstitutionPagesJspIntegrationTest {
                 .jsp(CONFIG + "AddInstitution.jsp", CONFIG + "EditInstitutions.jsp", CONFIG + "AddDepartment.jsp",
                         CONFIG + "EditDepartments.jsp", CONFIG + "DisplayInstitution.jsp")
                 .controller(ConsultationInstitutionController.class, () -> new ConsultationInstitutionController(
-                        institutions, departments, mock(ConsultationDirectoryPersister.class),
+                        institutions, departments,
+                        new ConsultationDirectoryPersister(mock(ConsultationServiceDao.class),
+                                mock(io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao.class),
+                                mock(ProfessionalSpecialistDao.class),
+                                mock(io.github.carlos_emr.carlos.consultation.ReferralSpecialistService.class),
+                                institutions, departments),
                         mock(InstitutionDepartmentPersister.class)))
                 .grantRole("admin", "x", rights)
                 .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))

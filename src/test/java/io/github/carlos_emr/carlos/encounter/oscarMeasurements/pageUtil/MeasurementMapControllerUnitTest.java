@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementMapService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -71,6 +72,7 @@ class MeasurementMapControllerUnitTest extends CarlosUnitTestBase {
         mappings = createAndRegisterMock(MeasurementMapDao.class);
         recycleBin = createAndRegisterMock(RecycleBinDao.class);
         createAndRegisterMock(MeasurementsExtDao.class);
+        registerMock(MeasurementMapService.class, new MeasurementMapService(mappings, recycleBin));
         SecurityInfoManager rights = createAndRegisterMock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_admin.measurements"), eq("w"), isNull())).thenReturn(true);
         when(mappings.findByLoincCodeAndLabType(any(), any())).thenReturn(List.of());
@@ -176,6 +178,32 @@ class MeasurementMapControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
         verifyNothingChanged();
+    }
+
+    @Test
+    void shouldDeclareTransactional_onMeasurementMapServiceWriteMethods() throws Exception {
+        assertThat(MeasurementMapService.class.getMethod("map", String.class, String.class, String.class, String.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class)).isTrue();
+        assertThat(MeasurementMapService.class.getMethod("remove", int.class, String.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class)).isTrue();
+        assertThat(MeasurementMapService.class.getMethod("replace", int.class, String.class, String.class,
+                String.class, String.class, String.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class)).isTrue();
+    }
+
+    @Test
+    void shouldRollBackReplaceTransaction_whenRecycleBinPersistFails() {
+        existing(12);
+        var transactions = new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager();
+        MeasurementMapService proxied = transactions.around(new MeasurementMapService(mappings, recycleBin));
+        org.mockito.Mockito.doThrow(new IllegalStateException("recycle bin failed")).when(recycleBin).persist(any());
+
+        org.assertj.core.api.Assertions.assertThatIllegalStateException().isThrownBy(
+                () -> proxied.replace(12, "WT", "FLOWSHEET", "FAKE Weight", "X67890", "999998"));
+
+        assertThat(transactions.begun).isEqualTo(1);
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isEqualTo(1);
     }
 
     private MockHttpServletRequest remap() {

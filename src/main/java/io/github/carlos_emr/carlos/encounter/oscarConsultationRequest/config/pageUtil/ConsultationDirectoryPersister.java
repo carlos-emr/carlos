@@ -53,6 +53,8 @@ import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -135,6 +137,20 @@ public class ConsultationDirectoryPersister {
         specialistWriter.saveProfessionalSpecialist(user, specialist);
     }
 
+    /**
+     * Adds or updates a specialist together with any server-side phone normalization records.
+     *
+     * @throws IllegalArgumentException if the specialist names a service that is not in use
+     */
+    @Transactional
+    public void saveSpecialist(LoggedInInfo user, ProfessionalSpecialist specialist, PhoneColumnForm phones,
+            PhoneFormResult checked, FormSubmissionGuard.Claim claim) {
+        phones.save(checked, () -> {
+            storageStarted(claim);
+            specialistWriter.saveProfessionalSpecialist(user, specialist);
+        }, specialist::getId);
+    }
+
     /** Requests keep the specialists that they name. The lists do not show them any more. */
     @Transactional
     public void deleteSpecialists(LoggedInInfo user, Collection<Integer> specialistIds) {
@@ -155,8 +171,27 @@ public class ConsultationDirectoryPersister {
     }
 
     @Transactional
+    public void addInstitution(ConsultationInstitutionForm form, Institution institution, PhoneColumnForm phones,
+            PhoneFormResult checked, FormSubmissionGuard.Claim claim) {
+        phones.save(checked, () -> {
+            form.copyTo(institution);
+            storageStarted(claim);
+            institutions.persist(institution);
+        }, institution::getId);
+    }
+
+    @Transactional
     public void change(Institution institution) {
         institutions.merge(institution);
+    }
+
+    @Transactional
+    public void updateInstitution(ConsultationInstitutionForm form, Institution institution, PhoneColumnForm phones,
+            PhoneFormResult checked) {
+        phones.save(checked, () -> {
+            form.copyTo(institution);
+            institutions.merge(institution);
+        }, institution::getId);
     }
 
     @Transactional

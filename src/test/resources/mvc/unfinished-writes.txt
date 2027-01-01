@@ -7,8 +7,6 @@
 no transaction: admin.web.VaccineLotController.addLot PreventionsLotNrsDao.merge
 no transaction: admin.web.VaccineLotController.addLot PreventionsLotNrsDao.persist
 no transaction: admin.web.VaccineLotController.deleteLot PreventionsLotNrsDao.merge
-no transaction: appointment.service.AppointmentGroupService.book OscarAppointmentDao.persist
-no transaction: appointment.service.AppointmentGroupService.book OtherIdDAO.save
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.removePageNameKeepPageIdForProvider
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.saveEntity
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.updatePage
@@ -29,8 +27,6 @@ no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.logOnToChangePa
 no transaction: billings.ca.bc.pageUtil.TeleplanFileController.prepareBatch TeleplanSubmission.prepareBatch
 no transaction: billings.ca.bc.pageUtil.TeleplanSendController.loginAndUpload TeleplanAPI.putMSPFileForSend
 no transaction: billings.ca.bc.pageUtil.TeleplanSendController.loginAndUpload TeleplanService.getTeleplanAPIForSend
-no transaction: billings.ca.on.service.InrBillPersister.persist BillingDao.persist
-no transaction: billings.ca.on.service.InrBillPersister.persist BillingDetailDao.persist
 no transaction: casemgmt.web.CaseManagementEntryController.edit CasemgmtNoteLockDao.removeForSession
 no transaction: casemgmt.web.CaseManagementEntryController.isNoteEdited NoteLockLease.acquire
 no transaction: casemgmt.web.CaseManagementEntryController.persistTicklerNote CaseManagementIssueDAO.saveIssue
@@ -40,8 +36,6 @@ no transaction: casemgmt.web.CaseManagementEntryController.replacingGroupNoteCop
 no transaction: casemgmt.web.CaseManagementEntryController.updateNoteLock CasemgmtNoteLockDao.moveToSession
 no transaction: casemgmt.web.EncounterDraftService.ownedNoteLock NoteLockLease.renew
 no transaction: casemgmt.web.EncounterDraftService.takeLockOnFirstEdit NoteLockLease.acquire
-no transaction: casemgmt.web.NoteBrowserDocumentController.delete EDocUtil.deleteDocument
-no transaction: casemgmt.web.NoteBrowserDocumentController.undelete EDocUtil.undeleteDocument
 no transaction: demographic.cdsimport.assembler.CdsImportViewModelAssembler.assemble ClinicFacilityFallback.getDefaultFacilityId
 no transaction: demographic.cdsimport.service.CdsImportLedgerService.addDiagnostic CdsImportDiagnosticDao.persist
 no transaction: demographic.cdsimport.service.CdsImportService.controlActor ClinicFacilityFallback.getDefaultFacilityId
@@ -69,19 +63,11 @@ no transaction: documentManager.actions.ManageDocumentController.updateStoredMet
 no transaction: documentManager.actions.ManageDocumentController.updateStoredMetadata ProviderInboxRoutingDao.addToProviderInboxStrict
 no transaction: documentManager.actions.ManageDocumentController.updateStoredMetadata ProviderInboxRoutingDao.removeLinkFromDocument
 no transaction: documentManager.actions.SaveAnnotatedDocumentController.execute AnnotatedDocumentService.save
-no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController.save PhoneColumnForm.save
-no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationSpecialistController.save PhoneColumnForm.save
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.parseFlowsheet ImportMeasurementTypes.importMeasurements
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.saveUpload FlowsheetDao.persist
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.merge
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.persist
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.validateFlowsheet ImportMeasurementTypes.importMeasurements
-no transaction: encounter.oscarMeasurements.pageUtil.MeasurementEntryController.store MeasurementDao.persist
-no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.map MeasurementMapConfig.mapMeasurement
-no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.remove MeasurementMapConfig.removeMapping
-no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.replace MeasurementMapConfig.removeMapping
-no transaction: flowsheet.FlowsheetController.add FlowSheetUserCreatedDao.persist
-no transaction: flowsheet.FlowsheetController.delete FlowSheetUserCreatedDao.remove
 no transaction: form.FrmController.saveRecord FrmRecord.saveFormRecord
 no transaction: form.pageUtil.FrmFormController.appendMeasurements FrmRecordHelp.saveFormRecord
 no transaction: form.pageUtil.FrmFormController.write2MeasurementTable MeasurementDao.persist
@@ -103,8 +89,6 @@ no transaction: managers.BillingONManager.addBillingComment BillingONCHeader1Dao
 no transaction: managers.DocumentManagerImpl.addDocument DocumentDao.persist
 no transaction: managers.DocumentManagerImpl.saveDocument CtlDocumentDao.persist
 no transaction: managers.DocumentManagerImpl.updateDocument DocumentDao.merge
-no transaction: managers.MessagingManagerImpl.setMessageStatus MessageListDao.merge
-no transaction: managers.MessagingManagerImpl.setStatusOfMessage MessageListDao.merge
 no transaction: managers.MessengerDemographicManagerImpl.attachDemographicToMessage MsgDemoMapDao.persist
 no transaction: managers.ProviderManager2.updateHl7AllowOthersFileForYou PropertyDao.merge
 no transaction: managers.ProviderManager2.updateHl7AllowOthersFileForYou PropertyDao.persist
@@ -115,17 +99,13 @@ no transaction: mds.pageUtil.ReportStatusUpdateController.addComment CommonLabRe
 no transaction: mds.pageUtil.ReportStatusUpdateController.updateStatus CommonLabResultData.updateReviewedReportStatus
 no transaction: prescript.pageUtil.RxPharmacyController.store PhoneColumnForm.save
 several transactions: admin.service.ManagedFlowsheetLoader.load
-several transactions: admin.service.PrivilegeChangeNotificationService.privilegesChanged
-several transactions: admin.service.PrivilegeChangeNotificationService.providerChanged
 several transactions: admin.service.ProviderRecordService.update
-several transactions: appointment.service.AppointmentGroupService.add
 several transactions: appointment.service.AppointmentSlotLockService.refresh
 several transactions: billings.ca.bc.service.BgClaimSettlementService.settleAll
 several transactions: billings.ca.on.service.BillingDiskCreationService.createNewGrpDiskName
 several transactions: billings.ca.on.service.BillingDiskCreationService.createNewSoloDiskName
 several transactions: billings.ca.on.service.BillingOnDiskService.generateNewDisk
 several transactions: billings.ca.on.service.BillingOnDiskService.regenerateDisk
-several transactions: billings.ca.on.service.MohReportImportService.importStored
 several transactions: casemgmt.web.EncounterDraftService.authorizedDraftWriter
 several transactions: casemgmt.web.EncounterDraftService.editingNoteLock
 several transactions: casemgmt.web.EncounterDraftService.ownedNoteLock
@@ -134,7 +114,6 @@ several transactions: casemgmt.web.EncounterDraftService.takeLockOnFirstEdit
 several transactions: commn.service.FlowsheetCreationService.create
 several transactions: commn.service.FlowsheetCreationService.displayName
 several transactions: documentManager.upload.DocumentUploadService.storeUpload
-several transactions: encounter.oscarConsultationRequest.pageUtil.ConsultationRequestPersister.create
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.disableFlowsheet
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.enableFlowsheet
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.getFlowSheet
@@ -156,9 +135,5 @@ several transactions: lab.service.ManualLabEntryService.submit
 several transactions: lab.service.PathNetLabImportService.receive
 several transactions: lab.service.SignedLabImportService.receive
 several transactions: managers.DocumentManagerImpl.saveDocument
-several transactions: managers.MessagingManagerImpl.deleteMessage
-several transactions: managers.MessagingManagerImpl.setMessageRead
-several transactions: managers.MessagingManagerImpl.setStatusOfMessages
 several transactions: managers.ProviderManager2.updateHl7AllowOthersFileForYou
 several transactions: managers.ProviderManager2.updateHl7OfferFileForOthers
-several transactions: tickler.service.TicklerStatusService.setStatus

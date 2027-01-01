@@ -125,6 +125,28 @@ public class FlowsheetDefinitionService {
     }
 
     /**
+     * Persists a new clinic-created flowsheet in a single transaction.
+     *
+     * @param flowsheet the flowsheet to store
+     * @return the persisted flowsheet
+     */
+    @Transactional
+    public FlowSheetUserCreated add(FlowSheetUserCreated flowsheet) {
+        flowsheets.persist(flowsheet);
+        return flowsheet;
+    }
+
+    /**
+     * Removes a clinic-created flowsheet by id in a single transaction.
+     *
+     * @param id the flowsheet identifier
+     */
+    @Transactional
+    public void delete(int id) {
+        flowsheets.remove(id);
+    }
+
+    /**
      * Changes the XML of one item and stores it. The rest of the definition keeps its text, also where it holds
      * something that {@link Flowsheet} does not know.
      *
