@@ -191,10 +191,13 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
             printer.printDiseaseRegistry();
             printer.printNotes(List.of(note), true);
         }
-        assertThat(String.join("", pages(output))).contains("2026-08-01", "09:15", "2026-08-03", "11:20", "11:45",
-                "DANA", "DOCTOR", "Priority: Unknown", "Status: Unknown", "Status: Active", "Status: Resolved")
-                .containsSubsequence("VISIT-FIRST", "VISIT-PARTIAL", "VISIT-LAST", "TASK-PARTIAL", "TASK-LAST",
-                        "Disease Registry", "CHART-END")
+        String chart = String.join("\n", pages(output));
+        assertThat(chart.lines().map(String::strip).filter(line -> line.contains("VISIT-")))
+                .containsExactly("2026-08-01 VISIT-FIRST DANA",
+                        "09:15 VISIT-PARTIAL",
+                        "2026-08-03 11:20 11:45 VISIT-LAST DOCTOR");
+        assertThat(chart).contains("Priority: Unknown", "Status: Unknown", "Status: Active", "Status: Resolved")
+                .containsSubsequence("VISIT-LAST", "TASK-PARTIAL", "TASK-LAST", "Disease Registry", "CHART-END")
                 .doesNotContain("null");
     }
 
