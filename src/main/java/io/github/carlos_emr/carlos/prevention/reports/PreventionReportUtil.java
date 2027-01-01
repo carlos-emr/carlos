@@ -119,6 +119,12 @@ public final class PreventionReportUtil {
      */
     static PreventionReportDisplay uncertainScreening(Integer patient, List<Map<String, Object>> history,
             List<Map<String, Object>> dated, Date asOf) {
+        return uncertainScreening(patient, history, dated, asOf, false);
+    }
+
+    /** If another procedure makes eligibility uncertain, retain the full screening history for review. */
+    static PreventionReportDisplay uncertainScreening(Integer patient, List<Map<String, Object>> history,
+            List<Map<String, Object>> dated, Date asOf, boolean reviewRequired) {
         String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
         int count = 0;
         boolean undated = false;
@@ -139,6 +145,9 @@ public final class PreventionReportUtil {
                 latestProcedure = event;
             }
         }
+        String date = latestProcedure == null ? "------" : (String) latestProcedure.get("prevention_date");
+        if (reviewRequired) return PreventionReportDisplay.eligibilityReview(patient, date, count);
+
         for (Map<String, Object> event : history) {
             if (!"1".equals(event.get("refused")) || startsAfter(event, through)) continue;
             String end = intervalEnd(event);
@@ -161,7 +170,6 @@ public final class PreventionReportUtil {
         }
         // An undated procedure cannot establish an interval or be safely ordered against a dated one.
         if (!undated && (latestProcedure == null || hasClinicalDay(latestProcedure))) return null;
-        String date = latestProcedure == null ? "------" : (String) latestProcedure.get("prevention_date");
         return PreventionReportDisplay.eligibilityReview(patient, date, count);
     }
 

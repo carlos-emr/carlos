@@ -426,7 +426,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT", "FOBT,COLONOSCOPY"})
+    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT"})
     void shouldWithholdRecallAndBilling_whenAConfirmedProcedureIsUndated(String reportName, String type) throws Exception {
         try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
             data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
@@ -436,8 +436,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
                             "prevention_date_info", PreventionDateDTO.from(null, null), "refused", "0"))));
             data.when(() -> PreventionData.getExactPreventionData(user, type, UP_TO_DATE))
                     .thenReturn(new ArrayList<>(List.of(event("Unknown", "3"))));
-            String primary = "COLONOSCOPY".equals(type) ? "FOBT" : type;
-            data.when(() -> PreventionData.getExactPreventionData(user, primary, NO_HISTORY))
+            data.when(() -> PreventionData.getExactPreventionData(user, type, NO_HISTORY))
                     .thenReturn(new ArrayList<>(List.of(event("2026-10-01", "0"), event("Unknown", "3"))));
 
             @SuppressWarnings("unchecked")
@@ -454,6 +453,40 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(row(rows(report), UP_TO_DATE).lastDate).isEqualTo("------");
             assertThat(row(rows(report), NO_HISTORY).lastDate).isEqualTo("2026-10-01");
             assertThat(row(rows(report), NO_HISTORY).numShots).isEqualTo("2");
+        }
+    }
+
+    @Test
+    void shouldPreserveOnlyTheApplicableFobtHistory_whenColonoscopyIsUndated() throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), eq("COLONOSCOPY"), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<>(List.of(event("Unknown", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "COLONOSCOPY", UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "3"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "FOBT", NO_HISTORY))
+                    .thenReturn(new ArrayList<>());
+            data.when(() -> PreventionData.getExactPreventionData(user, "FOBT", UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2025-01-01", "YYYY", "3"),
+                            event("2026-10-01", "0"), partialEvent("2026-12-01", "YYYY-MM", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "FOBT", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "3"),
+                            partialEvent("2026-08-01", "YYYY-MM", "0"), event("2026-10-01", "1"))));
+
+            var report = new FOBTReport().runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "3")
+                    .containsEntry("up2date", "0").doesNotContainKeys("percent", "percentWithGrace", "inEligible");
+            assertThat(rows(report)).hasSize(3).allSatisfy(row -> {
+                assertThat(row.state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+                assertThat(row.nextSuggestedProcedure).isEqualTo("----");
+                assertThat(row.billStatus).isEqualTo("N");
+                assertThat(row.bonusStatus).isEqualTo("N");
+            });
+            assertThat(row(rows(report), NO_HISTORY).lastDate).isEqualTo("------");
+            assertThat(row(rows(report), NO_HISTORY).numShots).isEqualTo("0");
+            assertThat(row(rows(report), UP_TO_DATE).lastDate).isEqualTo("2026-10-01");
+            assertThat(row(rows(report), UP_TO_DATE).numShots).isEqualTo("2");
+            assertThat(row(rows(report), UNREADABLE).lastDate).isEqualTo("2026-08");
+            assertThat(row(rows(report), UNREADABLE).numShots).isEqualTo("2");
         }
     }
 

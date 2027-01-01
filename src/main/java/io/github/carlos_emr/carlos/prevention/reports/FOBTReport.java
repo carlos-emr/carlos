@@ -105,7 +105,8 @@ public class FOBTReport implements PreventionReport {
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
 
             ColonoscopyWindow window = colonoscopyWindow(colonoscopies, asofDate);
-            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
+            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(
+                    demo, prevs, noFutureItems, asofDate, window == ColonoscopyWindow.UNCERTAIN);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
@@ -119,14 +120,7 @@ public class FOBTReport implements PreventionReport {
                 prd.numMonths = "------";
                 prd.color = "grey";
                 inList++;
-            } else if (window == ColonoscopyWindow.UNCERTAIN || uncertain != null) {
-                // Keep any partial FOBT history and never display a colonoscopy date as a completed FOBT.
-                if (window == ColonoscopyWindow.UNCERTAIN
-                        && (uncertain == null || !PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(uncertain.state))) {
-                    uncertain = PreventionReportDisplay.eligibilityReview(demo,
-                            PreventionReportUtil.latestDoseDate(noFutureItems.stream()),
-                            (int) noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count());
-                }
+            } else if (uncertain != null) {
                 returnReport.add(uncertain);
                 continue;
             } else if (noFutureItems.size() == 0) {// no info
