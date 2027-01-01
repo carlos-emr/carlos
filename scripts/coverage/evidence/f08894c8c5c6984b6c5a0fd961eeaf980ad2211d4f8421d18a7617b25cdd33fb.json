@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d9832295aff86536047de7a52aa6b547151d8f82",
+  "comparisonSha256": "f169b72b8a1760971462ac50371ac31b03e393aef0386e8a38e033773c767eb0",
+  "baselineCommit": "a2e5874f3beade52677acf977f13ed0a436c012c",
+  "baselineSourceTree": "d9832295aff86536047de7a52aa6b547151d8f82",
+  "baselineReportSha256": "165cb998559132e4cbddda3cfb698f153a6bbf511b6d857075e69f62dc0d7b96",
+  "baselineLane": "Focused JDK 25 JaCoCo 0.8.16, #8012: AddEditDocument2Action*Test, AddEditHtml2ActionUnitTest, DocumentReview*Test, MutatorActionGetRejectionContractUnitTest. 505 passed, zero skipped. Local test classpath omitted OpenSAML (Shibboleth repository unavailable).",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentReviewService.java": {
+      "executableLines": 158,
+      "lines": 95.56962025316456,
+      "instructions": 94.00630914826499,
+      "branches": 88.59649122807018,
+      "sourceBlob": "5b14843451e53bde6ae881a5507fd28b1c5516ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2Action.java": {
+      "executableLines": 690,
+      "lines": 84.78260869565217,
+      "instructions": 84.85408200960472,
+      "branches": 77.23880597014926,
+      "sourceBlob": "ba72d785317fe312bc139259df9b463ef1a212b4"
+    }
+  }
+}

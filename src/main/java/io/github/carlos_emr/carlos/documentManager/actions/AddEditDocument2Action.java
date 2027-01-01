@@ -56,18 +56,13 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentStorageDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.DocumentStorage;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -86,7 +81,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
-import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -462,6 +456,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private boolean addDocument(HttpServletRequest request) {
 
+        File patientUpload = null;
         Hashtable errors = new Hashtable();
         try {
             if ((this.getDocDesc().length() == 0) || (this.getDocDesc().equals("Enter Title"))) {
@@ -529,6 +524,9 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 addActionError(getText("dms.error.uploadError"));
                 throw new IOException("Failed to write uploaded document");
             }
+            if ("demographic".equals(newDoc.getModule())) {
+                patientUpload = writtenFile;
+            }
             newDoc.setContentType(this.docFileContentType);
 
             if (fileName2 != null && fileName2.regionMatches(true, fileName2.length() - 4, ".pdf", 0, 4)) {
@@ -554,83 +552,38 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 newDoc.setAppointmentNo(Integer.parseInt(this.getAppointmentNo()));
             }
 
-            // If a new document type is added, include it in the database to create filters
-            if (!EDocUtil.getDoctypes(this.getFunction()).contains(this.getDocType())) {
-                EDocUtil.addDocTypeSQL(this.getDocType(), this.getFunction());
-            }
-
-
-            // ---
-            String doc_no = EDocUtil.addDocumentSQL(newDoc);
-            // add note if document is added under a patient
-            String module = this.getFunction().trim();
-            String moduleId = this.getFunctionId().trim();
-            if (module.equals("demographic")) {
-                // Filed onto a chart: the audit row names the patient, so the upload can be found from it.
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), moduleId);
+            if ("demographic".equals(newDoc.getModule())) {
+                HttpSession session = request.getSession();
+                String program = new EctProgram(session).getProgram((String) session.getAttribute("user"));
+                SpringUtils.getBean(DocumentReviewService.class).createPatientUpload(
+                        loggedInInfo, newDoc, program, request.getRemoteAddr());
             } else {
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
-            }
-            if (module.equals("demographic")) {// doc is uploaded under a patient, moduleId become demo no.
-
-                Date now = EDocUtil.getDmsDateTimeAsDate();
-
-                // The note names and links the document saved above, not the clinic's newest one:
-                // the newest belongs to whoever uploaded last, so two uploads at once put each
-                // note on the other patient's document (#6927).
-                String savedDescription = newDoc.getDescription();
-
-                CaseManagementNote cmn = new CaseManagementNote();
-                cmn.setUpdate_date(now);
-                java.sql.Date od1 = MyDateFormat.getSysDate(newDoc.getObservationDate());
-                cmn.setObservation_date(od1);
-                cmn.setDemographic_no(moduleId);
-                HttpSession se = request.getSession();
-                String user_no = (String) se.getAttribute("user");
-                String prog_no = new EctProgram(se).getProgram(user_no);
-                WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());
-                CaseManagementManager cmm = (CaseManagementManager) ctx.getBean(CaseManagementManager.class);
-                cmn.setProviderNo("-1"); // set the providers no to be -1 so the editor appear as 'System'.
-
-                Provider provider = EDocUtil.getProvider(this.getDocCreator());
-                String provFirstName = "";
-                String provLastName = "";
-                if (provider != null) {
-                    provFirstName = provider.getFirstName();
-                    provLastName = provider.getLastName();
+                if (!EDocUtil.getDoctypes(this.getFunction()).contains(this.getDocType())) {
+                    EDocUtil.addDocTypeSQL(this.getDocType(), this.getFunction());
                 }
-
-                String strNote = "Document" + " " + savedDescription + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
-
-                cmn.setNote(strNote);
-                cmn.setSigned(true);
-                cmn.setSigning_provider_no("-1");
-                cmn.setProgram_no(prog_no);
-
-                SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
-                SecRole doctorRole = secRoleDao.findByName("doctor");
-                cmn.setReporter_caisi_role(doctorRole.getId().toString());
-
-                cmn.setReporter_program_team("0");
-                cmn.setLocked(false);
-                cmn.setHistory(strNote);
-                cmn.setPosition(0);
-
-                Long note_id = cmm.saveNoteSimpleReturnID(cmn);
-
-                // Add a noteLink to casemgmt_note_link
-                CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
-                cmnl.setTableName(CaseManagementNoteLink.DOCUMENT);
-                cmnl.setTableId(Long.parseLong(doc_no));
-                cmnl.setNoteId(note_id);
-
-                EDocUtil.addCaseMgmtNoteLink(cmnl);
+                String id = EDocUtil.addDocumentSQL(newDoc);
+                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT,
+                        id, request.getRemoteAddr());
             }
 
+        } catch (DocumentReviewService.SaveFailure failure) {
+            // A lost commit acknowledgement can still leave a reference to the published bytes.
+            if (failure.rollbackConfirmed()) {
+                deleteIncompleteWrittenUpload(patientUpload);
+            }
+            if (failure.getCause() instanceof SecurityException denied) throw denied;
+            errors.put("savefailure", failure.rollbackConfirmed() ? "dms.error.saveFailed" : "dms.error.saveUnconfirmed");
+            MiscUtils.getLogger().error("Chart upload failed ({})", failure.getCause().getClass().getSimpleName());
+            request.setAttribute("docerrors", errors);
+            return false;
         } catch (FileValidationException e) {
             request.setAttribute("docerrors", errors);
             return false;
         } catch (Exception e) {
+            if (patientUpload != null) {
+                deleteIncompleteWrittenUpload(patientUpload);
+                errors.put("savefailure", "dms.error.saveFailed");
+            }
             MiscUtils.getLogger().error("Failed to add uploaded document ({})", e.getClass().getSimpleName());
             // ActionRedirect redirect = new ActionRedirect(mapping.findForward("failAdd"));
             request.setAttribute("docerrors", errors);

@@ -4,18 +4,28 @@
  */
 package io.github.carlos_emr.carlos.documentManager;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.log.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.*;
 import org.springframework.transaction.annotation.*;
@@ -32,6 +42,8 @@ class DocumentReviewAtomicAuditIntegrationTest extends CarlosTestBase {
     @Autowired DocumentExtraReviewerDao extras;
     @Autowired CtlDocumentDao links;
     @Autowired OscarLogDao logs;
+    @Autowired @Qualifier("CaseManagementNoteDAO") CaseManagementNoteDAO notes;
+    @Autowired @Qualifier("CaseManagementNoteLinkDAO") CaseManagementNoteLinkDAO noteLinks;
     @Autowired PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
     private Object previousDocuments;
@@ -91,6 +103,50 @@ class DocumentReviewAtomicAuditIntegrationTest extends CarlosTestBase {
     private void replace() {
         service.edit(actor, replacement(), true, false, true, DocumentEditRevision.digest("old content"), "");
     }
+    @Test
+    void shouldRollBackAllChartRows_whenUploadLinkFailsAfterFlush() {
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(actor, "_edoc", "w", (String) null)).thenReturn(true);
+        var uploads = new DocumentReviewService(documents, extras, links, security, transactions);
+        var manager = new CaseManagementManagerImpl();
+        manager.setCaseManagementNoteDAO(notes);
+        var upload = new EDoc("Synthetic chart upload", "Lab", "synthetic.txt", "", "880007", "880007",
+                "", 'A', "2026-05-21", "", "", "demographic", "880009");
+        upload.setDocPublic("0");
+        upload.setContentType("text/plain");
+
+        var saved = new AtomicReference<CaseManagementNoteLink>();
+        var failingLinks = mock(CaseManagementNoteLinkDAO.class);
+        doAnswer(call -> {
+            CaseManagementNoteLink link = call.getArgument(0);
+            noteLinks.save(link);
+            em.flush();
+            saved.set(link);
+            throw new PersistenceException("synthetic link failure after flush");
+        }).when(failingLinks).save(any(CaseManagementNoteLink.class));
+
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CtlDocumentDao.class)).thenReturn(links);
+            beans.when(() -> SpringUtils.getBean(CtlDocTypeDao.class)).thenReturn(mock(CtlDocTypeDao.class));
+            beans.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(mock(ProviderDao.class));
+            beans.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(mock(SecRoleDao.class));
+            beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
+            beans.when(() -> SpringUtils.getBean(CaseManagementNoteLinkDAO.class)).thenReturn(failingLinks);
+            assertThatThrownBy(() -> uploads.createPatientUpload(actor, upload, "0", "127.0.0.1"))
+                    .isInstanceOf(DocumentReviewService.SaveFailure.class)
+                    .hasRootCauseMessage("synthetic link failure after flush");
+        }
+
+        CaseManagementNoteLink link = saved.get();
+        Integer documentId = link.getTableId().intValue();
+        transaction().executeWithoutResult(status -> {
+            assertThat(documents.find(documentId)).isNull();
+            assertThat(em.find(CtlDocument.class, new CtlDocumentPK("demographic", 880009, documentId))).isNull();
+            assertThat(em.find(CaseManagementNote.class, link.getNoteId())).isNull();
+            assertThat(em.find(CaseManagementNoteLink.class, link.getId())).isNull();
+        });
+    }
+
     @Test void shouldCommitNewContentAndReview_withAnArchiveOfEveryPreviousAttestation() {
         replace();
         transaction().executeWithoutResult(status -> {

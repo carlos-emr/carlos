@@ -4,11 +4,16 @@
  */
 package io.github.carlos_emr.carlos.documentManager;
 
+import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.log.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import java.io.IOException;
 import java.util.*;
@@ -119,18 +124,7 @@ public class DocumentReviewService {
     /** Creating HTML/link content and its initial review use the generated ID in the same transaction. */
     public String create(LoggedInInfo info, EDoc edit, boolean review) {
         return transaction(() -> {
-            if (info == null || !security.hasPrivilege(info, "_edoc", "w", (String) null)) {
-                throw new SecurityException("missing required sec object (_edoc)");
-            }
-            if (!List.of("demographic", "provider", "providers").contains(edit.getModule())) {
-                throw new SecurityException("Invalid document target module");
-            }
-            if ("demographic".equals(edit.getModule())) IncomingDocumentCapacityResponse
-                    .requirePatientDocumentWriteAccess(security, info, edit.getModuleId());
-            if (!EDocUtil.getDoctypes(edit.getModule()).contains(edit.getType())) {
-                EDocUtil.addDocTypeSQL(edit.getType(), edit.getModule());
-            }
-            String id = EDocUtil.addDocumentSQL(edit);
+            String id = insertDocument(info, edit);
             if (review) {
                 Document stored = documents.findForPageMutation(Integer.parseInt(id));
                 if (stored == null) throw new MissingDocument();
@@ -141,6 +135,76 @@ public class DocumentReviewService {
             }
             return id;
         });
+    }
+
+    /**
+     * File a patient upload, its system note and the patient-scoped audit as one unit.
+     *
+     * @param info authenticated uploader
+     * @param upload document with its final file name and patient number
+     * @param program current chart program for the note
+     * @param ip remote address for the upload audit
+     * @throws SaveFailure if the save cannot be confirmed
+     */
+    public void createPatientUpload(LoggedInInfo info, EDoc upload, String program, String ip) {
+        transaction(() -> {
+            if (!"demographic".equals(upload.getModule())) {
+                throw new IllegalArgumentException("A chart upload requires a demographic");
+            }
+            String id = insertDocument(info, upload);
+            CaseManagementNote note = uploadNote(upload, program);
+            Long noteId = SpringUtils.getBean(CaseManagementManager.class).saveNoteSimpleReturnID(note);
+
+            // Use this insert's ID even when another upload has since become the newest (#6927).
+            CaseManagementNoteLink link = new CaseManagementNoteLink();
+            link.setTableName(CaseManagementNoteLink.DOCUMENT);
+            link.setTableId(Long.parseLong(id));
+            link.setNoteId(Objects.requireNonNull(noteId, "Missing chart note ID"));
+            EDocUtil.addCaseMgmtNoteLink(link);
+            LogAction.addLogStrict(info.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT,
+                    id, ip, upload.getModuleId(), null);
+            return id;
+        });
+    }
+
+    private String insertDocument(LoggedInInfo info, EDoc edit) {
+        if (info == null || !security.hasPrivilege(info, "_edoc", "w", (String) null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        if (!List.of("demographic", "provider", "providers").contains(edit.getModule())) {
+            throw new SecurityException("Invalid document target module");
+        }
+        if ("demographic".equals(edit.getModule())) IncomingDocumentCapacityResponse
+                .requirePatientDocumentWriteAccess(security, info, edit.getModuleId());
+        if (!EDocUtil.getDoctypes(edit.getModule()).contains(edit.getType())) {
+            EDocUtil.addDocTypeSQL(edit.getType(), edit.getModule());
+        }
+        return EDocUtil.addDocumentSQL(edit);
+    }
+
+    private static CaseManagementNote uploadNote(EDoc upload, String program) {
+        Date now = new Date();
+        Provider provider = EDocUtil.getProvider(upload.getCreatorId());
+        String author = provider == null ? " " : provider.getFirstName() + " " + provider.getLastName();
+        String text = "Document " + upload.getDescription() + " created at " + now + " by " + author + ".";
+
+        CaseManagementNote note = new CaseManagementNote();
+        note.setUpdate_date(now);
+        note.setObservation_date(MyDateFormat.getSysDate(upload.getObservationDate()));
+        note.setDemographic_no(upload.getModuleId());
+        note.setProviderNo("-1"); // System
+        note.setNote(text);
+        note.setSigned(true);
+        note.setSigning_provider_no("-1");
+        note.setProgram_no(program);
+        SecRole doctor = SpringUtils.getBean(SecRoleDao.class).findByName("doctor");
+        // Custom role sets may omit doctor. Use the unassigned reporter role for system notes.
+        note.setReporter_caisi_role(doctor == null || doctor.getId() == null ? "0" : doctor.getId().toString());
+        note.setReporter_program_team("0");
+        note.setLocked(false);
+        note.setHistory(text);
+        note.setPosition(0);
+        return note;
     }
 
     private Outcome record(LoggedInInfo info, Document stored, EDoc edit, boolean replaced) {
