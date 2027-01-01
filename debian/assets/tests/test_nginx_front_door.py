@@ -722,8 +722,10 @@ class TestCrawlerPolicy(unittest.TestCase):
         for name, _, block in server:
             if name == "location" and directives(block, "proxy_pass"):
                 self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(block))
-        proxy = parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
-        self.assertIn(["X-Robots-Tag"], directives(proxy, "proxy_hide_header"))
+                hidden = directives(block, "proxy_hide_header")
+                if "/etc/nginx/snippets/carlos-emr-headers.conf" in includes(block):
+                    hidden += directives(snippet, "proxy_hide_header")
+                self.assertIn(["X-Robots-Tag"], hidden)
 
     def test_plain_http_redirects_also_discourage_indexing(self):
         for server in servers():

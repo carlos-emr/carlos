@@ -544,7 +544,7 @@ What the front door refuses before the rule set sees it
     have the site owner manage the policy for all applications together.
 
     If you retained local nginx configuration on upgrade, merge the changes
-    to the carlos-emr site, carlos-emr-headers.conf and proxy-params.conf
+    to the carlos-emr site and carlos-emr-headers.conf
     together. Verify that a request to /carlos/ returns one X-Robots-Tag
     header. An older site file may lack the optional robots.conf include.
 
