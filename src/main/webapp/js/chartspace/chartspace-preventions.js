@@ -48,6 +48,7 @@
   var SYMBOL = {
     DUE: '⚠',
     TIMING_REVIEW: '◷',
+    STATUS_UNKNOWN: '?',
     CATALOGUE_REVIEW: '⚠',
     UP_TO_DATE: '✓',
     DECLINED: '✗',

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/PreventionTo1.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 52,
+    "executableLines": 7,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 95.0,
-    "sourceBlob": "6d4b2bda8534e8ec61a6ca2e683277cfa7a9490f"
+    "branches": 100.0,
+    "sourceBlob": "8ea1f4ee95a74352832aa2f4dc7b9e87205f8e78"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "b237816fabdb95f1cc2154cc62f45a9a4cc80e332416f56fcf0f947a9840cf38"
 }

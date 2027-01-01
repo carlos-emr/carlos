@@ -10,6 +10,7 @@ import unittest
 import fnmatch
 
 import release_verification as gate
+from junit_source import java_test_methods
 from junit_evidence import EvidenceError, display_literal
 
 
@@ -81,6 +82,44 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertEqual(lane['command'][-2:], ['--coordinated-shard', 'export'])
         self.assertGreaterEqual(checks['java-all']['requiredFamilies'][family], 8)
         self.assertGreaterEqual(lane['requiredFamilies'][family], 8)
+
+    def test_routed_methods_include_annotated_and_modified_junit_tests(self):
+        source = """
+            // @Test void notAnExecution() {}
+            @Test @DisplayName("with (details)") @Timeout(value = 5)
+            public final void shouldCount() {}
+            @Test <T> void shouldAcceptTypeParameters() {}
+            @Test public @Tag("billing") <T extends Comparable<T>> void shouldAcceptModifiers() {}
+            @org.junit.jupiter.api.Test
+            @Tag("native")
+            protected void shouldAlsoCount() throws Exception {}
+            @ /* spacing */ Test @Tag("()") void spaced() {}
+        """
+        self.assertEqual(java_test_methods(source), {'shouldCount', 'shouldAlsoCount',
+                                                     'shouldAcceptTypeParameters', 'shouldAcceptModifiers', 'spaced'})
+        with self.assertRaises(ValueError):
+            java_test_methods(source + '@Test')
+        with self.assertRaisesRegex(ValueError, 'Unclosed'):
+            java_test_methods('@Test @Tag(')
+
+    def test_routed_methods_reject_ambiguous_names(self):
+        for other in ('@Test void same(TestInfo info) {}', '@Nested class Group { @Test void same() {} }'):
+            with self.subTest(other=other), self.assertRaisesRegex(ValueError, 'Duplicate JUnit method name.*same'):
+                java_test_methods('class Suite { @Test void same() {} ' + other + ' }')
+
+    def test_hospital_report_skips_match_the_coordinated_export_suite(self):
+        checks = {check['id']: check for check in gate.load_plan()['checks']}
+        family = 'CdsExportHospitalReportReadMariaDbIntegrationTest'
+        suite = 'io.github.carlos_emr.carlos.demographic.cdsexport.service.' + family
+        source = (gate.ROOT / 'src/test/java' / (suite.replace('.', '/') + '.java')).read_text()
+        names = java_test_methods(source)
+        self.assertIn('shouldCaptureCanonicalPatientIds_afterIntegerConversion', names)
+        route = checks['java-all']['routedSkips'][suite]
+        self.assertEqual({(case['name'], case['container'], case.get('check', route['check']))
+                          for case in route['cases']}, {(name, '', 'java-cds-transfer-export') for name in names})
+        self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
+        for lane in ('java-all', 'java-cds-transfer-export'):
+            self.assertGreaterEqual(checks[lane]['requiredFamilies'][family], len(names))
 
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
@@ -200,8 +239,9 @@ class RequiredExecutionsTest(unittest.TestCase):
         source = checks['java-all']['routedSkips']['io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest']
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
-        self.assertEqual(len(parameterized), 23)
-        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 49)
+        self.assertEqual(len(parameterized), 24)
+        self.assertIn('shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)', {case['name'] for case in parameterized})
+        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 51)
         for case in parameterized:
             name = case['name']
             with self.subTest(case=name):

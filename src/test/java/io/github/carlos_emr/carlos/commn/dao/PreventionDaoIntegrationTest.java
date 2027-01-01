@@ -195,6 +195,20 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepUnknownRowsInactive_whenProjectingNullableFlags() {
+        var missing = createSimplePrevention(DEMO_1, false);
+        var given = createSimplePrevention(DEMO_1, false);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE preventions SET refused = NULL, never = NULL WHERE id = :id")
+                .setParameter("id", missing.getId()).executeUpdate();
+        entityManager.clear();
+
+        var rows = preventionDao.findPreventionDTOsByDemographicId(DEMO_1);
+        assertThat(rows).extracting(row -> row.getId(), row -> row.getRefused(), row -> row.isActive())
+                .containsExactlyInAnyOrder(tuple(missing.getId(), '?', false), tuple(given.getId(), '0', true));
+    }
+
+    @Test
     void shouldKeepStorageAnchor_forNativeYearOnlyPrevention() {
         Date anchor = java.sql.Date.valueOf("2019-01-01");
         Prevention nativeRecord = createPrevention(DEMO_1, "Td", anchor, false, false);

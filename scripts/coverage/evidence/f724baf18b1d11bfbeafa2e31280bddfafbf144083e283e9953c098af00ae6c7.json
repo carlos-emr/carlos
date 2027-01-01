@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "280788ba9dfcb3f927f63bf285d692544a5cee27",
+  "comparisonSha256": "927b700b183ad3da0bb6aab361b353a472f38ce2c554fd43c98ef60817dd217c",
+  "baselineCommit": "74284a009335613c641ebbb112b7fba32e66499e",
+  "baselineSourceTree": "280788ba9dfcb3f927f63bf285d692544a5cee27",
+  "baselineReportSha256": "5ebd4d2d819784fc87bf2631a7c01a69bf446d1d48a19b53ee75a4f79fa5c5cf",
+  "baselineLane": "104 screening, clinic report, data and DAO projection tests on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "executableLines": 459,
+      "lines": 23.311546840958606,
+      "instructions": 21.745089081772498,
+      "branches": 19.784172661870503,
+      "sourceBlob": "1be1dd5c7001b62c59a634d94c7278ee9c19add7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 229,
+      "lines": 76.85589519650655,
+      "instructions": 79.61711711711712,
+      "branches": 57.69230769230769,
+      "sourceBlob": "e56b6931e222d0524d0ff49f82ed521fcce1969c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java": {
+      "executableLines": 222,
+      "lines": 79.27927927927928,
+      "instructions": 82.49708284714119,
+      "branches": 67.74193548387096,
+      "sourceBlob": "ab91dbb4a5a9f52745a49dd74413750344dbe8a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PapReport.java": {
+      "executableLines": 229,
+      "lines": 77.29257641921397,
+      "instructions": 79.83963344788087,
+      "branches": 66.08695652173913,
+      "sourceBlob": "08bbde82b22fb202fb7231ffd20cc6e8fadd3656"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 113,
+      "lines": 36.283185840707965,
+      "instructions": 37.850467289719624,
+      "branches": 22.727272727272727,
+      "sourceBlob": "02a33d633e8e088f78687ac1ec07a48576a90307"
+    }
+  }
+}
