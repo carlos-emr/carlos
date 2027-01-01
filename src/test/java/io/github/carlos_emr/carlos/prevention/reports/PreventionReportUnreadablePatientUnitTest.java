@@ -287,6 +287,62 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT"})
+    void shouldSuppressRecallForPartialRefusals_whenTheIntervalCouldHaveStarted(
+            String reportName, String type) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2026-01-01", "YYYY", "1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2026-09-01", "YYYY-MM", "1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2027-01-01", "YYYY", "1"))));
+
+            var report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+            for (int patient : List.of(UNREADABLE, UP_TO_DATE)) {
+                var refused = row(rows(report), patient);
+                assertThat(refused.state).isEqualTo("Refused");
+                assertThat(refused.nextSuggestedProcedure).isEqualTo("----");
+                assertThat(refused.billStatus).isEqualTo("N");
+            }
+            assertThat(row(rows(report), NO_HISTORY).state).isEqualTo("No Info");
+        }
+    }
+
+    @Test
+    void shouldIgnoreSupersededRefusal_whenALaterProcedureIsConfirmed() throws Exception {
+        var refusal = partialEvent("2024-01-01", "YYYY", "1");
+        var later = event("2025-03-01", "0");
+        assertThat(PreventionReportUtil.hasUncertainRefusal(
+                List.of(refusal, later), List.of(later), day("2026-11-01"))).isFalse();
+    }
+
+    @Test
+    void shouldUseColonoscopyIntervalStart_whenTestingTheTenYearExclusion() throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, "COLONOSCOPY", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2020-01-01", "YYYY", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "COLONOSCOPY", UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2016-12-01", "YYYY-MM", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "COLONOSCOPY", NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2016-11-01", "YYYY-MM", "0"),
+                            partialEvent("2027-01-01", "YYYY", "0"), partialEvent("2020-01-01", "YYYY", "1"))));
+
+            var report = new FOBTReport().runReport(user, patients(), day("2026-11-01"));
+            for (int patient : List.of(UNREADABLE, UP_TO_DATE)) {
+                assertThat(row(rows(report), patient).state).isEqualTo("Ineligible");
+                assertThat(row(rows(report), patient).nextSuggestedProcedure).isEqualTo("----");
+            }
+            assertThat(row(rows(report), NO_HISTORY).state).isEqualTo("No Info");
+        }
+    }
+
     @ParameterizedTest(name = "{0} with missing {1} status")
     @CsvSource({
         "PAP,PAP",

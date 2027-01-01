@@ -111,6 +111,8 @@ public class PapReport implements PreventionReport {
                 prd.numMonths = "------";
                 prd.color = "grey";
                 inList++;
+            } else if (PreventionReportUtil.hasUncertainRefusal(prevs, noFutureItems, asofDate)) {
+                PreventionReportUtil.showRefusal(prd, noFutureItems, asofDate);
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";

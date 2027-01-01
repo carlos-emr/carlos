@@ -103,7 +103,6 @@ public class FOBTReport implements PreventionReport {
                 continue;
             }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
-            colonoscopys = removeFutureItems(colonoscopys, asofDate);
 
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
@@ -118,6 +117,8 @@ public class FOBTReport implements PreventionReport {
                 prd.numMonths = "------";
                 prd.color = "grey";
                 inList++;
+            } else if (PreventionReportUtil.hasUncertainRefusal(prevs, noFutureItems, asofDate)) {
+                PreventionReportUtil.showRefusal(prd, noFutureItems, asofDate);
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -256,31 +257,18 @@ public class FOBTReport implements PreventionReport {
     }
 
     boolean colonoscopywith10(ArrayList<Map<String, Object>> list, Date asofDate) {
-        DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         Calendar cal = Calendar.getInstance();
         cal.setTime(asofDate);
         cal.add(Calendar.YEAR, -10);
-        Date tenyearcutoff = cal.getTime();
-        for (int i = 0; i < list.size(); i++) {
-            Map<String, Object> h = list.get(i);
-            if (h.get("refused") != null && ((String) h.get("refused")).equals("0")) {
-
-                String prevDateStr = (String) h.get("prevention_date");
-                Date prevDate = null;
-                try {
-                    prevDate = formatter.parse(prevDateStr);
-                } catch (Exception e) {
-                    log.error("Error parsing prevention date: " + prevDateStr, e);
-                }
-
-                if (prevDate != null && tenyearcutoff.before(prevDate)) {
-                    return true;
-                }
-            }
+        String cutoff = UtilDateUtilities.DateToString(cal.getTime(), "yyyy-MM-dd");
+        String through = UtilDateUtilities.DateToString(asofDate, "yyyy-MM-dd");
+        for (Map<String, Object> event : list) {
+            if (!"0".equals(event.get("refused"))) continue;
+            String start = PreventionReportUtil.intervalStart(event);
+            if (start != null && start.compareTo(cutoff) > 0 && start.compareTo(through) <= 0) return true;
         }
         return false;
     }
-
 
     //TODO: THIS MAY NEED TO BE REFACTORED AT SOME POINT IF MAM and PAP are exactly the same
     //If they don't have a FOBT Test with guidelines

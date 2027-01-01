@@ -83,15 +83,44 @@ public final class PreventionReportUtil {
         return event.get("prevention_date") instanceof String date && date.length() >= 10;
     }
 
-    private static boolean startsAfter(Map<String, Object> event, String through) {
-        if (event.get("prevention_date_info") instanceof PreventionDateDTO info) {
-            String start = info.getIntervalStart();
-            return start != null && start.compareTo(through) > 0;
-        }
+    /** Earliest possible clinical day, without presenting a partial date as an exact administration. */
+    static String intervalStart(Map<String, Object> event) {
+        if (event.get("prevention_date_info") instanceof PreventionDateDTO info) return info.getIntervalStart();
         // Older report rows expose only ISO text, possibly just the year or year and month.
         if (!(event.get("prevention_date") instanceof String date) || date.isBlank()
-                || !Character.isDigit(date.charAt(0))) return false;
-        return date.substring(0, Math.min(date.length(), 10)).compareTo(through) > 0;
+                || !Character.isDigit(date.charAt(0))) return null;
+        if (date.length() == 4) return date + "-01-01";
+        if (date.length() == 7) return date + "-01";
+        return date.length() >= 10 ? date.substring(0, 10) : null;
+    }
+
+    private static boolean startsAfter(Map<String, Object> event, String through) {
+        String start = intervalStart(event);
+        return start != null && start.compareTo(through) > 0;
+    }
+
+    /** A refusal suppresses recall unless a later confirmed procedure supersedes it. */
+    static boolean hasUncertainRefusal(List<Map<String, Object>> history, List<Map<String, Object>> dated, Date asOf) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        String lastDose = latestDoseDate(dated.stream()).split(" ", 2)[0];
+        for (Map<String, Object> event : history) {
+            if (!"1".equals(event.get("refused")) || hasClinicalDay(event) || startsAfter(event, through)) continue;
+            if (event.get("prevention_date_info") instanceof PreventionDateDTO info) {
+                if (info.getIntervalEnd() == null || lastDose.compareTo(info.getIntervalEnd()) <= 0) return true;
+            } else {
+                String partial = (String) event.get("prevention_date");
+                if (intervalStart(event) == null || lastDose.startsWith(partial) || lastDose.compareTo(partial) <= 0) return true;
+            }
+        }
+        return false;
+    }
+
+    static void showRefusal(PreventionReportDisplay row, List<Map<String, Object>> dated, Date asOf) {
+        row.state = "Refused";
+        row.color = "orange";
+        row.rank = 3;
+        showLastRecordedDose(row, dated.stream(), asOf);
+        row.nextSuggestedProcedure = "----";
     }
 
     /** Include unknown native outcomes without dates. A dated future outcome belongs to a later report. */
