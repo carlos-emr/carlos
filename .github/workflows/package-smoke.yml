@@ -263,6 +263,8 @@ jobs:
           chart_checks=(--only cpp-note-extension-archive --only cds-export-patient-sections)
           if [[ "$CARLOS_PROVINCE" == on ]]; then
             chart_checks+=(--only provider-preferences-cpp-dx --only legacy-form-patient-name --only boundary-date-prevention-report)
+          elif [[ "$CARLOS_PROVINCE" == bc ]]; then
+            chart_checks+=(--only billing-bc-wcb-save-and-bill)
           fi
           bash scripts/deb-docker-validation.sh suite --expect-all \
             "${chart_checks[@]}" \
