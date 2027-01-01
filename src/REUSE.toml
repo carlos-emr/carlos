@@ -773,6 +773,16 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# CARLOS froze the 55 ordered pairs from OntarioMD.getDiseaseList() in #5497.
+# Jason Gallagher's original implementation (627b32d8abe) permits GPL-2.0-or-later.
+[[annotations]]
+path = "test/resources/utility/ontario-md-diseases.tsv"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # The JAXB and REST baselines record the JSON representation and XML element
 # order of McMaster transfer objects. Keep the captured files byte-for-byte.
 [[annotations]]
