@@ -212,8 +212,8 @@ public class WCBAction22Action extends ActionSupport {
     private String replay(String result, int patient) throws IOException {
         String[] saved = result.split(":", 4);
         if (!reportDigest().equals(saved[2])) {
-            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.nativeForm.staleEditor",
-                    "The report was already saved. The changes were not saved.");
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.wcb.savedReportUnchanged",
+                    "The first report was saved. Later changes were not saved.");
             return NONE;
         }
         // Use the original button and the stored report, including its billing codes.

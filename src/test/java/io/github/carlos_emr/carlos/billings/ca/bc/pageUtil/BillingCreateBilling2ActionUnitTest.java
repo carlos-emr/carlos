@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -117,13 +118,14 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         if (servletActionContextMock != null) servletActionContextMock.close();
     }
 
-    @Test
-    void shouldNotLoadPatientOrReport_whenChartLocksBeforeContinue() {
+    @ParameterizedTest
+    @CsvSource({"WCB,", "WCB,7", "MSP,7"})
+    void shouldNotLoadPatientOrReport_whenChartLocksBeforeContinue(String type, String reportId) {
         openBillForPatient(patient("9000000001", ""));
-        request.setParameter("WCBid", "7");
+        if (reportId != null) request.setParameter("WCBid", reportId);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(continueBill("WCB")::execute)
+        org.assertj.core.api.Assertions.assertThatThrownBy(continueBill(type)::execute)
                 .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
         verifyNoInteractions(stagedPatients, billingmasterDao);
     }
@@ -348,6 +350,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(continueBill("WCB").execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
         assertThat(BcBillStaging.resume(request).getBillingProvider()).isEqualTo("222");
     }
 
@@ -357,6 +360,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         request.removeParameter(BcBillStaging.REVISION_PARAMETER);
         assertThat(continueBill("MSP").execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
     }
 
     @Test
@@ -379,6 +383,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         }).doReturn("444").when(second).getXml_provider();
         assertThat(second.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(((MockHttpServletResponse) second.response).getStatus()).isEqualTo(409);
+        assertThat(other.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
         assertThat(BcBillStaging.resume(other).getBillingProvider()).isEqualTo("333");
     }
 
@@ -394,6 +399,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         BcBillStaging.save(other, advanced);
         assertThat(new BillingCreateBilling2Action().refuse(first, List.of())).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("global.formSubmission.stale");
         assertThat(BcBillStaging.resume(other).getBillingProvider()).isEqualTo("444");
     }
 

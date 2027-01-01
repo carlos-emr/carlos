@@ -178,6 +178,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.wcb.savedReportUnchanged");
         assertThat(request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF)).isNull();
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
@@ -214,7 +215,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(changed.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.wcb.savedReportUnchanged");
         assertThat(request.getAttribute("WCBFormId")).isNull();
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }

@@ -35,8 +35,10 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.PaymentType;
@@ -120,7 +122,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
             BillingSaveBilling2Action.rejectExpiredBillingSession(request, response);
             return NONE;
         }
-        if (request.getParameter("WCBid") != null) {
+        if ("WCB".equals(getXml_billtype()) || request.getParameter("WCBid") != null) {
             // The bill may have been opened with a zero-padded legacy patient number.
             String patient = Integer.toString(Integer.parseInt(bean.getPatientNo()));
             PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_billing", "r");
@@ -210,8 +212,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
         // Store the updated bill again under its key (a mutated session value is not seen by a
         // container that persists or replicates sessions).
         if (!BcBillStaging.saveEditor(request, bean)) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
+            return refuseStaleEditor();
         }
         if (codeWithoutPrice != null) {
             // Not a warning that ignoreWarn may override: the bill has no amount.
@@ -383,10 +384,15 @@ public class BillingCreateBilling2Action extends ActionSupport {
         }
         bean.holdRefusal(messages, wcbFormNeeds);
         if (!BcBillStaging.saveCurrent(request, bean)) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
+            return refuseStaleEditor();
         }
         response.sendRedirect(billingRedirect());
+        return NONE;
+    }
+
+    private String refuseStaleEditor() throws IOException {
+        RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                FormSubmissionGuard.messageKey(FormSubmissionGuard.Verdict.STALE), "The billing editor is out of date");
         return NONE;
     }
 
