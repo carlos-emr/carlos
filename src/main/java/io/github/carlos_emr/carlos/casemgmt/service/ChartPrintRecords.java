@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
@@ -20,7 +21,6 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 
 /** Optional sections of the interactive encounter print, in document then hospital report order. */
 public record ChartPrintRecords(boolean documents, boolean hrm) {
@@ -76,8 +76,9 @@ public record ChartPrintRecords(boolean documents, boolean hrm) {
     }
 
     private static boolean isPdf(Document document) {
+        String type = document.getContenttype();
         String name = document.getDocfilename();
-        return "application/pdf".equalsIgnoreCase(document.getContenttype())
-                || (name != null && name.toLowerCase(Locale.ROOT).endsWith(".pdf"));
+        return (type != null && Ascii.equalsIgnoreCase("application/pdf", type))
+                || (name != null && Ascii.toLowerCase(name).endsWith(".pdf"));
     }
 }

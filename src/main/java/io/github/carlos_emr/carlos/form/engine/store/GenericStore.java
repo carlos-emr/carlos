@@ -36,6 +36,7 @@ class GenericStore implements FormBackend {
     private final FormPersistence persistence;
     private final LiveTableLoader tables;
     private final SourceInventory inventory;
+    private final WriterBindings bindings;
     private final RevisionDao revisions;
     private final ReleaseDao releases;
     private final FormLedgerDao ledger;
@@ -44,6 +45,7 @@ class GenericStore implements FormBackend {
         this.persistence = persistence;
         this.tables = tables;
         this.inventory = inventory;
+        this.bindings = new WriterBindings(persistence, tables, inventory);
         this.revisions = revisions;
         this.releases = releases;
         this.ledger = ledger;
@@ -129,6 +131,7 @@ class GenericStore implements FormBackend {
     public StoredRecord append(FormPlan plan, Revision revision) {
         return persistence.write(() -> {
             WriterBindings.checkWriter(persistence, plan);
+            if (revision.base() == null) bindings.checkFirstSharedSave(plan.id());
             try {
                 verify(plan);
             } catch (StorageMismatch mismatch) {

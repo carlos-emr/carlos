@@ -434,8 +434,7 @@ public class BpmhForm2Handler {
 
     /** Persist the already validated snapshot, including the exact data used for a new print. */
     public Integer savePreparedHistory(FormBPMH formBpmh) {
-        SpringUtils.getBean(OriginalFormTable.class).requireWritable("formBPMH");
-        getFormBPMHDao().persist(formBpmh);
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable("formBPMH", () -> getFormBPMHDao().persist(formBpmh));
         return formBpmh.getId();
     }
 
