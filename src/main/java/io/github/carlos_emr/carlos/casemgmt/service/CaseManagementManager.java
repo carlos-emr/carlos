@@ -429,6 +429,12 @@ public interface CaseManagementManager {
 
     public void saveNoteSimple(CaseManagementNote note);
 
+    /**
+     * Consume the captured draft and insert a new note in one transaction.
+     * @throws StaleNoteRevisionException if the draft was consumed or replaced
+     */
+    void saveNewNoteFromDraft(CaseManagementNote note, int draftId);
+
     /** Save the new note revision and its Tickler link in the same transaction. */
     void saveTicklerNote(CaseManagementNote note, long ticklerId);
 

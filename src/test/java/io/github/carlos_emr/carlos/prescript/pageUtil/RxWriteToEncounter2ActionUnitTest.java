@@ -278,8 +278,29 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getNote()).isEqualTo("draft text\nexact prescription text");
         assertThat(form.selectedDraftId()).isNull();
-        verify(tmpDao).removeCaptured(23);
-        verify(tmpDao, never()).removeCaptured(17);
+        verify(notes).saveNewNoteFromDraft(same(form.getCaseNote()), eq(23));
+        verify(tmpDao, never()).removeCaptured(anyInt());
+    }
+
+    @Test
+    void shouldLeaveEditorUnchanged_whenAnotherRequestConsumedTheNewNoteDraft() throws Exception {
+        var opened = new CaseManagementNote();
+        var form = openClinicEditor(opened, 17);
+        var draft = referencedDraft();
+        when(draft.getNoteId()).thenReturn(0);
+        when(tmpDao.find(17)).thenReturn(draft);
+        doThrow(new StaleNoteRevisionException()).when(notes).saveNewNoteFromDraft(any(), eq(17));
+
+        new RxWriteToEncounter2Action().execute();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
+        assertThat(response.getHeader("X-Carlos-Encounter-Note-Id")).isNull();
+        assertThat(form.getCaseNote()).isSameAs(opened);
+        assertThat(form.selectedDraftId()).isEqualTo(17);
+        verify(notes, never()).saveNoteSimple(any());
+        verify(notes, never()).saveNoteRevisionSimple(any());
+        verify(tmpDao, never()).removeCaptured(anyInt());
     }
 
     @Test
@@ -685,6 +706,20 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPropagateNewNoteStorageFailure_withoutClaimingSafeRetry() {
+        var draft = referencedDraft();
+        when(draft.getNoteId()).thenReturn(null);
+        when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
+        doThrow(new IllegalStateException("database unavailable")).when(notes).saveNewNoteFromDraft(any(), eq(17));
+
+        assertThatThrownBy(() -> new RxWriteToEncounter2Action().execute())
+                .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
+
+        assertThat(response.getHeader("X-Carlos-Encounter-Write")).isNull();
+        verify(tmpDao, never()).removeCaptured(anyInt());
+    }
+
+    @Test
     void shouldPropagateUnrelatedRevisionFailure_withoutClaimingSafeRetry() {
         when(notes.saveNoteRevisionSimple(any())).thenThrow(new IllegalStateException("database unavailable"));
 
@@ -722,6 +757,7 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertNoClinicalWrite() {
+        verify(notes, never()).saveNewNoteFromDraft(any(), anyInt());
         verify(notes, never()).saveNoteSimple(any());
         verify(notes, never()).saveNoteRevisionSimple(any());
     }
