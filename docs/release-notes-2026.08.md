@@ -2,6 +2,10 @@
 
 ## Changes since Beta 12
 
+- CARLOS has retired the built-in prompts for BC fees 14050, 14051 and 14052 and Ontario
+  fees Q040A and Q050A because they did not check all eligibility requirements. Clinics can
+  still enter these codes. Clinical flowsheets and clinic-supplied rules are unchanged,
+  as are BC claim checks and optional chronic disease ticklers.
 - A forced reset requires a different password even when the clinic has disabled complexity checks.
 - The unpaged lab list now shows the provider's acknowledgement separately from the result flag.
   Feeds using the shared HL7 flag rules now flag significant increases (`U`), significant decreases
