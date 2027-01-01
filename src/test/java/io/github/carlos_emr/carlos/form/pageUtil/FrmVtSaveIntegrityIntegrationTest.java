@@ -31,6 +31,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -44,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -77,6 +79,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -113,6 +116,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     private MockedStatic<CarlosProperties> properties;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private Demographic patient;
     private MeasurementDao measurements;
     private PlatformTransactionManager transactions;
     /** Fails the measurement write with this 1-based number; 0 never fails. */
@@ -148,7 +152,7 @@ class FrmVtSaveIntegrityIntegrationTest {
         registration.setFormValue("../form/SetupForm.do?formName=VTForm&demographic_no=");
         when(forms.findByFormTable("formVTForm")).thenReturn(List.of(registration));
         var demographics = mock(DemographicManager.class);
-        var patient = new Demographic();
+        patient = new Demographic();
         patient.setDemographicNo(101);
         patient.setFirstName("Synthetic");
         patient.setLastName("VT save");
@@ -403,6 +407,52 @@ class FrmVtSaveIntegrityIntegrationTest {
         assertThat(formRows()).isEqualTo(1);
         assertThat(measurementRows()).isEqualTo("exit".equals(submit) ? 2 : 0);
         assertThat(response.getStatus()).isEqualTo("exit".equals(submit) ? 200 : 302);
+    }
+
+    @Test
+    void shouldSaveEmptyStrings_whenOptionalChartAndVisitFieldsAreMissing() throws Exception {
+        patient.setFirstName(null);
+        patient.setLastName(null);
+        patient.setYearOfBirth(null);
+        for (String name : List.of("diagnosisVT", "subjective", "objective", "assessment", "plan")) {
+            request.removeParameter("value(" + name + ")");
+        }
+
+        FrmForm2Action action = submit("save");
+
+        assertThat(formRows()).isEqualTo(1);
+        var saved = ArgumentCaptor.forClass(Properties.class);
+        verify(action).saveFormAndMeasurements(eq("VTForm"), saved.capture(), eq("101"), anyString(), any());
+        assertThat(saved.getValue().getProperty("visitCod")).isEqualTo("2026-10-15");
+        for (String key : List.of("surname", "givenName", "dob", "Diagnosis", "Subjective", "Objective", "Assessment", "Plan")) {
+            assertThat(saved.getValue().getProperty(key)).as(key).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldReturnConflict_whenAnIncompleteFormIsStale() throws Exception {
+        request.removeParameter("value(plan)");
+        request.setParameter("value(BPValue)", "120/80");
+        var originals = spy(OriginalFormFixture.writableTables());
+        doThrow(new StaleFormRevisionException()).when(originals).requireWritable(anyString());
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
+
+        submit("exit");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(formRows()).isZero();
+        assertThat(measurementRows()).isZero();
+    }
+
+    @Test
+    void shouldRefuseSave_whenVisitDateIsMissing() throws Exception {
+        request.removeParameter("value(visitCod)");
+
+        FrmForm2Action action = submit("exit");
+
+        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(formRows()).isZero();
+        assertThat(measurementRows()).isZero();
     }
 
     @Test

@@ -21182,6 +21182,22 @@
         "T27"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR20202Action.java": {
+      "reason": "Verify that BC-AR 2020 rejects invalid save and print parameters before reading or writing a record and only redirects after a successful save (#8017).",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-generated",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T06",
+        "T27"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR2020Record.java": {
       "reason": "Pins the retired BCAR 2020 generic save path refusing before touching storage and never logging posted clinical fields (#6286).",
       "tests": [

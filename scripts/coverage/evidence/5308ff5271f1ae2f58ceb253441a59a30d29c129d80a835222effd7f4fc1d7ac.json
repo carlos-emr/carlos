@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "289734073c58c3895bf994a912f6600bc7940958",
+  "comparisonSha256": "c21887266edbd661cc96458e1902cd4e97afcf0677ad4aee2cdf8178df256137",
+  "baselineCommit": "bfbe450ffeaa3e0855ca001405c343b2b33f0a99",
+  "baselineSourceTree": "289734073c58c3895bf994a912f6600bc7940958",
+  "baselineReportSha256": "c0c8e90b874946745473ba2e6c7573c9bb6973946543145e19714cf120d82872",
+  "baselineLane": "Focused Ubuntu 26.04 JDK 25 H2 run for #8017 with JaCoCo 0.8.16 and -Dtest=FrmBCAR20202Action*Test,FrmVtSaveIntegrityIntegrationTest,FrmVtRetentionIntegrationTest,FormRecordMissingChartFieldsUnitTest,BCAR2020FormSaveTransactionIntegrationTest. Temporary validation POM excluded unavailable OpenSAML transitive dependencies (Shibboleth HTTP 403) with dependency lock and Checkstyle skipped. Measured release changed lines with check-coverage-floors.py measure().",
+  "baselineTests": {
+    "tests": 111,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "baselineTestReports": [
+    {
+      "report": "TEST-io.github.carlos_emr.carlos.form.BCAR2020FormSaveTransactionIntegrationTest.xml",
+      "sha256": "8941655d44d7091486f97d2450b3c0627ad8d9fa43d0dee4aa6629f078c638a4"
+    },
+    {
+      "report": "TEST-io.github.carlos_emr.carlos.form.FormRecordMissingChartFieldsUnitTest.xml",
+      "sha256": "d85b4a7da1b589cbf42f676f0bbdaaa1af3cb7e9eb66748d9928316a49c6664a"
+    },
+    {
+      "report": "TEST-io.github.carlos_emr.carlos.form.FrmBCAR20202ActionPageRouteUnitTest.xml",
+      "sha256": "2474ba863080c5583ce50ae584cd21406e9307482018f536e9673cd619480779"
+    },
+    {
+      "report": "TEST-io.github.carlos_emr.carlos.form.FrmBCAR20202ActionPatientAccessUnitTest.xml",
+      "sha256": "a22a79acb424295ba57a9ae974c394826d18f5977d4528c9d17b2a4a50294264"
+    },
+    {
+      "report": "TEST-io.github.carlos_emr.carlos.form.pageUtil.FrmVtRetentionIntegrationTest.xml",
+      "sha256": "1fa7408556dc8ea19252ef5ae329169dafac8c9e50c2ec1aece7982892a356c7"
+    },
+    {
+      "report": "TEST-io.github.carlos_emr.carlos.form.pageUtil.FrmVtSaveIntegrityIntegrationTest.xml",
+      "sha256": "3a1dce9fa1057f35919ae2ef246f5821123ec525ffffc3c0f8aa412806a65076"
+    }
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR20202Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 51,
+      "sourceBlob": "38b4907a942f9e1012c811daa89cae691a688c05"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 32,
+      "sourceBlob": "268c34ba9df96fa0f0ba1e0440e325ef8d4f2446"
+    }
+  }
+}
