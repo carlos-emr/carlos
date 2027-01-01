@@ -26,10 +26,16 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /** The menu of the clinical calculators, and the calculators of CARLOS itself. */
@@ -38,14 +44,34 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class CalculatorController {
 
     private final NamedPatientAccess patients;
+    private final EchartCalculatorResolver calculatorResolver;
+    private final DemographicManager demographicManager;
 
-    public CalculatorController(NamedPatientAccess patients) {
+    public CalculatorController(NamedPatientAccess patients, EchartCalculatorResolver calculatorResolver,
+            DemographicManager demographicManager) {
         this.patients = patients;
+        this.calculatorResolver = calculatorResolver;
+        this.demographicManager = demographicManager;
     }
 
     @GetMapping("/encounter/ViewCalculators")
-    public String menu(HttpServletRequest request, LoggedInInfo user) {
+    public String menu(@RequestParam(required = false) String sex,
+            @RequestParam(required = false) String age,
+            @RequestParam(required = false) String demo,
+            HttpServletRequest request, LoggedInInfo user, Model model) {
         patients.require(request, user);
+        String resolvedSex = sex;
+        String resolvedAge = age;
+        if (!StringUtils.isNullOrEmpty(demo)) {
+            Demographic demographic = demographicManager.getDemographic(user, demo);
+            if (demographic != null) {
+                resolvedSex = demographic.getSex();
+                resolvedAge = demographic.getAge();
+            }
+        }
+        model.addAttribute("patientSex", resolvedSex);
+        model.addAttribute("patientAge", resolvedAge);
+        model.addAttribute("enabledCalculators", calculatorResolver.enabledCalculators());
         return "encounter/calculators";
     }
 

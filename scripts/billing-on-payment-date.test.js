@@ -27,8 +27,6 @@ function part(from, to) {
     .replaceAll('${itr.index}', '0')
     .replace(/\$\{[^}]*\}/g, '');
 }
-const scripts = part('function popupPage(', '</script>').replace('</script>', '');
-const setup = part('Calendar.setup({', '});');
 const form = part('<form name="editPayment"', '</form>');
 
 let browser;
@@ -49,11 +47,12 @@ async function openWindow(t) {
     if (pathname === ROUTE) {
       state.loads += 1;
       return route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html><html><head>
-        <script src="/share/calendar/calendar.js"></script>
-        <script src="/share/calendar/lang/calendar-en.js"></script>
-        <script src="/share/calendar/calendar-setup.js"></script>
-        <script src="/library/jquery/jquery-3.7.1.min.js"></script>
-        <script>${scripts}</script></head><body>${form}<script>${setup}</script></body></html>` });
+        <script src="/share/calendar/calendar.js" defer></script>
+        <script src="/share/calendar/lang/calendar-en.js" defer></script>
+        <script src="/share/calendar/calendar-setup.js" defer></script>
+        <script src="/library/jquery/jquery-3.7.1.min.js" defer></script>
+        <script src="/js/carlosPage.js" defer></script>
+        <script src="/js/billing/CA/ON/billingON3rdPayments.js" defer></script></head><body>${form}</body></html>` });
     }
     const file = path.join(webapp, pathname);
     return fs.existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: '' });

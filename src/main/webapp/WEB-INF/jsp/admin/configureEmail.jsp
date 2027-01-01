@@ -22,32 +22,18 @@
 
     SPDX-License-Identifier: GPL-3.0-or-later
 --%>
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.configureEmail.title"/></title>
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
-    <c:set var="ctx" value="${ pageContext.request.contextPath }" scope="page"/>
-    <link href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
 </head>
 <body>
 <div class="container mt-5">
@@ -110,3 +96,4 @@
     </div>
 </div>
 </body>
+</html>

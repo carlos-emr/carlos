@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import javax.xml.XMLConstants;
@@ -40,6 +42,7 @@ import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.ErrorHandler;
@@ -48,6 +51,7 @@ import org.xml.sax.SAXParseException;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.MohLReportContent;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -105,7 +109,160 @@ public final class BillingMohReportHtmlComposer {
         }
     }
 
-    private static Optional<String> refuse(String reason) {
+    /**
+     * Parses a MOH {@code ES} or {@code OU} XML report into a structured view model matching
+     * the bundled {@code ES.xsl} and {@code OU.xsl} stylesheets so the JSP can render every value
+     * with standard encoding tags and no raw HTML interpolation.
+     *
+     * @param reportXml  the report file's text; null or blank gives an empty result
+     * @param outsideUse {@code true} for {@code OU}, {@code false} for {@code ES}
+     * @return the structured report content, or empty when invalid or blank
+     */
+    public static Optional<MohLReportContent> composeContent(String reportXml, boolean outsideUse) {
+        if (reportXml == null || reportXml.isBlank()) {
+            return refuse("the report is empty");
+        }
+        try {
+            Document report = parseReport(reportXml.charAt(0) == '\uFEFF' ? reportXml.substring(1) : reportXml);
+            Element root = report.getDocumentElement();
+            if (!ROOT_ELEMENT.equals(root.getNodeName())) {
+                return refuse("the report's root element is not REPORT");
+            }
+            Element reportDtl = firstChild(root, "REPORT-DTL");
+            String title = reportDtl == null ? "" : childText(reportDtl, "REPORT-NAME");
+            List<MohLReportContent.Field> meta = new ArrayList<>();
+            if (reportDtl != null) {
+                addIfNotBlank(meta, "Report ID", childText(reportDtl, "REPORT-ID"));
+                addIfNotBlank(meta, "Report Date", childText(reportDtl, "REPORT-DATE"));
+                if (outsideUse) {
+                    addIfNotBlank(meta, "Period Start", childText(reportDtl, "REPORT-PERIOD-START"));
+                    addIfNotBlank(meta, "Period End", childText(reportDtl, "REPORT-PERIOD-END"));
+                } else {
+                    addIfNotBlank(meta, "As Of Date", childText(reportDtl, "REPORT-AS-OF-DATE"));
+                }
+            }
+            List<MohLReportContent.Group> groups = new ArrayList<>();
+            for (Element groupEl : children(root, "GROUP")) {
+                Element groupDtl = firstChild(groupEl, "GROUP-DTL");
+                List<MohLReportContent.Field> groupFields = new ArrayList<>();
+                if (groupDtl != null) {
+                    addIfNotBlank(groupFields, "Group Name", childText(groupDtl, "GROUP-NAME"));
+                    addIfNotBlank(groupFields, "Group ID", childText(groupDtl, "GROUP-ID"));
+                    addIfNotBlank(groupFields, "Group Type", childText(groupDtl, "GROUP-TYPE"));
+                }
+                List<MohLReportContent.Provider> providers = new ArrayList<>();
+                for (Element providerEl : children(groupEl, "PROVIDER")) {
+                    Element providerDtl = firstChild(providerEl, "PROVIDER-DTL");
+                    List<MohLReportContent.Field> providerFields = new ArrayList<>();
+                    if (providerDtl != null) {
+                        addIfNotBlank(providerFields, "Provider Number", childText(providerDtl, "PROVIDER-NUMBER"));
+                        providerFields.add(new MohLReportContent.Field("Provider Name", formatProviderName(providerDtl)));
+                    }
+                    List<MohLReportContent.MemberRow> memberRows = new ArrayList<>();
+                    String memberTotal = null;
+                    List<MohLReportContent.ServiceRow> serviceRows = new ArrayList<>();
+                    if (outsideUse) {
+                        for (Element patientEl : children(providerEl, "PATIENT")) {
+                            Element patDtl = firstChild(patientEl, "PATIENT-DTL");
+                            String patientName = patDtl == null ? "" : formatPatientName(patDtl);
+                            String hin = patDtl == null ? "" : childText(patDtl, "PATIENT-HEALTH-NUMBER");
+                            String dob = patDtl == null ? "" : childText(patDtl, "PATIENT-BIRTHDATE");
+                            String sex = patDtl == null ? "" : childText(patDtl, "PATIENT-SEX");
+                            for (Element svcEl : children(patientEl, "SERVICE-DTL1")) {
+                                String amt = childText(svcEl, "SERVICE-AMT");
+                                serviceRows.add(new MohLReportContent.ServiceRow(
+                                        patientName,
+                                        hin,
+                                        dob,
+                                        sex,
+                                        childText(svcEl, "SERVICE-DATE"),
+                                        childText(svcEl, "SERVICE-CODE"),
+                                        childText(svcEl, "SERVICE-DESCRIPTION"),
+                                        amt.isBlank() ? "" : "$" + amt));
+                            }
+                        }
+                    } else {
+                        for (Element memberEl : children(providerEl, "MEMBER-DTL")) {
+                            memberRows.add(new MohLReportContent.MemberRow(
+                                    childText(memberEl, "MEMBER-TYPE"),
+                                    childText(memberEl, "MEMBER-TYPE-TOTAL")));
+                        }
+                        Element totalDtl = firstChild(providerEl, "TOTAL-DTL");
+                        if (totalDtl != null) {
+                            memberTotal = childText(totalDtl, "MEMBER-TOTAL");
+                        }
+                    }
+                    providers.add(new MohLReportContent.Provider(
+                            providerDtl != null, providerFields, memberRows, memberTotal, serviceRows));
+                }
+                groups.add(new MohLReportContent.Group(groupDtl != null, groupFields, providers));
+            }
+            if (reportDtl == null && groups.isEmpty()) {
+                return refuse("the report produced no content");
+            }
+            return Optional.of(new MohLReportContent(outsideUse ? "ou" : "es", title, meta, groups));
+        } catch (Exception e) {
+            return refuse("the report could not be read or transformed (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private static void addIfNotBlank(List<MohLReportContent.Field> fields, String label, String value) {
+        if (!value.isBlank()) {
+            fields.add(new MohLReportContent.Field(label, value));
+        }
+    }
+
+    private static String formatProviderName(Element providerDtl) {
+        StringBuilder name = new StringBuilder(childText(providerDtl, "PROVIDER-LAST-NAME"));
+        String first = childText(providerDtl, "PROVIDER-FIRST-NAME");
+        if (!first.isBlank()) {
+            name.append(", ").append(first);
+        }
+        String middle = childText(providerDtl, "PROVIDER-MIDDLE-NAME");
+        if (!middle.isBlank()) {
+            name.append(' ').append(middle);
+        }
+        return name.toString();
+    }
+
+    private static String formatPatientName(Element patientDtl) {
+        StringBuilder name = new StringBuilder(childText(patientDtl, "PATIENT-LAST-NAME"));
+        String first = childText(patientDtl, "PATIENT-FIRST-NAME");
+        if (!first.isBlank()) {
+            name.append(", ").append(first);
+        }
+        return name.toString();
+    }
+
+    private static Element firstChild(Element parent, String tagName) {
+        NodeList nodes = parent.getChildNodes();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Node node = nodes.item(i);
+            if (node instanceof Element el && tagName.equals(el.getNodeName())) {
+                return el;
+            }
+        }
+        return null;
+    }
+
+    private static List<Element> children(Element parent, String tagName) {
+        List<Element> result = new ArrayList<>();
+        NodeList nodes = parent.getChildNodes();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Node node = nodes.item(i);
+            if (node instanceof Element el && tagName.equals(el.getNodeName())) {
+                result.add(el);
+            }
+        }
+        return result;
+    }
+
+    private static String childText(Element parent, String tagName) {
+        Element child = firstChild(parent, tagName);
+        return child == null || child.getTextContent() == null ? "" : child.getTextContent();
+    }
+
+    private static <T> Optional<T> refuse(String reason) {
         MiscUtils.getLogger().warn("MOH report not displayed: {}", reason);
         return Optional.empty();
     }

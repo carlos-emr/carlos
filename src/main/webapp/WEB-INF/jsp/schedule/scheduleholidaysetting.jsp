@@ -28,7 +28,6 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
 /*
  * $RCSfile: AbstractApplication.java,v $ *
@@ -53,7 +52,7 @@
 */
 --%>
 <%-- The holidays of the clinic in the calendar of a month: ticked days get a name, or lose their holiday. --%>
-<%@ page contentType="text/html; charset=UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -61,34 +60,19 @@
 <%-- Read here and encoded where it is used, because a translation may contain a quote. --%>
 <fmt:message key="schedule.scheduleholidaysetting.msgCheckInput" var="checkInputMessage"/>
 <c:set var="editor" value="${pageContext.request.contextPath}/schedule/HolidaySetting"/>
-<c:set var="shownMonth" value="year=${month.year}&month=${month.monthValue}"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/schedule/scheduleholidaysetting.js" defer="defer"/>
         <title><fmt:message key="schedule.scheduleholidaysetting.title"/></title>
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css"/>
-
-        <script language="JavaScript">
-            function setfocus() {
-                this.focus();
-                document.schedule.holiday_name.focus();
-                document.schedule.holiday_name.select();
-            }
-
-            function checkInput() {
-                if (document.schedule.holiday_name.value == "") {
-                    alert('${carlos:forJavaScript(checkInputMessage)}');
-                    return false;
-                } else {
-                    return true;
-                }
-            }
-        </script>
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
-          topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
+          data-start="schedule.holidaySetting">
     <form method="post" name="schedule" action="${editor}Save">
 
         <table border="0" width="100%">
@@ -101,24 +85,24 @@
                             <td bgcolor="#CCFFCC">
                                 <p align="right"><fmt:message key="schedule.scheduleholidaysetting.formHolidayName"/>:</p>
                             </td>
-                            <td bgcolor="#CCFFCC"><input type="text" name="holiday_name"></td>
+                            <td bgcolor="#CCFFCC"><input type="text" name="holiday_name" data-start="focus-and-select"></td>
                         </tr>
                     </table>
                     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="95%">
                         <tr>
                             <td width="50%" align="center"><a
-                                    href="${editor}?${shownMonth}&delta=-1">
+                                    href="${editor}?year=${carlos:forUriComponent(month.year)}&amp;month=${carlos:forUriComponent(month.monthValue)}&amp;delta=-1">
                                 &nbsp;&nbsp;<img src="${pageContext.request.contextPath}/images/previous.gif" WIDTH="10" HEIGHT="9"
                                                  BORDER="0"
                                                  ALT='<fmt:message key="schedule.scheduleholidaysetting.btnLastMonthTip"/>'
                                                  vspace="2"> <fmt:message key="schedule.scheduleholidaysetting.btnLastMonth"/>&nbsp;&nbsp; </a>
-                                <b><span CLASS=title>${month.year}-${month.monthValue}</span></b> <a
-                                        href="${editor}?${shownMonth}&delta=1">
+                                <b><span CLASS=title><carlos:encode value="${month.year}"/>-<carlos:encode value="${month.monthValue}"/></span></b> <a
+                                        href="${editor}?year=${carlos:forUriComponent(month.year)}&amp;month=${carlos:forUriComponent(month.monthValue)}&amp;delta=1">
                                     &nbsp;&nbsp;<fmt:message key="schedule.scheduleholidaysetting.btnNextMonth"/> <img
                                         src="${pageContext.request.contextPath}/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                                         ALT='<fmt:message key="schedule.scheduleholidaysetting.btnNextMonthTip"/>'
                                         vspace="2">&nbsp;&nbsp;</a></td>
-                        </TR>
+                        </tr>
                     </table>
 
                     <table width="95%" border="1" cellspacing="0" cellpadding="2"
@@ -140,8 +124,8 @@
                             <c:choose>
                             <c:when test="${empty date}"><td></td></c:when>
                             <c:otherwise>
-                            <td bgcolor='${names.containsKey(date) ? 'pink' : 'ivory'}'><font color="red">${date.dayOfMonth}</font>
-                                <input type="checkbox" name="day" value="${date}">
+                            <td bgcolor="${names.containsKey(date) ? 'pink' : 'ivory'}"><font color="red"><carlos:encode value="${date.dayOfMonth}"/></font>
+                                <input type="checkbox" name="day" value="${carlos:forHtmlAttribute(date)}">
                                 <font size="-2"> <br>
                                     &nbsp;<carlos:encode value="${names[date]}"/>
                                 </font></td>
@@ -158,14 +142,16 @@
                         <tr bgcolor="#CCFFCC">
                             <td>
                                 <div align="right">
-                                    <input type="hidden" name="year" value="${month.year}">
-                                    <input type="hidden" name="month" value="${month.monthValue}">
+                                    <input type="hidden" name="year" value="${carlos:forHtmlAttribute(month.year)}">
+                                    <input type="hidden" name="month" value="${carlos:forHtmlAttribute(month.monthValue)}">
                                     <%-- Enter presses the first button of the form, and that has to be Save. --%>
-                                    <input type="submit" onclick="return checkInput();"
+                                    <input type="submit"
+                                           data-on-click="schedule.checkHolidayInput"
+                                           data-msg-empty="${carlos:forHtmlAttribute(checkInputMessage)}"
                                            value='<fmt:message key="schedule.scheduleholidaysetting.btnSave"/>'>
                                     <input type="button"
                                            value='<fmt:message key="global.btnClose"/>'
-                                           onClick="window.close()">
+                                           data-on-click="close-window">
                                     <input type="submit" formaction="${editor}Delete" style="float: left"
                                            value='<fmt:message key="schedule.scheduleholidaysetting.btnDelete"/>'></div>
                             </td>

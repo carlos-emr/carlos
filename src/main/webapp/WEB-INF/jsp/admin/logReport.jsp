@@ -34,43 +34,24 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="admin.logReport.alertDates" var="alertDatesLabel"/>
+<carlos:scriptPolicy/>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
 
-        <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/logReport.js" defer="defer"/>
 
-        <script type="text/javascript" src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
-
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-
-        <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet" type="text/css">
-
-
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
         <title><fmt:message key="admin.logReport.title"/></title>
-        <script language="JavaScript">
-
-            <!--
-            function setfocus() {
-                this.focus();
-                //  document.titlesearch.keyword.select();
-            }
-
-            function onSub() {
-                if (document.myform.startDate.value == "" || document.myform.endDate.value == "") {
-                    alert("<fmt:message key='admin.logReport.alertDates'/>");
-                    return false;
-                } else {
-                    return true;
-                }
-            }
-
-            //-->
-        </script>
 
         <style>
 
@@ -82,7 +63,9 @@
 
     </head>
     <body>
-    <form name="myform" class="card card-body bg-body-tertiary" action="${pageContext.request.contextPath}/admin/LogReportRun" method="POST" onSubmit="return(onSub());">
+    <form name="myform" class="card card-body bg-body-tertiary" action="${pageContext.request.contextPath}/admin/LogReportRun" method="POST"
+          data-start="admin.logReport" data-on-submit="admin.validateLogReport"
+          data-alert-dates="${carlos:forHtmlAttribute(alertDatesLabel)}">
         <fieldset>
             <h3><fmt:message key="admin.logReport.heading"/> <small><fmt:message key="admin.logReport.subheading"/></small></h3>
 
@@ -146,7 +129,7 @@
     </c:forEach>
     <h4><carlos:encode value='${chosenProvider}'/> - <fmt:message key="admin.logReport.title"/></h4>
 
-    <button class="btn float-end" onClick="window.print()" style="margin-bottom:4px">
+    <button type="button" class="btn float-end" data-on-click="print-page" style="margin-bottom:4px">
         <i class="fa-solid fa-print"></i> <fmt:message key="admin.logReport.print"/>
     </button>
 
@@ -182,9 +165,5 @@
     </table>
     </c:if>
 
-        <script type="text/javascript">
-            flatpickr("#startDate1", {dateFormat: "Y-m-d", allowInput: true});
-            flatpickr("#endDate1", {dateFormat: "Y-m-d", allowInput: true});
-        </script>
     </body>
 </html>

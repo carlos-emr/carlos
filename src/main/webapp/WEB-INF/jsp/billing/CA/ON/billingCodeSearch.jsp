@@ -26,37 +26,17 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingCodeConfirm.js" defer="defer"/>
     <title>Service Code Search</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0) {
-            <c:choose>
-                <c:when test="${codeSearchModel.hasNameF}">
-            // The assembler allows only legacy identifier paths or the exact
-            // indexed service-code field syntax used by the billing forms.
-            self.opener.${codeSearchModel.nameFSafe} = File0;
-                </c:when>
-                <c:otherwise>
-            self.opener.document.serviceform.xml_other1.value = File0;
-            self.opener.document.serviceform.xml_other2.value = "";
-            self.opener.document.serviceform.xml_other3.value = "";
-                </c:otherwise>
-            </c:choose>
-            self.close();
-        }
-
-        -->
-    </script>
-
 </head>
 
 <body bgcolor="#FFFFFF" text="#000000" topmargin="0" leftmargin="0"
@@ -104,16 +84,16 @@
         </tr>
         </c:if>
 
-        <c:if test="${codeSearchModel.autoSelect}">
-        <script LANGUAGE="JavaScript">
-            <!--
-            CodeAttach('<carlos:encode value="${codeSearchModel.autoSelectCode}" context="javaScriptBlock"/>');
-            -->
-        </script>
-        </c:if>
     </table>
+    <c:if test="${codeSearchModel.autoSelect}">
+        <div data-start="billing.codeConfirm"
+             data-first="${carlos:forHtmlAttribute(codeSearchModel.autoSelectCode)}"
+             data-second=""
+             data-third=""
+             data-target="${carlos:forHtmlAttribute(codeSearchModel.nameFSafe)}"></div>
+    </c:if>
     <input type="submit" form="servicecode" value="Confirm"><input
         type="button" name="cancel" value="Cancel"
-        onclick="javascript:window.close()">
+        data-on-click="close-window">
 </body>
 </html>

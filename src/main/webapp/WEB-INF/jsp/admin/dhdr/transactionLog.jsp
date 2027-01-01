@@ -50,6 +50,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="logUrl" value="${ctx}/admin/dhdr/transactionLog"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>

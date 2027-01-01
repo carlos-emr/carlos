@@ -149,6 +149,7 @@ test('changed owned provider fingerprint blocks MRP deletion and dependent progr
 const webapp = path.join(scripts, '../src/main/webapp');
 const read = file => fs.readFileSync(path.join(webapp, file), 'utf8');
 const incomingDocs = read('WEB-INF/jsp/documentManager/incomingDocs.jsp');
+const incomingDocsJs = read('js/documentManager/incomingDocs.js');
 const patientA = {demographicNo: '1', name: 'FAKE, Adam', providerNo: '101', providerName: 'FAKE, Doctor A'};
 const patientB = {demographicNo: '2', name: 'FAKE, Beth', providerNo: '102', providerName: 'FAKE, Doctor B'};
 const patientC = {demographicNo: '3', name: 'FAKE, Carl', providerNo: '', providerName: ''};
@@ -173,13 +174,13 @@ function pageDocument() {
 }
 const flaggedOn = list => list.children.map(row => row.children.find(child => child.name === 'flagproviders').value);
 
-/** One function of the page, with its messages in place of their tags. */
+/** One function of incomingDocs.js, with its brace body matched. */
 function pageFunction(name) {
-  const start = incomingDocs.indexOf(`function ${name}(`);
+  const start = incomingDocsJs.indexOf(`function ${name}(`);
   if (start < 0) return '';
-  let depth = 0, end = incomingDocs.indexOf('{', start);
-  do {depth += {'{': 1, '}': -1}[incomingDocs[end++]] || 0;} while (depth);
-  return incomingDocs.slice(start, end).replace(/<fmt:message key="([^"]+)"\/>/g, '$1');
+  let depth = 0, end = incomingDocsJs.indexOf('{', start);
+  do {depth += {'{': 1, '}': -1}[incomingDocsJs[end++]] || 0;} while (depth);
+  return incomingDocsJs.slice(start, end);
 }
 
 function incomingPage(folder) {
@@ -187,22 +188,26 @@ function incomingPage(folder) {
   for (const id of ['demofind', 'MRPNo', 'MRPName', 'autocompletedemo', 'save', 'save-disabled-help', 'providerList', 'provfind', 'autocompleteprov', 'autocomplete_choices']) document.node(id);
   document.getElementById('demofind').value = '-1';
   document.PdfInfoForm = {pdfDir: {value: folder}};
-  const context = vm.createContext({document, selectedDemos: [], alert: text => alerts.push(text),
-    initDemographicAutocomplete: (input, root, fn) => {callbacks.patient = fn;}, initProviderAutocomplete: (input, root, fn) => {callbacks.provider = fn;}});
-  const names = [...incomingDocs.matchAll(/^ +function (\w*(?:MRP|Patient|flagprovider|SaveTooltip))\(/gm)].map(match => match[1]);
+  const context = vm.createContext({
+    document, selectedDemos: [],
+    settings: {contextPath: ''},
+    msgs: {noMrp: 'dms.incomingDocs.noMRP', selectDemographicFirst: 'dms.incomingDocs.selectPatientFirst',
+      saveDisabledHelp: 'dms.incomingDocs.saveDisabledHelp'},
+    alert: text => alerts.push(text),
+    initDemographicAutocomplete: (input, root, fn) => {callbacks.patient = fn;},
+    initProviderAutocomplete: (input, root, fn) => {callbacks.provider = fn;},
+  });
+  const names = [...incomingDocsJs.matchAll(/^ +function (\w*(?:MRP|Patient|flagprovider|SaveTooltip))\(/gm)].map(match => match[1]);
   vm.runInContext(names.map(pageFunction).join('\n'), context);
-  const start = incomingDocs.indexOf('initProviderAutocomplete("#autocompleteprov"');
-  vm.runInContext(incomingDocs.slice(start, incomingDocs.indexOf('</script>', start))
-    .replace(/<%=[^%]*%>/g, '').replace(/<fmt:message key="([^"]+)"\/>/g, '$1'), context);
-  const recentButton = /onclick="(choosePatient\([\s\S]*?\))"\/>/.exec(incomingDocs)[1];
+  const start = incomingDocsJs.indexOf('initProviderAutocomplete("#autocompleteprov"');
+  vm.runInContext(incomingDocsJs.slice(start, incomingDocsJs.indexOf('showPageImg(', start)), context);
+  assert.match(incomingDocs, /data-on-click="documentManager\.incomingDocs\.choosePatient"/);
   return {alerts, field: id => document.getElementById(id).value, flagged: () => flaggedOn(document.getElementById('providerList')),
     search(patient) {callbacks.patient(patient.demographicNo, patient.name, '2000-01-01', 'AC', patient);},
     pickProvider(number) {callbacks.provider(number, 'FAKE', 'Picked');},
     pressMRP() {vm.runInContext('addMRP()', context);},
     recent(patient) {
-      const answers = {number: patient.demographicNo, label: patient.name, providerNo: patient.providerNo, providerName: patient.providerName};
-      vm.runInContext(recentButton.replace(/<carlos:encode value='\$\{patient\.(\w+)\(\)\}' context="javaScriptAttribute"\/>|\$\{patient\.(\w+)\(\)\}/g,
-        (tag, encoded, plain) => answers[encoded ?? plain]), context);
+      context.choosePatient(patient.demographicNo, patient.name, patient.providerNo, patient.providerName);
     }};
 }
 

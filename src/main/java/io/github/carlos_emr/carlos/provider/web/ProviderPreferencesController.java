@@ -100,7 +100,7 @@ public class ProviderPreferencesController {
     @GetOrPostMapping("/provider/ViewProviderPreference")
     @RequiresPrivilege("_pref")
     public String show(@ModelAttribute ScheduleShownForm shown, LoggedInInfo user, Model model) {
-        model.addAttribute("page", assembler.assemble(user.getLoggedInProviderNo(), shown));
+        model.addAttribute("page", assembler.assemble(user, shown));
         return "provider/providerpreference";
     }
 

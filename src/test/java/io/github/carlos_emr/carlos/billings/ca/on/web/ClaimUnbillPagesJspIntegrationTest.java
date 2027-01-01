@@ -107,8 +107,15 @@ class ClaimUnbillPagesJspIntegrationTest {
         var page = server.render(PAGES + "billingONHistory.jsp", request -> request.setAttribute("historyModel", history))
                 .assertOk().document();
 
-        assertThat(page.select("#billingHistoryTable a:containsOwn(Unbill)").attr("onclick")).startsWith("onUnbilled('42')");
-        assertThat(page.html()).containsPattern("BillingDeleteNoAppt',\\s*\\{billing_no: billingNo, demographic_no: '985562',");
+        assertThat(page.select("#billingHistoryTable button:containsOwn(Unbill)").attr("data-on-click"))
+                .isEqualTo("billing.history.unbill");
+        assertThat(page.select("#billingHistoryTable button:containsOwn(Unbill)").attr("data-billing-no"))
+                .isEqualTo("42");
+        var container = page.selectFirst("[data-start=billing.history]");
+        assertThat(container).isNotNull();
+        assertThat(container.attr("data-unbill-address"))
+                .isEqualTo("/carlos/billing/CA/ON/BillingDeleteNoAppt");
+        assertThat(container.attr("data-demographic-no")).isEqualTo("985562");
     }
 
     @Test

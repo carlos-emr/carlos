@@ -68,7 +68,7 @@ class IssueAdminJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/admin/issues/issueAdminList.jsp", "/WEB-INF/jsp/admin/issues/issueAdminForm.jsp")
                 .grantRole("doctor", "x", rights)
-                .controller(IssueAdminController.class, () -> new IssueAdminController(new IssueEditorService(issues, roles)))
+                .controller(IssueAdminController.class, () -> new IssueAdminController(new IssueEditorService(issues, roles), rights))
                 .start();
     }
 

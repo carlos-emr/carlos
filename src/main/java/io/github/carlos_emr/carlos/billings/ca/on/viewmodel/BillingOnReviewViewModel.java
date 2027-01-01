@@ -101,6 +101,8 @@ public final class BillingOnReviewViewModel {
     private final boolean payeeFromConfigSet;
     private final java.util.List<PaymentType> paymentTypes;
     private final boolean paymentTypeLookupFailed;
+    private final boolean autoPayment;
+    private final boolean dxQuickListEnabled;
     private final java.util.List<ParamPair> allRequestParams;
 
     /** Provider name pair surfaced for the payee lookup. */
@@ -244,6 +246,8 @@ public final class BillingOnReviewViewModel {
                 ? java.util.Collections.emptyList()
                 : java.util.List.copyOf(b.paymentTypes);
         this.paymentTypeLookupFailed = b.paymentTypeLookupFailed;
+        this.autoPayment = b.autoPayment;
+        this.dxQuickListEnabled = b.dxQuickListEnabled;
         this.allRequestParams = b.allRequestParams == null
                 ? java.util.Collections.emptyList()
                 : java.util.List.copyOf(b.allRequestParams);
@@ -341,6 +345,10 @@ public final class BillingOnReviewViewModel {
     public boolean isPayeeFromConfigSet() { return payeeFromConfigSet; }
     public java.util.List<PaymentType> getPaymentTypes() { return paymentTypes; }
     public boolean isPaymentTypeLookupFailed() { return paymentTypeLookupFailed; }
+    /** @return {@code true} when {@code BILLING_REVIEW_AUTO_PAYMENT} is {@code yes}. */
+    public boolean isAutoPayment() { return autoPayment; }
+    /** @return {@code true} when {@code DX_QUICK_LIST_BILLING_REVIEW} is {@code yes}. */
+    public boolean isDxQuickListEnabled() { return dxQuickListEnabled; }
     public java.util.List<ParamPair> getAllRequestParams() { return allRequestParams; }
 
     public static final class Builder {
@@ -422,6 +430,8 @@ public final class BillingOnReviewViewModel {
         private boolean payeeFromConfigSet = false;
         private java.util.List<PaymentType> paymentTypes;
         private boolean paymentTypeLookupFailed = false;
+        private boolean autoPayment = false;
+        private boolean dxQuickListEnabled = false;
         private java.util.List<ParamPair> allRequestParams;
 
         public Builder validationMessages(java.util.List<io.github.carlos_emr.carlos.billings.ca.on.validator.BillingOnReviewValidator.Message> v) {
@@ -495,6 +505,8 @@ public final class BillingOnReviewViewModel {
         public Builder payeeFromConfigSet(boolean v) { this.payeeFromConfigSet = v; return this; }
         public Builder paymentTypes(java.util.List<PaymentType> v) { this.paymentTypes = v == null ? null : java.util.List.copyOf(v); return this; }
         public Builder paymentTypeLookupFailed(boolean v) { this.paymentTypeLookupFailed = v; return this; }
+        public Builder autoPayment(boolean v) { this.autoPayment = v; return this; }
+        public Builder dxQuickListEnabled(boolean v) { this.dxQuickListEnabled = v; return this; }
         public Builder allRequestParams(java.util.List<ParamPair> v) { this.allRequestParams = v == null ? null : java.util.List.copyOf(v); return this; }
 
         public BillingOnReviewViewModel build() {

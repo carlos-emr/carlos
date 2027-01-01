@@ -23,15 +23,15 @@
 <%--
   Why nothing in a batch was billed or removed, when the list itself cannot be shown.
 --%>
-<!DOCTYPE html>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <title><fmt:message key="admin.admin.btnBatchBilling"/></title>
 </head>
 <body>

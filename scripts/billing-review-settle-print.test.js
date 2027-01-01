@@ -12,7 +12,7 @@ assert.ok(button, 'The rendered review template must expose the settle/print con
 
 test('Settle & Print uses native submission through the form validation hook', () => {
   assert.equal(button[1], 'submit');
-  assert.match(source, /<form\b[^>]*name="titlesearch"[\s\S]*?onsubmit="return onSave\(\);"/);
+  assert.match(source, /<form\b[^>]*name="titlesearch"[\s\S]*?data-on-submit="billing\.review\.save"/);
 });
 
 test('clicking Settle & Print works when a request field shadows form.submit', () => {

@@ -74,6 +74,9 @@ class LabDisplayJspRegressionTest {
             if (file.endsWith("lab-embedded-pdf-preview.jspf")) {
                 assertThat(before).as("%s: the line before setBundle", file)
                         .endsWith("<fmt:setLocale value=\"${labPdfPreview.locale}\"/>");
+            } else if (file.endsWith("labDisplaySettings.jsp")) {
+                assertThat(before).as("%s: the line before setBundle", file)
+                        .endsWith("<fmt:setLocale value=\"${pageContext.response.locale}\"/>");
             } else {
                 assertThat(before).as("%s: the line before setBundle", file)
                         .endsWith("LocaleUtils.resolveBundleLocale(request) %>\"/>");

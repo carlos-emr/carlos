@@ -41,205 +41,18 @@
 
     @since 2002 (original), redesigned 2026-02-14 for consolidated single-page view
 --%>
-<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<%@ page import="java.util.*" %>
-<%@ page import="java.io.File" %>
-
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority" %>
-<%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.PathValidationUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.AppointmentCardContact" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreference" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow" %>
-<%!
-    // DAOs declared at class level -- thread-safe Spring singletons shared across all requests
-    CtlBillingServiceDao ctlBillingServiceDao = SpringUtils.getBean(CtlBillingServiceDao.class);
-    UserPropertyDAO propertyDao = SpringUtils.getBean(UserPropertyDAO.class);
-%>
-<%
-    // ── Authentication & provider context ──────────────────────────────────
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    if (loggedInInfo == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-    String providerNo = loggedInInfo.getLoggedInProviderNo();
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    // ── Bulk-load all UserProperty values into a map for efficient access ──
-    Map<String, String> props = propertyDao.getProviderPropertiesAsMap(providerNo);
-    pageContext.setAttribute("carlosRxEnabled", RxPageResolver.enabled(loggedInInfo));
-
-    // eChart display settings (section "eChart"): stored value or the setting's default, read through
-    // the same resolver the chart uses so a provider with duplicate legacy rows sees what the chart
-    // applies (the bulk map above keeps an arbitrary duplicate).
-    EchartDisplayPreferences echartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class).resolve(providerNo);
-    // ChartSpace layout (#4349): the provider's own choice (blank: the clinic default) and the
-    // clinic default it falls back to, named in the "Clinic default" option.
-    io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService chartSpaceLayouts =
-            SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class);
-    String chartSpaceLayoutChoice = chartSpaceLayouts.providerChoice(providerNo)
-            .map(io.github.carlos_emr.carlos.chartspace.ChartSpacePreset::id).orElse("");
-    pageContext.setAttribute("csLayoutChoice", chartSpaceLayoutChoice);
-    pageContext.setAttribute("csLayoutPresets", io.github.carlos_emr.carlos.chartspace.ChartSpacePreset.values());
-    pageContext.setAttribute("csClinicLayoutKey", chartSpaceLayouts.clinicDefault().preset().labelKey());
-
-    // Prescription preferences
-    String rxPageSize = props.getOrDefault(UserProperty.RX_PAGE_SIZE, "");
-    boolean rxShowDOB = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.RX_SHOW_PATIENT_DOB, "no"));
-    // Earlier versions stored the quantity under the second name. One cleared since is stored empty and stays so.
-    String rxDefaultQty = props.getOrDefault(UserProperty.RX_DEFAULT_QUANTITY,
-            props.getOrDefault("rxDefaultQuantityProperty", ""));
-    String warningLevel = props.getOrDefault("rxInteractionWarningLevel", "0");
-
-    // Clinical preferences
-    String defaultSex = props.getOrDefault(UserProperty.DEFAULT_SEX, "");
-    String hcType = props.getOrDefault(UserProperty.HC_TYPE, "");
-    pageContext.setAttribute("healthCardType", hcType);
-    pageContext.setAttribute("healthCardProvinces", CdsHealthCardAuthority.CANADIAN);
-    pageContext.setAttribute("healthCardStates", new TreeSet<>(CdsHealthCardAuthority.PINNED_US));
-    boolean cppSingleLine = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.CPP_SINGLE_LINE, "no"));
-    // Without a stored value the chart shows the notes of one year in full.
-    // A stored setting can be without a value. The chart then takes twelve months as well.
-    String staleNoteDate = props.get(UserProperty.STALE_NOTEDATE);
-    if (staleNoteDate == null || staleNoteDate.isBlank()) {
-        staleNoteDate = "-12";
-    }
-    String staleFormat = props.getOrDefault(UserProperty.STALE_FORMAT, "No");
-
-    // Consultation preferences
-    String consultCutoff = props.getOrDefault(UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "");
-    pageContext.setAttribute("consultationTeam", props.get(UserProperty.CONSULTATION_TEAM_WARNING));
-    pageContext.setAttribute("teams", SpringUtils.getBean(ProviderDao.class).getActiveTeams());
-    pageContext.setAttribute("workloadBillingForm", props.get(UserProperty.WORKLOAD_MANAGEMENT));
-    List<UniqueServiceTypeRow> billingForms = ctlBillingServiceDao.getUniqueServiceTypes("A");
-    pageContext.setAttribute("billingForms", billingForms);
-    pageContext.setAttribute("billingFormCodes", billingForms.stream().map(UniqueServiceTypeRow::serviceType).toList());
-    String consultPasteFmt = props.getOrDefault(UserProperty.CONSULTATION_REQ_PASTE_FMT, "");
-    pageContext.setAttribute("favouriteEformGroup", props.get(UserProperty.EFORM_FAVOURITE_GROUP));
-    pageContext.setAttribute("eformGroups",
-            EFormUtil.getEFormGroups().stream().map(group -> group.get("groupName")).toList());
-
-    // Lab & messaging preferences
-    boolean labAckComment = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.LAB_ACK_COMMENT, "no"));
-    String patientNameLen = props.getOrDefault(UserProperty.PATIENT_NAME_LENGTH, "");
-    String displayDocAs = props.getOrDefault(UserProperty.DISPLAY_DOCUMENT_AS, "");
-    boolean eDocInReport = "yes".equalsIgnoreCase(
-            props.getOrDefault(UserProperty.EDOC_BROWSER_IN_DOCUMENT_REPORT, "no"));
-    boolean eDocInMaster = "yes".equalsIgnoreCase(
-            props.getOrDefault(UserProperty.EDOC_BROWSER_IN_MASTER_FILE, "no"));
-
-    // Encounter window preferences
-    String encWinWidth = props.getOrDefault("encounterWindowWidth", "");
-    String encWinHeight = props.getOrDefault("encounterWindowHeight", "");
-    boolean encWinMax = "yes".equalsIgnoreCase(props.getOrDefault("encounterWindowMaximize", "no"));
-    boolean encOpenInTab = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.ENCOUNTER_OPEN_IN_TAB, "no"));
-    String scheduleNavigationMode = UserProperty.resolveScheduleNavigationMode(
-            props.get(UserProperty.SCHEDULE_NAVIGATION_MODE), encOpenInTab);
-    if (!UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(scheduleNavigationMode)
-            && !UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED.equals(scheduleNavigationMode)) {
-        scheduleNavigationMode = UserProperty.SCHEDULE_NAVIGATION_MODE_POPUP;
-    }
-    String quickChartSize = props.getOrDefault("quickChartSize", "");
-
-    // Contact info (used on prescriptions and consult letters)
-    String rxAddress = props.getOrDefault("rxAddress", "");
-    String rxCity = props.getOrDefault("rxCity", "");
-    String rxProvince = props.getOrDefault("rxProvince", "");
-    String rxPostal = props.getOrDefault("rxPostal", "");
-    String rxPhone = props.getOrDefault("rxPhone", "");
-    String faxNum = props.getOrDefault("faxnumber", "");
-
-    // Display preferences
-    String colour = props.getOrDefault("ProviderColour", "");
-    boolean dashboardShare = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.DASHBOARD_SHARE, "no"));
-
-    // Appointment card preferences: what the card prints, so the older APPT_CARD_* values an
-    // upgraded install may hold show here, without copying unchanged values into newer keys.
-    String apptCardName = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.NAME);
-    String apptCardPhone = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.PHONE);
-    String apptCardFax = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.FAX);
-
-    // Signature stamp
-    boolean hasConsultSignature = false;
-    if (providerNo != null && !providerNo.trim().isEmpty()) {
-        String expectedSignatureName = UserProperty.CONSULT_SIGNATURE_PREFIX + providerNo + ".png";
-        try {
-            File imageFolder = new File(CarlosProperties.getInstance().getEformImageDirectory());
-            File consultSigFile = PathValidationUtils.validatePath(expectedSignatureName, imageFolder);
-            hasConsultSignature = consultSigFile.isFile();
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().warn("Blocked suspicious consult signature path for provider {}", providerNo, e);
-        }
-    }
-
-    // Prevention warning preferences (use "true"/"false" unlike most prefs)
-    boolean prevSSO = "true".equalsIgnoreCase(
-            props.getOrDefault(UserProperty.PREVENTION_SSO_WARNING, "false"));
-    boolean prevISPA = "true".equalsIgnoreCase(
-            props.getOrDefault(UserProperty.PREVENTION_ISPA_WARNING, "false"));
-    boolean prevNonISPA = "true".equalsIgnoreCase(
-            props.getOrDefault(UserProperty.PREVENTION_NON_ISPA_WARNING, "false"));
-
-    // Schedule week view weekends (uses boolean parsing, not yes/no)
-    boolean weekendsEnabled = true;
-    UserProperty showWeekendsProp = propertyDao.getProp(providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
-    if (showWeekendsProp != null) {
-        weekendsEnabled = Boolean.parseBoolean(showWeekendsProp.getValue());
-    }
-
-    // Schedule Workspace choices (#7452), resolved exactly as the schedule's routing resolves them
-    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver scheduleWorkspaceResolver =
-            SpringUtils.getBean(io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class);
-    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences
-            scheduleWorkspacePrefs = scheduleWorkspaceResolver.resolve(providerNo);
-    // The provider's own choice, or that they follow the clinic (ProviderPreferencesForm.CLINIC_DEFAULT)
-    pageContext.setAttribute("scheduleWorkspaceChoice", !scheduleWorkspacePrefs.providerChose() ? "clinicDefault"
-            : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
-    pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
-    pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
-    // The schedule's routing asks the same (ProviderScheduleController): without the right to either
-    // schedule, or for an ER clerk, the legacy page opens whatever is chosen here, so the choice is not offered.
-    io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
-            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-    pageContext.setAttribute("scheduleWorkspaceOffered",
-            io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute.mayOpenWorkspace(
-                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
-                    || io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute.mayOpenWorkspace(
-                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
-    pageContext.setAttribute("canEditProviderColour",
-            scheduleRights.hasPrivilege(loggedInInfo, "_pref", "w", null));
-
-%>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="utf-8">
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <c:set var="ctx" value="${pageContext.request.contextPath}"/>
     <title><fmt:message key="provider.providerpreference.pageTitle"/></title>
 
     <style>
@@ -540,12 +353,12 @@
 </head>
 <body>
     <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
-<form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference">
+<form name="UPDATEPRE" method="post" action="${pageContext.request.contextPath}/provider/ViewProviderUpdatePreference">
 <input type="hidden" name="color_template" value="deepblue">
 <%-- Only this form carries every checkbox and list, so only it may save them (issue #6911).
      See ProviderPreferencesForm.whole(). --%>
 <input type="hidden" name="fullPreferenceForm" value="1">
-<input type="hidden" name="ticklerforproviderno" value="<carlos:encode value='<%= props.getOrDefault(UserProperty.PROVIDER_FOR_TICKLER_WARNING, "") %>' context="htmlAttribute"/>">
+<input type="hidden" name="ticklerforproviderno" value="${carlos:forHtmlAttribute(page.settings.ticklerForProviderNo)}">
 
 <%-- ═══════════════════════════════════════════════════════════════════════
      HEADER BAR - Sticky navy header matching the schedule page top bar
@@ -601,7 +414,7 @@
                 <div class="pref-value" style="display:flex; align-items:center; gap:8px;">
                     <input type="text" name="mygroup_no" value="${carlos:forHtmlAttribute(page.groupNo)}"
                            class="pref-input form-select-sm" maxlength="10">
-                    <a href="<%= request.getContextPath() %>/provider/ViewProviderDisplayMyGroup" class="pref-link" target="_blank" rel="noopener noreferrer">
+                    <a href="${pageContext.request.contextPath}/provider/ViewProviderDisplayMyGroup" class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-users"></i> <fmt:message key="provider.providerpreference.link.viewGroups"/>
                     </a>
                 </div>
@@ -612,8 +425,8 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.showWeekendsWeekView"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="<%=UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS%>"
-                           value="true" <%=weekendsEnabled ? "checked" : ""%>>
+                           name="schedule.week_view_weekends"
+                           value="true"${page.settings.weekendsEnabled ? ' checked' : ''}>
                 </div>
             </div>
 
@@ -622,30 +435,30 @@
                  older page never undoes a choice made since. "Clinic default" clears the provider's own
                  choice. A login the workspace would refuse is not offered it; its page posts neither
                  value, which leaves both stored choices as they are. --%>
-            <c:if test="${scheduleWorkspaceOffered}">
+            <c:if test="${page.access.scheduleWorkspaceOffered}">
             <div class="pref-row">
                 <div class="pref-label" id="schedule_open_workspace-label"><fmt:message key="provider.providerpreference.label.scheduleWorkspace"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleWorkspace"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="schedule_open_workspace-label">
-                    <input type="hidden" name="schedule_open_workspace_shown" value="${carlos:forHtmlAttribute(scheduleWorkspaceChoice)}">
+                    <input type="hidden" name="schedule_open_workspace_shown" value="${carlos:forHtmlAttribute(page.options.scheduleWorkspaceChoice)}">
                     <label class="pref-yesno" for="schedule_open_workspace-clinic"><input type="radio" id="schedule_open_workspace-clinic"
-                           name="schedule_open_workspace" value="clinicDefault" ${scheduleWorkspaceChoice == 'clinicDefault' ? 'checked' : ''}> <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault"/>
-                        (<fmt:message key="${scheduleWorkspaceClinicDefault ? 'global.yes' : 'global.no'}"/>)</label>
+                           name="schedule_open_workspace" value="clinicDefault"${page.options.scheduleWorkspaceChoice == 'clinicDefault' ? ' checked' : ''}> <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault"/>
+                        (<fmt:message key="${page.options.scheduleWorkspaceClinicDefault ? 'global.yes' : 'global.no'}"/>)</label>
                     <label class="pref-yesno" for="schedule_open_workspace-true"><input type="radio" id="schedule_open_workspace-true"
-                           name="schedule_open_workspace" value="true" ${scheduleWorkspaceChoice == 'true' ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                           name="schedule_open_workspace" value="true"${page.options.scheduleWorkspaceChoice == 'true' ? ' checked' : ''}> <fmt:message key="global.yes"/></label>
                     <label class="pref-yesno" for="schedule_open_workspace-false"><input type="radio" id="schedule_open_workspace-false"
-                           name="schedule_open_workspace" value="false" ${scheduleWorkspaceChoice == 'false' ? 'checked' : ''}> <fmt:message key="global.no"/></label>
+                           name="schedule_open_workspace" value="false"${page.options.scheduleWorkspaceChoice == 'false' ? ' checked' : ''}> <fmt:message key="global.no"/></label>
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label" id="schedule_confirm_risky_drag-label"><fmt:message key="provider.providerpreference.label.scheduleConfirmRiskyDrag"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleConfirmRiskyDrag"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="schedule_confirm_risky_drag-label">
-                    <input type="hidden" name="schedule_confirm_risky_drag_shown" value="${carlos:forHtmlAttribute(scheduleConfirmRiskyDrag)}">
+                    <input type="hidden" name="schedule_confirm_risky_drag_shown" value="${carlos:forHtmlAttribute(page.options.scheduleConfirmRiskyDrag)}">
                     <label class="pref-yesno" for="schedule_confirm_risky_drag-true"><input type="radio" id="schedule_confirm_risky_drag-true"
-                           name="schedule_confirm_risky_drag" value="true" ${scheduleConfirmRiskyDrag ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                           name="schedule_confirm_risky_drag" value="true"${page.options.scheduleConfirmRiskyDrag ? ' checked' : ''}> <fmt:message key="global.yes"/></label>
                     <label class="pref-yesno" for="schedule_confirm_risky_drag-false"><input type="radio" id="schedule_confirm_risky_drag-false"
-                           name="schedule_confirm_risky_drag" value="false" ${scheduleConfirmRiskyDrag ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                           name="schedule_confirm_risky_drag" value="false"${page.options.scheduleConfirmRiskyDrag ? '' : ' checked'}> <fmt:message key="global.no"/></label>
                 </div>
             </div>
             </c:if>
@@ -655,7 +468,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.linkNameDisplayLength"/></div>
                 <div class="pref-value">
                     <input type="text" name="appointmentScreenFormsNameDisplayLength"
-                           value="${page.linkNameLength}"
+                           value="${carlos:forHtmlAttribute(page.linkNameLength)}"
                            class="pref-input input-xs">
                 </div>
             </div>
@@ -705,13 +518,13 @@
                         <tr>
                             <td style="width:50px"><label for="quickLinkName"><fmt:message key="provider.providerpreference.quickLinks.name"/></label></td>
                             <td><input type="text" name="quickLinkName" id="quickLinkName" class="pref-input" style="max-width:200px"
-                                       data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.NAME_MAX_LENGTH) %>' context="htmlAttribute"/>"></td>
+                                       data-longest="${carlos:forHtmlAttribute(page.options.quickLinkNameMaxLength)}"></td>
                         </tr>
                         <tr>
                             <td><label for="quickLinkUrl"><fmt:message key="provider.providerpreference.quickLinks.url"/></label></td>
                             <td>
                                 <input type="text" name="quickLinkUrl" id="quickLinkUrl" class="pref-input" style="max-width:200px"
-                                       data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.URL_MAX_LENGTH) %>' context="htmlAttribute"/>">
+                                       data-longest="${carlos:forHtmlAttribute(page.options.quickLinkUrlMaxLength)}">
                                 <span class="hint">(tokens: &#36;{contextPath} &#36;{demographicId} &#36;{appointmentId} &#36;{providerId} &#36;{providerOhip} &#36;{demographicHin} &#36;{demographicVer})</span>
                             </td>
                         </tr>
@@ -754,42 +567,42 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.address"/></div>
                 <div class="pref-value">
                     <input type="text" name="rxAddress" class="pref-input"
-                           value="<carlos:encode value='<%= rxAddress %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.rxAddress)}">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.city"/></div>
                 <div class="pref-value">
                     <input type="text" name="rxCity" class="pref-input"
-                           value="<carlos:encode value='<%= rxCity %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.rxCity)}">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.province"/></div>
                 <div class="pref-value">
                     <input type="text" name="rxProvince" class="pref-input form-select-sm"
-                           value="<carlos:encode value='<%= rxProvince %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.rxProvince)}">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.postalCode"/></div>
                 <div class="pref-value">
                     <input type="text" name="rxPostal" class="pref-input form-select-sm"
-                           value="<carlos:encode value='<%= rxPostal %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.rxPostal)}">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><label for="rxPhone"><fmt:message key="provider.providerpreference.label.phoneNumber"/></label> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
                 <div class="pref-value">
                     <input data-carlos-phone="phone" type="text" name="rxPhone" id="rxPhone" class="pref-input input-md"
-                           value="<carlos:encode value='<%= rxPhone %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.rxPhone)}">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><label for="faxnumber"><fmt:message key="provider.providerpreference.label.faxNumber"/></label> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
                 <div class="pref-value">
                     <input data-carlos-phone="fax" type="text" name="faxnumber" id="faxnumber" class="pref-input input-md"
-                           value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.faxNum)}">
                 </div>
             </div>
         </div>
@@ -812,11 +625,11 @@
             <div class="pref-row">
                 <div class="pref-label" id="carlosrx-label">CARLOS Rx</div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="carlosrx-label">
-                    <input type="hidden" name="carlosrx.enabled_shown" value="${carlos:forHtmlAttribute(carlosRxEnabled)}">
+                    <input type="hidden" name="carlosrx.enabled_shown" value="${carlos:forHtmlAttribute(page.settings.carlosRxEnabled)}">
                     <label class="pref-yesno" for="carlosrx-true"><input type="radio" id="carlosrx-true"
-                           name="carlosrx.enabled" value="true" ${carlosRxEnabled ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                           name="carlosrx.enabled" value="true"${page.settings.carlosRxEnabled ? ' checked' : ''}> <fmt:message key="global.yes"/></label>
                     <label class="pref-yesno" for="carlosrx-false"><input type="radio" id="carlosrx-false"
-                           name="carlosrx.enabled" value="false" ${carlosRxEnabled ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                           name="carlosrx.enabled" value="false"${page.settings.carlosRxEnabled ? '' : ' checked'}> <fmt:message key="global.no"/></label>
                 </div>
             </div>
             <div class="pref-row">
@@ -831,8 +644,8 @@
                 <div class="pref-value">
                     <select name="rx_page_size" class="pref-input form-select-sm">
                         <option value=""><fmt:message key="provider.providerpreference.option.default"/></option>
-                        <option value="PageSize.A4" <%="PageSize.A4".equals(rxPageSize)?"selected":""%>>A4</option>
-                        <option value="PageSize.A6" <%="PageSize.A6".equals(rxPageSize)?"selected":""%>>A6</option>
+                        <option value="PageSize.A4"${page.settings.rxPageSize == 'PageSize.A4' ? ' selected' : ''}>A4</option>
+                        <option value="PageSize.A6"${page.settings.rxPageSize == 'PageSize.A6' ? ' selected' : ''}>A6</option>
                     </select>
                 </div>
             </div>
@@ -840,14 +653,14 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.showPatientDobRx"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="rx_show_patient_dob" value="yes" <%=rxShowDOB ? "checked" : ""%>>
+                           name="rx_show_patient_dob" value="yes"${page.settings.rxShowDob ? ' checked' : ''}>
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.defaultRxQty"/></div>
                 <div class="pref-value">
                     <input type="text" name="rx_default_quantity"
-                           value="<carlos:encode value='<%= rxDefaultQty %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(page.settings.rxDefaultQty)}"
                            class="pref-input input-xs">
                 </div>
             </div>
@@ -858,11 +671,11 @@
                 </div>
                 <div class="pref-value">
                     <select id="rxInteractionWarningLevel" class="pref-input input-md">
-                        <option value="0" <%="0".equals(warningLevel)?"selected":""%>><fmt:message key="provider.providerpreference.rxWarning.notSpecified"/></option>
-                        <option value="1" <%="1".equals(warningLevel)?"selected":""%>><fmt:message key="provider.providerpreference.rxWarning.low"/></option>
-                        <option value="2" <%="2".equals(warningLevel)?"selected":""%>><fmt:message key="provider.providerpreference.rxWarning.medium"/></option>
-                        <option value="3" <%="3".equals(warningLevel)?"selected":""%>><fmt:message key="provider.providerpreference.rxWarning.high"/></option>
-                        <option value="4" <%="4".equals(warningLevel)?"selected":""%>><fmt:message key="provider.providerpreference.rxWarning.rxNone"/></option>
+                        <option value="0"${page.settings.warningLevel == '0' ? ' selected' : ''}><fmt:message key="provider.providerpreference.rxWarning.notSpecified"/></option>
+                        <option value="1"${page.settings.warningLevel == '1' ? ' selected' : ''}><fmt:message key="provider.providerpreference.rxWarning.low"/></option>
+                        <option value="2"${page.settings.warningLevel == '2' ? ' selected' : ''}><fmt:message key="provider.providerpreference.rxWarning.medium"/></option>
+                        <option value="3"${page.settings.warningLevel == '3' ? ' selected' : ''}><fmt:message key="provider.providerpreference.rxWarning.high"/></option>
+                        <option value="4"${page.settings.warningLevel == '4' ? ' selected' : ''}><fmt:message key="provider.providerpreference.rxWarning.rxNone"/></option>
                     </select>
                 </div>
             </div>
@@ -889,8 +702,8 @@
                 <div class="pref-value">
                     <select name="default_sex" class="pref-input input-xs">
                         <option value="">--</option>
-                        <option value="M" <%="M".equals(defaultSex)?"selected":""%>>M</option>
-                        <option value="F" <%="F".equals(defaultSex)?"selected":""%>>F</option>
+                        <option value="M"${page.settings.defaultSex == 'M' ? ' selected' : ''}>M</option>
+                        <option value="F"${page.settings.defaultSex == 'F' ? ' selected' : ''}>F</option>
                     </select>
                 </div>
             </div>
@@ -899,50 +712,50 @@
                 <div class="pref-value">
                     <select name="HC_Type" class="pref-input input-md">
                         <option value="">--</option>
-                        <option value="AB" <%="AB".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.ab"/></option>
-                        <option value="BC" <%="BC".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.bc"/></option>
-                        <option value="MB" <%="MB".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.mb"/></option>
-                        <option value="NB" <%="NB".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.nb"/></option>
-                        <option value="NL" <%="NL".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.nl"/></option>
-                        <option value="NT" <%="NT".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.nt"/></option>
-                        <option value="NS" <%="NS".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.ns"/></option>
-                        <option value="NU" <%="NU".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.nu"/></option>
-                        <option value="ON" <%="ON".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.on"/></option>
-                        <option value="PE" <%="PE".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.pe"/></option>
-                        <option value="QC" <%="QC".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.qc"/></option>
-                        <option value="SK" <%="SK".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.sk"/></option>
-                        <option value="YT" <%="YT".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.yt"/></option>
-                        <option value="US" <%="US".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.us"/></option>
-                        <c:forEach var="state" items="${healthCardStates}">
-                            <option value="${carlos:forHtmlAttribute(state)}"<c:if test="${state == healthCardType}"> selected</c:if>>${carlos:forHtmlContent(state)}</option>
+                        <option value="AB"${page.settings.healthCardType == 'AB' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.ab"/></option>
+                        <option value="BC"${page.settings.healthCardType == 'BC' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.bc"/></option>
+                        <option value="MB"${page.settings.healthCardType == 'MB' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.mb"/></option>
+                        <option value="NB"${page.settings.healthCardType == 'NB' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.nb"/></option>
+                        <option value="NL"${page.settings.healthCardType == 'NL' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.nl"/></option>
+                        <option value="NT"${page.settings.healthCardType == 'NT' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.nt"/></option>
+                        <option value="NS"${page.settings.healthCardType == 'NS' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.ns"/></option>
+                        <option value="NU"${page.settings.healthCardType == 'NU' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.nu"/></option>
+                        <option value="ON"${page.settings.healthCardType == 'ON' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.on"/></option>
+                        <option value="PE"${page.settings.healthCardType == 'PE' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.pe"/></option>
+                        <option value="QC"${page.settings.healthCardType == 'QC' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.qc"/></option>
+                        <option value="SK"${page.settings.healthCardType == 'SK' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.sk"/></option>
+                        <option value="YT"${page.settings.healthCardType == 'YT' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.yt"/></option>
+                        <option value="US"${page.settings.healthCardType == 'US' ? ' selected' : ''}><fmt:message key="provider.providerpreference.hcType.us"/></option>
+                        <c:forEach var="state" items="${page.options.healthCardStates}">
+                            <option value="${carlos:forHtmlAttribute(state)}"<c:if test="${state == page.settings.healthCardType}"> selected</c:if>>${carlos:forHtmlContent(state)}</option>
                         </c:forEach>
                         <%-- A stored value without an entry gets one of its own, here and in the lists below: the browser
                              would send the first entry instead, and saving something else would lose the value. --%>
-                        <c:if test="${not empty healthCardType and healthCardType != 'US' and not healthCardProvinces.contains(healthCardType) and not healthCardStates.contains(healthCardType)}">
-                            <option value="${carlos:forHtmlAttribute(healthCardType)}" selected>${carlos:forHtmlContent(healthCardType)}</option>
+                        <c:if test="${not empty page.settings.healthCardType and page.settings.healthCardType != 'US' and not page.options.healthCardProvinces.contains(page.settings.healthCardType) and not page.options.healthCardStates.contains(page.settings.healthCardType)}">
+                            <option value="${carlos:forHtmlAttribute(page.settings.healthCardType)}" selected>${carlos:forHtmlContent(page.settings.healthCardType)}</option>
                         </c:if>
                     </select>
                 </div>
             </div>
             <%-- Only the Ontario bill form reads this default. maxlength: ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH. --%>
-            <% if (!CarlosProperties.getInstance().isBritishColumbiaBillingRegion()) { %>
+            <c:if test="${not page.access.bcBillingRegion}">
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.defaultBillingDxCode"/></div>
                 <div class="pref-value" style="display:flex; align-items:center; gap:8px;">
                     <input type="text" name="dxCode" id="dxCode"
                            value="${carlos:forHtmlAttribute(page.dxCode)}"
-                           class="pref-input input-xs" maxlength="4">
+                           class="pref-input input-xs" maxlength="${carlos:forHtmlAttribute(page.options.defaultDxCodeMaxLength)}">
                     <button type="button" class="pref-link" data-bs-toggle="modal" data-bs-target="#dxSearchModal">
                         <i class="fas fa-search"></i> <fmt:message key="provider.providerpreference.btn.search"/>
                     </button>
                 </div>
             </div>
-            <% } %>
+            </c:if>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.cppSingleLine"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="cpp_single_line" value="yes" <%=cppSingleLine ? "checked" : ""%>>
+                           name="cpp_single_line" value="yes"${page.settings.cppSingleLine ? ' checked' : ''}>
                 </div>
             </div>
 
@@ -955,20 +768,20 @@
                 <fmt:message key="provider.providerpreference.staleDate.months" var="_staleDateMonthsWord"/>
                 <div class="pref-value">
                     <select name="cme_note_date" class="pref-input input-md">
-                        <option value="A" <%="A".equals(staleNoteDate)?"selected":""%>><fmt:message key="provider.providerpreference.staleDate.all"/></option><%
-                        String staleDateMonthsWord = (String) pageContext.getAttribute("_staleDateMonthsWord");
-                        for (int i = 0; i <= 36; i++) {
-                    %><option value="-<%=i%>" <%=("-"+i).equals(staleNoteDate)?"selected":""%>><%=i%> <carlos:encode value='<%= staleDateMonthsWord %>' context="html"/></option><%
-                        }
-                    %></select>
+                        <option value="A"${page.settings.staleNoteDate == 'A' ? ' selected' : ''}><fmt:message key="provider.providerpreference.staleDate.all"/></option>
+                        <c:forEach begin="0" end="36" varStatus="m">
+                            <c:set var="staleOpt" value="-${m.index}"/>
+                            <option value="${staleOpt}"${page.settings.staleNoteDate == staleOpt ? ' selected' : ''}>${m.index} <carlos:encode value="${_staleDateMonthsWord}"/></option>
+                        </c:forEach>
+                    </select>
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.staleDateFormat"/></div>
                 <div class="pref-value">
                     <select name="cme_note_format" class="pref-input input-xs">
-                        <option value="no" <%="no".equals(staleFormat)?"selected":""%>><fmt:message key="provider.providerpreference.staleDate.no"/></option>
-                        <option value="yes" <%="yes".equals(staleFormat)?"selected":""%>><fmt:message key="provider.providerpreference.staleDate.yes"/></option>
+                        <option value="no"${page.settings.staleFormat == 'no' ? ' selected' : ''}><fmt:message key="provider.providerpreference.staleDate.no"/></option>
+                        <option value="yes"${page.settings.staleFormat == 'yes' ? ' selected' : ''}><fmt:message key="provider.providerpreference.staleDate.yes"/></option>
                     </select>
                 </div>
             </div>
@@ -993,7 +806,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.consultCutoff"/> <span class="hint"><fmt:message key="provider.consultationWarning.months"/></span></div>
                 <div class="pref-value">
                     <input type="text" name="consultation_time_period_warning"
-                           value="<carlos:encode value='<%= consultCutoff %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(page.settings.consultCutoff)}"
                            class="pref-input input-xs">
                 </div>
             </div>
@@ -1002,12 +815,12 @@
                 <div class="pref-value">
                     <select name="consultation_team_warning" id="consultation_team_warning" class="pref-input input-md">
                         <option value=""><fmt:message key="provider.providerpreference.option.none"/></option>
-                        <option value="-1"<c:if test="${consultationTeam == '-1'}"> selected</c:if>><fmt:message key="provider.providerpreference.option.allTeams"/></option>
-                        <c:forEach var="team" items="${teams}">
-                            <option value="${carlos:forHtmlAttribute(team)}"<c:if test="${team == consultationTeam}"> selected</c:if>>${carlos:forHtmlContent(team)}</option>
+                        <option value="-1"<c:if test="${page.settings.consultationTeam == '-1'}"> selected</c:if>><fmt:message key="provider.providerpreference.option.allTeams"/></option>
+                        <c:forEach var="team" items="${page.options.teams}">
+                            <option value="${carlos:forHtmlAttribute(team)}"<c:if test="${team == page.settings.consultationTeam}"> selected</c:if>>${carlos:forHtmlContent(team)}</option>
                         </c:forEach>
-                        <c:if test="${not empty consultationTeam and consultationTeam != '-1' and not teams.contains(consultationTeam)}">
-                            <option value="${carlos:forHtmlAttribute(consultationTeam)}" selected>${carlos:forHtmlContent(consultationTeam)}</option>
+                        <c:if test="${not empty page.settings.consultationTeam and page.settings.consultationTeam != '-1' and not page.options.teams.contains(page.settings.consultationTeam)}">
+                            <option value="${carlos:forHtmlAttribute(page.settings.consultationTeam)}" selected>${carlos:forHtmlContent(page.settings.consultationTeam)}</option>
                         </c:if>
                     </select>
                 </div>
@@ -1017,11 +830,11 @@
                 <div class="pref-value">
                     <select name="workload_management" id="workload_management" class="pref-input input-md">
                         <option value=""><fmt:message key="provider.providerpreference.option.none"/></option>
-                        <c:forEach var="form" items="${billingForms}">
-                            <option value="${carlos:forHtmlAttribute(form.serviceType())}"<c:if test="${form.serviceType() == workloadBillingForm}"> selected</c:if>>${carlos:forHtmlContent(form.serviceTypeName())}</option>
+                        <c:forEach var="form" items="${page.options.billingForms}">
+                            <option value="${carlos:forHtmlAttribute(form.serviceType())}"<c:if test="${form.serviceType() == page.settings.workloadBillingForm}"> selected</c:if>>${carlos:forHtmlContent(form.serviceTypeName())}</option>
                         </c:forEach>
-                        <c:if test="${not empty workloadBillingForm and not billingFormCodes.contains(workloadBillingForm)}">
-                            <option value="${carlos:forHtmlAttribute(workloadBillingForm)}" selected>${carlos:forHtmlContent(workloadBillingForm)}</option>
+                        <c:if test="${not empty page.settings.workloadBillingForm and not page.options.billingFormCodes.contains(page.settings.workloadBillingForm)}">
+                            <option value="${carlos:forHtmlAttribute(page.settings.workloadBillingForm)}" selected>${carlos:forHtmlContent(page.settings.workloadBillingForm)}</option>
                         </c:if>
                     </select>
                 </div>
@@ -1031,8 +844,8 @@
                 <div class="pref-value">
                     <select name="consultation_req_paste_fmt" class="pref-input input-md">
                         <option value=""><fmt:message key="provider.providerpreference.option.default"/></option>
-                        <option value="single" <%="single".equals(consultPasteFmt)?"selected":""%>><fmt:message key="provider.providerpreference.pasteFmt.singleLine"/></option>
-                        <option value="multi" <%="multi".equals(consultPasteFmt)?"selected":""%>><fmt:message key="provider.providerpreference.pasteFmt.multiLine"/></option>
+                        <option value="single"${page.settings.consultPasteFmt == 'single' ? ' selected' : ''}><fmt:message key="provider.providerpreference.pasteFmt.singleLine"/></option>
+                        <option value="multi"${page.settings.consultPasteFmt == 'multi' ? ' selected' : ''}><fmt:message key="provider.providerpreference.pasteFmt.multiLine"/></option>
                     </select>
                 </div>
             </div>
@@ -1055,7 +868,7 @@
         <div class="accordion-body">
 
             <%-- Provider colour (managed via dedicated setProviderColour action) --%>
-            <c:if test="${canEditProviderColour}">
+            <c:if test="${page.access.canEditProviderColour}">
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.setColour.msgProviderColour"/></div>
                 <div class="pref-value">
@@ -1071,7 +884,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.encWinWidth"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.px"/></span></div>
                 <div class="pref-value">
                     <input type="text" name="encounterWindowWidth"
-                           value="<carlos:encode value='<%= encWinWidth %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(page.settings.encWinWidth)}"
                            class="pref-input input-xs" placeholder="px">
                 </div>
             </div>
@@ -1079,7 +892,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.encWinHeight"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.px"/></span></div>
                 <div class="pref-value">
                     <input type="text" name="encounterWindowHeight"
-                           value="<carlos:encode value='<%= encWinHeight %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(page.settings.encWinHeight)}"
                            class="pref-input input-xs" placeholder="px">
                 </div>
             </div>
@@ -1087,7 +900,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.maxEncWin"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="encounterWindowMaximize" value="yes" <%=encWinMax ? "checked" : ""%>>
+                           name="encounterWindowMaximize" value="yes"${page.settings.encWinMax ? ' checked' : ''}>
                 </div>
             </div>
             <div class="pref-row">
@@ -1095,14 +908,14 @@
                 <div class="pref-value">
                     <%-- This is a single mode selector so the focused schedule shell
                          cannot accidentally enable the broader encounter-in-tabs behavior. --%>
-                    <select name="<%= UserProperty.SCHEDULE_NAVIGATION_MODE %>" class="pref-input">
-                        <option value="<%= UserProperty.SCHEDULE_NAVIGATION_MODE_POPUP %>" <%=UserProperty.SCHEDULE_NAVIGATION_MODE_POPUP.equals(scheduleNavigationMode) ? "selected" : ""%>>
+                    <select name="schedule_navigation_mode" class="pref-input">
+                        <option value="popup"${page.settings.scheduleNavigationMode == 'popup' ? ' selected' : ''}>
                             <fmt:message key="provider.providerpreference.scheduleNavigationMode.popup"/>
                         </option>
-                        <option value="<%= UserProperty.SCHEDULE_NAVIGATION_MODE_TAB %>" <%=UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(scheduleNavigationMode) ? "selected" : ""%>>
+                        <option value="tab"${page.settings.scheduleNavigationMode == 'tab' ? ' selected' : ''}>
                             <fmt:message key="provider.providerpreference.scheduleNavigationMode.tab"/>
                         </option>
-                        <option value="<%= UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED %>" <%=UserProperty.SCHEDULE_NAVIGATION_MODE_FOCUSED.equals(scheduleNavigationMode) ? "selected" : ""%>>
+                        <option value="focused"${page.settings.scheduleNavigationMode == 'focused' ? ' selected' : ''}>
                             <fmt:message key="provider.providerpreference.scheduleNavigationMode.focused"/>
                         </option>
                     </select>
@@ -1112,7 +925,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.quickChartSize"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.px"/></span></div>
                 <div class="pref-value">
                     <input type="text" name="quickChartSize"
-                           value="<carlos:encode value='<%= quickChartSize %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(page.settings.quickChartSize)}"
                            class="pref-input input-xs" placeholder="px">
                 </div>
             </div>
@@ -1120,7 +933,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.maxPatientNameLen"/></div>
                 <div class="pref-value">
                     <input type="text" name="patient_name_length"
-                           value="<carlos:encode value='<%= patientNameLen %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(page.settings.patientNameLen)}"
                            class="pref-input input-xs">
                 </div>
             </div>
@@ -1129,8 +942,8 @@
                 <div class="pref-value">
                     <select name="display_document_as" class="pref-input form-select-sm">
                         <option value=""><fmt:message key="provider.providerpreference.option.default"/></option>
-                        <option value="PDF" <%="PDF".equals(displayDocAs)?"selected":""%>>PDF</option>
-                        <option value="Image" <%="Image".equals(displayDocAs)?"selected":""%>><fmt:message key="provider.providerpreference.displayDoc.image"/></option>
+                        <option value="PDF"${page.settings.displayDocAs == 'PDF' ? ' selected' : ''}>PDF</option>
+                        <option value="Image"${page.settings.displayDocAs == 'Image' ? ' selected' : ''}><fmt:message key="provider.providerpreference.displayDoc.image"/></option>
                     </select>
                 </div>
             </div>
@@ -1138,14 +951,14 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.eDocInDocReport"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="edoc_browser_in_document_report" value="yes" <%=eDocInReport ? "checked" : ""%>>
+                           name="edoc_browser_in_document_report" value="yes"${page.settings.eDocInReport ? ' checked' : ''}>
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.eDocInMasterRecord"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="edoc_browser_in_master_file" value="yes" <%=eDocInMaster ? "checked" : ""%>>
+                           name="edoc_browser_in_master_file" value="yes"${page.settings.eDocInMaster ? ' checked' : ''}>
                 </div>
             </div>
         </div>
@@ -1162,10 +975,6 @@
      ═══════════════════════════════════════════════════════════════════════ --%>
 <fmt:message key="global.yes" var="echartYesLabel"/>
 <fmt:message key="global.no" var="echartNoLabel"/>
-<%
-    String echartYes = (String) pageContext.getAttribute("echartYesLabel");
-    String echartNo = (String) pageContext.getAttribute("echartNoLabel");
-%>
 <div class="accordion-item">
     <h2 class="accordion-header">
         <button class="accordion-button collapsed" type="button"
@@ -1176,81 +985,31 @@
     <div id="secEchart" class="accordion-collapse collapse" data-bs-parent="#prefAccordion">
         <div class="accordion-body">
             <p class="hint echart-intro"><fmt:message key="provider.providerpreference.echart.intro"/></p>
+            <c:forEach var="toggle" items="${page.options.echartToggles}">
             <div class="pref-row">
-                <div class="pref-label" id="echart_show_timer-label"><fmt:message key="provider.providerpreference.echart.echart_show_timer"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_timer-label"><%= echartYesNo(EchartDisplayPreference.SHOW_TIMER, echartPrefs, echartYes, echartNo) %></div>
+                <div class="pref-label" id="${carlos:forHtmlAttribute(toggle.propertyName)}-label"><fmt:message key="${toggle.labelKey}"/>:<c:if test="${not empty toggle.hintKey}">
+                    <span class="hint"><fmt:message key="${toggle.hintKey}"/></span></c:if></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="${carlos:forHtmlAttribute(toggle.propertyName)}-label">
+                    <label class="pref-yesno" for="${carlos:forHtmlAttribute(toggle.propertyName)}-true"><input type="radio" id="${carlos:forHtmlAttribute(toggle.propertyName)}-true" name="${carlos:forHtmlAttribute(toggle.propertyName)}" value="true"${toggle.enabled ? ' checked' : ''}> <carlos:encode value="${echartYesLabel}"/></label>
+                    <label class="pref-yesno" for="${carlos:forHtmlAttribute(toggle.propertyName)}-false"><input type="radio" id="${carlos:forHtmlAttribute(toggle.propertyName)}-false" name="${carlos:forHtmlAttribute(toggle.propertyName)}" value="false"${toggle.enabled ? '' : ' checked'}> <carlos:encode value="${echartNoLabel}"/></label>
+                </div>
             </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_show_group_document_by_type-label"><fmt:message key="provider.providerpreference.echart.echart_show_group_document_by_type"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_group_document_by_type-label"><%= echartYesNo(EchartDisplayPreference.GROUP_DOCUMENTS_BY_TYPE, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_show_DOB-label"><fmt:message key="provider.providerpreference.echart.echart_show_DOB"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_DOB-label"><%= echartYesNo(EchartDisplayPreference.SHOW_DOB, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_show_cell-label"><fmt:message key="provider.providerpreference.echart.echart_show_cell"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_cell-label"><%= echartYesNo(EchartDisplayPreference.SHOW_CELL, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_phone_tel_links-label"><fmt:message key="provider.providerpreference.echart.echart_phone_tel_links"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_phone_tel_links-label"><%= echartYesNo(EchartDisplayPreference.PHONE_TEL_LINKS, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_show_HIN-label"><fmt:message key="provider.providerpreference.echart.echart_show_HIN"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_HIN-label"><%= echartYesNo(EchartDisplayPreference.SHOW_HIN, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_email_indicator-label"><fmt:message key="provider.providerpreference.echart.echart_email_indicator"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_email_indicator-label"><%= echartYesNo(EchartDisplayPreference.SHOW_EMAIL, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_show_fam_doc_widget-label"><fmt:message key="provider.providerpreference.echart.echart_show_fam_doc_widget"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_fam_doc_widget-label"><%= echartYesNo(EchartDisplayPreference.SHOW_FAMILY_DOCTOR, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_show_ref_doc_widget-label"><fmt:message key="provider.providerpreference.echart.echart_show_ref_doc_widget"/>:</div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_ref_doc_widget-label"><%= echartYesNo(EchartDisplayPreference.SHOW_REFERRING_DOCTOR, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_show_ocean-label"><fmt:message key="provider.providerpreference.echart.echart_show_ocean"/>:
-                    <span class="hint"><fmt:message key="provider.providerpreference.echart.oceanHint"/></span></div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_ocean-label"><%= echartYesNo(EchartDisplayPreference.SHOW_OCEAN, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <%-- OSCAR 19's "Format Messages and Casenotes": offered only when the clinic has note
-                 formatting on (encounter.render_markdown); otherwise the setting has no effect. --%>
-            <% if (NoteMarkdown.isClinicEnabled()) { %>
-            <div class="pref-row">
-                <div class="pref-label" id="markdown-label"><fmt:message key="provider.providerpreference.echart.markdown"/>:
-                    <span class="hint"><fmt:message key="provider.providerpreference.echart.markdownHint"/></span></div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="markdown-label"><%= echartYesNo(EchartDisplayPreference.FORMAT_NOTES, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <% } %>
-            <div class="pref-row">
-                <div class="pref-label" id="echart_open_chartspace-label"><fmt:message key="provider.providerpreference.echart.echart_open_chartspace"/>:
-                    <span class="hint"><fmt:message key="provider.providerpreference.echart.chartSpaceHint"/></span></div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="echart_open_chartspace-label"><%= echartYesNo(EchartDisplayPreference.OPEN_IN_CHARTSPACE, echartPrefs, echartYes, echartNo) %></div>
-            </div>
-            <div class="pref-row">
-                <div class="pref-label" id="chartspace_expand_on_hover-label"><fmt:message key="provider.providerpreference.echart.chartspace_expand_on_hover"/>:
-                    <span class="hint"><fmt:message key="provider.providerpreference.echart.chartSpaceExpandHint"/></span></div>
-                <div class="pref-value" role="radiogroup" aria-labelledby="chartspace_expand_on_hover-label"><%= echartYesNo(EchartDisplayPreference.CHARTSPACE_EXPAND_ON_HOVER, echartPrefs, echartYes, echartNo) %></div>
-            </div>
+            </c:forEach>
             <div class="pref-row">
                 <div class="pref-label"><label for="chartspace_layout"><fmt:message key="provider.providerpreference.echart.chartspace_layout"/>:</label></div>
                 <div class="pref-value">
-                    <fmt:message key="${csClinicLayoutKey}" var="csClinicLayoutName"/>
+                    <fmt:message key="${page.options.csClinicLayoutKey}" var="csClinicLayoutName"/>
                     <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault" var="csClinicDefaultLabel"/>
                     <select id="chartspace_layout" name="chartspace_layout" class="pref-input form-select-sm">
-                        <option value=""${empty csLayoutChoice ? ' selected' : ''}><carlos:encode value="${csClinicDefaultLabel}"/> (<carlos:encode value="${csClinicLayoutName}"/>)</option>
-                        <c:forEach var="preset" items="${csLayoutPresets}">
+                        <option value=""${empty page.options.csLayoutChoice ? ' selected' : ''}><carlos:encode value="${csClinicDefaultLabel}"/> (<carlos:encode value="${csClinicLayoutName}"/>)</option>
+                        <c:forEach var="preset" items="${page.options.csLayoutPresets}">
                             <fmt:message key="${preset.labelKey()}" var="csPresetLabel"/>
-                            <option value="<carlos:encode value="${preset.id()}" context="htmlAttribute"/>"${preset.id() == csLayoutChoice ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
+                            <option value="${carlos:forHtmlAttribute(preset.id())}"${preset.id() == page.options.csLayoutChoice ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
                         </c:forEach>
                     </select>
                     <%-- What the select was drawn with: Save changes the layout only when the provider
                          changed it here, so one chosen meanwhile in the template editor is kept. --%>
-                    <input type="hidden" name="chartspace_layout_shown" value="<carlos:encode value="${csLayoutChoice}" context="htmlAttribute"/>">
+                    <input type="hidden" name="chartspace_layout_shown" value="${carlos:forHtmlAttribute(page.options.csLayoutChoice)}">
                 </div>
             </div>
             <%-- The ChartSpace template editor (#4349): the provider's layout on a made-up patient, in a
@@ -1266,22 +1025,6 @@
         </div>
     </div>
 </div>
-<%!
-    /**
-     * One Yes/No radio pair, OSCAR 19's eChart Display Settings markup (ids "<key>-true"/"<key>-false",
-     * values "true"/"false"). The labels are already-resolved bundle text and are encoded here.
-     */
-    String echartYesNo(EchartDisplayPreference preference, EchartDisplayPreferences current, String yes, String no) {
-        String name = preference.propertyName();
-        boolean on = current.isEnabled(preference);
-        return "<label class=\"pref-yesno\" for=\"" + name + "-true\"><input type=\"radio\" id=\"" + name
-                + "-true\" name=\"" + name + "\" value=\"true\"" + (on ? " checked" : "") + "> "
-                + SafeEncode.forHtmlContent(yes) + "</label>"
-                + "<label class=\"pref-yesno\" for=\"" + name + "-false\"><input type=\"radio\" id=\"" + name
-                + "-false\" name=\"" + name + "\" value=\"false\"" + (on ? "" : " checked") + "> "
-                + SafeEncode.forHtmlContent(no) + "</label>";
-    }
-%>
 
 <%-- ═══════════════════════════════════════════════════════════════════════
      SECTION 7: LAB, PREVENTION & MESSAGING
@@ -1306,7 +1049,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.disableLabAckComment"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="lab_ack_comment" value="yes" <%=labAckComment ? "checked" : ""%>>
+                           name="lab_ack_comment" value="yes"${page.settings.labAckComment ? ' checked' : ''}>
                 </div>
             </div>
 
@@ -1315,7 +1058,7 @@
                 <div class="pref-label"><i class="fas fa-share-alt" style="margin-right:4px"></i> <fmt:message key="provider.providerpreference.label.shareDashboard"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="dashboard_share" value="yes" <%=dashboardShare ? "checked" : ""%>>
+                           name="dashboard_share" value="yes"${page.settings.dashboardShare ? ' checked' : ''}>
                 </div>
             </div>
 
@@ -1324,21 +1067,21 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.prevSsoWarning"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="prevention_sso_warning" value="true" <%=prevSSO ? "checked" : ""%>>
+                           name="prevention_sso_warning" value="true"${page.settings.prevSso ? ' checked' : ''}>
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.prevIspaWarning"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="prevention_ispa_warning" value="true" <%=prevISPA ? "checked" : ""%>>
+                           name="prevention_ispa_warning" value="true"${page.settings.prevIspa ? ' checked' : ''}>
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.prevNonIspaWarning"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="prevention_non_ispa_warning" value="true" <%=prevNonISPA ? "checked" : ""%>>
+                           name="prevention_non_ispa_warning" value="true"${page.settings.prevNonIspa ? ' checked' : ''}>
                 </div>
             </div>
 
@@ -1348,11 +1091,11 @@
                 <div class="pref-value">
                     <select name="favourite_eform_group" class="pref-input input-md">
                         <option value=""><fmt:message key="provider.providerpreference.option.none"/></option>
-                        <c:forEach var="group" items="${eformGroups}">
-                            <option value="${carlos:forHtmlAttribute(group)}"<c:if test="${group == favouriteEformGroup}"> selected</c:if>>${carlos:forHtmlContent(group)}</option>
+                        <c:forEach var="group" items="${page.options.eformGroups}">
+                            <option value="${carlos:forHtmlAttribute(group)}"<c:if test="${group == page.settings.favouriteEformGroup}"> selected</c:if>>${carlos:forHtmlContent(group)}</option>
                         </c:forEach>
-                        <c:if test="${not empty favouriteEformGroup and not eformGroups.contains(favouriteEformGroup)}">
-                            <option value="${carlos:forHtmlAttribute(favouriteEformGroup)}" selected>${carlos:forHtmlContent(favouriteEformGroup)}</option>
+                        <c:if test="${not empty page.settings.favouriteEformGroup and not page.options.eformGroups.contains(page.settings.favouriteEformGroup)}">
+                            <option value="${carlos:forHtmlAttribute(page.settings.favouriteEformGroup)}" selected>${carlos:forHtmlContent(page.settings.favouriteEformGroup)}</option>
                         </c:if>
                     </select>
                 </div>
@@ -1362,11 +1105,11 @@
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.labRecallMacros"/></div>
                 <div class="pref-value pref-links">
-                    <a href="<%=request.getContextPath()%>/viewLabRecallPreferences"
+                    <a href="${pageContext.request.contextPath}/viewLabRecallPreferences"
                        class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-redo"></i> <fmt:message key="provider.providerpreference.link.labRecallSettings"/>
                     </a>
-                    <a href="<%=request.getContextPath()%>/viewLabMacroPreferences"
+                    <a href="${pageContext.request.contextPath}/viewLabMacroPreferences"
                        class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-code"></i> <fmt:message key="provider.providerpreference.link.labMacros"/>
                     </a>
@@ -1397,21 +1140,21 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.clinicName"/></div>
                 <div class="pref-value">
                     <input type="text" name="appointmentCardName" class="pref-input"
-                           value="<carlos:encode value='<%= apptCardName %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.apptCardName)}">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><label for="appointmentCardPhone"><fmt:message key="provider.providerpreference.label.phoneNumber"/></label></div>
                 <div class="pref-value">
                     <input data-carlos-phone="phone" type="text" name="appointmentCardPhone" id="appointmentCardPhone" class="pref-input input-md"
-                           value="<carlos:encode value='<%= apptCardPhone %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.apptCardPhone)}">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><label for="appointmentCardFax"><fmt:message key="provider.providerpreference.label.faxNumber"/></label></div>
                 <div class="pref-value">
                     <input data-carlos-phone="fax" type="text" name="appointmentCardFax" id="appointmentCardFax" class="pref-input input-md"
-                           value="<carlos:encode value='<%= apptCardFax %>' context="htmlAttribute"/>">
+                           value="${carlos:forHtmlAttribute(page.settings.apptCardFax)}">
                 </div>
             </div>
         </div>
@@ -1426,7 +1169,7 @@
      The billing form dropdown is populated from ctl_billingservice table.
      BC-specific billing preferences link is shown if billregion=BC.
      ═══════════════════════════════════════════════════════════════════════ --%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r">
+<c:if test="${page.access.canReadBilling}">
 <div class="accordion-item">
     <h2 class="accordion-header">
         <button class="accordion-button collapsed" type="button"
@@ -1441,10 +1184,10 @@
                 <div class="pref-value">
                     <select name="default_servicetype" class="pref-input input-md">
                         <option value="no"><fmt:message key="provider.providerpreference.billing.noneOption"/></option>
-                        <c:forEach var="form" items="${billingForms}">
+                        <c:forEach var="form" items="${page.options.billingForms}">
                             <option value="${carlos:forHtmlAttribute(form.serviceType())}"<c:if test="${form.serviceType() == page.billingForm}"> selected</c:if>>${carlos:forHtmlContent(form.serviceTypeName())}</option>
                         </c:forEach>
-                        <c:if test="${not empty page.billingForm and page.billingForm != 'no' and not billingFormCodes.contains(page.billingForm)}">
+                        <c:if test="${not empty page.billingForm and page.billingForm != 'no' and not page.options.billingFormCodes.contains(page.billingForm)}">
                             <option value="${carlos:forHtmlAttribute(page.billingForm)}" selected>${carlos:forHtmlContent(page.billingForm)}</option>
                         </c:if>
                     </select>
@@ -1453,20 +1196,15 @@
             <%-- BC-specific billing preferences link --%>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.regionalBillingSettings"/></div>
-                <div class="pref-value pref-links"><%
-                    String br = CarlosProperties.getInstance().getProperty("billregion");
-                    if ("BC".equals(br)) {
-                %><a href="<%=request.getContextPath()%>/billing/CA/BC/viewBillingPreferencesAction?providerNo=<carlos:encode value='<%= providerNo %>' context="uriComponent"/>"
+                <div class="pref-value pref-links"><c:if test="${page.access.showBcBillingPrefsLink}"><a href="${pageContext.request.contextPath}/billing/CA/BC/viewBillingPreferencesAction?providerNo=${carlos:forUriComponent(page.providerNo)}"
                      class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-external-link-alt"></i> <fmt:message key="provider.providerpreference.link.bcBillingPrefs"/>
-                </a><%
-                    }
-                %></div>
+                </a></c:if></div>
             </div>
         </div>
     </div>
 </div>
-</security:oscarSec>
+</c:if>
 
 <%-- ═══════════════════════════════════════════════════════════════════════
      SECTION 10: SIGNATURE STAMP
@@ -1491,13 +1229,16 @@
             <div class="mb-3">
                 <label class="pref-label"><fmt:message key="provider.providerpreference.signatureStamp.labelCurrentSig"/></label>
                 <div id="sigPreviewArea" style="border:1px solid var(--carlos-border); border-radius:4px; padding:10px; background:#fff; min-height:80px; display:flex; align-items:center; justify-content:center;">
-                    <% if (hasConsultSignature) { %>
-                        <img id="sigPreviewImg" src="<%=request.getContextPath()%>/provider/providerSignatureImage"
-                             alt="<carlos:encode value='<%= (String)pageContext.getAttribute("altCurrentSig") %>' context="htmlAttribute"/>" style="max-width:100%; max-height:120px;"/>
-                    <% } else { %>
-                        <span id="sigPlaceholder" style="color:#999; font-style:italic;"><fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded"/></span>
-                        <img id="sigPreviewImg" src="" alt="<carlos:encode value='<%= (String)pageContext.getAttribute("altCurrentSig") %>' context="htmlAttribute"/>" style="max-width:100%; max-height:120px; display:none;"/>
-                    <% } %>
+                    <c:choose>
+                        <c:when test="${page.access.hasConsultSignature}">
+                            <img id="sigPreviewImg" src="${pageContext.request.contextPath}/provider/providerSignatureImage"
+                                 alt="${carlos:forHtmlAttribute(altCurrentSig)}" style="max-width:100%; max-height:120px;"/>
+                        </c:when>
+                        <c:otherwise>
+                            <span id="sigPlaceholder" style="color:#999; font-style:italic;"><fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded"/></span>
+                            <img id="sigPreviewImg" src="" alt="${carlos:forHtmlAttribute(altCurrentSig)}" style="max-width:100%; max-height:120px; display:none;"/>
+                        </c:otherwise>
+                    </c:choose>
                 </div>
             </div>
 
@@ -1534,13 +1275,13 @@
             </div>
 
             <%-- Delete signature --%>
-            <% if (hasConsultSignature) { %>
+            <c:if test="${page.access.hasConsultSignature}">
             <div class="mb-0" id="sigDeleteSection">
                 <button type="button" class="btn btn-sm btn-outline-danger" data-pref-action="deleteSignature">
                     <i class="fas fa-trash-alt"></i> <fmt:message key="provider.providerpreference.signatureStamp.btnDelete"/>
                 </button>
             </div>
-            <% } %>
+            </c:if>
         </div>
     </div>
 </div>
@@ -1563,26 +1304,26 @@
                 <fmt:message key="provider.providerpreference.account.sectionNote"/>
             </div>
             <div class="pref-links">
-                <a href="<%= request.getContextPath() %>/provider/ViewProviderChangePassword" class="pref-link" target="_blank" rel="noopener noreferrer">
+                <a href="${pageContext.request.contextPath}/provider/ViewProviderChangePassword" class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-key"></i> <fmt:message key="provider.providerpreference.link.changePassword"/>
                 </a>
                 <a href="${pageContext.request.contextPath}/provider/ViewEditSignature" class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-pen-nib"></i> <fmt:message key="provider.providerpreference.linkEditTextSig"/>
                 </a>
-                <a href="<%= request.getContextPath() %>/EditPrinter" class="pref-link" target="_blank" rel="noopener noreferrer">
+                <a href="${pageContext.request.contextPath}/EditPrinter" class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-print"></i> <fmt:message key="provider.providerpreference.link.setDefaultPrinter"/>
                 </a>
-                <a href="<%=request.getContextPath()%>/provider/CppPreferences" class="pref-link" target="_blank" rel="noopener noreferrer">
+                <a href="${pageContext.request.contextPath}/provider/CppPreferences" class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-columns"></i> <fmt:message key="provider.providerpreference.link.configureEChartCpp"/>
                 </a>
-                <a href="<%= request.getContextPath() %>/admin/ViewApiClients" class="pref-link" target="_blank" rel="noopener noreferrer">
+                <a href="${pageContext.request.contextPath}/admin/ViewApiClients" class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-plug"></i> <fmt:message key="provider.providerpreference.link.manageApiClients"/>
                 </a>
-                <a href="<%= request.getContextPath() %>/admin/DisplayDocumentDescriptionTemplate"
+                <a href="${pageContext.request.contextPath}/admin/DisplayDocumentDescriptionTemplate"
                    class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-file-alt"></i> <fmt:message key="provider.providerpreference.link.docDescTemplate"/>
                 </a>
-                <a href="<%=request.getContextPath()%>/viewTicklerTaskAssignee"
+                <a href="${pageContext.request.contextPath}/viewTicklerTaskAssignee"
                    class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-tasks"></i> <fmt:message key="provider.providerpreference.link.ticklerPrefs"/>
                 </a>
@@ -1618,21 +1359,19 @@
     <input type="hidden" name="name" value="">
 </form>
 
-<oscar:oscarPropertiesCheck property="billregion" value="ON">
-    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_oneid.use" rights="r" reverse="false">
-        <div class="container-fluid px-3 pb-3">
-            <div class="card">
-                <div class="card-body d-flex justify-content-between align-items-center py-2">
-                    <span><fmt:message key="oneid.pref.accountLabel"/></span>
-                    <a class="btn btn-outline-primary btn-sm"
-                       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/oneIdAccount">
-                        <fmt:message key="oneid.pref.manageAccountButton"/>
-                    </a>
-                </div>
+<c:if test="${page.access.canManageOneId}">
+    <div class="container-fluid px-3 pb-3">
+        <div class="card">
+            <div class="card-body d-flex justify-content-between align-items-center py-2">
+                <span><fmt:message key="oneid.pref.accountLabel"/></span>
+                <a class="btn btn-outline-primary btn-sm"
+                   href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/oneIdAccount">
+                    <fmt:message key="oneid.pref.manageAccountButton"/>
+                </a>
             </div>
         </div>
-    </security:oscarSec>
-</oscar:oscarPropertiesCheck>
+    </div>
+</c:if>
 
 <%-- ═══════════════════════════════════════════════════════════════════════
      DX CODE SEARCH MODAL - Inline search for billing diagnostic codes
@@ -1650,7 +1389,7 @@
             </div>
             <div class="modal-body" style="padding:0;height:450px">
                 <fmt:message key="provider.providerpreference.modal.dxSearch.iframeTitle" var="_dxSearchIframeTitle"/>
-                <iframe id="dxSearchFrame" style="width:100%;height:100%;border:none" title="<carlos:encode value='<%= (String)pageContext.getAttribute("_dxSearchIframeTitle") %>' context="htmlAttribute"/>"></iframe>
+                <iframe id="dxSearchFrame" style="width:100%;height:100%;border:none" title="${carlos:forHtmlAttribute(_dxSearchIframeTitle)}"></iframe>
             </div>
         </div>
     </div>

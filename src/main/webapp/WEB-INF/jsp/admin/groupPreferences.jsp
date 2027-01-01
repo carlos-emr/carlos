@@ -29,34 +29,19 @@
 
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<fmt:setBundle basename="oscarResources"/>
 <c:set var="root" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${root}/images/favicon.ico"/>
-        <script type="text/javascript" src="${root}/js/global.js"></script>
-        <script type="text/javascript" src="${root}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${root}/library/jquery/jquery-compat.js"></script>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/groupPreferences.js" defer="defer"/>
         <title><fmt:message key="admin.grouppref.title"/></title>
     </head>
 
@@ -89,7 +74,7 @@
                                 <td ALIGN="center" style="font-weight:bold; font-family:sans-serif"><fmt:message key="admin.grouppref.selectBillingForm"/></td>
                                 <td ALIGN="center">
                                     <form action="${root}/admin/GroupPreference" method="get">
-                                    <select id="chosenForm" name="chosenForm" onchange="this.form.submit()"
+                                    <select id="chosenForm" name="chosenForm" data-on-change="admin.groupPreferences.form"
                                             aria-label="<fmt:message key='admin.grouppref.selectBillingForm'/>">
                                         <option value=""></option>
                                         <c:forEach items="${forms}" var="form">

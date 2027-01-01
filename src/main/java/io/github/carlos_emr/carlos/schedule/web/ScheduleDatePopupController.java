@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -39,17 +40,32 @@ public class ScheduleDatePopupController {
 
     private final SecurityInfoManager rights;
     private final SiteDao sites;
+    private final ScheduleDatePopupViewModelAssembler assembler;
 
-    public ScheduleDatePopupController(SecurityInfoManager rights, SiteDao sites) {
+    /**
+     * Creates the controller with privilege, site, and popup assembler dependencies.
+     *
+     * @param rights    SecurityInfoManager privilege checks
+     * @param sites     SiteDao site lookup for {@code _site_access_privacy}
+     * @param assembler ScheduleDatePopupViewModelAssembler popup model builder
+     */
+    public ScheduleDatePopupController(SecurityInfoManager rights, SiteDao sites,
+                                       ScheduleDatePopupViewModelAssembler assembler) {
         this.rights = rights;
         this.sites = sites;
+        this.assembler = assembler;
     }
 
     /** Opens for who sets up schedules as well as for who books appointments: both come from the calendar. */
     @GetMapping("/schedule/DatePopup")
     @RequiresPrivilege(value = {"_admin.schedule", "_appointment"}, level = SecurityInfoManager.WRITE)
-    public String show(@RequestParam(name = "provider_no", required = false) String providerNo, LoggedInInfo user) {
+    public String show(@RequestParam(name = "provider_no", required = false) String providerNo,
+                       @RequestParam(name = "year", required = false) String year,
+                       @RequestParam(name = "month", required = false) String month,
+                       @RequestParam(name = "day", required = false) String day,
+                       LoggedInInfo user, Model model) {
         ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
+        model.addAttribute("page", assembler.assemble(providerNo, year, month, day));
         return "schedule/scheduledatepopup";
     }
 }

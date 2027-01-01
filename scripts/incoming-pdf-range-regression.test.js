@@ -4,15 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/documentManager/incomingDocs.jsp'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/documentManager/incomingDocs.js'), 'utf8');
 function between(first, next) {
-  const start = jsp.indexOf(`        function ${first}(`), end = jsp.indexOf(`        function ${next}(`, start);
-  assert.ok(start >= 0 && end > start, `The page must have its handler ${first}`);
-  return jsp.slice(start, end);
+  const start = js.indexOf(`    function ${first}(`), end = js.indexOf(`    function ${next}(`, start);
+  assert.ok(start >= 0 && end > start, `The script must have its handler ${first}`);
+  return js.slice(start, end);
 }
-const handler = (between('changePdf', 'rotatePdf') + between('extractPagePdf', 'printPdf'))
-  .replaceAll('${carlos:forJavaScript(ctx)}', '/carlos')
-  .replace(/<fmt:message key="([^"]+)"\s*\/>/g, '$1');
+const handler = between('changePdf', 'rotatePdf') + between('extractPagePdf', 'printPdf');
 
 function run(range, totalPage = 3) {
   const alerts = [];
@@ -21,8 +19,18 @@ function run(range, totalPage = 3) {
     .map(name => [name, { value: '' }]));
   form.action = '';
   form.submit = () => submissions++;
-  const context = { totalPage, curPage: 1, prompt: () => range, alert: message => alerts.push(message),
-    trim: value => value.replace(/^\s+|\s+$/g, ''), document: { PdfInfoForm: form } };
+  const context = {
+    totalPage, curPage: 1,
+    settings: { contextPath: '/carlos' },
+    msgs: {
+      invalidPages: 'dms.incomingDocs.invalidPages',
+      nothingToExtract: 'dms.incomingDocs.nothingToExtract',
+      enterPagesToExtract: 'dms.incomingDocs.enterPagesToExtract',
+    },
+    prompt: () => range,
+    alert: message => alerts.push(message),
+    document: { PdfInfoForm: form },
+  };
   vm.runInNewContext(`${handler}\nextractPagePdf(1, 'File', 'synthetic.pdf');`, context, { timeout: 100 });
   return { alerts, submissions, form };
 }

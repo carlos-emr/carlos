@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ScheduleGroupSaveService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,7 +50,9 @@ class ScheduleGroupControllerUnitTest {
     private final UserAdminTargetValidator scope = mock(UserAdminTargetValidator.class);
     private final MyGroupMembershipService memberships = mock(MyGroupMembershipService.class);
     private final ScheduleGroupViewModelAssembler assembler = mock(ScheduleGroupViewModelAssembler.class);
-    private final ScheduleGroupController controller = new ScheduleGroupController(scope, memberships, assembler);
+    private final ScheduleGroupSaveService groupSaver = mock(ScheduleGroupSaveService.class);
+    private final ScheduleGroupController controller =
+            new ScheduleGroupController(scope, memberships, assembler, groupSaver);
     private final LoggedInInfo user = new LoggedInInfo();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
@@ -146,6 +149,16 @@ class ScheduleGroupControllerUnitTest {
             request.setParameter("data1", "1");
 
             assertThat(controller.saveNewGroup(request, user)).isEqualTo("provider/providersavemygroup");
+            verify(groupSaver).saveNewGroup(request.getParameterMap());
+        }
+
+        @Test
+        void shouldRedirectToGroupList_whenNewGroupSavesARow() {
+            request.setParameter("data1", "1");
+            when(groupSaver.saveNewGroup(any())).thenReturn(1);
+
+            assertThat(controller.saveNewGroup(request, user))
+                    .isEqualTo("redirect:/provider/ViewProviderDisplayMyGroup");
         }
 
         @Test
@@ -158,8 +171,10 @@ class ScheduleGroupControllerUnitTest {
     void shouldTakeAnyProviderForNewGroup_whenTheAdministratorIsNotBoundToSites() {
         request.setParameter("data1", "1");
         request.setParameter("provider_no1", "300");
+        when(groupSaver.saveNewGroup(any())).thenReturn(1);
 
-        assertThat(controller.saveNewGroup(request, user)).isEqualTo("provider/providersavemygroup");
+        assertThat(controller.saveNewGroup(request, user))
+                .isEqualTo("redirect:/provider/ViewProviderDisplayMyGroup");
 
         verify(scope, never()).sharesActiveSiteWith(any(), any());
     }
@@ -284,10 +299,10 @@ class ScheduleGroupControllerUnitTest {
                 .doesNotContain("getParameterNames")
                 .doesNotContain("/logout.htm");
         assertThat(savedGroup)
-                .contains("/provider/ViewProviderDisplayMyGroup\"")
-                .doesNotContain("displaymode=displaymygroup");
-        // The save must run, and redirect, before the page writes any markup.
-        assertThat(savedGroup.indexOf("sendRedirect(request.getContextPath() + \"/provider/ViewProviderDisplayMyGroup\")"))
-                .isBetween(0, savedGroup.indexOf("<html>"));
+                .contains("<carlos:scriptPolicy/>")
+                .contains("data-on-click=\"go-back\"")
+                .doesNotContain("displaymode=displaymygroup")
+                .doesNotContain("/logout.htm")
+                .doesNotContain("<%=");
     }
 }

@@ -5,17 +5,20 @@
 package io.github.carlos_emr.carlos.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
-import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.web.ScheduleDatePopupController;
+import io.github.carlos_emr.carlos.schedule.web.ScheduleDatePopupViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -41,12 +44,16 @@ class FixedButtonValuesJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
+        SiteDao sites = mock(SiteDao.class);
+        ScheduleDatePopupViewModelAssembler assembler = new ScheduleDatePopupViewModelAssembler(
+                mock(ScheduleTemplateDao.class), mock(ScheduleDateDao.class), sites);
         server = JspRenderServer.builder(directory)
                 .jsp(SCHEDULE_DATE)
-                .grantRole("admin", "x")
-                .bean(ScheduleTemplateDao.class, mock(ScheduleTemplateDao.class))
-                .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
-                .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
+                .grantRole("admin", "x", rights)
+                .controller(ScheduleDatePopupController.class,
+                        () -> new ScheduleDatePopupController(rights, sites, assembler))
                 .start();
     }
 
@@ -58,8 +65,8 @@ class FixedButtonValuesJspIntegrationTest {
     }
 
     /** Polish holds some labels with an HTML code, French translates every label. */
-    private static JspRenderServer.Request page(String jsp, String language) {
-        return server.request(jsp).header("Accept-Language", language);
+    private static JspRenderServer.Request page(String path, String language) {
+        return server.open(path).header("Accept-Language", language);
     }
 
     private static Document render(JspRenderServer.Request request) throws Exception {
@@ -69,17 +76,10 @@ class FixedButtonValuesJspIntegrationTest {
         }).assertOk().document();
     }
 
-    /** The value which the script of the button that carries {@code word} writes into {@code field}. */
-    private static List<String> written(Document html, String field) {
-        Pattern assignment = Pattern.compile("\\." + field + "\\.value='([^']*)'");
-        return html.select("input[onclick]").eachAttr("onclick").stream().map(assignment::matcher)
-                .filter(Matcher::find).map(match -> match.group(1)).toList();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"pl", "fr", "en"})
     void shouldPostSaveOrDelete_fromTheScheduleDateWindow(String language) throws Exception {
-        Document html = render(page(SCHEDULE_DATE, language).parameter("provider_no", "990001")
+        Document html = render(page("/schedule/DatePopup", language).parameter("provider_no", "990001")
                 .parameter("year", "2032").parameter("month", "2").parameter("day", "9"));
 
         Element form = html.expectFirst("form[name=schedule]");

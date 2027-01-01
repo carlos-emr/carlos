@@ -89,6 +89,10 @@ class HealthCareTeamPagesJspIntegrationTest {
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.getClientByDemographicNo(anyInt())).thenReturn(patient);
 
+        var assembler = new io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler(
+                new ContactDirectoryService(contacts, professionals, links, demographics,
+                        mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class)),
+                demographics, mock(ProviderDao.class), mock(ContactSpecialtyDao.class));
         server = JspRenderServer.builder(directory)
                 .jsp(MANAGE, DISPLAY)
                 .grantRole("doctor", "x")
@@ -98,7 +102,10 @@ class HealthCareTeamPagesJspIntegrationTest {
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
                 .start();
+        teamEditor = assembler.assemble(String.valueOf(PATIENT));
     }
+
+    private static io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModel teamEditor;
 
     @AfterAll
     static void stopServer() throws Exception {
@@ -119,6 +126,7 @@ class HealthCareTeamPagesJspIntegrationTest {
 
     private static Document open(JspRenderServer.Request request) throws Exception {
         return request.render(call -> {
+            call.setAttribute("teamEditor", teamEditor);
             call.getSession().setAttribute("user", "999998");
             call.getSession().setAttribute("userrole", "doctor");
             LoggedInInfo login = new LoggedInInfo();

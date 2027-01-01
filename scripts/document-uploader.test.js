@@ -15,8 +15,9 @@ const ROOT = path.join(__dirname, '..');
 function labelsFor(locale) {
   const bundle = fs.readFileSync(path.join(ROOT, `src/main/resources/oscarResources_${locale}.properties`), 'utf8');
   return Object.fromEntries(bundle.split(/\r?\n/).map((line) => /^([\w.-]+)\s*[=:]\s*(.*)$/.exec(line))
-    .filter(Boolean).map(([, key, value]) => [key, value.replace(/\\u([a-fA-F0-9]{4})/g,
-      (_, code) => String.fromCharCode(parseInt(code, 16)))]));
+    .filter(Boolean).map(([, key, value]) => [key, value
+      .replace(/\\u([a-fA-F0-9]{4})/g, (_, code) => String.fromCharCode(parseInt(code, 16)))
+      .replace(/\\([:=#!])/g, '$1')]));
 }
 const STORED = { status: 200, body: (name) => JSON.stringify([{ name, size: 9 }]) };
 
@@ -32,6 +33,9 @@ function uploaderPage(locale) {
   };
   for (const [, key, name] of jsp.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\/>/g)) values[name] = labels[key];
   const html = jsp.replace(/<fmt:message key="[^"]+" var="[^"]+"\/>|<fmt:setBundle[^>]*\/>/g, '')
+    .replace(/<carlos:scriptPolicy\s*\/>/g, '')
+    .replace(/<carlos:stylesheet\s+href="([^"]+)"\s*\/>/g, '<link rel="stylesheet" href="$1"/>')
+    .replace(/<carlos:script\s+src="([^"]+)"\s+defer="defer"\s*\/>/g, '<script src="$1" defer></script>')
     .replace(/<c:forEach var="q"[\s\S]*?<\/c:forEach>/, '<option value="1" selected>default</option>')
     .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '').replace(/<c:if [\s\S]*?<\/c:if>/g, '')
     .replace(/<csrf:tokenname\/>/g, 'CSRF-TOKEN').replace(/<csrf:tokenvalue\/>/g, 'FAKE-TOKEN')
@@ -59,6 +63,13 @@ async function withUploader(steps, locale = 'en') {
     await context.route('**/*', (route) => {
       const request = route.request();
       if (request.method() !== 'POST') {
+        const pathname = new URL(request.url()).pathname;
+        if (pathname === '/js/documentManager/documentUploader.js') {
+          return route.fulfill({
+            contentType: 'application/javascript; charset=UTF-8',
+            body: fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/documentManager/documentUploader.js'), 'utf8'),
+          });
+        }
         return route.fulfill(request.isNavigationRequest() ? { contentType: 'text/html', body: uploaderPage(locale) } : { status: 404 });
       }
       if (/\/SaveUpload/.test(request.url())) {

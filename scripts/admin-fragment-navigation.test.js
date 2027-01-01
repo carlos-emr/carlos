@@ -6,22 +6,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 test('loading OHIP simulation initializes its own form without hijacking shell navigation', () => {
-  const source = fs.readFileSync(path.join(__dirname,
+  const jsp = fs.readFileSync(path.join(__dirname,
     '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingOHIPsimulation.jsp'), 'utf8');
-  const marker = "registerFormSubmit('serviceform'";
-  const markerAt = source.indexOf(marker);
-  const openingTag = '<script type="text/javascript">';
-  // extracts trusted repository JSP code for a mocked VM regression, not application-user input.
-  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
-  const start = source.lastIndexOf(openingTag, markerAt);
-  const end = source.indexOf('</script>', markerAt);
-  assert.ok(markerAt >= 0 && start >= 0 && end > markerAt,
-    'The billing simulation initialization script was not found');
-  // extracts trusted repository JSP code for a mocked VM regression, not application-user input.
-  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
-  const script = source.slice(start + openingTag.length, end);
+  assert.match(jsp, /<carlos:script\s+src="\/js\/billing\/CA\/ON\/billingOHIPsimulation\.js"/);
+  const script = fs.readFileSync(path.join(__dirname,
+    '../src/main/webapp/js/billing/CA/ON/billingOHIPsimulation.js'), 'utf8');
   const registered = [], dates = [], listeners = [];
   vm.runInNewContext(script, {
+    window: {},
     registerFormSubmit: (...args) => registered.push(args),
     flatpickr: selector => dates.push(selector),
     document: { querySelectorAll: () => [{addEventListener: (...args) => listeners.push(args)}] },

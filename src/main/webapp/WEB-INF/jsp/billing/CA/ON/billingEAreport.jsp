@@ -40,13 +40,16 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title>Billing Reconcilliation</title>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/billing.css">
-        <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/share/css/extractedFromPages.css"/>
+        <carlos:stylesheet href="/billing/CA/ON/billing.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
     </head>
 
     <body class="BodyStyle">
@@ -54,7 +57,7 @@
         <tr>
             <td height="40" width="10%" class="Header"><input type='button'
                                                               name='print' value='<fmt:message key="global.btnPrint"/>'
-                                                              onClick='window.print()'></td>
+                                                              data-on-click="print-page"></td>
             <td width="90%" align="left" class="Header">oscar<font size="3">Billing</font>
             </td>
         </tr>
@@ -295,7 +298,7 @@
         <tr>
             <td><input type="button" name="Button"
                        value="<fmt:message key="global.btnClose"/>"
-                       onClick="window.close()"></td>
+                       data-on-click="close-window"></td>
         </tr>
 
         </td>

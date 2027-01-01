@@ -33,10 +33,12 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.io.IOException;
 import java.util.Objects;
 
 /** Hands the text of an encounter template to the note that is being written. */
@@ -56,14 +58,21 @@ public class EctInsertTemplateController {
     @GetOrPostMapping({"/encounter/InsertTemplate", "/oscarEncounter/InsertTemplate.do"})
     @RequiresPrivilege("_newCasemgmt.templates")
     public String show(@RequestParam(required = false) String templateName,
-            @RequestParam(required = false) String version, Model model) {
+            @RequestParam(required = false) String version, Model model,
+            HttpServletResponse response) throws IOException {
         if (templateName == null || templateName.isBlank()) {
             return "encounter/InsertTemplate";
         }
         EncounterTemplate template = encounterTemplateDao.find(templateName);
-        if (template != null) {
-            model.addAttribute("templateValue", Objects.toString(template.getEncounterTemplateValue(), ""));
+        String value = template != null ? Objects.toString(template.getEncounterTemplateValue(), "") : "";
+        if ("2".equals(version)) {
+            response.setContentType("text/plain; charset=UTF-8");
+            response.getWriter().write(value);
+            return null;
         }
-        return "2".equals(version) ? "encounter/InsertTemplate2" : "encounter/InsertTemplate";
+        if (template != null) {
+            model.addAttribute("templateValue", value);
+        }
+        return "encounter/InsertTemplate";
     }
 }

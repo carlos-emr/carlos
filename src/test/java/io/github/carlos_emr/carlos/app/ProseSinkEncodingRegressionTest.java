@@ -105,14 +105,16 @@ class ProseSinkEncodingRegressionTest extends CarlosUnitTestBase {
     @DisplayName("the template insert feed should stay text/plain, because it writes the body unencoded")
     void shouldStayPlainText_forTemplateInsertFeed() throws IOException {
         String source = Files.readString(
-                resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/encounter/InsertTemplate2.jsp")),
+                resolveProjectPath(Path.of(
+                        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctInsertTemplateController.java")),
                 StandardCharsets.UTF_8);
 
         assertThat(source)
-                .as("InsertTemplate2.jsp declares a non-markup content type")
-                .contains("contentType=\"text/plain; charset=UTF-8\"")
-                .as("InsertTemplate2.jsp is the raw feed, not an HTML page")
-                .doesNotContain("text/html");
+                .as("EctInsertTemplateController sets a non-markup content type for version=2")
+                .contains("response.setContentType(\"text/plain; charset=UTF-8\")")
+                .as("EctInsertTemplateController writes the raw feed directly instead of an HTML page")
+                .doesNotContain("text/html")
+                .doesNotContain("InsertTemplate2");
     }
 
     @ParameterizedTest(name = "{0}: {2}")

@@ -159,8 +159,7 @@ class CaseNoteTextareaWrapRegressionTest {
     void shouldEncodeRecoveredNote_whenRenderingConcurrencyError() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/encounter/concurrencyError.jsp"));
         // Issue #4673: the text is the refused request's own, never the login-wide session bean's.
-        assertThat(jsp).contains("unsaved instanceof String ? (String) unsaved : \"\"",
-                        "<carlos:encode value='<%= unsavedEncounter %>' context=\"htmlContent\"/>")
+        assertThat(jsp).contains("<carlos:encode value=\"${unsavedEncounter}\" context=\"htmlContent\"/>")
                 .doesNotContain("<%=bean.encounter%>")
                 .doesNotContain("getAttribute(\"EctSessionBean\")");
     }

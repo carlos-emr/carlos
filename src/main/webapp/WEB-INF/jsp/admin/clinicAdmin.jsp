@@ -28,37 +28,21 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="canWriteClinicAdmin" value="${false}"/>
-<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w"><c:set var="canWriteClinicAdmin" value="${true}"/></security:oscarSec>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
         <meta charset="UTF-8"/>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.clinicAdmin"/></title>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script src="${pageContext.request.contextPath}/share/javascript/Oscar.js"></script>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
     </head>
     <body class="BodyStyle bg-light">
     <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>

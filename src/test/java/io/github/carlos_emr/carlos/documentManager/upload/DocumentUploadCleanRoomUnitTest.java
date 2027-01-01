@@ -471,21 +471,69 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRenderDocumentUploaderJspWithZeroScriptletsAndRequiredContracts() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/documentManager/documentUploader.jsp"));
+        String js = Files.readString(Path.of("src/main/webapp/js/documentManager/documentUploader.js"));
         assertThat(jsp).doesNotContain("<%=");
         assertThat(jsp).doesNotContain("<%!");
         assertThat(jsp.replaceAll("(?s)<%--.*?--%>", "").replaceAll("<%@", "")).doesNotContain("<%");
+        assertThat(jsp).contains("<carlos:scriptPolicy/>");
         assertThat(jsp).contains("fontawesome-all.min.css");
         assertThat(jsp).contains("bootstrap.min.css");
+        assertThat(jsp).contains("/js/documentManager/documentUploader.js");
         assertThat(jsp).contains("id=\"fileupload\"");
         assertThat(jsp).contains("id=\"btnUpload\"");
         assertThat(jsp).contains("id=\"btnReset\"");
         assertThat(jsp).contains("id=\"drop-area\"");
         assertThat(jsp).contains("id=\"fileList\"");
-        assertThat(jsp).contains("btn-remove");
+        assertThat(js).contains("btn-remove");
+        assertThat(js).contains("xhr.status !== 204");
+        assertThat(js).contains("MSG_CHOICE_NOT_SAVED");
         assertThat(jsp).doesNotContain("innerHTML");
+        assertThat(js).doesNotContain("innerHTML");
         assertThat(jsp).doesNotContain("DMSLoader.gif");
         assertThat(jsp).doesNotContain("images/icons/");
         assertThat(jsp).doesNotContain("jquery.rotate");
+    }
+
+    @Test
+    void shouldWriteJsonErrorArray_whenUploadRefusedExceptionHandled() throws Exception {
+        DocumentIntakeUploadController controller = newController(DocumentIntakeUploadController.class);
+        org.springframework.context.support.StaticMessageSource source =
+                new org.springframework.context.support.StaticMessageSource();
+        source.addMessage("fake.upload.refused", Locale.ENGLISH, "Bad \"file\" \\ line\nbreak");
+        source.addMessage("dms.addDocument.errorZeroSize", Locale.ENGLISH, "Empty file");
+        io.github.carlos_emr.carlos.app.mvc.PageMessages messages =
+                new io.github.carlos_emr.carlos.app.mvc.PageMessages(source, Locale.ENGLISH);
+        io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException refused =
+                new io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException(
+                        List.of(new io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusal("fake.upload.refused",
+                                List.of())));
+
+        controller.refused(refused, messages, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("application/json");
+        JsonNode root = JSON.readTree(response.getContentAsString());
+        assertThat(root.isArray()).isTrue();
+        assertThat(root).hasSize(1);
+        assertThat(root.get(0).get("error").asText()).isEqualTo("Bad \"file\" \\ line\nbreak");
+    }
+
+    @Test
+    void shouldFallbackToZeroSizeMessage_whenUploadRefusedHasNoEntries() throws Exception {
+        DocumentIntakeUploadController controller = newController(DocumentIntakeUploadController.class);
+        org.springframework.context.support.StaticMessageSource source =
+                new org.springframework.context.support.StaticMessageSource();
+        source.addMessage("dms.addDocument.errorZeroSize", Locale.ENGLISH, "Empty file");
+        io.github.carlos_emr.carlos.app.mvc.PageMessages messages =
+                new io.github.carlos_emr.carlos.app.mvc.PageMessages(source, Locale.ENGLISH);
+        io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException refused =
+                new io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException(List.of());
+
+        controller.refused(refused, messages, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        JsonNode root = JSON.readTree(response.getContentAsString());
+        assertThat(root.get(0).get("error").asText()).isEqualTo("Empty file");
     }
 
     @Test

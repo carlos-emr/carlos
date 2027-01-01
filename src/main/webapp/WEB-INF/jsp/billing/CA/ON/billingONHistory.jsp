@@ -40,57 +40,29 @@
 
     @since 2006
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
-<!DOCTYPE html>
+<fmt:setBundle basename="oscarResources"/>
 <fmt:message var="msgOnUnbilledText" key="provider.appointmentProviderAdminDay.onUnbilled"/>
 <fmt:message var="dtLanguageCode" key="global.i18n.datatablescode"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="billing.billingONHistory.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-    <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
-
-    <script language="JavaScript">
-        function onUnbilled(billingNo) {
-            if (confirm("${carlos:forJavaScript(msgOnUnbilledText)}")) {
-                // Open the popup inside the click handler (popup blockers), then
-                // post into it. carlosPostForm attaches the CSRF token: a
-                // runtime-built form leaves before CSRFGuard can inject one (#4130).
-                // The server decides from the claim's stored status whether it may still
-                // be unbilled (#4538), so no status is sent. The patient is sent, so that
-                // only a bill of this history can be deleted.
-                var popup = window.open('', 'unbill_popup', 'height=700,width=720,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes');
-                carlosPostForm('${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/BillingDeleteNoAppt',
-                    {billing_no: billingNo, demographic_no: '${carlos:forJavaScript(historyModel.demographicNo)}',
-                        dboperation: 'delete_bill', hotclick: '0'},
-                    {target: 'unbill_popup', popup: popup});
-            }
-        }
-
-        function popUpClosed() {
-            window.location.reload();
-        }
-
-        jQuery(document).ready(function () {
-            jQuery('#billingHistoryTable').DataTable({
-                language: {
-                    url: '${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(dtLanguageCode)}.json'
-                }
-            });
-        });
-    </script>
-
-    <oscar:customInterface section="billingONHistory"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" type="text/css"/>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONHistory.js" defer="defer"/>
 </head>
 <body>
 
@@ -125,7 +97,12 @@
 <fmt:message var="msgPrint" key="billing.billingONHistory.btnPrint"/>
 <fmt:message var="msgUnbill" key="billing.billingONHistory.btnUnbill"/>
 
-<div class="container-fluid mt-3">
+<div class="container-fluid mt-3"
+     data-start="billing.history"
+     data-confirm-unbill="${carlos:forHtmlAttribute(msgOnUnbilledText)}"
+     data-unbill-address="${pageContext.request.contextPath}/billing/CA/ON/BillingDeleteNoAppt"
+     data-demographic-no="${carlos:forHtmlAttribute(historyModel.demographicNo)}"
+     data-dt-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(dtLanguageCode)}.json">
     <table id="billingHistoryTable" class="table table-striped table-hover table-bordered">
         <thead>
             <tr>
@@ -144,19 +121,25 @@
         <c:forEach var="row" items="${historyModel.rows}">
             <tr>
                 <td class="text-center">
-                    <a href="javascript:void(0)"
-                       onclick="popupPage(600,800, '${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONDisplay?billing_no=${carlos:forUriComponent(row.invoiceId)}')"
-                       title="${msgBillingDisplay}"><carlos:encode value="${row.invoiceId}" context="html"/>
+                    <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONDisplay?billing_no=${carlos:forUriComponent(row.invoiceId)}"
+                       data-on-click="open-window"
+                       data-window="billcorrection"
+                       data-window-size="800x600"
+                       title="${carlos:forHtmlAttribute(msgBillingDisplay)}"><carlos:encode value="${row.invoiceId}" context="html"/>
                     </a>
 
                     <c:if test="${row.canEdit}">
-                        <a href="javascript:void(0)"
-                           onclick="popupPage(600,800, '${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(row.invoiceId)}')"
-                           title="${msgBillingCorrection}">${msgEdit}</a>
+                        <a href="${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(row.invoiceId)}"
+                           data-on-click="open-window"
+                           data-window="billcorrection"
+                           data-window-size="800x600"
+                           title="${carlos:forHtmlAttribute(msgBillingCorrection)}"><carlos:encode value="${msgEdit}" context="html"/></a>
                     </c:if>
 
-                    <a href="javascript:void(0)"
-                       onclick="popupPage(600,800, '${pageContext.request.contextPath}/billing/CA/ON/ViewBillingON3rdInv?billingNo=${carlos:forUriComponent(row.invoiceId)}')">${msgPrint}</a>
+                    <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingON3rdInv?billingNo=${carlos:forUriComponent(row.invoiceId)}"
+                       data-on-click="open-window"
+                       data-window="billcorrection"
+                       data-window-size="800x600"><carlos:encode value="${msgPrint}" context="html"/></a>
                 </td>
                 <td class="text-center"><carlos:encode value="${row.providerLastFirst}" context="html"/></td>
                 <td class="text-center"><carlos:encode value="${row.billingDate}" context="html"/></td>
@@ -172,8 +155,9 @@
                 <td class="text-center"><carlos:encode value="${row.total}" context="html"/></td>
                 <td class="text-center">
                     <c:if test="${row.unbillLinkShown}">
-                        <a href="#"
-                           onclick="onUnbilled('<carlos:encode value="${row.invoiceId}" context="javaScriptAttribute"/>');return false;">${msgUnbill}</a>
+                        <button type="button" class="link-button"
+                                data-on-click="billing.history.unbill"
+                                data-billing-no="${carlos:forHtmlAttribute(row.invoiceId)}"><carlos:encode value="${msgUnbill}" context="html"/></button>
                     </c:if>
                     <c:if test="${not row.unbillLinkShown}">&nbsp;</c:if>
                 </td>
@@ -183,8 +167,8 @@
     </table>
 
     <div class="d-flex justify-content-between mt-3 mb-3">
-        <button class="btn btn-secondary" onclick="javascript:history.go(-1);return false;"><fmt:message key="billing.billingONHistory.btnBack"/></button>
-        <button class="btn btn-primary" onclick="self.close();"><fmt:message key="billing.billingONHistory.btnClose"/></button>
+        <button type="button" class="btn btn-secondary" data-on-click="go-back"><fmt:message key="billing.billingONHistory.btnBack"/></button>
+        <button type="button" class="btn btn-primary" data-on-click="close-window"><fmt:message key="billing.billingONHistory.btnClose"/></button>
     </div>
 </div>
 

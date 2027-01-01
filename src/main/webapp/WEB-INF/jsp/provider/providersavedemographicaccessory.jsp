@@ -28,16 +28,18 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
 <head>
     <title><fmt:message key="provider.providersavedemographicaccessory.title"/></title>
-    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js"></script>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/providerSaveDemographicAccessory.js" defer="defer"/>
 </head>
 <body>
 <center>
@@ -48,18 +50,13 @@
         </tr>
     </table>
     <h1><fmt:message key="provider.providersavedemographicaccessory.success"/></h1>
-    <script>
-        if (self.opener && !self.opener.closed && self.opener.document.encounter) {
-            const encounter = self.opener.document.encounter;
-            encounter.xml_Problem_List.value = "${carlos:forJavaScriptBlock(demographicAccessoryForm.xml_Problem_List[0])}";
-            encounter.xml_Medication.value = "${carlos:forJavaScriptBlock(demographicAccessoryForm.xml_Medication[0])}";
-            encounter.xml_Alert.value = "${carlos:forJavaScriptBlock(demographicAccessoryForm.xml_Alert[0])}";
-            encounter.xml_Family_Social_History.value = "${carlos:forJavaScriptBlock(demographicAccessoryForm.xml_Family_Social_History[0])}";
-        }
-        self.close();
-    </script>
+    <div data-start="provider.saveDemographicAccessory"
+         data-problem-list="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Problem_List[0])}"
+         data-medication="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Medication[0])}"
+         data-alert="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Alert[0])}"
+         data-family-social-history="${carlos:forHtmlAttribute(demographicAccessoryForm.xml_Family_Social_History[0])}"></div>
     <hr width="90%"/>
-    <button type="button" onclick="self.close()">
+    <button type="button" data-on-click="close-window">
         <fmt:message key="provider.providersavedemographicaccessory.closeWindow"/>
     </button>
 </center>

@@ -88,7 +88,7 @@ async function workflow(s) {
     await h.withExpectedDialogs(admin, async () => {
       const [removed] = await Promise.all([
         admin.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`${SERVICE}remove`), { timeout: TIMEOUT }),
-        listRow().locator('a', { hasText: '(Remove)' }).click(),
+        listRow().locator('button', { hasText: '(Remove)' }).click(),
       ]);
       h.assert(removed.ok(), `(Remove) answered HTTP ${removed.status()}`);
     });

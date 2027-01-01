@@ -46,13 +46,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("schedule")
 class ScheduleDateSaveJspRegressionTest {
 
-    private static final Path SAVE = Path.of("src/main/webapp/WEB-INF/jsp/schedule/scheduledatesave.jsp");
+    private static final Path SAVE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/schedule/scheduledatesave.jsp");
+    private static final Path SAVE_JS = Path.of("src/main/webapp/js/schedule/scheduledatesave.js");
 
     @Test
     void shouldNotReloadTheCalendar_afterADateIsSaved() throws IOException {
-        String save = Files.readString(SAVE, StandardCharsets.UTF_8);
+        String jsp = Files.readString(SAVE_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(SAVE_JS, StandardCharsets.UTF_8);
 
-        assertThat(save).doesNotContain("location.reload(");
-        assertThat(save).contains("opener.showCalendarMonth()");
+        assertThat(jsp).contains("/js/schedule/scheduledatesave.js")
+                .doesNotContain("location.reload(");
+        assertThat(script).doesNotContain("location.reload(")
+                .contains("opener.showCalendarMonth()");
     }
 }

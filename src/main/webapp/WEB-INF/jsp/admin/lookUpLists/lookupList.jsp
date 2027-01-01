@@ -47,16 +47,16 @@
         </div>
     </div>
 
-    <div class="row lookupListItems" id="lookupListItems_${ lookuplist.id }">
+    <div class="row lookupListItems" id="lookupListItems_${carlos:forHtmlAttribute(lookuplist.id)}">
         <ul>
             <c:forEach var="lookupListItem" items="${ lookuplist.items }">
                 <c:if test="${ lookupListItem.active }">
-                    <li class="lookupListItem" id="lookupListItem_${ lookupListItem.displayOrder }">
+                    <li class="lookupListItem" id="lookupListItem_${carlos:forHtmlAttribute(lookupListItem.displayOrder)}">
 						<span class="label">
 							${carlos:forHtml(lookupListItem.label)}
 						</span>
-                        <a href="javascript:void(0);"
-                           id="removeLookupListItem_${ lookupListItem.id }_${ lookuplist.id }"
+                        <a href="#"
+                           id="removeLookupListItem_${carlos:forHtmlAttribute(lookupListItem.id)}_${carlos:forHtmlAttribute(lookuplist.id)}"
                            class="removeLookupListItem">X</a>
                     </li>
                 </c:if>
@@ -66,11 +66,11 @@
 
     <div class="addLookupListItemTools">
         <div class="addInput">
-            <input type="text" class="lookupListItemLabel" id="lookupListItemLabel_${ lookuplist.id }"
-                   name="lookupListItemLabel_${ lookuplist.id }" value=""/>
+            <input type="text" class="lookupListItemLabel" id="lookupListItemLabel_${carlos:forHtmlAttribute(lookuplist.id)}"
+                   name="lookupListItemLabel_${carlos:forHtmlAttribute(lookuplist.id)}" value=""/>
         </div>
         <div class="addInputButton">
-            <input type="button" class="addLookupListItemButton" id="addLookupListItemButton_${ lookuplist.id }"
+            <input type="button" class="addLookupListItemButton" id="addLookupListItemButton_${carlos:forHtmlAttribute(lookuplist.id)}"
                    value="add">
         </div>
     </div>

@@ -9,7 +9,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 async function closeThroughUi(page) {
   await Promise.all([
     page.waitForEvent('close'),
-    page.locator('a[href="javascript:window.close()"], a[href="javascript:window.close();"]').first().click(),
+    page.locator('button[data-on-click="close-window"]').first().click(),
   ]);
 }
 

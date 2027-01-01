@@ -31,16 +31,11 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="admin.clinicNbrManage.removeSelected" var="removeSelectedLabel"/>
 <fmt:message key="admin.clinicNbrManage.addNewCode" var="addNewCodeLabel"/>
-
-<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r" reverse="true">
-    <c:redirect url="/securityError?type=_admin"/>
-</security:oscarSec>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(not empty pageLang ? pageLang : pageContext.request.locale.language)}">
 <head>
@@ -48,7 +43,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
     <title><fmt:message key="admin.clinicNbrManage.titlePrefix"/> <carlos:encode value="${serverStartTime}" context="html"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/clinic-nbr-manage.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
@@ -73,7 +70,8 @@
                 </div>
                 <div class="card-body">
                     <form id="clinicNbrRemoveForm" method="post"
-                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManageRemove">
+                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManageRemove"
+                          data-on-submit="clinicNbr.remove">
                         <div class="mb-3">
                             <label for="xml_p_nbr" class="form-label">
                                 <fmt:message key="admin.clinicNbrManage.currentCodes"/>
@@ -85,8 +83,7 @@
                             </select>
                         </div>
                         <input type="submit" class="btn btn-outline-danger"
-                               value="${carlos:forHtmlAttribute(removeSelectedLabel)}"
-                               onclick="return removeCode(this);">
+                               value="${carlos:forHtmlAttribute(removeSelectedLabel)}">
                     </form>
                 </div>
             </div>
@@ -99,7 +96,8 @@
                 </div>
                 <div class="card-body">
                     <form id="clinicNbrAddForm" method="post"
-                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManageAdd">
+                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManageAdd"
+                          data-on-submit="clinicNbr.add">
                         <div class="mb-3">
                             <label for="nbr_value" class="form-label">
                                 <fmt:message key="admin.clinicNbrManage.value"/>
@@ -115,15 +113,12 @@
                                    class="form-control" autocomplete="off">
                         </div>
                         <input type="submit" class="btn btn-primary"
-                               value="${carlos:forHtmlAttribute(addNewCodeLabel)}"
-                               onclick="return addCode(this);">
+                               value="${carlos:forHtmlAttribute(addNewCodeLabel)}">
                     </form>
                 </div>
             </div>
         </section>
     </div>
 </main>
-
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/clinic-nbr-manage.js" defer></script>
 </body>
 </html>

@@ -5,29 +5,39 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONMRI.jsp'), 'utf8');
-const start = jsp.indexOf('function recreate(');
-const end = jsp.indexOf('var providerBillCenterMap', start);
-assert.ok(start >= 0 && end > start);
-const source = jsp.slice(start, end)
-  .replace(/<carlos:encode[^>]+\/>/g, 'Missing security token; reload the page')
-  .replace(/\$\{pageContext.request.contextPath\}/g, '/carlos');
+assert.match(jsp, /data-on-click="billing\.mri\.recreate"/);
+assert.match(jsp, /<carlos:script\s+src="\/js\/billing\/CA\/ON\/billingONMRI\.js"/);
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/billing/CA/ON/billingONMRI.js'), 'utf8');
 
 function regenerate(token, confirmed = true) {
   const submissions = [];
   const errors = [];
   const appended = [];
-  vm.runInNewContext(`${source}\nrecreate('42');`, {
+  let startFn;
+  let clickFn;
+  const win = {
     confirm: () => confirmed,
     alert: (message) => errors.push(message),
+    carlosPage: {
+      start(_name, fn) { startFn = fn; },
+      on(type, map) { if (type === 'click') clickFn = map['billing.mri.recreate']; },
+    },
+    parent: null,
+  };
+  win.parent = win;
+  vm.runInNewContext(js, {
+    window: win,
     document: {
       querySelector: () => token,
-      forms: [{ billcenter: Object.assign([{ value: '4' }], { selectedIndex: 0 }), useProviderMOH: { checked: true } }],
+      forms: { form1: { billcenter: Object.assign([{ value: '4' }], { selectedIndex: 0 }), useProviderMOH: { checked: true } } },
       body: { appendChild(form) { appended.push(form); } },
       createElement(tag) {
         return { tag, children: [], appendChild(child) { this.children.push(child); }, submit() { submissions.push(this); } };
       },
     },
   });
+  startFn({ dataset: { regenAction: '/carlos/billing/CA/ON/ViewOnregenreport', csrfMissing: 'Missing security token; reload the page' } });
+  clickFn({ dataset: { diskId: '42' } });
   return { submissions, errors, appended };
 }
 

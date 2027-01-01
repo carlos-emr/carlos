@@ -76,11 +76,15 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         login.setLoggedInProvider(provider);
         session = new MockHttpSession();
         session.setAttribute("user", "999998");
+        session.setAttribute("userrole", "doctor");
         session.setAttribute("userfirstname", "Synthetic");
         session.setAttribute("userlastname", "Provider");
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
         when(security.hasPrivilege(eq(login), eq("_demographic"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
+        when(security.hasPrivilege(eq(login), eq("_eChart"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(login), anyInt())).thenReturn(true);
         properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(properties.getProperty("program_domain.show_echart", "false")).thenReturn("true");
@@ -100,7 +104,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
              var beans = clinicalBeans()) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             MockHttpServletRequest aRequest = request("101", "9001");
-            assertThat(execute(aRequest, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+            assertThat(execute(aRequest, new MockHttpServletResponse()))
+                    .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
             EctSessionBean a = (EctSessionBean) aRequest.getAttribute("EctSessionBean");
             assertEncounter(a, "101", "9001");
             EctSessionBean aSnapshot = EncounterPatientContext.findEncounter(aRequest, "101");
@@ -108,7 +113,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
             verify(a).setUpEncounterPage(login);
 
             MockHttpServletRequest bRequest = request("202", "9002");
-            assertThat(execute(bRequest, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+            assertThat(execute(bRequest, new MockHttpServletResponse()))
+                    .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=202&");
             EctSessionBean b = (EctSessionBean) bRequest.getAttribute("EctSessionBean");
             assertEncounter(b, "202", "9002");
             assertThat(b).isNotSameAs(a).isNotSameAs(stale);
@@ -136,7 +142,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
              var beans = clinicalBeans()) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             MockHttpServletRequest request = request("101", null);
-            assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+            assertThat(execute(request, new MockHttpServletResponse()))
+                    .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
             assertEncounter((EctSessionBean) request.getAttribute("EctSessionBean"), "101", null);
             assertEncounter(EncounterPatientContext.findEncounter(request, "101"), "101", null);
             assertThat(session.getAttribute("cur_appointment_no")).isEqualTo("9002");
@@ -202,7 +209,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         try (var props = mockStatic(CarlosProperties.class);
              var _ = clinicalBeans()) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+            assertThat(execute(request, new MockHttpServletResponse()))
+                    .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
         }
         EctSessionBean entry = (EctSessionBean) request.getAttribute("EctSessionBean");
         assertThat(entry.reason).isNull();
@@ -219,7 +227,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             MockHttpServletRequest request = request("00101", "9001");
             request.setParameter("demographic_no", "101", "000101");
-            assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+            assertThat(execute(request, new MockHttpServletResponse()))
+                    .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
             assertEncounter((EctSessionBean) request.getAttribute("EctSessionBean"), "101", "9001");
             assertEncounter(EncounterPatientContext.findEncounter(request, "101"), "101", "9001");
             verify(security).hasPrivilege(login, "_demographic", "r", "101");
@@ -284,7 +293,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 request.setParameter("chartView", "legacy");
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
-                assertThat(execute(request, response)).isEqualTo("encounter/Index2");
+                assertThat(execute(request, response))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
                 assertThat(response.getRedirectedUrl()).isNull();
             }
         }
@@ -300,7 +310,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 request.setParameter("source", "messenger");
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
-                assertThat(execute(request, response)).isEqualTo("encounter/Index2");
+                assertThat(execute(request, response))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
                 assertThat(response.getRedirectedUrl()).isNull();
             }
         }
@@ -323,7 +334,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 if (withMessage) request.setParameter("msgId", "7");
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
-                assertThat(execute(request, response)).isEqualTo("encounter/Index2");
+                assertThat(execute(request, response))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
 
                 assertThat(response.getRedirectedUrl()).isNull();
                 EctSessionBean bean = (EctSessionBean) request.getAttribute("EctSessionBean");
@@ -391,11 +403,13 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 props.when(CarlosProperties::getInstance).thenReturn(properties);
                 MockHttpServletRequest aEntry = request("101", "9001");
                 aEntry.setParameter("reason", "FAKE reason A");
-                assertThat(execute(aEntry, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+                assertThat(execute(aEntry, new MockHttpServletResponse()))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
                 MockHttpServletRequest bEntry = request("202", "9002");
                 bEntry.setParameter("reason", "FAKE reason B");
                 bEntry.setParameter("encType", "phone");
-                assertThat(execute(bEntry, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+                assertThat(execute(bEntry, new MockHttpServletResponse()))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=202&");
                 Object sessionBean = session.getAttribute("EctSessionBean");
                 int built = beans.constructed().size();
                 clearInvocations(notes, charts, manager, appointments);
@@ -439,7 +453,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 MockHttpServletRequest request = request("101", "9001");
                 request.setParameter("appointmentList", "true");
                 request.setParameter("reason", "FAKE reason A");
-                assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+                assertThat(execute(request, new MockHttpServletResponse()))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
                 EctSessionBean bean = (EctSessionBean) request.getAttribute("EctSessionBean");
                 assertEncounter(bean, "101", "9001");
                 assertThat(bean.reason).as("the request's own entry metadata, not the appointment row's").isEqualTo("FAKE reason A");
@@ -458,7 +473,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                  var _ = clinicalBeans()) {
                 props.when(CarlosProperties::getInstance).thenReturn(properties);
                 MockHttpServletRequest request = request("101", zero);
-                assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+                assertThat(execute(request, new MockHttpServletResponse()))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
                 assertEncounter((EctSessionBean) request.getAttribute("EctSessionBean"), "101", "0");
                 assertEncounter(EncounterPatientContext.findEncounter(request, "101"), "101", "0");
                 verifyNoInteractions(appointments);
@@ -473,7 +489,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                  var _ = clinicalBeans()) {
                 props.when(CarlosProperties::getInstance).thenReturn(properties);
                 MockHttpServletRequest request = request("101", "0009001");
-                assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+                assertThat(execute(request, new MockHttpServletResponse()))
+                        .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&");
                 assertEncounter(EncounterPatientContext.findEncounter(request, "101"), "101", "9001");
             }
         }
@@ -558,7 +575,9 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
             MockHttpServletRequest request = request("101", "9001");
             request.setParameter("msgId", messageId, "7".equals(messageId) ? "0007" : messageId);
 
-            assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+            assertThat(execute(request, new MockHttpServletResponse()))
+                    .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&")
+                    .contains("&msgId=" + messageId);
 
             EctSessionBean bean = (EctSessionBean) request.getAttribute("EctSessionBean");
             assertThat(bean.oscarMsgID).isEqualTo(messageId);
@@ -607,6 +626,67 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
             assertThat(request.getAttribute("EctSessionBean")).isNull();
             assertThat(session.getAttribute("EctSessionBean")).isSameAs(stale);
             verifyNoInteractions(manager, notes, charts);
+        }
+    }
+
+    @Test
+    @DisplayName("should redirect to logout without loading encounter when userrole is missing (DEF-260)")
+    void shouldRedirectToLogout_whenUserRoleIsMissing() throws Exception {
+        session.removeAttribute("userrole");
+        try (var props = mockStatic(CarlosProperties.class);
+             var beans = clinicalBeans()) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            MockHttpServletRequest request = request("101", "9001");
+
+            assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("redirect:/logoutPage");
+            assertThat(beans.constructed()).isEmpty();
+            assertThat(EncounterPatientContext.findEncounter(request, "101")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should redirect to security error without loading encounter when _eChart read is denied")
+    void shouldRedirectToSecurityError_whenEchartReadDenied() throws Exception {
+        when(security.hasPrivilege(login, "_eChart", "r", null)).thenReturn(false);
+        try (var props = mockStatic(CarlosProperties.class);
+             var beans = clinicalBeans()) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            MockHttpServletRequest request = request("101", "9001");
+
+            assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("redirect:/securityError?type=_eChart");
+            assertThat(beans.constructed()).isEmpty();
+            assertThat(EncounterPatientContext.findEncounter(request, "101")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should redirect to account locked when patient record is locked")
+    void shouldRedirectToAccountLocked_whenPatientRecordLocked() throws Exception {
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = clinicalBeans()) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            MockHttpServletRequest request = request("101", "9001");
+
+            assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("redirect:/acctLocked.html");
+            logActionMock.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    @DisplayName("should URI-encode noteBody and reason when redirecting to the modern chart")
+    void shouldEncodeRedirectParameters_whenRedirectingToModernChart() throws Exception {
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = clinicalBeans()) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            MockHttpServletRequest request = request("101", "9001");
+            request.setParameter("reason", "FAKE check&up");
+            request.setParameter("noteBody", "line1&evil=1");
+
+            assertThat(execute(request, new MockHttpServletResponse()))
+                    .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=101&")
+                    .contains("&reason=FAKE+check%26up")
+                    .contains("&noteBody=line1%26evil%3D1");
         }
     }
 

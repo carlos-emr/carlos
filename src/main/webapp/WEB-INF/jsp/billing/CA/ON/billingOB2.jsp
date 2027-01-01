@@ -29,50 +29,26 @@
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipBillingHistoryViewModel" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    // "OB" stands for OHIP billing, not for obstetrics.
-    BillingOhipBillingHistoryViewModel ob2Model = (BillingOhipBillingHistoryViewModel) request.getAttribute("ob2Model");
-    if (ob2Model == null) {
-        // Defensive fallback: any caller that forwards directly here gets a
-        // stub render. The canonical entrypoint is billing/CA/ON/ViewBillingOB2.
-        io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().warn(
-                "billingOB2.jsp reached without ob2Model — caller should route "
-              + "through billing/CA/ON/ViewBillingOB2.");
-        ob2Model = BillingOhipBillingHistoryViewModel.builder().build();
-    }
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title>Billing History</title>
 </head>
 
 <body bgcolor="#FFFFFF" text="#000000">
-<SCRIPT Language="Javascript">
-    function printBill() {
-        if (window.print) {
-            window.print();
-        } else {
-            var WebBrowser = '<OBJECT ID="WebBrowser1" WIDTH=0 HEIGHT=0 CLASSID="CLSID:8856F961-340A-11D0-A96B-00C04FD705A2"></OBJECT>';
-            document.body.insertAdjacentHTML('beforeEnd', WebBrowser);
-            WebBrowser1.ExecWB(6, 2);
-        }
-    }
-</script>
 
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
         <th align='LEFT'><input type='button' name='print' value='Print'
-                                onClick='window.print()'></th>
+                                data-on-click="print-page"></th>
         <th align='CENTER'><font face="Arial, Helvetica, sans-serif"
                                  color="#FFFFFF">Billing Summary </font></th>
         <th align='RIGHT'><input type='button' name='close' value='Done'
-                                 onClick='window.close()'></th>
+                                 data-on-click="close-window"></th>
     </tr>
 </table>
 <br>

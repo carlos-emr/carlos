@@ -114,8 +114,9 @@ test('actual correction caller submits the complete owned report context and pre
 test('actual shipped report template binds physician options to clinic and auto-submits only when both dates are populated', () => {
   const root = process.env.BILLING_REPORT_APP_ROOT || path.resolve(__dirname, '..');
   const jsp = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp'), 'utf8');
-  assert(jsp.includes('providerSelect.innerHTML = ""'));
-  assert(jsp.includes('(_providers[sel.value] || []).forEach'));
-  assert(jsp.includes('onchange="changeProvider(true);"'));
-  assert(/xml_vdate"\).value.length > 0[\s\S]*xml_appointment_date"\).value.length > 0[\s\S]*document.serviceform.submit\(\)/.test(jsp));
+  const js = fs.readFileSync(path.join(root, 'src/main/webapp/js/billing/CA/ON/billingONStatus.js'), 'utf8');
+  assert(js.includes("providerSelect.innerHTML = '';"));
+  assert(js.includes('(Object.hasOwn(siteProviders, sel.value) ? siteProviders[sel.value] : []).forEach'));
+  assert(jsp.includes('data-on-change="billing.status.changeProvider"'));
+  assert(/xml_vdate'\);[\s\S]*xml_appointment_date'\);[\s\S]*start\.value\.length > 0 && end\.value\.length > 0[\s\S]*form\.submit\(\)/.test(js));
 });

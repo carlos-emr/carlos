@@ -34,6 +34,7 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -44,6 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -71,41 +73,77 @@ public class PatientLabelController {
 
     @GetMapping("/demographic/ViewPrintDemoLabel")
     @RequiresPrivilege("_demographic")
-    public String showPatientLabel(HttpServletRequest request, LoggedInInfo user) {
-        recordOpening(request, user);
+    public String showPatientLabel(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String patient = requireAndRecordOpening(request, user);
+        String pdfUrl = LocalAddress.of("printDemoLabelAction")
+                .with("demographic_no", patient)
+                .with("appointment_no", StringUtils.defaultString(request.getParameter("appointment_no")))
+                .toString();
+        model.addAttribute("page", viewModel(PatientLabel.PATIENT, user, pdfUrl));
         return "demographic/printDemoLabel";
     }
 
     @GetMapping("/demographic/ViewPrintAddressLabel")
     @RequiresPrivilege("_demographic")
-    public String showAddressLabel(HttpServletRequest request, LoggedInInfo user) {
-        recordOpening(request, user);
+    public String showAddressLabel(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String patient = requireAndRecordOpening(request, user);
+        String pdfUrl = LocalAddress.of("printDemoAddressLabelAction")
+                .with("demographic_no", patient)
+                .toString();
+        model.addAttribute("page", viewModel(PatientLabel.ADDRESS, user, pdfUrl));
         return "demographic/printAddressLabel";
     }
 
     @GetMapping("/demographic/ViewPrintDemoChartLabel")
     @RequiresPrivilege("_demographic")
-    public String showChartLabel(HttpServletRequest request, LoggedInInfo user) {
-        recordOpening(request, user);
+    public String showChartLabel(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String patient = requireAndRecordOpening(request, user);
+        LocalAddress pdfUrl = LocalAddress.of("printDemoChartLabelAction")
+                .with("demographic_no", patient);
+        String labelName = request.getParameter("labelName");
+        if (labelName != null) {
+            pdfUrl.with("labelName", labelName);
+        }
+        model.addAttribute("page", viewModel(PatientLabel.CHART, user, pdfUrl.toString()));
         return "demographic/printDemoChartLabel";
     }
 
     @GetMapping("/demographic/ViewPrintClientLabLabel")
     @RequiresPrivilege("_demographic")
-    public String showClientLabLabel(HttpServletRequest request, LoggedInInfo user) {
-        recordOpening(request, user);
+    public String showClientLabLabel(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String patient = requireAndRecordOpening(request, user);
+        String pdfUrl = LocalAddress.of("printClientLabLabelAction")
+                .with("demographic_no", patient)
+                .toString();
+        model.addAttribute("page", viewModel(PatientLabel.CLIENT_LAB, user, pdfUrl));
         return "demographic/printClientLabLabel";
     }
 
-    private static void recordOpening(HttpServletRequest request, LoggedInInfo user) {
-        String patient = request.getParameter("demographic_no");
+    private String requireAndRecordOpening(HttpServletRequest request, LoggedInInfo user) {
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+        if (patient == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        // Verify patient-level read access before emitting the audit log entry (DEF-044).
+        PatientRecordAccess.require(security, user, patient, DEMOGRAPHIC, SecurityInfoManager.READ);
         LogAction.addLog(user.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DEMOGRAPHIC, patient,
                 request.getRemoteAddr(), patient);
+        return patient;
+    }
+
+    private PatientLabelViewModel viewModel(PatientLabel label, LoggedInInfo user, String pdfUrl) {
+        PatientLabelLoader.PrinterSettings printer = labels.printerSettings(label, user.getLoggedInProviderNo());
+        return new PatientLabelViewModel(printer.defaultPrinterName(), printer.silentPrint(), pdfUrl);
     }
 
     @GetMapping("/demographic/ViewPrintEnvelope")
     @RequiresPrivilege("_demographic")
-    public String showEnvelope() {
+    public String showEnvelope(HttpServletRequest request, LoggedInInfo user, Model model) {
+        PatientLabelLoader.PrinterSettings printer = labels.envelopePrinterSettings(user.getLoggedInProviderNo());
+        String pdfUrl = LocalAddress.of("/report/GenerateEnvelopes")
+                .with("demos", StringUtils.defaultString(request.getParameter("demos")))
+                .toString();
+        model.addAttribute("page", new PatientLabelViewModel(printer.defaultPrinterName(), printer.silentPrint(), pdfUrl));
         return "demographic/printEnvelope";
     }
 

@@ -109,6 +109,7 @@ class ClinicManageControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("clinic")).isSameAs(stored);
         assertThat(request.getAttribute("clinicSettings")).isEqualTo(new ClinicalSettings(false, 2, true, false));
         assertThat(request.getAttribute("saved")).isEqualTo(false);
+        assertThat(request.getAttribute("canWriteClinicAdmin")).isEqualTo(true);
     }
 
     @ParameterizedTest

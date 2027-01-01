@@ -39,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.RscheduleBean;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
@@ -90,7 +91,8 @@ public class ScheduleCreateDateController {
             return refuse(request, response, HttpServletResponse.SC_CONFLICT, "error.refusal.scheduleCalendarChanged",
                     "The calendar open in this session is for another provider.");
         }
-        return page(MonthCalendar.monthOf(year, month, delta), open, providerNo, providerName, model);
+        return page(MonthCalendar.monthOf(year, month, delta), open, providerNo, providerName,
+                request.getContextPath(), model);
     }
 
     /** Makes the scheduled dates of the week setting. The days that were set by hand stay as they are. */
@@ -120,7 +122,8 @@ public class ScheduleCreateDateController {
         // Only now: the calendar of the session shows what the database holds.
         Map<String, Object> days = ScheduleCalendarCache.openMonth(request.getSession(), rule, dates);
         model.addAttribute("overlaps", result.overlaps());
-        return page(YearMonth.now(), new ScheduleCalendarCache.Month(rule, days), form.provider_no(), form.provider_name(), model);
+        return page(YearMonth.now(), new ScheduleCalendarCache.Month(rule, days), form.provider_no(),
+                form.provider_name(), request.getContextPath(), model);
     }
 
     private static RSchedule period(RscheduleBean rule) {
@@ -137,7 +140,8 @@ public class ScheduleCreateDateController {
         return period;
     }
 
-    private String page(YearMonth month, ScheduleCalendarCache.Month open, String providerNo, String providerName, Model model) {
+    private String page(YearMonth month, ScheduleCalendarCache.Month open, String providerNo, String providerName,
+                        String contextPath, Model model) {
         model.addAttribute("month", month);
         model.addAttribute("weeks", ScheduleMonth.weeksOf(month, open, holidays.names(),
                 IsPropertiesOn.isMultisitesEnable() ? sites.getAllSites() : null));
@@ -145,7 +149,20 @@ public class ScheduleCreateDateController {
         model.addAttribute("lastDate", open.rule().edate);
         model.addAttribute("providerNo", providerNo);
         model.addAttribute("providerName", providerName);
+        model.addAttribute("shownMonthUrl", monthUrl(contextPath, providerNo, providerName, month, 0));
+        model.addAttribute("prevMonthUrl", monthUrl(contextPath, providerNo, providerName, month, -1));
+        model.addAttribute("nextMonthUrl", monthUrl(contextPath, providerNo, providerName, month, 1));
         return "schedule/schedulecreatedate";
+    }
+
+    private static String monthUrl(String contextPath, String providerNo, String providerName, YearMonth month,
+                                   int delta) {
+        return contextPath + LocalAddress.of("/schedule/CreateDate")
+                .with("provider_no", providerNo)
+                .with("provider_name", providerName)
+                .with("year", month.getYear())
+                .with("month", month.getMonthValue())
+                .with("delta", delta);
     }
 
     private static String refuseChangedPeriod(HttpServletRequest request, HttpServletResponse response) throws IOException {

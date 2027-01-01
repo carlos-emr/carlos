@@ -190,7 +190,7 @@ async function workflow(s) {
     const providerName = sql.rows(`SELECT last_name FROM provider WHERE provider_no=${q(s.provider)}`)[0][0];
     h.assert(await addRow('procontact') === 'procontact_1', 'The first professional row is not procontact_1');
     await contacts.locator('[name="procontact_1.type"]').selectOption('0');
-    await pickers('provider-contact-search', contacts.locator('a[onclick^="doProfessionalSearch(\'1\')"]'),
+    await pickers('provider-contact-search', contacts.locator('button[data-on-click="procontact.search"][data-row-id="1"]'),
       'body', '', `a[onclick*="selectProviderCustom('${s.provider}'"]`,
       'procontact_1', { id: s.provider, name: providerName });
   });
@@ -221,12 +221,12 @@ async function workflow(s) {
     const specialistRow = await addRow('procontact');
     await contacts.locator(`[name="${specialistRow}.type"]`).selectOption('3');
     failures.push(await tryPicker('specialist-contact-search',
-      contacts.locator(`a[onclick^="doProfessionalSearch('${specialistRow.split('_')[1]}')"]`),
+      contacts.locator(`button[data-on-click="procontact.search"][data-row-id="${specialistRow.split('_')[1]}"]`),
       'form[name="titlesearch"]', marker, `[onclick*="${specialistId}"]`, specialistRow, { id: specialistId, name: referrerFirstName }));
     const proRow = await addRow('procontact');
     await contacts.locator(`[name="${proRow}.type"]`).selectOption('2');
     failures.push(await tryPicker('professional-contact-search',
-      contacts.locator(`a[onclick^="doProfessionalSearch('${proRow.split('_')[1]}')"]`),
+      contacts.locator(`button[data-on-click="procontact.search"][data-row-id="${proRow.split('_')[1]}"]`),
       'form[name="titlesearch"]', marker, `[onclick*="${proContactId}"]`, proRow, { id: proContactId, name: professionalFirstName }));
     if (!failures.some(Boolean)) {
       const closed = contacts.waitForEvent('close', { timeout: TIMEOUT }).then(() => true, () => false);

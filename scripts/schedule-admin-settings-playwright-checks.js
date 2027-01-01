@@ -193,7 +193,7 @@ async function workflow(s) {
 
   async function holidayPopupAtTarget() {
     const frame = await scheduleSetting();
-    const popup = await popupFrom(frame, 'a[onclick*="/schedule/HolidaySetting"]', 'holiday-setting');
+    const popup = await popupFrom(frame, 'a[href*="/schedule/HolidaySetting"]', 'holiday-setting');
     await popup.locator('input[name="holiday_name"]').waitFor();
     await walkToMonth(popup, action => navigates(popup, action), 'Holiday Setting');
     return popup;
@@ -229,7 +229,7 @@ async function workflow(s) {
     WHERE description LIKE ${q(`${marker}%`)}`);
   async function codePopup() {
     const frame = await scheduleSetting();
-    const popup = await popupFrom(frame, 'a[onclick*="/schedule/TemplateCodeSetting"]', 'template-code-setting');
+    const popup = await popupFrom(frame, 'a[href*="/schedule/TemplateCodeSetting"]', 'template-code-setting');
     await popup.locator('form[name="addtemplatecode"] #code').waitFor();
     return popup;
   }
@@ -306,7 +306,7 @@ async function workflow(s) {
     h.assert(/\/schedule\/CreateDate/.test(f.url()), 'Next did not advance to the calendar step');
     h.assert(JSON.stringify(dateRows()) === JSON.stringify([['1', templateName, 'A']]), 'The week setting did not schedule the owned template on the target day');
     await walkToMonth(f, action => frameNavigation(admin, f, action), 'The calendar step');
-    const cell = f.locator(`a[onclick*="/schedule/DatePopup"][onclick*="&day=${hDay}&"]`);
+    const cell = f.locator(`a[href*="/schedule/DatePopup"][href*="&day=${hDay}&"]`);
     const cellText = await cell.innerText();
     h.assert(cellText.includes(holidayName) && cellText.includes(templateName), 'The calendar day does not show the owned holiday and template');
     const popup = await ui.clickOpensPopup(admin, cell, {context, recorder, label: 'schedule-date-popup', timeout: 20000});
@@ -333,7 +333,7 @@ async function workflow(s) {
   });
 
   await s.step('the date popup reloads the saved manual override and its template', async () => {
-    const cell = settingFrame.locator(`a[onclick*="/schedule/DatePopup"][onclick*="&day=${hDay}&"]`);
+    const cell = settingFrame.locator(`a[href*="/schedule/DatePopup"][href*="&day=${hDay}&"]`);
     const popup = await ui.clickOpensPopup(admin, cell, {context, recorder, label: 'manual-date-popup', timeout: 20000});
     await popup.locator('select[name="hour"]').waitFor();
     h.assert(await popup.locator('input[name="available"][value="0"]').isChecked(),
@@ -353,7 +353,7 @@ async function workflow(s) {
       SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(duplicateId) && dateRows("status='A'").length === 2,
       'The duplicate active-day fixture was not created');
-    const cell = settingFrame.locator(`a[onclick*="/schedule/DatePopup"][onclick*="&day=${hDay}&"]`);
+    const cell = settingFrame.locator(`a[href*="/schedule/DatePopup"][href*="&day=${hDay}&"]`);
     const popup = await ui.clickOpensPopup(admin, cell, {context, recorder, label: 'duplicate-date-popup', timeout: 20000});
     await popup.locator('select[name="hour"]').waitFor();
     h.assert(await popup.locator('input[name="available"][value="0"]').isChecked()

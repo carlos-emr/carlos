@@ -28,9 +28,16 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.List;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -69,8 +76,10 @@ class SchedulePageAccessUnitTest {
     void shouldShowTheScheduleSetting_forTheRightToReadIt(String object, String level, String method, int status)
             throws Exception {
         allow(object, level);
-        shouldAnswer(ScheduleTemplateSettingController.class, (_, _) -> new ScheduleTemplateSettingController(), method,
-                "/schedule/TemplateSetting", status, "scheduletemplatesetting");
+        shouldAnswer(ScheduleTemplateSettingController.class,
+                (sec, _) -> new ScheduleTemplateSettingController(
+                        new ScheduleTemplateSettingViewModelAssembler(sec, mock(ProviderDao.class))),
+                method, "/schedule/TemplateSetting", status, "scheduletemplatesetting");
     }
 
     @ParameterizedTest
@@ -78,8 +87,11 @@ class SchedulePageAccessUnitTest {
     void shouldShowTheFreeTimes_forTheRightToReadAppointments(String object, String level, String method, int status)
             throws Exception {
         allow(object, level);
-        shouldAnswer(ScheduleFlipViewController.class, ScheduleFlipViewController::new, method, "/schedule/FlipView", status,
-                "scheduleflipview");
+        shouldAnswer(ScheduleFlipViewController.class,
+                (sec, sites) -> new ScheduleFlipViewController(sec, sites, new ScheduleFlipViewViewModelAssembler(
+                        mock(ProviderDao.class), mock(MyGroupDao.class), mock(OscarAppointmentDao.class),
+                        mock(ScheduleTemplateDao.class), mock(ScheduleTemplateCodeDao.class), sites)),
+                method, "/schedule/FlipView", status, "scheduleflipview");
     }
 
     @ParameterizedTest
@@ -88,8 +100,14 @@ class SchedulePageAccessUnitTest {
     void shouldShowPreviewAndLastPage_forOneOfTheTwoRights(String object, String level, String method, int status)
             throws Exception {
         allow(object, level);
-        shouldAnswer(ScheduleDisplayTemplateController.class, ScheduleDisplayTemplateController::new, method,
-                "/schedule/DisplayTemplate", status, "scheduleDisplayTemplate");
+        ScheduleTemplateDao templates = mock(ScheduleTemplateDao.class);
+        ScheduleTemplate stub = new ScheduleTemplate();
+        stub.setTimecode("6".repeat(24));
+        when(templates.findByProviderNoAndName(any(), any())).thenReturn(List.of(stub));
+        shouldAnswer(ScheduleDisplayTemplateController.class,
+                (sec, sites) -> new ScheduleDisplayTemplateController(sec, sites,
+                        new ScheduleDisplayTemplateViewModelAssembler(templates, mock(ScheduleTemplateCodeDao.class))),
+                method, "/schedule/DisplayTemplate", status, "scheduleDisplayTemplate");
         shouldAnswer(ScheduleDateFinalController.class, ScheduleDateFinalController::new, method, "/schedule/DateFinal", status,
                 "scheduledatefinal");
     }

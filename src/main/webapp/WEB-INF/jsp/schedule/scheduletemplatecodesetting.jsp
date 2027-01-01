@@ -29,45 +29,25 @@
 
 --%>
 <%-- The letters that stand for a kind of appointment in the day templates: opened, changed, added and deleted here. --%>
-<%@ page contentType="text/html; charset=UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="schedule.scheduletemplatecodesetting.msgCheckInput" var="checkInputMessage"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="schedule.scheduletemplatecodesetting.title"/></title>
-
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/carlos-colour-picker.js"></script>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <!-- Bootstrap -->
-
-        <script language="JavaScript">
-            function validateNum() {
-                var node = document.getElementById("bookinglimit");
-
-                if (isNaN(node.value)) {
-                    alert("${carlos:forJavaScript(checkInputMessage)}");
-                    node.focus();
-                    return false;
-                }
-
-                return true;
-            }
-
-            function setfocus() {
-                this.focus();
-                document.addtemplatecode.code.focus();
-                document.addtemplatecode.code.select();
-            }
-        </script>
-
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlos-colour-picker.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/schedule/scheduletemplatecodesetting.js" defer="defer"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     </head>
-    <body onLoad="setfocus()">
+    <body data-start="schedule.templateCodeSetting">
 
     <h4><fmt:message key="schedule.scheduletemplatecodesetting.msgApptTemplateCode"/></h4>
     <div class="alert">
@@ -105,11 +85,11 @@
     <div class="card card-body bg-body-tertiary">
         <%-- The Enter key in a field would press Save, and an existing code would be replaced by the empty form. --%>
         <form name="addtemplatecode" method="post" action="${pageContext.request.contextPath}/schedule/TemplateCodeSettingSave"
-              onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
+              data-on-keydown="schedule.blockEnter">
             <div class="mb-3">
                 <label class="form-label" for="code"><fmt:message key="schedule.scheduletemplatecodesetting.formCode"/>:</label>
                 <div>
-                    <input type="text" name="code" id="code" maxlength="1"
+                    <input type="text" name="code" id="code" maxlength="1" data-start="focus-and-select"
                             value="${carlos:forHtmlAttribute(saveRefused ? scheduleTemplateCodeForm.code : opened.code)}">
                 </div>
             </div>
@@ -166,7 +146,9 @@
                     <br>
                     <%-- Enter presses the first button of the form, and that has to be Save. --%>
                     <span class="d-inline-flex flex-row-reverse gap-1">
-                        <input type="submit" class="btn btn-primary" onclick="return validateNum();"
+                        <input type="submit" class="btn btn-primary"
+                               data-on-click="schedule.validateBookingLimit"
+                               data-msg-invalid="${carlos:forHtmlAttribute(checkInputMessage)}"
                                value='<fmt:message key="schedule.scheduletemplatecodesetting.btnSave"/>'>
                         <input type="submit" class="btn btn-secondary"
                                formaction="${pageContext.request.contextPath}/schedule/TemplateCodeSettingDelete"
@@ -174,21 +156,10 @@
                     </span>
                     <input type="button" name="Button" class="btn btn-link"
                            value='<fmt:message key="global.btnExit"/>'
-                           onClick="window.close()">
+                           data-on-click="close-window">
                 </div>
             </div>
         </form>
     </div>
-    <script type="text/javascript">
-        document.addEventListener('DOMContentLoaded', function () {
-            CarlosColourPicker.bind({
-                swatch: document.getElementById('colorSwatch'),
-                field: document.getElementById('color'),
-                preview: document.getElementById('color'),
-                fallbackSwatch: '#ffffff',
-                fallbackPreview: 'white'
-            });
-        });
-    </script>
     </body>
 </html>

@@ -30,12 +30,17 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.chartspace.ChartViewRoute;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.service.MessageEncounterService.MissingMessageException;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -127,14 +132,75 @@ public class EctIncomingEncounterController {
         if (opensInChartSpace(request, user, messageId)) {
             return "redirect:" + ChartViewRoute.chartSpaceUrl("", Integer.parseInt(patient), request);
         }
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userrole") == null) {
+            return "redirect:/logoutPage";
+        }
+        if (!securityInfoManager.hasPrivilege(user, "_eChart", SecurityInfoManager.READ, null)) {
+            return "redirect:/securityError?type=_eChart";
+        }
         EctSessionBean entry = entry(request, user, patient, messageId);
         try {
             entry.setUpEncounterPage(user);
         } catch (MissingMessageException _) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(user, Integer.valueOf(entry.demographicNo))) {
+            return "redirect:/acctLocked.html";
+        }
+        String userNo = (String) session.getAttribute("user");
+        if (userNo == null) {
+            return "redirect:/logoutPage";
+        }
         EncounterPatientContext.rememberEncounter(request, entry);
-        return "encounter/Index2";
+        return forwardToModernChart(request, session, userNo, entry);
+    }
+
+    /**
+     * Completes the retired {@code Index2.jsp} entry boundary in Java so no redirect can fall
+     * through to rendered markup (DEF-260), preserving audit logging, program context selection,
+     * and URL encoding for the redirect to {@code /casemgmt/ViewForward}.
+     */
+    private String forwardToModernChart(HttpServletRequest request, HttpSession session, String userNo,
+            EctSessionBean entry) {
+        String patient = entry.demographicNo;
+        LogAction.addLog(userNo, LogConst.READ, LogConst.CON_ECHART, patient, request.getRemoteAddr(), patient);
+        session.setAttribute("newCaseManagement", "true");
+        // Both chart variants choose their own program before redirecting. An ordinary
+        // day-sheet entry must not capture a program selected in an unrelated PMM window.
+        try {
+            ChartProgramContext.initialize(request, new EctProgram(session), userNo, entry.providerNo);
+        } catch (SecurityException _) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Unavailable chart program selection");
+        }
+        session.setAttribute("casemgmt_oscar_baseurl", request.getContextPath());
+        LocalAddress target = LocalAddress.of("/casemgmt/ViewForward")
+                .with("action", "view")
+                .with("demographicNo", entry.demographicNo)
+                .with("chartContext", ChartProgramContext.token(request))
+                .with("providerNo", entry.providerNo)
+                .with("providerName", entry.userName)
+                .with("appointmentNo", entry.appointmentNo)
+                .with("reason", entry.reason)
+                .withOptional("msgId", entry.oscarMsgID)
+                .with("reasonCode", entry.reasonCode)
+                .with("appointmentDate", entry.appointmentDate)
+                .with("start_time", entry.startTime)
+                .with("apptProvider", entry.curProviderNo)
+                .with("providerview", entry.curProviderNo);
+        String noteId = request.getParameter("noteId");
+        if (noteId != null) {
+            target.with("noteId", noteId);
+        }
+        // ChartSpace's notes frame (#4349): keep asking for the notes-only page.
+        if (ChartViewRoute.notesOnlyRequested(request)) {
+            target.with("chartspaceNotes", "true");
+        }
+        String noteBody = request.getParameter("noteBody");
+        if (noteBody != null) {
+            target.with("noteBody", noteBody);
+        }
+        return "redirect:" + target;
     }
 
     /**

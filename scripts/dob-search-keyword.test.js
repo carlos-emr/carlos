@@ -159,8 +159,10 @@ test('the DAO binds the parsed segments, not a raw split of the keyword', () => 
 // Execute the appointment form's real submit handler with a dropdown contract.
 // A legacy radio-button index check silently accepts malformed dates here.
 function appointmentSubmit(keyword, mode = 'search_dob', jsp = 'demographic/demographicsearch2apptresults.jsp') {
-  const source = fs.readFileSync(path.join(ROOT,
-    'src/main/webapp/WEB-INF/jsp', jsp), 'utf8');
+  const sourcePath = jsp.startsWith('admin/')
+    ? path.join(ROOT, 'src/main/webapp/js/admin/demographicmergerecord.js')
+    : path.join(ROOT, 'src/main/webapp/WEB-INF/jsp', jsp);
+  const source = fs.readFileSync(sourcePath, 'utf8');
   const start = source.indexOf('function checkTypeIn() {');
   const end = source.indexOf(jsp.startsWith('admin/') ? 'function confirmMerge()' : 'function searchInactive()', start);
   assert.ok(start >= 0 && end > start);
@@ -170,7 +172,8 @@ function appointmentSubmit(keyword, mode = 'search_dob', jsp = 'demographic/demo
   for (let i = 0; i < 7; i++) form.search_mode[i] = { selected: false, checked: jsp.startsWith('admin/') && i === 2 && mode === 'search_dob' };
   const context = {
     document: { titlesearch: form }, CarlosDobSearch: dob,
-    DOB_FORMAT_MESSAGE: 'localized DOB guidance', alert: message => alerts.push(message),
+    DOB_FORMAT_MESSAGE: 'localized DOB guidance', dobFormatMessage: 'localized DOB guidance',
+    alert: message => alerts.push(message),
   };
   require('node:vm').runInNewContext(source.slice(start, end).replace(/<fmt:message[^>]+\/>/g, 'localized DOB guidance'), context);
   return { accepted: context.checkTypeIn(), alerts, form };

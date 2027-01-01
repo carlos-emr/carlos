@@ -31,10 +31,11 @@
 
 <%-- Successful encounter-form Save and Exit: refresh only the owning patient's chart
      or Forms list, preserving an unsaved encounter draft, then close the popup. --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
 
 <html>
     <head>

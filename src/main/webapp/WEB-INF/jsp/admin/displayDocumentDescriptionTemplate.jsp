@@ -44,217 +44,35 @@
     @since 2012
 --%>
 
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <title><fmt:message key="provider.setDocumentDescriptionTemplate.title"/></title>
-    <script language="javascript" type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/Oscar.js"></script>
-
-    <script type="text/javascript">
-        var useDocumentDescriptionTemplateType;
-        // A reader of the clinic-wide list without write sees the list but no Add/Update/Delete.
-        var templatesEditable = ${mayChange};
-
-        function showEditControl(control, visible) {
-            control.style.visibility = visible && templatesEditable ? 'visible' : 'hidden';
-        }
-
-        function reportTemplateError() {
-            document.getElementById('templateStatus').textContent =
-                'The document description request failed. Your changes may not have been saved. Reload and try again.';
-        }
-
-        async function templateRequest(url, data) {
-            if (window.csrfTokenReady) await window.csrfTokenReady;
-            var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-            if (!csrfEl || !csrfEl.value) throw new Error('CSRF token is unavailable');
-            var response = await fetch(url, {
-                method: 'POST', credentials: 'same-origin',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': csrfEl.value},
-                body: data
-            });
-            if (!response.ok || response.redirected) throw new Error('Document description request failed');
-            // Keep errors visible until reload: a concurrent successful read must
-            // not hide an earlier failed write or uncertain save outcome.
-            return response.text();
-        }
-
-        function adddocDescription() {
-            if (document.docDescriptionForm.docDescription.value.length > 0 && document.docDescriptionForm.docDescriptionShortcut.value.length > 0) {
-                var docType = document.getElementById('docType').options[document.getElementById('docType').selectedIndex].value;
-                var docDescription = document.docDescriptionForm.docDescription.value;
-                var docShortcut = document.docDescriptionForm.docDescriptionShortcut.value;
-                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateAdd";
-                var providerNo = document.docDescriptionForm.providerNo.value;
-                // URLSearchParams encodes each value: the description is typed text, and
-                // concatenating it raw cut it off at the first "&" and read "+" as a space.
-                var data = new URLSearchParams({
-                    description: docDescription, shortcut: docShortcut,
-                    doctype: docType, providerNo: providerNo
-                }).toString();
-                templateRequest(url, data).then(function(responseText) {
-                    getDocumentDescriptionTemplateFromSelectedDocType();
-                }).catch(reportTemplateError);
-            } else {
-                alert("<fmt:message key="provider.setDocumentDescriptionTemplate.DescriptionCannotBeEmpty"/>");
-            }
-        }
-
-        function updatedocDescription() {
-            if (document.docDescriptionForm.docDescription.value.length > 0 && document.docDescriptionForm.docDescriptionShortcut.value.length > 0) {
-                var id = document.docDescriptionForm.descriptionId.value;
-                var docType = document.getElementById('docType').options[document.getElementById('docType').selectedIndex].value;
-                var docDescription = document.docDescriptionForm.docDescription.value;
-                var docShortcut = document.docDescriptionForm.docDescriptionShortcut.value;
-                var providerNo = document.docDescriptionForm.providerNo.value;
-                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateUpdate";
-                var data = new URLSearchParams({
-                    description: docDescription, shortcut: docShortcut,
-                    doctype: docType, id: id, providerNo: providerNo
-                }).toString();
-                templateRequest(url, data).then(function(responseText) {
-                    getDocumentDescriptionTemplateFromSelectedDocType();
-                }).catch(reportTemplateError);
-            } else {
-                alert("<fmt:message key="provider.setDocumentDescriptionTemplate.DescriptionCannotBeEmpty"/>");
-            }
-        }
-
-        function deletedocDescription() {
-            if (document.docDescriptionForm.docDescription.value.length > 0 && document.docDescriptionForm.docDescriptionShortcut.value.length > 0) {
-                var id = document.docDescriptionForm.descriptionId.value;
-                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateDelete";
-                var data = 'id=' + id;
-                templateRequest(url, data).then(function(responseText) {
-                    getDocumentDescriptionTemplateFromSelectedDocType();
-                }).catch(reportTemplateError);
-            } else {
-                alert("<fmt:message key="provider.setDocumentDescriptionTemplate.DescriptionCannotBeEmpty"/>");
-            }
-        }
-
-        function getDocumentDescriptionTemplateFromSelectedDocType() {
-
-            var docType = "";
-
-            var providerNo = document.docDescriptionForm.providerNo.value;
-            var docDescriptionList;
-            var adoc;
-            docDescriptionList = document.getElementById('docDescriptionList');
-
-            while (docDescriptionList.hasChildNodes()) {
-                docDescriptionList.removeChild(docDescriptionList.lastChild);
-            }
-            if (document.getElementById('docType').selectedIndex > 0) {
-                docType = document.getElementById('docType').options[document.getElementById('docType').selectedIndex].value;
-                document.getElementById('tblDesc').style.visibility = "visible";
-            } else {
-                document.getElementById('tblDesc').style.visibility = "hidden";
-                document.docDescriptionForm.addDescription.style.visibility = 'hidden';
-                document.docDescriptionForm.updateDescription.style.visibility = 'hidden';
-                document.docDescriptionForm.deleteDescription.style.visibility = 'hidden';
-                document.docDescriptionForm.descriptionId.value = "";
-                document.docDescriptionForm.docDescription.value = "";
-                document.docDescriptionForm.docDescriptionShortcut.value = "";
-                return;
-            }
-
-            adoc = document.createElement('div');
-            docDescriptionList.appendChild(adoc);
-            var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateByDocType";
-            var data = new URLSearchParams({
-                doctype: docType, providerNo: providerNo,
-                useDocumentDescriptionTemplateType: useDocumentDescriptionTemplateType
-            }).toString();
-            templateRequest(url, data).then(function(responseText) {
-                var json = JSON.parse(responseText);
-
-                if (json != null) {
-
-                    var mySelect = document.createElement("select");
-                    mySelect.setAttribute("id", "docDescList");
-                    mySelect.setAttribute("onchange", "getDescriptionAndShortcutFromSelectedList()");
-                    var myOption1 = document.createElement("option");
-                    myOption1.text = "";
-                    myOption1.value = "";
-                    mySelect.appendChild(myOption1);
-
-                    for (var i = 0; i < json.documentDescriptionTemplate.length; i++) {
-
-                        myOption1 = document.createElement("option");
-                        myOption1.text = "(" + json.documentDescriptionTemplate[i].descriptionShortcut + ")      " + json.documentDescriptionTemplate[i].description;
-                        myOption1.value = json.documentDescriptionTemplate[i].id;
-
-                        mySelect.appendChild(myOption1);
-                    }
-                    docDescriptionList = document.getElementById('docDescriptionList');
-                    docDescriptionList.appendChild(mySelect);
-                    getDescriptionAndShortcutFromSelectedList();
-                }
-            }).catch(reportTemplateError);
-
-        }
-
-        function getDescriptionAndShortcutFromSelectedList() {
-            if (document.getElementById('docDescList').selectedIndex <= 0) {
-                showEditControl(document.docDescriptionForm.addDescription, true);
-                document.docDescriptionForm.updateDescription.style.visibility = 'hidden';
-                document.docDescriptionForm.deleteDescription.style.visibility = 'hidden';
-                document.docDescriptionForm.descriptionId.value = "";
-                document.docDescriptionForm.docDescription.value = "";
-                document.docDescriptionForm.docDescriptionShortcut.value = "";
-            } else {
-                var id = document.getElementById('docDescList').options[document.getElementById('docDescList').selectedIndex].value;
-                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateById";
-                var data = 'id=' + id;
-                templateRequest(url, data).then(function(responseText) {
-                    var json = JSON.parse(responseText);
-                    if (json != null) {
-                        document.docDescriptionForm.addDescription.style.visibility = 'hidden';
-                        showEditControl(document.docDescriptionForm.updateDescription, true);
-                        showEditControl(document.docDescriptionForm.deleteDescription, true);
-                        document.docDescriptionForm.descriptionId.value = json.documentDescriptionTemplate.id;
-                        document.docDescriptionForm.docDescription.value = json.documentDescriptionTemplate.description;
-                        document.docDescriptionForm.docDescriptionShortcut.value = json.documentDescriptionTemplate.descriptionShortcut;
-                    }
-                }).catch(reportTemplateError);
-            }
-        }
-
-        function checkClinicDefault(savePreference) {
-
-            if (document.getElementById('useclinicdefault').checked && document.docDescriptionForm.providerNo.value != "null") {
-                document.getElementById('docTypeTable').style.visibility = 'hidden';
-                document.getElementById('tblDesc').style.visibility = 'hidden';
-                document.docDescriptionForm.updateDescription.style.visibility = 'hidden';
-                document.docDescriptionForm.deleteDescription.style.visibility = 'hidden';
-                document.docDescriptionForm.addDescription.style.visibility = 'hidden';
-                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateSavePreference";
-                var data = 'defaultShortcut=Clinic';
-                if (savePreference) templateRequest(url, data).catch(reportTemplateError);
-            } else {
-                useDocumentDescriptionTemplateType = document.docDescriptionForm.providerNo.value != "null" ? "User" : "Clinic";
-                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateSavePreference";
-                var data = 'defaultShortcut=' + useDocumentDescriptionTemplateType;
-                if (savePreference) templateRequest(url, data).catch(reportTemplateError);
-                document.getElementById('docTypeTable').style.visibility = 'visible';
-                document.getElementById('docType').selectedIndex = 0;
-                document.getElementById('tblDesc').style.visibility = 'hidden';
-                getDocumentDescriptionTemplateFromSelectedDocType();
-            }
-        }
-    </script>
+    <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/displayDocumentDescriptionTemplate.js" defer="defer"/>
 </head>
-<body onload="checkClinicDefault(false)">
+<body>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
+<fmt:message key="provider.setDocumentDescriptionTemplate.DescriptionCannotBeEmpty" var="emptyDescriptionMessage"/>
 <p id="templateStatus" role="alert"></p>
 <%-- Holds the fields for the script, which sends each change itself. The form is never submitted. --%>
-<form name="docDescriptionForm">
+<form name="docDescriptionForm"
+      data-start="admin.docDescriptionTemplate"
+      data-templates-editable="${carlos:forHtmlAttribute(mayChange)}"
+      data-empty-message="${carlos:forHtmlAttribute(emptyDescriptionMessage)}"
+      data-add-url="${pageContext.request.contextPath}/DocumentDescriptionTemplateAdd"
+      data-update-url="${pageContext.request.contextPath}/DocumentDescriptionTemplateUpdate"
+      data-delete-url="${pageContext.request.contextPath}/DocumentDescriptionTemplateDelete"
+      data-by-doc-type-url="${pageContext.request.contextPath}/DocumentDescriptionTemplateByDocType"
+      data-by-id-url="${pageContext.request.contextPath}/DocumentDescriptionTemplateById"
+      data-save-preference-url="${pageContext.request.contextPath}/DocumentDescriptionTemplateSavePreference">
     <div id="usefault" style="${ofClinic ? 'visibility:hidden' : ''}">
         <input type="checkbox" name="useclinicdefault" ${usesClinicList ? 'checked' : ''}
-               id="useclinicdefault" onclick="checkClinicDefault(true)"><fmt:message key="provider.setDocumentDescriptionTemplate.useClinicDefault"/>
+               id="useclinicdefault" data-on-click="admin.docDescriptionTemplate.toggleDefault"><fmt:message key="provider.setDocumentDescriptionTemplate.useClinicDefault"/>
     </div>
     <c:if test="${ofClinic}">
         <fmt:message key="provider.setDocumentDescriptionTemplate.setClinicDefault"/>
@@ -265,7 +83,7 @@
         <tr>
             <td><fmt:message key="provider.setDocumentDescriptionTemplate.Type"/>:</td>
             <td>
-                <select name="docType" id="docType" onchange="getDocumentDescriptionTemplateFromSelectedDocType()">
+                <select name="docType" id="docType" data-on-change="admin.docDescriptionTemplate.docType">
                     <option value=""><fmt:message key="dms.incomingDocs.selectType"/></option>
                     <c:forEach var="type" items="${documentTypes}">
                         <option value="<carlos:encode value="${type}" context="htmlAttribute"/>"><carlos:encode value="${type}"/></option>
@@ -299,11 +117,11 @@
         <tr>
             <td colspan="2"><input type="button"
                                    value="<fmt:message key="provider.setDocumentDescriptionTemplate.Add"/>"
-                                   id="addDescription" onclick="adddocDescription()">
+                                   id="addDescription" data-on-click="admin.docDescriptionTemplate.add">
                 <input type="button" value="<fmt:message key="provider.setDocumentDescriptionTemplate.Update"/>"
-                       id="updateDescription" onclick="updatedocDescription()">
+                       id="updateDescription" data-on-click="admin.docDescriptionTemplate.update">
                 <input type="button" value="<fmt:message key="provider.setDocumentDescriptionTemplate.Delete"/>"
-                       id="deleteDescription" onclick="deletedocDescription()">
+                       id="deleteDescription" data-on-click="admin.docDescriptionTemplate.delete">
             </td>
         </tr>
     </table>

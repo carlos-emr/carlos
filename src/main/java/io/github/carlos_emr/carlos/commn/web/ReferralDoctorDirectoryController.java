@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.web.ReferralLabelChecklist.Result;
 import io.github.carlos_emr.carlos.commn.web.ReferralLabelChecklist.Selection;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ServerTablePage;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -59,14 +60,18 @@ public class ReferralDoctorDirectoryController {
     private static final String SEARCH = "/admin/ManageBillingReferralSearch";
 
     private final ProfessionalSpecialistDao doctors;
+    private final SecurityInfoManager securityInfoManager;
 
-    public ReferralDoctorDirectoryController(ProfessionalSpecialistDao doctors) {
+    public ReferralDoctorDirectoryController(ProfessionalSpecialistDao doctors, SecurityInfoManager securityInfoManager) {
         this.doctors = doctors;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @GetMapping(value = LIST, params = "!method")
     @RequiresPrivilege("_billing")
-    public String list(@RequestParam(defaultValue = "0") int tablePage, HttpServletRequest request, Model model) {
+    public String list(@RequestParam(defaultValue = "0") int tablePage, HttpServletRequest request,
+                       LoggedInInfo user, Model model) {
+        requireDirectoryAccess(user);
         return page(doctors.findDirectoryPage(null, null, null, null, null, true, checked(tablePage)), LIST, Map.of(), request, model);
     }
 
@@ -77,7 +82,9 @@ public class ReferralDoctorDirectoryController {
                          @RequestParam(defaultValue = "") String specialtyQuery,
                          @RequestParam(defaultValue = "") String addressQuery,
                          @RequestParam(required = false) String showHidden,
-                         @RequestParam(defaultValue = "0") int tablePage, HttpServletRequest request, Model model) {
+                         @RequestParam(defaultValue = "0") int tablePage, HttpServletRequest request,
+                         LoggedInInfo user, Model model) {
+        requireDirectoryAccess(user);
         boolean hiddenToo = "on".equals(showHidden);
         model.addAttribute("name", nameQuery);
         model.addAttribute("specialty", specialtyQuery);
@@ -116,7 +123,8 @@ public class ReferralDoctorDirectoryController {
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public void updateLabelList(@RequestParam long revision, @RequestParam(defaultValue = "false") boolean clear,
                                 @RequestParam(required = false) Integer id, @RequestParam(defaultValue = "false") boolean checked,
-                                HttpServletRequest request, HttpServletResponse response) throws IOException {
+                                LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        requireDirectoryAccess(user);
         ReferralLabelChecklist checklist = ReferralLabelChecklist.of(request.getSession());
         Result result;
         if (clear) {
@@ -159,5 +167,12 @@ public class ReferralDoctorDirectoryController {
         model.addAttribute("labelsPerBatch", ReferralLabelChecklist.MAX_LABELS_PER_BATCH);
         ServerTablePage.publish(request, found, address, "get", searched);
         return "admin/billingreferralAdmin";
+    }
+
+    private void requireDirectoryAccess(LoggedInInfo user) {
+        if (!securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.READ, null)
+                && !securityInfoManager.hasPrivilege(user, "_admin.misc", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_admin,_admin.misc)");
+        }
     }
 }

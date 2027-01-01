@@ -28,144 +28,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
-
-<%
-    String providername = request.getParameter("providername") != null ? request.getParameter("providername") : "";
-    String year = request.getParameter("pyear") != null ? request.getParameter("pyear") : "2002";
-    String month = request.getParameter("pmonth") != null ? request.getParameter("pmonth") : "5";
-    String day = request.getParameter("pday") != null ? request.getParameter("pday") : "8";
-%>
-<%@ page import="java.util.*, java.lang.*"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.MyGroup" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.MyGroupAccessRestriction" %>
-<%
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    MyGroupAccessRestrictionDao myGroupAccessRestrictionDao = SpringUtils.getBean(MyGroupAccessRestrictionDao.class);
-%>
-
-<%
-    String curUser_no = (String) session.getAttribute("user");
-
-    ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-    int startHour = providerPreference.getStartHour();
-    int endHour = providerPreference.getEndHour();
-    int everyMin = providerPreference.getEveryMin();
-
-    String defaultServiceType = (String) session.getAttribute("default_servicetype");
-    if (defaultServiceType == null) {
-        defaultServiceType = providerPreference.getDefaultServiceType();
-    }
-
-    if (defaultServiceType == null) {
-        defaultServiceType = "";
-    }
-
-    String n_t_w_w = null;
-    boolean caisi = Boolean.valueOf(request.getParameter("caisi")).booleanValue();
-
-    String form = null;
-    String elementName = null;
-    String elementId = null;
-
-    // Manage Contacts picks one provider here. A group is not a contact, and choosing one would change the
-    // user's own schedule, so this mode neither searches nor lists groups.
-    boolean custom = "true".equals(request.getParameter("custom"));
-    if (custom) {
-        form = request.getParameter("form");
-        elementName = request.getParameter("elementName");
-        elementId = request.getParameter("elementId");
-    }
-
-    List<MyGroupAccessRestriction> restrictions = myGroupAccessRestrictionDao.findByProviderNo(curUser_no);
-
-%>
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="receptionist.receptionistfindprovider.btnExit" var="btnExitLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title><fmt:message key="receptionist.receptionistfindprovider.title"/></title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css">
-    <script language="JavaScript">
-
-
-        <fmt:message key="receptionist.receptionistfindprovider.msgMissingSecurityToken" var="missingSecurityTokenMessage"/>
-
-        function selectProvider(p) {
-            var csrfToken = document.getElementById('providerSelectionCsrfToken');
-            if (!csrfToken || !csrfToken.value) {
-                // Fail closed and tell the user: a silent no-op here looks like a dead link.
-                console.error('Provider selection stopped because the CSRF token is unavailable.');
-                alert("${carlos:forJavaScriptBlock(missingSecurityTokenMessage)}");
-                return false;
-            }
-
-            var newGroupNo = p;
-            var form = document.createElement('form');
-            form.method = 'post';
-            form.action = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>/provider/ViewProviderUpdatePreference';
-            var fields = {
-                provider_no: '<carlos:encode value='<%= curUser_no %>' context="javaScriptBlock"/>',
-                start_hour: '<%=startHour%>',
-                end_hour: '<%=endHour%>',
-                every_min: '<%=everyMin%>',
-                color_template: 'deepblue',
-                default_servicetype: '<carlos:encode value='<%= defaultServiceType %>' context="javaScriptBlock"/>',
-                mygroup_no: newGroupNo
-            };
-            fields[csrfToken.name] = csrfToken.value;
-            for (var key in fields) {
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = key;
-                input.value = fields[key];
-                form.appendChild(input);
-            }
-            document.body.appendChild(form);
-            form.submit();
-            return false;
-        }
-
-        function selectProviderCaisi(p, pn) {
-            opener.document.ticklerForm.elements['tickler.taskAssignedToName'].value = pn;
-            opener.document.ticklerForm.elements['tickler.taskAssignedTo'].value = p;
-            self.close();
-        }
-
-        function selectProviderCustom(p, pn) {
-            <%if (form == null || form.isEmpty() || elementName == null || elementName.isEmpty() || elementId == null || elementId.isEmpty()) {%>
-            alert("<fmt:message key='receptionist.receptionistfindprovider.msgMissingFormConfig'/>");
-            return;
-            <%} else {%>
-            opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"].elements["<carlos:encode value='<%= elementName %>' context="javaScriptBlock"/>"].value = pn;
-            opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"].elements["<carlos:encode value='<%= elementId %>' context="javaScriptBlock"/>"].value = p;
-            self.close();
-            <%}%>
-        }
-    </SCRIPT>
+    <carlos:stylesheet href="/web.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/receptionistFindProvider.js" defer="defer"/>
 </head>
-<body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
-      topmargin="0" leftmargin="0" rightmargin="0">
+<body bgcolor="ivory" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 
+<div data-start="provider.findProvider" data-config="${carlos:forJsonAttribute(page.config)}">
 <input type="hidden" id="providerSelectionCsrfToken"
        name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
 
@@ -177,162 +59,50 @@
 
 <table width="100%" border="0">
     <tr>
-        <td align="left"><i><fmt:message key="receptionist.receptionistfindprovider.keywords"/></i> <carlos:encode value='<%= StringUtils.noNull(providername) %>' context="html"/>
+        <td align="left"><i><fmt:message key="receptionist.receptionistfindprovider.keywords"/></i> <carlos:encode value="${page.keywords}"/>
         </td>
-        <td align="right"><INPUT TYPE="SUBMIT" NAME="displaymode"
-                                 VALUE="<fmt:message key="receptionist.receptionistfindprovider.btnExit"/>"
-                                 SIZE="17" onClick="window.close();"></td>
+        <td align="right"><input type="button" name="displaymode"
+                                 value="${carlos:forHtmlAttribute(btnExitLabel)}"
+                                 size="17" data-on-click="close-window"></td>
     </tr>
 </table>
 
-<CENTER>
-    <table width="100%" border="1" bgcolor="#ffffff" cellspacing="1"
-           cellpadding="0">
+<center>
+    <table width="100%" border="1" bgcolor="#ffffff" cellspacing="1" cellpadding="0">
         <tr bgcolor="#CCCCFF">
-            <TH width="20%"><fmt:message key="receptionist.receptionistfindprovider.no"/></TH>
-            <TH width="40%"><fmt:message key="receptionist.receptionistfindprovider.lastname"/></TH>
-            <TH width="40%"><fmt:message key="receptionist.receptionistfindprovider.firstname"/></TH>
+            <th width="20%"><fmt:message key="receptionist.receptionistfindprovider.no"/></th>
+            <th width="40%"><fmt:message key="receptionist.receptionistfindprovider.lastname"/></th>
+            <th width="40%"><fmt:message key="receptionist.receptionistfindprovider.firstname"/></th>
         </tr>
-        <%
-            boolean bGrpSearch = !custom && providername.startsWith(".");
-            String dboperation = bGrpSearch ? "search_providersgroup" : "search_provider";
-            String field1 = bGrpSearch ? "mygroup_no" : "provider_no";
-            providername = bGrpSearch ? providername.substring(1) : providername;
-
-            String bgcolordef = "#EEEEFF";
-            boolean bColor = true;
-            String[] param = new String[2];
-            if (providername.indexOf(",") > 0) {
-                param[0] = providername.substring(0, providername.indexOf(",")).trim() + "%";
-                param[1] = providername.substring(providername.indexOf(",") + 1).trim() + "%";
-            } else {
-                param[0] = providername.trim() + "%";
-                param[1] = "%";
-            }
-
-            int nItems = 0;
-            String sp = null, spnl = null, spnf = null;
-
-            Collection results = null;
-            if (bGrpSearch) {
-                results = myGroupDao.search_providersgroup(param[0], param[1]);
-            } else {
-                results = providerDao.getActiveProviderLikeFirstLastName(param[1], param[0]);
-            }
-
-            Iterator iter = results.iterator();
-
-            while (iter.hasNext()) {
-                Object o = iter.next();
-                Provider p = null;
-                MyGroup g = null;
-                if (bGrpSearch) {
-                    g = (MyGroup) o;
-                    // Before sp: the only row shown is chosen on load, so sp must not be that of a hidden one.
-                    if (checkRestriction(restrictions, g.getId().getMyGroupNo())) {
-                        continue;
-                    }
-                    sp = String.valueOf(g.getId().getMyGroupNo());
-                    // Group rows carry no provider name; the legacy code dereferenced the
-                    // still-null Provider here and made every "." group search throw.
-                    spnl = "";
-                    spnf = "";
-                } else {
-                    p = (Provider) o;
-                    if (checkRestriction(restrictions, p.getProviderNo())) {
-                        continue;
-                    }
-                    sp = String.valueOf(p.getProviderNo());
-                    spnl = String.valueOf(p.getLastName());
-                    spnf = String.valueOf(p.getFirstName());
-                }
-                bColor = bColor ? false : true;
-
-        %>
-        <tr bgcolor="<%=bColor?bgcolordef:"white"%>">
-            <td>
-                <%if (caisi) { %> <a href=#
-                                     onClick="selectProviderCaisi('<carlos:encode value='<%= sp %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= spnl + ", " + spnf %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= sp %>' context="html"/>
-            </a></td>
-            <% } else if (custom) { %>
-            <a href="#" onClick="selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= spnl + ", " + spnf %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= sp %>' context="html"/>
-            </a></td>
-            <%} else { %>
-            <a href=#
-               onClick="return selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= sp %>' context="html"/>
-            </a>
-            </td>
-            <%} %>
-            <td><carlos:encode value='<%= spnl %>' context="html"/>
-            </td>
-            <td><carlos:encode value='<%= spnf %>' context="html"/>
-            </td>
-        </tr>
-        <%
-                nItems++;
-            }
-
-            //find a group name only if there is no ',' in the search word
-            if (!custom && providername.indexOf(',') == -1) {
-                for (MyGroup mg : myGroupDao.search_mygroup(providername + "%")) {
-
-                    if (checkRestriction(restrictions, mg.getId().getMyGroupNo())) {
-                        continue;
-                    }
-
-                    sp = String.valueOf(mg.getId().getMyGroupNo());
-        %>
-        <tr bgcolor="#CCCCFF">
-            <td colspan='3'>
-                <%if (caisi) { %> <a href=# onClick="selectProviderCaisi('<carlos:encode value='<%= sp %>' context="javaScriptAttribute"/>','')"><carlos:encode value='<%= sp %>' context="html"/>
-            </a></td>
-            <%} else { %>
-            <a href=# onClick="return selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= sp %>' context="html"/>
-            </a>
-            </td>
-            <%} %>
-        </tr>
-        <%
-                    nItems++;
-                }
-            }
-
-            if (nItems == 1) { //if there is only one search result, it should go to the appoint page directly.
-        %>
-        <script language="JavaScript">
-            // Let the appended logout listener load before submission or closing the popup.
-            document.addEventListener('DOMContentLoaded', function () {
-                <%if(caisi) {%>
-                var nodes = document.getElementsByName("<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>_name");
-                var name = '';
-                if (nodes.length == 1) {
-                    name = nodes[0].value;
-                }
-                selectProviderCaisi('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
-                <%} else if (custom) {%>
-                selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= spnl + ", " + spnf %>' context="javaScriptBlock"/>');
-                <%} else {%>
-                selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>');
-                <%}%>
-            }, { once: true });
-        </SCRIPT>
-        <%
-            }
-        %>
+        <c:forEach var="row" items="${page.rows}">
+            <c:choose>
+                <c:when test="${row.groupRow}">
+                    <tr bgcolor="#CCCCFF">
+                        <td colspan="3">
+                            <a href="#" data-on-click="provider.selectFound"
+                               data-provider-id="${carlos:forHtmlAttribute(row.id)}"
+                               data-provider-name=""><carlos:encode value="${row.id}"/></a>
+                        </td>
+                    </tr>
+                </c:when>
+                <c:otherwise>
+                    <tr bgcolor="${row.shaded ? '#EEEEFF' : 'white'}">
+                        <td>
+                            <a href="#" data-on-click="provider.selectFound"
+                               data-provider-id="${carlos:forHtmlAttribute(row.id)}"
+                               data-provider-name="${carlos:forHtmlAttribute(row.displayName)}"><carlos:encode value="${row.id}"/></a>
+                        </td>
+                        <td><carlos:encode value="${row.lastName}"/></td>
+                        <td><carlos:encode value="${row.firstName}"/></td>
+                    </tr>
+                </c:otherwise>
+            </c:choose>
+        </c:forEach>
     </table>
     <br>
 
     <p><fmt:message key="receptionist.receptionistfindprovider.msgSelect"/></p>
 </center>
+</div>
 </body>
 </html>
-
-<%!
-    public boolean checkRestriction(List<MyGroupAccessRestriction> restrictions, String name) {
-        for (MyGroupAccessRestriction restriction : restrictions) {
-            if (restriction.getMyGroupNo().equals(name))
-                return true;
-        }
-        return false;
-    }
-%>

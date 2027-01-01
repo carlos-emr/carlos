@@ -74,7 +74,7 @@ class IssueAdminControllerUnitTest extends CarlosUnitTestBase {
     void startServlet() {
         when(roles.findAllNames()).thenReturn(List.of("doctor", "nurse"));
         servlet = PageServletFixture.with(rights, IssueAdminController.class,
-                () -> new IssueAdminController(new IssueEditorService(issues, roles)));
+                () -> new IssueAdminController(new IssueEditorService(issues, roles), rights));
     }
 
     @AfterEach

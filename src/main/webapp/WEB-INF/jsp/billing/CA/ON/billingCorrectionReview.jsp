@@ -33,10 +33,13 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title><fmt:message key="billing.billingCorrection.title"/></title>
     </head>
     <body bgcolor="#FFFFFF" text="#000000" topmargin="5" leftmargin="0"
@@ -261,7 +264,7 @@
                value="<fmt:message key="billing.billingCorrection.btnSubmit"/>"/>
         <input type="button" name="cancel"
                value="<fmt:message key="billing.billingCorrection.btnCancel"/>"
-               onclick="history.go(-1);return false;"/>
+               data-on-click="go-back"/>
     </form>
     </body>
 </html>

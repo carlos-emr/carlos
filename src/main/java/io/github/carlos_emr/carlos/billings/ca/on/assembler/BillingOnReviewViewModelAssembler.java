@@ -362,6 +362,8 @@ public class BillingOnReviewViewModelAssembler {
                                                 BillingOnReviewViewModel.Builder b,
                                                 boolean codeValid) {
         Properties oscarVariables = CarlosProperties.getInstance();
+        b.autoPayment("yes".equals(oscarVariables.getProperty("BILLING_REVIEW_AUTO_PAYMENT")));
+        b.dxQuickListEnabled("yes".equals(oscarVariables.getProperty("DX_QUICK_LIST_BILLING_REVIEW")));
         // Sentinel for parseReviewMoney — flipped to true if any code total
         // or GST percent fails strict parsing, so the JSP can banner-warn
         // and gate Submit.

@@ -32,13 +32,14 @@
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body>
 <center>
@@ -53,7 +54,7 @@
         <c:otherwise>Unable to delete billing record.</c:otherwise>
     </c:choose></h1>
 
-    <form><input type="button" value="Back to previous page" onClick="window.close()"></form>
+    <form><input type="button" value="Back to previous page" data-on-click="close-window"></form>
 </center>
 </body>
 </html>

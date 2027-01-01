@@ -49,7 +49,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ScheduleNavigationAssetRegressionTest {
 
     private static final Path SCHEDULE_PAGE_SCRIPT =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "schedulePage.js.jsp");
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "service",
+                    "SchedulePageScriptService.java");
+    private static final Path SCHEDULE_PAGE_JS =
+            Path.of("src", "main", "webapp", "js", "provider", "schedulePage.js");
+    private static final Path PROVIDER_PREFERENCE_ASSEMBLER =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                    "ProviderPreferenceViewModelAssembler.java");
     private static final Path PROVIDER_PREFERENCE_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providerpreference.jsp");
     private static final Path PREFERENCES_SAVED_SCRIPT =
@@ -76,6 +82,13 @@ class ScheduleNavigationAssetRegressionTest {
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "tickler", "ticklerMain.jsp");
     private static final Path MAIN_MENU_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "mainMenu.jsp");
+    private static final Path MAIN_MENU_BODY_JSP =
+            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "mainMenuBody.jsp");
+    private static final Path MAIN_MENU_ITEMS_TAG =
+            Path.of("src", "main", "webapp", "WEB-INF", "tags", "provider", "mainMenuItems.tag");
+    private static final Path MAIN_MENU_ASSEMBLER =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+                    "MainMenuViewModelAssembler.java");
     /** The menu's behaviour, linked from mainMenu.jsp so the menu runs under script-src 'self' (#7452). */
     private static final Path MAIN_MENU_SCRIPT =
             Path.of("src", "main", "webapp", "share", "javascript", "mainMenu.js");
@@ -107,18 +120,16 @@ class ScheduleNavigationAssetRegressionTest {
     @DisplayName("should resolve schedule navigation without Carlosdoc provider special case")
     void shouldResolveScheduleNavigation_withoutCarlosdocProviderSpecialCase() throws IOException {
         String scheduleScript = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
-        String providerPreference = Files.readString(PROVIDER_PREFERENCE_JSP, StandardCharsets.UTF_8);
+        String providerPreference = Files.readString(PROVIDER_PREFERENCE_ASSEMBLER, StandardCharsets.UTF_8);
         String normalizedScheduleScript = normalizeWhitespace(scheduleScript);
         String normalizedProviderPreference = normalizeWhitespace(providerPreference);
 
         assertThat(normalizedScheduleScript)
                 .contains("String scheduleNavigationMode = UserProperty.SCHEDULE_NAVIGATION_MODE_POPUP;")
-                .contains("scheduleNavigationMode = UserProperty.resolveScheduleNavigationMode( savedMode,"
-                        + " tabProp != null && \"yes\".equalsIgnoreCase(tabProp.getValue()));")
+                .contains("UserProperty.SCHEDULE_NAVIGATION_MODE")
                 .doesNotContain("CARLOSDOC_PROVIDER_NO");
         assertThat(normalizedProviderPreference)
-                .contains("String scheduleNavigationMode = UserProperty.resolveScheduleNavigationMode("
-                        + " props.get(UserProperty.SCHEDULE_NAVIGATION_MODE), encOpenInTab);")
+                .contains("props.get(UserProperty.SCHEDULE_NAVIGATION_MODE), encOpenInTab);")
                 .doesNotContain("CARLOSDOC_PROVIDER_NO");
     }
 
@@ -129,7 +140,7 @@ class ScheduleNavigationAssetRegressionTest {
         String name = "'carlos_schedule_navigation_mode'";
 
         assertThat(Files.readString(PREFERENCES_SAVED_SCRIPT, StandardCharsets.UTF_8)).contains(name);
-        assertThat(Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8)).contains(name);
+        assertThat(Files.readString(SCHEDULE_PAGE_JS, StandardCharsets.UTF_8)).contains(name);
         assertThat(Files.readString(MAIN_MENU_SCRIPT, StandardCharsets.UTF_8)).contains(name);
     }
 
@@ -171,7 +182,7 @@ class ScheduleNavigationAssetRegressionTest {
         String mainMenuScript = Files.readString(MAIN_MENU_SCRIPT, StandardCharsets.UTF_8);
         String reportIndex = Files.readString(REPORT_INDEX_JSP, StandardCharsets.UTF_8);
         String appointmentProviderDay = Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8);
-        String scheduleScript = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
+        String scheduleScript = Files.readString(SCHEDULE_PAGE_JS, StandardCharsets.UTF_8);
         String topnavCss = Files.readString(TOPNAV_CSS, StandardCharsets.UTF_8);
         String receptionistApptCss = Files.readString(RECEPTIONIST_APPT_CSS, StandardCharsets.UTF_8);
 
@@ -253,38 +264,46 @@ class ScheduleNavigationAssetRegressionTest {
         assertThat(normalizedTicklerMain)
                 .contains("<% if (showScheduleNav) { %> <link rel=\"stylesheet\" href=\"<%=request.getContextPath()%>/css/topnav.css\"> <% } %>")
                 .contains("<% if (showScheduleNav) { %> <jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/> <% } %>");
+        String mainMenuBody = Files.readString(MAIN_MENU_BODY_JSP, StandardCharsets.UTF_8);
+        String mainMenuItems = Files.readString(MAIN_MENU_ITEMS_TAG, StandardCharsets.UTF_8);
+        String mainMenuAssembler = Files.readString(MAIN_MENU_ASSEMBLER, StandardCharsets.UTF_8);
         assertThat(mainMenu)
-                .contains("<oscar:newLab providerNo=\"<%=curUser_no%>\">")
-                .contains("</oscar:newLab>")
-                .contains("<oscar:newTickler providerNo=\"<%=curUser_no%>\">")
-                .contains("</oscar:newTickler>")
-                .contains("<oscar:newMessage providerNo=\"<%=curUser_no%>\">")
-                .contains("</oscar:newMessage>")
-                .contains("NavPath.requestPathMatches")
-                .doesNotContain("private boolean requestPathMatches")
-                .doesNotContain("private boolean pathMatches")
+                .contains("<jsp:include page=\"/provider/MainMenuFragment\"/>")
+                .contains("/share/javascript/mainMenu.js?v=${carlos:forUriComponent(carlos:assetVersion())}\" integrity=\"sha384-")
+                .doesNotContainPattern("(?i)\\son[a-z]+\\s*=")
+                .doesNotContain("<script>");
+        assertThat(mainMenuBody)
                 .contains("<td id=\"firstMenu\">")
                 .contains("<div class=\"icon-container\">")
                 .contains("<td id=\"userSettings\">")
                 .contains("<a id=\"logoutButton\"")
-                .contains("scheduleTabActive")
-                .contains("messengerTabActive")
-                .contains("requestPathMatches(request, \"/provider/providercontrol\",")
-                .contains("\"/provider/appointmentprovideradmin\", \"/provider/appointmentprovideradminday\",")
-                .contains("\"/schedule/workspace\");")
-                .contains("class=\"<%= scheduleTabActive ? \"nav-active\" : \"\" %>\"")
-                .contains("class=\"<%= inboxTabActive ? \"nav-active\" : \"\" %>\"")
-                .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&scheduleNav=1\" : \"#\" %>\" id=\"inboxLink\"")
-                .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1\" : \"#\" %>\"")
-                .contains("class=\"<%= messengerTabActive ? \"nav-active\" : \"\" %>\"")
-                .contains("String inboxUrl = request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
-                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(inboxUrl)%>\" data-menu-section")
-                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(unclaimedLabUrl)%>\" data-menu-section")
-                .contains("/share/javascript/mainMenu.js?v=${carlos:forUriComponent(carlos:assetVersion())}\" integrity=\"sha384-")
+                .contains("mainMenu.scheduleTabActive")
+                .doesNotContainPattern("(?i)\\son[a-z]+\\s*=")
+                .doesNotContain("<script>");
+        assertThat(mainMenuItems)
+                .contains("menu.newLabCount > 0")
+                .contains("menu.newTicklerCount > 0")
+                .contains("menu.newMessageCount > 0")
+                .contains("menu.inboxTabActive")
+                .contains("menu.messengerTabActive")
+                .contains("data-menu-url=\"${carlos:forHtmlAttribute(menu.inboxUrl)}\" data-menu-section")
+                .contains("data-menu-url=\"${carlos:forHtmlAttribute(menu.unclaimedLabUrl)}\" data-menu-section")
                 .doesNotContainPattern("(?i)\\son[a-z]+\\s*=")
                 .doesNotContain("<script>")
+                .doesNotContain("encounter.Index.clinicalResources");
+        assertThat(mainMenuAssembler)
+                .contains("NavPath.requestPathMatches")
+                .doesNotContain("private boolean requestPathMatches")
+                .doesNotContain("private boolean pathMatches")
+                .contains("scheduleTabActive")
+                .contains("messengerTabActive")
+                .contains("NavPath.requestPathMatches(request, \"/provider/providercontrol\",")
+                .contains("\"/provider/appointmentprovideradmin\", \"/provider/appointmentprovideradminday\",")
+                .contains("\"/schedule/workspace\");")
+                .contains("String inboxUrl = ctx + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
+                .contains("String inboxHref = scheduleNavActive ? inboxUrl + \"&scheduleNav=1\" : \"#\";")
+                .contains("String unclaimedLabHref = scheduleNavActive ? unclaimedLabUrl + \"&scheduleNav=1\" : \"#\";")
                 .doesNotContain("navRequestPath")
-                .doesNotContain("(String) request.getAttribute")
                 .doesNotContain("resourceTabActive")
                 .doesNotContain("encounter.Index.clinicalResources");
         assertThat(mainMenuScript)
@@ -340,7 +359,7 @@ class ScheduleNavigationAssetRegressionTest {
     @DisplayName("should expose appointment hover details on schedule entries")
     void shouldExposeAppointmentHoverDetails_onScheduleEntries() throws IOException {
         String appointmentProviderDay = Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8);
-        String scheduleScript = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
+        String scheduleScript = Files.readString(SCHEDULE_PAGE_JS, StandardCharsets.UTF_8);
 
         assertThat(appointmentProviderDay)
                 .contains("appointmentTooltipSummaryBuilder.append(SafeEncode.forHtmlAttribute(timeRange))")
@@ -405,13 +424,13 @@ class ScheduleNavigationAssetRegressionTest {
         String providerPreference = Files.readString(PROVIDER_PREFERENCE_JSP, StandardCharsets.UTF_8);
         String normalized = normalizeWhitespace(providerPreference);
 
-        assertThat(normalized)
-                .contains("pageContext.setAttribute(\"canEditProviderColour\", "
-                        + "scheduleRights.hasPrivilege(loggedInInfo, \"_pref\", \"w\", null));");
+        String assembler = normalizeWhitespace(Files.readString(PROVIDER_PREFERENCE_ASSEMBLER, StandardCharsets.UTF_8));
+        assertThat(assembler)
+                .contains("boolean canEditProviderColour = rights.hasPrivilege(user, \"_pref\", \"w\", null);");
 
         int displayIdx = providerPreference.indexOf("id=\"secDisplay\"");
         int nextSectionIdx = providerPreference.indexOf("id=\"secEchart\"", displayIdx);
-        int colourGateIdx = providerPreference.indexOf("<c:if test=\"${canEditProviderColour}\">");
+        int colourGateIdx = providerPreference.indexOf("<c:if test=\"${page.access.canEditProviderColour}\">");
         int colourGateCloseIdx = providerPreference.indexOf("</c:if>", colourGateIdx);
         int colourLinkIdx = providerPreference.indexOf("href=\"${pageContext.request.contextPath}/setProviderColour\"");
         assertThat(displayIdx).isGreaterThan(0);
@@ -517,7 +536,7 @@ class ScheduleNavigationAssetRegressionTest {
                 "<%=viewString.substring(1)%>",
                 "case <fmt:message key=\"global.calendarShortcut\"/> : popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context=\"javaScript\"/>');");
 
-        String script = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
+        String script = Files.readString(SCHEDULE_PAGE_JS, StandardCharsets.UTF_8);
         assertThat(script).containsSubsequence(
                 "decodeURIComponent(val.replace(/\\+/g, ' '))",
                 "qsParm['scheduleView'] === 'legacy' && (qsParm['view'] === '1' || qsParm['weekView'] === 'true')",

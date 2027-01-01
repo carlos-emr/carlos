@@ -13,9 +13,11 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Administration &gt; System Management: the jobs that CARLOS runs at set times, and their types. The scripts of both pages
@@ -27,8 +29,16 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 @RequiresPrivilege("_admin")
 public class JobController {
 
+    /**
+     * Renders the Jobs Management administration page.
+     *
+     * @param user LoggedInInfo the signed-in provider
+     * @param model Model the page model
+     * @return String the view name {@code admin/jobs}
+     */
     @GetMapping("/admin/ViewJobs")
-    public String showJobs() {
+    public String showJobs(LoggedInInfo user, Model model) {
+        model.addAttribute("currentProviderNo", user == null ? "" : user.getLoggedInProviderNo());
         return "admin/jobs";
     }
 

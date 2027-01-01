@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingDomIdTokens;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -231,6 +232,8 @@ public class OhipClaimFileService {
     private final Set<Integer> groupClaimsOmittedByValidation = new HashSet<>();
     private String contextPath = "";
     private final List<String> pendingBilledClaimHeaderIds = new ArrayList<>();
+    private final List<BillingOhipSimulationViewModel.SimulationRow> simulationRows = new ArrayList<>();
+    private BillingOhipSimulationViewModel.SimulationSection simulationSection;
     private String pendingBatchHeaderId;
     private int pendingHealthcardCount;
     private int pendingPatientCount;
@@ -577,9 +580,34 @@ public class OhipClaimFileService {
                     + "<td align='right' class='" + styleClass + "'>" + html(currentItem.getFee()) + "</td>"
                     + "<td align='right' class='" + styleClass + "'>" + html(currentItem.getDx()) + "</td>"
                     + "<td class='" + styleClass + "'> &nbsp; &nbsp;" + referral + hcFlag + m_Flag + " </td></tr>";
+            if (simulation) {
+                simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                        true,
+                        styleClass,
+                        currentClaimHeader.providerOhipNo(),
+                        String.valueOf(currentClaimHeader.getId()),
+                        String.valueOf(currentClaimHeader.demographicNo()),
+                        currentClaimHeader.demographicName(),
+                        demo == null ? "" : demo.getRosterStatus(),
+                        demo == null ? "" : demo.getBirthDayAsString(),
+                        demo == null ? "" : demo.getSex(),
+                        concatValues(currentClaimHeader.getHin(), currentClaimHeader.getVer()),
+                        currentClaimHeader.billingDate(),
+                        currentItem.serviceCode(),
+                        currentItem.getFee(),
+                        currentItem.getDx(),
+                        referral + hcFlag + m_Flag,
+                        "",
+                        ""));
+            }
         } else {
             ret = "\n<tr " + summaryRecordAttribute + ">" + "<td class='" + styleClass + "'>&nbsp;</td>" + "<td class='" + styleClass + "'>&nbsp;</td> <td class='" + styleClass + "'>&nbsp;</td><td class='" + styleClass + "'>&nbsp;</td><td class='" + styleClass + "'>&nbsp;</td><td class='" + styleClass + "'>&nbsp;</td>" + "<td class='" + styleClass + "'>&nbsp;</td> <td class='" + styleClass + "'>&nbsp;</td>" + "<td class='" + styleClass + "'>"
                     + html(currentItem.serviceCode()) + "</td><td align='right' class='" + styleClass + "'>" + html(currentItem.getFee()) + "</td><td align='right' class='" + styleClass + "'>" + html(currentItem.getDx()) + "</td><td class='" + styleClass + "'>&nbsp;</td></tr>";
+            if (simulation) {
+                simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                        false, styleClass, "", "", "", "", "", "", "", "", "",
+                        currentItem.serviceCode(), currentItem.getFee(), currentItem.getDx(), "", "", ""));
+            }
         }
         return ret;
     }
@@ -596,13 +624,35 @@ public class OhipClaimFileService {
             ret = "\n<tr><td class=\"myIvory\"><a href=\"#\" onclick=\"" + billOnclick + "\">" + safeIdHtml + "</a></td>"
                     + "<td class=\"myIvory\"><a href=\"#\" onclick=\"" + demoOnclick + "\">" + safeDemoName + "</a></td><td class='myIvory'>" + html(currentClaimHeader.getHin(), currentClaimHeader.getVer())
                     + "</td><td class='myIvory'>" + html(currentClaimHeader.billingDate()) + "</td><td class='myIvory'>" + html(currentItem.serviceCode()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getFee()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getDx()) + "</td><td class='myIvory'> &nbsp; &nbsp;" + referral + hcFlag + m_Flag + " </td>" + "<td bgcolor='" + clinicBgColor + "'> " + html(clinicShortName.get(currentClaimHeader.getClinic())) + "</td></tr>";
+            simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                    true,
+                    "myIvory",
+                    "",
+                    String.valueOf(currentClaimHeader.getId()),
+                    String.valueOf(currentClaimHeader.demographicNo()),
+                    currentClaimHeader.demographicName(),
+                    "",
+                    "",
+                    "",
+                    concatValues(currentClaimHeader.getHin(), currentClaimHeader.getVer()),
+                    currentClaimHeader.billingDate(),
+                    currentItem.serviceCode(),
+                    currentItem.getFee(),
+                    currentItem.getDx(),
+                    referral + hcFlag + m_Flag,
+                    clinicShortName.get(currentClaimHeader.getClinic()),
+                    clinicBgColor));
         } else {
             ret = "\n<tr><td class='myIvory'>&nbsp;</td> <td class='myIvory'>&nbsp;</td>" + "<td class='myIvory'>&nbsp;</td> <td class='myIvory'>&nbsp;</td>" + "<td class='myIvory'>" + html(currentItem.serviceCode()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getFee()) + "</td><td align='right' class='myIvory'>" + html(currentItem.getDx()) + "</td><td class='myIvory'>&nbsp;</td>" + "<td bgcolor='" + clinicBgColor + "'> " + html(clinicShortName.get(currentClaimHeader.getClinic())) + "</td></tr>";
+            simulationRows.add(new BillingOhipSimulationViewModel.SimulationRow(
+                    false, "myIvory", "", "", "", "", "", "", "", "", "",
+                    currentItem.serviceCode(), currentItem.getFee(), currentItem.getDx(), "",
+                    clinicShortName.get(currentClaimHeader.getClinic()), clinicBgColor));
         }
         return ret;
     }
 
-    private static String html(Object... values) {
+    private static String concatValues(Object... values) {
         StringBuilder raw = new StringBuilder();
         if (values != null) {
             for (Object value : values) {
@@ -611,7 +661,11 @@ public class OhipClaimFileService {
                 }
             }
         }
-        return SafeEncode.forHtml(raw.toString());
+        return raw.toString();
+    }
+
+    private static String html(Object... values) {
+        return SafeEncode.forHtml(concatValues(values));
     }
 
     private String buildHTMLContentTrailer(boolean simulation) {
@@ -913,6 +967,8 @@ public class OhipClaimFileService {
     public void createBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] status, boolean simulation, String mohOffice, boolean summaryView, boolean useProviderMOH) {
         this.summaryView = summaryView;
         groupClaimsOmittedByValidation.clear();
+        simulationRows.clear();
+        simulationSection = null;
         resetGeneratedDiskFinalization();
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -1081,6 +1137,19 @@ public class OhipClaimFileService {
             htmlContent = htmlContentBuilder.toString();
 
             htmlCode = buildHTMLContentTrailer(simulation);
+            if (simulation) {
+                simulationSection = new BillingOhipSimulationViewModel.SimulationSection(
+                        false,
+                        summaryView,
+                        BillingDomIdTokens.sanitize(providerNo),
+                        currentBatchHeader == null ? "" : currentBatchHeader.getProviderRegNum(),
+                        output,
+                        ohipNo,
+                        proItem,
+                        String.valueOf(proTotal),
+                        simulationRows,
+                        buildSimulationVerdict());
+            }
             // writeHtml(htmlCode);
             ohipReciprocal = String.valueOf(hcCount);
             ohipRecord = String.valueOf(rCount);
@@ -1116,6 +1185,8 @@ public class OhipClaimFileService {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void createSiteBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] statuses) {
         resetGeneratedDiskFinalization();
+        simulationRows.clear();
+        simulationSection = null;
 
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -1202,6 +1273,17 @@ public class OhipClaimFileService {
             htmlContent = htmlContentBuilder.toString();
 
             htmlCode = buildSiteHTMLContentTrailer();
+            simulationSection = new BillingOhipSimulationViewModel.SimulationSection(
+                    true,
+                    false,
+                    BillingDomIdTokens.sanitize(providerNo),
+                    currentBatchHeader == null ? "" : currentBatchHeader.getProviderRegNum(),
+                    output,
+                    currentBatchHeader == null ? "" : currentBatchHeader.getProviderRegNum(),
+                    patientCount,
+                    BigTotal.toString(),
+                    simulationRows,
+                    buildSimulationVerdict());
             // writeHtml(htmlCode);
             ohipReciprocal = String.valueOf(hcCount);
             ohipRecord = String.valueOf(rCount);
@@ -1242,6 +1324,27 @@ public class OhipClaimFileService {
 
     public String getHtmlValue() {
         return htmlValue;
+    }
+
+    /** Returns the structured preview section produced by the most recent simulation run, or {@code null}. */
+    public BillingOhipSimulationViewModel.SimulationSection getSimulationSection() {
+        return simulationSection;
+    }
+
+    private BillingOhipSimulationViewModel.SimulationVerdict buildSimulationVerdict() {
+        if (errorMsg.isEmpty() && errorFatalMsg.isEmpty()) {
+            return new BillingOhipSimulationViewModel.SimulationVerdict(true, List.of(), List.of());
+        }
+        String combined = errorMsg + (!errorMsg.isEmpty() && !errorFatalMsg.isEmpty() ? "<br>" : "") + errorFatalMsg;
+        List<String> lines = Arrays.stream(combined.split("<br>"))
+                .filter(line -> !line.isEmpty())
+                .map(line -> org.jsoup.parser.Parser.unescapeEntities(line, false))
+                .toList();
+        if (lines.size() > 3) {
+            return new BillingOhipSimulationViewModel.SimulationVerdict(
+                    false, lines.subList(0, 3), lines.subList(3, lines.size()));
+        }
+        return new BillingOhipSimulationViewModel.SimulationVerdict(false, lines, List.of());
     }
 
     public String getOhipClaim() {

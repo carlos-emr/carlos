@@ -23,18 +23,25 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import java.io.IOException;
 import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.Set;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.documentManager.DocumentBrowserViewModelAssembler;
+import io.github.carlos_emr.carlos.documentManager.DocumentBrowserViewModelAssembler.Criteria;
+import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -50,25 +57,86 @@ public class DocumentBrowserController {
     private static final Set<String> OWNERS = Set.of(DEMOGRAPHIC, "provider", "providers");
 
     private final SecurityInfoManager rights;
+    private final DocumentBrowserViewModelAssembler browser;
 
-    public DocumentBrowserController(SecurityInfoManager rights) {
+    /**
+     * Request fields accepted by {@link #browse}.
+     *
+     * @param demographicID patient identifier parameter
+     * @param categorykey   scope token ({@code private} or {@code public}) or legacy heading
+     * @param errorMessage  optional refile error message supplied via redirect query parameter
+     * @param viewstatus    document status filter ({@code active}, {@code deleted}, or {@code all})
+     * @param view          document type filter
+     * @param function      module name ({@code demographic}, {@code provider}, or {@code providers})
+     * @param functionid    owner identifier within {@code function}
+     * @param winwidth      requested popup width
+     * @param winheight     requested popup height
+     * @param sortorder     sort order ({@code Content}, {@code Observation}, or {@code Update})
+     */
+    public record BrowserRequest(String demographicID, String categorykey, String errorMessage, String viewstatus,
+            String view, String function, String functionid, String winwidth, String winheight, String sortorder) {
+    }
+
+    public DocumentBrowserController(SecurityInfoManager rights, DocumentBrowserViewModelAssembler browser) {
         this.rights = rights;
+        this.browser = browser;
     }
 
     /**
-     * The documents of a patient by category.
+     * The documents of a patient or provider by category. For {@code function=provider}/{@code providers} and private
+     * scope, callers may list their own private documents; another provider's private documents require document
+     * management read rights ({@code _admin.document} or {@code _admin}).
      *
-     * @param category {@code private} or {@code public}. The page shows a sentence of its own for a word that it does not
-     *                 know, but it cannot do without one
+     * @param browserRequest bound browser request parameters
+     * @param user           signed-in provider session
+     * @param model          Spring MVC model receiving the {@code page} view model
+     * @param request        HTTP request for locale and fallback forward attributes
+     * @param response       HTTP response used for refusal status codes
+     * @return JSP view name, or {@code null} when refused
+     * @throws IOException if sending an error response fails
      */
     @GetOrPostMapping("/documentManager/ViewDocumentBrowser")
     @RequiresPrivilege("_edoc")
-    public String browse(@RequestParam(name = "categorykey", required = false) String category,
-            HttpServletResponse response) throws IOException {
+    public String browse(@ModelAttribute BrowserRequest browserRequest, LoggedInInfo user, Model model,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String category = browserRequest.categorykey();
         if (category == null || category.isBlank()) {
             return refuse(response, "missing categorykey");
         }
+        String module = browserRequest.function() != null
+                ? browserRequest.function() : attribute(request, "function");
+        String moduleId = browserRequest.function() != null
+                ? browserRequest.functionid() : attribute(request, "functionid");
+        String view = browserRequest.view() != null
+                ? browserRequest.view() : attribute(request, "view");
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", LocaleUtils.resolveBundleLocale(request));
+        String categoryScope = DocumentBrowserViewModelAssembler.resolveCategoryScope(category, bundle);
+
+        if (EDocUtil.isProviderModule(module)
+                && DocumentBrowserViewModelAssembler.SCOPE_PRIVATE.equals(categoryScope)) {
+            String targetProviderNo = moduleId == null ? "" : moduleId.trim();
+            String currentProviderNo = user == null ? "" : user.getLoggedInProviderNo();
+            boolean ownProvider = currentProviderNo != null && !currentProviderNo.isBlank()
+                    && currentProviderNo.equals(targetProviderNo);
+            if (!ownProvider
+                    && !rights.hasPrivilege(user, "_admin.document", SecurityInfoManager.READ, null)
+                    && !rights.hasPrivilege(user, "_admin", SecurityInfoManager.READ, null)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                        "unauthorized access to provider private documents");
+                return null;
+            }
+        }
+
+        Criteria criteria = new Criteria(browserRequest.demographicID(), category, browserRequest.errorMessage(),
+                browserRequest.viewstatus(), view, module, moduleId, browserRequest.winwidth(),
+                browserRequest.winheight(), browserRequest.sortorder());
+        model.addAttribute("page", browser.assemble(user, criteria, categoryScope));
         return "documentManager/documentBrowser";
+    }
+
+    private static String attribute(HttpServletRequest request, String name) {
+        Object value = request.getAttribute(name);
+        return value instanceof String text ? text : null;
     }
 
     /**

@@ -57,17 +57,20 @@ public class ClinicManageController {
 
     private final ClinicDAO clinicDao;
     private final ClinicInformationService information;
+    private final SecurityInfoManager rights;
 
-    public ClinicManageController(ClinicDAO clinicDao, ClinicInformationService information) {
+    public ClinicManageController(ClinicDAO clinicDao, ClinicInformationService information,
+            SecurityInfoManager rights) {
         this.clinicDao = clinicDao;
         this.information = information;
+        this.rights = rights;
     }
 
     /** @param expectedClinicId the clinic that a link means; the page only ever shows the one that is in use */
     @GetMapping(value = "/admin/ManageClinic", params = "!method")
     @RequiresPrivilege("_admin")
     public String show(@RequestParam(required = false) String expectedClinicId,
-                       @RequestParam(defaultValue = "false") boolean saved, Model model) {
+                       @RequestParam(defaultValue = "false") boolean saved, LoggedInInfo user, Model model) {
         Clinic clinic = clinicDao.getClinic();
         if (expectedClinicId != null
                 && (clinic == null || clinic.getId() <= 0 || !expectedClinicId.equals(clinic.getId().toString()))) {
@@ -76,6 +79,8 @@ public class ClinicManageController {
         model.addAttribute("clinic", clinic);
         model.addAttribute("clinicSettings", information.settings());
         model.addAttribute("saved", saved);
+        model.addAttribute("canWriteClinicAdmin",
+                rights.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null));
         return "admin/clinicAdmin";
     }
 

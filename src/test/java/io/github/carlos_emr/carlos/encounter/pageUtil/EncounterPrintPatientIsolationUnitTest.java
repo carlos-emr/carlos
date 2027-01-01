@@ -274,7 +274,7 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(properties).contains("EChartId").doesNotContain("eChartId");
 
             assertThat(source("Index2.jsp"))
-                    .contains("response.sendRedirect(hrefurl)")
+                    .doesNotContain("response.sendRedirect(")
                     .doesNotContain("name=\"eChartId\"")
                     .doesNotContain("bean.eChartId");
             assertThat(source("includes/encounter-row-three.jspf")).doesNotContain("bean.eChartId");
@@ -291,12 +291,19 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should redirect the retired editor to the modern chart without a legacy save form")
         void shouldRedirectToModernChart_whenLegacyEditorIsRetired() throws IOException {
-            // The retained print route still handles historical revisions; entry goes to the modern chart.
+            // The retained print route still handles historical revisions; entry redirects in the controller (DEF-260).
+            String controller = Files.readString(Path.of(
+                    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctIncomingEncounterController.java"),
+                    StandardCharsets.UTF_8);
+            assertThat(controller)
+                    .contains("LocalAddress.of(\"/casemgmt/ViewForward\")")
+                    .contains(".with(\"action\", \"view\")")
+                    .contains(".with(\"demographicNo\",")
+                    .contains("return \"redirect:\" + target;");
             assertThat(source("Index2.jsp"))
-                    .contains("/casemgmt/ViewForward?action=view&demographicNo=")
-                    .contains("response.sendRedirect(hrefurl)")
                     .doesNotContain("<form name=\"encForm\"")
-                    .doesNotContain("action=\"SaveEncounter2\"");
+                    .doesNotContain("action=\"SaveEncounter2\"")
+                    .doesNotContain("response.sendRedirect(");
         }
     }
 }

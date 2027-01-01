@@ -138,9 +138,11 @@ public class BillingOhipSimulationViewModelAssembler {
         OhipClaimFileService dbObj = newDryRun(form, contextPath, form.providers());
         dbObj.createSiteBillingFileStr(loggedInInfo, "0", new String[]{"O", "W", "I"});
 
+        BillingOhipSimulationViewModel.SimulationSection section = dbObj.getSimulationSection();
         return new BillingOhipSimulationViewModel.SimulationPreview(
                 true, true, false, List.of(), dbObj.getHtmlValue(),
-                dbObj.getRecordCount(), countErrors(dbObj), dbObj.getBigTotal().toString());
+                dbObj.getRecordCount(), countErrors(dbObj), dbObj.getBigTotal().toString(),
+                section == null ? List.of() : List.of(section));
     }
 
     private BillingOhipSimulationViewModel.SimulationPreview buildSoloPreview(
@@ -149,6 +151,7 @@ public class BillingOhipSimulationViewModelAssembler {
         int recordCount = 0;
         int errorCount = 0;
         StringBuilder htmlValue = new StringBuilder();
+        List<BillingOhipSimulationViewModel.SimulationSection> sections = new java.util.ArrayList<>();
 
         for (String provider : providerList) {
             OhipClaimFileService dbObj = newDryRun(form, contextPath, provider);
@@ -160,6 +163,9 @@ public class BillingOhipSimulationViewModelAssembler {
                 recordCount += dbObj.getRecordCount();
                 bigTotal = bigTotal.add(dbObj.getBigTotal());
                 htmlValue.append(dbObj.getHtmlValue());
+                if (dbObj.getSimulationSection() != null) {
+                    sections.add(dbObj.getSimulationSection());
+                }
             }
             errorCount += countErrors(dbObj);
             dbObj.setErrorMsg("");
@@ -167,7 +173,7 @@ public class BillingOhipSimulationViewModelAssembler {
 
         return new BillingOhipSimulationViewModel.SimulationPreview(
                 true, false, form.isSummary(), List.of(), htmlValue.toString(),
-                recordCount, errorCount, bigTotal.toString());
+                recordCount, errorCount, bigTotal.toString(), sections);
     }
 
     /**

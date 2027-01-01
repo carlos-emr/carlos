@@ -49,17 +49,24 @@ class DocumentDescriptionTemplateJspRegressionTest {
 
     private static final Path TEMPLATE_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp");
+    private static final Path TEMPLATE_JS =
+            Path.of("src/main/webapp/js/admin/displayDocumentDescriptionTemplate.js");
     private static final Path INCOMING_DOCS_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/documentManager/incomingDocs.jsp");
+    private static final Path INCOMING_DOCS_JS =
+            Path.of("src/main/webapp/js/documentManager/incomingDocs.js");
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pt_BR", "pl");
 
     @Test
     @DisplayName("should never offer edit controls to a reader of the clinic-wide list who cannot change it")
     void shouldHideEditControls_whenTemplatesNotEditable() throws IOException {
         String jsp = Files.readString(TEMPLATE_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(TEMPLATE_JS, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("var templatesEditable = ${mayChange};")
+                .contains("data-templates-editable=\"${carlos:forHtmlAttribute(mayChange)}\"");
+        assertThat(js)
+                .contains("templatesEditable = form.dataset.templatesEditable === 'true';")
                 .contains("control.style.visibility = visible && templatesEditable ? 'visible' : 'hidden';")
                 .doesNotContain("addDescription.style.visibility = 'visible'")
                 .doesNotContain("updateDescription.style.visibility = 'visible'")
@@ -82,10 +89,16 @@ class DocumentDescriptionTemplateJspRegressionTest {
     @DisplayName("should report a failed shortcut read on Incoming Docs in every bundled language")
     void shouldReportFailedShortcutRead_inIncomingDocs() throws IOException {
         String jsp = Files.readString(INCOMING_DOCS_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(INCOMING_DOCS_JS, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("if (!response.ok || response.redirected) throw new Error('Description shortcuts request failed');")
-                .contains("dms.incomingDocs.descriptionShortcutsUnavailable");
+                .contains("dms.incomingDocs.descriptionShortcutsUnavailable")
+                .contains("data-msg-description-shortcuts-unavailable=\"${carlos:forHtmlAttribute(descriptionShortcutsUnavailable)}\"")
+                .contains("<carlos:script src=\"/js/documentManager/incomingDocs.js\" defer=\"defer\"/>");
+        assertThat(js)
+                .contains("if (!response.ok || response.redirected) {")
+                .contains("throw new Error(\"Description shortcuts request failed\");")
+                .contains("note.textContent = msgs.descriptionShortcutsUnavailable;");
         for (String locale : LOCALES) {
             Properties bundle = new Properties();
             try (InputStream in = Files.newInputStream(Path.of("src/main/resources/oscarResources_" + locale + ".properties"))) {

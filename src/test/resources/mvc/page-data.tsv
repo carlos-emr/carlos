@@ -124,7 +124,7 @@ io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController	atcCode:String dem
 io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController	displayName:String dxcodeTriggers:String recommendationColour:String warningColour:String	-
 io.github.carlos_emr.carlos.commn.web.GroupPreferenceController	assigned:List chosenForm:String data:List saved:boolean	-
 io.github.carlos_emr.carlos.commn.web.PageMonitoringController	pageId:String timeout:int	-
-io.github.carlos_emr.carlos.commn.web.PatientContactsController	contactId:String id:int patient:String role:String type:int	-
+io.github.carlos_emr.carlos.commn.web.PatientContactsController	contactId:String id:String patient:String role:String search:String type:int	-
 io.github.carlos_emr.carlos.commn.web.PersonalContactController	address2:String address:String cellPhone:String city:String country:String email:String fax:String firstName:String id:Integer lastName:String note:String postal:String province:String residencePhone:String workPhone:String workPhoneExtension:String	-
 io.github.carlos_emr.carlos.commn.web.PregnancyController	code:String endDate:String episodeId:Integer notes:String startDate:String	-
 io.github.carlos_emr.carlos.commn.web.ProfessionalContactController	address2:String address:String cellPhone:String city:String contactRole:String contactType:Integer country:String cpso:String demographicContactId:Integer email:String fax:String firstName:String id:Integer keyword:String lastName:String note:String postal:String province:String residencePhone:String specialistEditVersion:String specialty:String systemId:String term:String workPhone:String workPhoneExtension:String	-
@@ -149,7 +149,7 @@ io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController	aft
 io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsSourceFieldContentController	category:String demographicNo:Integer fieldId:String	-
 io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController	afterId:Long afterKey:String bytes:Integer expectedBytes:Long fileName:String limit:Integer offset:Long operation:String runId:String sha256:String uploadId:String	-
 io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsSourceFieldsController	after:String category:String demographicNo:Integer reviewAfter:String	-
-io.github.carlos_emr.carlos.demographic.pageUtil.ContactSearchController	keyword:String list:String	-
+io.github.carlos_emr.carlos.demographic.pageUtil.ContactSearchController	contactRole:String contactType:String elementId:String elementName:String form:String keyword:String list:String	-
 io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController	head:String records:List	-
 io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController	demo:Integer emergContact:String id:Integer linkingDemo:Integer notes:String origDemo:Integer relation:String remarks:Integer sdm:String	-
 io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordAddressController	region:String term:String	-
@@ -158,7 +158,7 @@ io.github.carlos_emr.carlos.documentManager.actions.AddEditDocumentController	ab
 io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController	abnormal:String appointmentNo:String contentDateTime:String docClass:String docCreator:String docDesc:String docPublic:String docSubClass:String docType:String documentNo:String extraReviewDoc:boolean extraReviewerId:String function:String functionId:String functionid:String html:String observationDate:String receivedDate:String responsibleId:String restrictToProgram:boolean reviewDateTime:String reviewDoc:boolean reviewerId:String source:String sourceFacility:String	-
 io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController	demographicNo:int fdid:String	-
 io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController	demographicNo:int eDocId:int formId:int formName:String hrmId:int labType:String segmentId:int	-
-io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController	appointmentNo:String categorykey:String function:String functionid:String segmentID:String	-
+io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController	appointmentNo:String categorykey:String demographicID:String errorMessage:String function:String functionid:String segmentID:String sortorder:String view:String viewstatus:String winheight:String winwidth:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController	categorykey:String curUser:String delDocumentNo:String doctype:String function:String functionid:String source:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController	curPage:int documentNo:int dpi:String method:String page:int	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController	editDocumentNo:String	-
@@ -223,6 +223,7 @@ io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementHist
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementMapController	id:Integer identifier:String loincCode:String name:String type:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementStyleSheetController	deleteCheckbox:List file:MultipartFile groupName:String styleSheet:Integer	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementTypeController	deleteCheckbox:List measuringInstrc:String type:String typeDesc:String typeDisplayName:String validation:String	-
+io.github.carlos_emr.carlos.encounter.pageUtil.CalculatorController	age:String demo:String sex:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController	templateName:String version:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController	appointment_no:String btnPressed:String eChartId:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController	appointmentNo:Integer formname:String	-
@@ -355,7 +356,7 @@ io.github.carlos_emr.carlos.provider.web.ProviderScheduleController	appointment:
 io.github.carlos_emr.carlos.provider.web.ProviderSignatureController	image:MultipartFile signature:String signatureData:String	-
 io.github.carlos_emr.carlos.provider.web.ProviderSignatureImageController	providerNo:String	-
 io.github.carlos_emr.carlos.provider.web.ProviderViewController	assignedTo:String mrpview:String providerview:String ticklerview:String view:String	-
-io.github.carlos_emr.carlos.provider.web.SchedulePagesController	tab:String	-
+io.github.carlos_emr.carlos.provider.web.SchedulePagesController	caisi:boolean custom:boolean elementId:String elementName:String form:String providername:String tab:String	-
 io.github.carlos_emr.carlos.provider.web.ScheduleVisitController	appointmentNo:Integer page:String sequence:Integer	-
 io.github.carlos_emr.carlos.providers.gate.SaveDemographicAccessoryController	demographic_no:String xml_Alert:List xml_Family_Social_History:List xml_Medication:List xml_Problem_List:List	-
 io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportController	key:String	-
@@ -384,13 +385,13 @@ io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibrar
 io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateRunController	resultIndex:String resultToken:String templateId:String templateid:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleCreateDateController	alternate:String avail_hour:String avail_hourB:String available:String day_of_week:String day_of_weekB:String delta:int eday:Integer emonth:Integer eyear:Integer month:Integer providerNo:String provider_name:String provider_no:String sday:Integer smonth:Integer syear:Integer year:Integer	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleDateFinalController	provider_no:String	-
-io.github.carlos_emr.carlos.schedule.web.ScheduleDatePopupController	provider_no:String	-
+io.github.carlos_emr.carlos.schedule.web.ScheduleDatePopupController	day:String month:String provider_no:String year:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleDateSaveController	available:String date:String hour:String provider_no:String reason:String	-
-io.github.carlos_emr.carlos.schedule.web.ScheduleDisplayTemplateController	providerid:String	-
+io.github.carlos_emr.carlos.schedule.web.ScheduleDisplayTemplateController	name:String providerid:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleEditTemplateController	name:String providerid:String providername:String step:Integer summary:String	-
-io.github.carlos_emr.carlos.schedule.web.ScheduleFlipViewController	provider_no:String	-
+io.github.carlos_emr.carlos.schedule.web.ScheduleFlipViewController	demographic_no:String originalpage:String provider_no:String startDate:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleHolidaySettingController	day:List delta:int holiday_name:String month:Integer year:Integer	-
-io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController	providerNo:String provider_name:String provider_no:String start:String	-
+io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController	alternate:String bFirstDisp:String providerNo:String provider_name:String provider_no:String sdate:String start:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController	bookinglimit:Integer code:String color:String confirm:String description:String duration:String	-
 io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContextController	group:String site:String	-
 io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMoveController	acknowledged:String appointmentNo:String editVersion:String end:String providerNo:String start:String	-

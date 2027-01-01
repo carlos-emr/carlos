@@ -234,7 +234,7 @@
         "scripts/job-types-datatable-browser-check.js"
       ],
       "source": "scripts/job-types-datatable-browser-check.js",
-      "sourceSha256": "db43a2d2480b3dc06f1acb174f745b1d96431d031a77f994d9c57683faa4d9aa",
+      "sourceSha256": "105620d524c231aa58925b04d9302afd7832ad67440f58e7b2588d5b480ac26b",
       "minimumAssertions": 139
     },
     {
@@ -245,7 +245,7 @@
         "scripts/admin-jobs-save-browser-checks.js"
       ],
       "source": "scripts/admin-jobs-save-browser-checks.js",
-      "sourceSha256": "1056d9a40599436da11df81a7b75bcfdd9fea196c71f40a3b967d7c9502b4412",
+      "sourceSha256": "80aab1245778ca80ed23f152393f764049d5ff850ecdb32ed8e593f86bdc15d6",
       "minimumAssertions": 98,
       "requiredCases": [
         "shouldKeepJobDialogOpen_whileItsSaveIsPending",
@@ -283,7 +283,7 @@
         "scripts/inboxhub-pages-browser-check.js"
       ],
       "source": "scripts/inboxhub-pages-browser-check.js",
-      "sourceSha256": "60730608f6511ab2d6a070df0f4f6e6bf0f5a75d20ee2dbb9e5a77a696f53e53",
+      "sourceSha256": "5c0d5622ea0685c0b13a9c9d53d9346892d4c455eb00fa06367e19fd046dba1d",
       "minimumAssertions": 57
     },
     {
@@ -293,7 +293,7 @@
         "scripts/inboxhub-sort-browser-check.js"
       ],
       "source": "scripts/inboxhub-sort-browser-check.js",
-      "sourceSha256": "938af1a3bee3ecaca38954039e61ad50f392b485559c41c6c2d18cf5cc68a25c",
+      "sourceSha256": "e037dc3cba7a44bbd90b79d7b0bfb83131538dbdc0d357a018889cf94c5b10f5",
       "minimumAssertions": 8
     },
     {
@@ -303,7 +303,7 @@
         "scripts/inboxhub-patients-browser-check.js"
       ],
       "source": "scripts/inboxhub-patients-browser-check.js",
-      "sourceSha256": "9df194e76fe7e95ca232590e879bd5a912ade0318f68b3fe6d8ad464a0547013",
+      "sourceSha256": "fe50d612a0b0be74a8e69eeffb941abd4e27ae67f51bb3b87e518d97a525a9b1",
       "minimumAssertions": 44
     },
     {

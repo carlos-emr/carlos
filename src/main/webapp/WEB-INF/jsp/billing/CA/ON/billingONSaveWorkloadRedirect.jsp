@@ -31,28 +31,22 @@
     Shown after "Save" when the user has chosen a billing form for the workload management.
     @since 2026
 --%>
-<%@ page contentType="text/html;charset=UTF-8" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
+    <title>Billing Redirect</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONSaveWorkloadRedirect.js" defer="defer"/>
 </head>
 <body>
-<script type="text/javascript">
-    try { if (self.opener && self.opener.refresh) { self.opener.refresh(); } else { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); } } catch(e) { new BroadcastChannel('carlos_schedule_refresh').postMessage('refresh'); }
-    <c:choose>
-        <c:when test="${not empty workloadUrlBack}">
-            self.location.href = "<carlos:encode value='${workloadUrlBack}' context='javaScript'/>";
-        </c:when>
-        <c:otherwise>
-            self.close();
-        </c:otherwise>
-    </c:choose>
-</script>
+<div data-start="billing.save.workloadRedirect"
+     data-workload-url="${carlos:forHtmlAttribute(workloadUrlBack)}"
+     hidden></div>
 </body>
 </html>

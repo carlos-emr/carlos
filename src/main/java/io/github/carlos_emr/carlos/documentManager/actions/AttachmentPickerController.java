@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -48,6 +50,7 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -86,7 +89,8 @@ public class AttachmentPickerController {
     @GetMapping("/chooseConsultationAttachments")
     @RequiresSignIn("checks _con for the patient, and for each list the right to that kind of record")
     public String chooseForConsultation(@RequestParam(defaultValue = "0") int demographicNo, LoggedInInfo user,
-            Model model) {
+            HttpServletRequest request, Model model) {
+        model.addAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));
         if (demographicNo < 0) {
             throw noSuchPatient();
         }
@@ -102,7 +106,8 @@ public class AttachmentPickerController {
     @GetMapping("/chooseEFormAttachments")
     @RequiresSignIn("checks _eform for the patient, and for each list the right to that kind of record")
     public String chooseForEForm(@RequestParam(defaultValue = "0") int demographicNo,
-            @RequestParam(required = false) String fdid, LoggedInInfo user, Model model) {
+            @RequestParam(required = false) String fdid, LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));
         if (demographicNo < NO_PATIENT_OF_PREVIEW) {
             throw noSuchPatient();
         }
@@ -118,7 +123,9 @@ public class AttachmentPickerController {
 
     @GetMapping("/chooseTicklerAttachments")
     @RequiresSignIn("checks _tickler for the patient, and for each list the right to that kind of record")
-    public String chooseForTickler(@RequestParam int demographicNo, LoggedInInfo user, Model model) {
+    public String chooseForTickler(@RequestParam int demographicNo, LoggedInInfo user, HttpServletRequest request,
+            Model model) {
+        model.addAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));
         if (demographicNo <= 0) {
             throw noSuchPatient();
         }

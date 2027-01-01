@@ -44,39 +44,46 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JobTypesJspRegressionTest {
     private static final Path JOB_TYPES_JSP = projectRoot()
             .resolve("src/main/webapp/WEB-INF/jsp/admin/jobTypes.jsp");
+    private static final Path JOB_TYPES_JS = projectRoot()
+            .resolve("src/main/webapp/js/admin/jobTypes.js");
 
     @Test
     void shouldRefreshRows_throughExistingDataTable() throws IOException {
         String jsp = Files.readString(JOB_TYPES_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(JOB_TYPES_JS, StandardCharsets.UTF_8);
 
         assertThat(jsp)
+                .contains("data-start=\"admin.jobTypes\"")
+                .contains("data-context-path=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)}\"")
+                .contains("<carlos:script src=\"/js/admin/jobTypes.js\" defer=\"defer\"/>");
+        assertThat(script)
                 .contains("let jobTypeTable;")
                 .contains("if (!jobTypeTable)")
                 .contains("table.clear();")
                 .contains("table.rows.add(rows);")
                 .contains("table.draw(false);")
                 .doesNotContain("$(\"#jobTypeTable tbody tr\").remove();");
-        assertThat(countOccurrences(jsp, "$('#jobTypeTable').DataTable({"))
-                .as("the JSP should contain one DataTables initialization path")
+        assertThat(countOccurrences(script, "$('#jobTypeTable').DataTable({"))
+                .as("the script should contain one DataTables initialization path")
                 .isEqualTo(1);
     }
 
     @Test
     void shouldKeepDialogOpen_whenSaveFails() throws IOException {
-        String jsp = Files.readString(JOB_TYPES_JSP, StandardCharsets.UTF_8);
-        int saveRequestStart = jsp.indexOf("$.post('${pageContext.request.contextPath}/ws/rs/jobs/saveJobType'");
-        int successHandlerStart = jsp.indexOf(".done(function () {", saveRequestStart);
-        int failHandlerStart = jsp.indexOf(".fail(function () {", saveRequestStart);
-        int cancelButtonStart = jsp.indexOf("cancel:", saveRequestStart);
+        String script = Files.readString(JOB_TYPES_JS, StandardCharsets.UTF_8);
+        int saveRequestStart = script.indexOf("$.post(contextPath + '/ws/rs/jobs/saveJobType'");
+        int successHandlerStart = script.indexOf(".done(function () {", saveRequestStart);
+        int failHandlerStart = script.indexOf(".fail(function () {", saveRequestStart);
+        int cancelButtonStart = script.indexOf("cancel:", saveRequestStart);
 
         assertThat(saveRequestStart).isGreaterThanOrEqualTo(0);
         assertThat(successHandlerStart).isGreaterThan(saveRequestStart);
         assertThat(failHandlerStart).isGreaterThan(successHandlerStart);
         assertThat(cancelButtonStart).isGreaterThan(failHandlerStart);
-        assertThat(jsp.substring(successHandlerStart, failHandlerStart))
+        assertThat(script.substring(successHandlerStart, failHandlerStart))
                 .contains("listJobs();")
                 .contains("$dialog.dialog(\"close\");");
-        assertThat(jsp.substring(failHandlerStart, cancelButtonStart))
+        assertThat(script.substring(failHandlerStart, cancelButtonStart))
                 .contains("window.alert(jobTypesSaveErrorLabel);")
                 .doesNotContain("$dialog.dialog(\"close\");");
     }

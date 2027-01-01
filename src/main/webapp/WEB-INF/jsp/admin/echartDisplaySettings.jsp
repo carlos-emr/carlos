@@ -34,12 +34,13 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<!DOCTYPE HTML>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.echartDisplaySettings.title"/></title>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
     </head>
 
     <body class="BodyStyle">
@@ -96,9 +97,9 @@
                 <c:forEach var="entry" items="${calculators}">
                     <c:set var="calculator" value="${entry.key}"/>
                     <div class="form-check mb-1">
-                        <input class="form-check-input" type="checkbox" id="calculator_${calculator.name()}" name="calculator"
-                               value="${calculator.name()}" <c:if test="${entry.value}">checked</c:if>/>
-                        <label class="form-check-label" for="calculator_${calculator.name()}">
+                        <input class="form-check-input" type="checkbox" id="calculator_${carlos:forHtmlAttribute(calculator.name())}" name="calculator"
+                               value="${carlos:forHtmlAttribute(calculator.name())}" <c:if test="${entry.value}">checked</c:if>/>
+                        <label class="form-check-label" for="calculator_${carlos:forHtmlAttribute(calculator.name())}">
                             <fmt:message key="${calculator.labelKey}"/>
                             <c:if test="${calculator.external}">
                                 <span class="text-muted small">(<fmt:message key="admin.echartDisplaySettings.calculatorExternal"/>)</span>

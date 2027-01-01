@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.lab.pageUtil;
 import java.util.List;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -91,29 +92,34 @@ public class ForwardingRulesController {
     }
 
     @GetMapping("/admin/labForwardingRules")
-    public String showForAdministrator(LoggedInInfo user) {
+    public String showForAdministrator(@RequestParam(defaultValue = "0") String providerNo, LoggedInInfo user,
+            Model model) {
         requireAdministrator(user);
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return ADMINISTRATOR_PAGE;
     }
 
     @PostMapping("/admin/ForwardingRulesUpdate")
     public String updateForAdministrator(@RequestParam String providerNo,
             @RequestParam(name = "providerNums", required = false) List<String> recipients,
-            @RequestParam String status, LoggedInInfo user) {
+            @RequestParam String status, LoggedInInfo user, Model model) {
         update(providerNo, recipients, status, user);
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return ADMINISTRATOR_PAGE;
     }
 
     @PostMapping("/admin/ForwardingRulesRemoveProvider")
     public String removeRecipientForAdministrator(@RequestParam String providerNo,
-            @RequestParam("remProviderNum") String recipient, LoggedInInfo user) {
+            @RequestParam("remProviderNum") String recipient, LoggedInInfo user, Model model) {
         removeRecipient(providerNo, recipient, user);
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return ADMINISTRATOR_PAGE;
     }
 
     @PostMapping("/admin/ForwardingRulesClear")
-    public String clearForAdministrator(@RequestParam String providerNo, LoggedInInfo user) {
+    public String clearForAdministrator(@RequestParam String providerNo, LoggedInInfo user, Model model) {
         clear(providerNo, user);
+        model.addAttribute("page", rules.loadAdminPage(providerNo));
         return ADMINISTRATOR_PAGE;
     }
 

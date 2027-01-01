@@ -36,95 +36,37 @@
   for dynamic output rendered by the page.
   @since 2026-08-04
 --%>
-<!DOCTYPE html>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="dms.documentReport.msgCsrfTokenMissing" var="billingCsrfMissing"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></title>
 
-    <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
-
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet" type="text/css">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-
-    <script>
-
-        var checkSubmitFlg = false;
-
-        function checkSubmit() {
-            if (checkSubmitFlg == true) {
-                return false;
-            }
-            checkSubmitFlg = true;
-            document.forms[0].Submit.disabled = true;
-            return true;
-        }
-
-        function recreate(si) {
-            var ret = confirm("Are you sure you want to regenerate the file? \n\nWARNING: This should only be performed in very specific circumstances. If you are unsure, consult your OSCAR administrator before using this feature.");
-            if (!ret) return;
-            // Native submit() does not wait for CSRFGuard to observe a new form.
-            // Copy the current session token before submitting this POST.
-            var token = document.querySelector("form[name='form1'] input[name='CSRF-TOKEN']");
-            if (!token || !token.value) {
-                alert('<carlos:encode value="${billingCsrfMissing}" context="javaScriptBlock"/>');
-                return;
-            }
-            var ss = document.forms[0].billcenter[document.forms[0].billcenter.selectedIndex].value;
-            var su = document.forms[0].useProviderMOH.checked;
-            var f = document.createElement("form");
-            f.method = "post";
-            f.action = "${pageContext.request.contextPath}/billing/CA/ON/ViewOnregenreport";
-            ["diskId", "billcenter", "useProviderMOH"].forEach(function (n) {
-                var input = document.createElement("input");
-                input.type = "hidden";
-                input.name = n;
-                input.value = (n === "diskId" ? si : (n === "billcenter" ? ss : su));
-                f.appendChild(input);
-            });
-            var csrf = document.createElement("input");
-            csrf.type = "hidden";
-            csrf.name = "CSRF-TOKEN";
-            csrf.value = token.value;
-            f.appendChild(csrf);
-            document.body.appendChild(f);
-            f.submit();
-        }
-
-        var providerBillCenterMap = {};
-        <c:forEach var="entry" items="${mriModel.providerBillCenterMap}">
-        providerBillCenterMap['<carlos:encode value="${entry.key}" context="javaScriptBlock"/>'] = '<carlos:encode value="${entry.value}" context="javaScriptBlock"/>';
-        </c:forEach>
-
-        function setBillingCenter(providerNo) {
-            var bcDropdown = document.getElementById("billcenter");
-
-            var textToFind = providerBillCenterMap[providerNo];
-
-            if (bcDropdown) {
-                for (var i = 0; i < bcDropdown.options.length; i++) {
-                    if (bcDropdown.options[i].value === textToFind) {
-                        bcDropdown.selectedIndex = i;
-                        break;
-                    }
-                }
-            }
-        }
-    </script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css" type="text/css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONMRI.js" defer="defer"/>
 
     <style type="text/css">
         input[name=useProviderMOH] {
             margin: 4px 4px 4px;
+        }
+
+        tr.mri-row:hover {
+            background-color: pink;
         }
 
         @media print {
@@ -189,7 +131,11 @@
     </div>
 </c:if>
 
-<div class="container-fluid">
+<div class="container-fluid"
+     data-start="billing.mri"
+     data-provider-bill-centers="${carlos:forJsonAttribute(mriModel.providerBillCenterMap)}"
+     data-regen-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnregenreport"
+     data-csrf-missing="${carlos:forHtmlAttribute(billingCsrfMissing)}">
 
     <div id="Layer1" style="position: absolute; left: 90px; top: 35px; width: 0px; height: 12px; z-index: 1"></div>
 
@@ -221,7 +167,7 @@
 
     <div class="row card card-body bg-body-tertiary d-print-none">
 
-        <button type='button' name='print' value='Print' class="btn d-print-none" onClick='window.print()'
+        <button type='button' name='print' value='Print' class="btn d-print-none" data-on-click="print-page"
                 style="position:absolute;top:20px;right:20px;"><i class="fa-solid fa-print"></i> Print
         </button>
 
@@ -234,11 +180,11 @@
             </ul>
         </div>
 
-        <form name="form1" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ViewOngenreport" onsubmit="return checkSubmit();">
+        <form name="form1" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ViewOngenreport" data-on-submit="billing.mri.checkSubmit">
 
             <div class="col-md-4">
                 Select Provider<br>
-                <select name="providers" onchange="setBillingCenter(this.value);">
+                <select name="providers" data-on-change="billing.mri.setBillingCenter">
                     <c:if test="${fn:length(mriModel.providerOptions) > 1}">
                     <option value="all">All Providers</option>
                     </c:if>
@@ -307,8 +253,7 @@
 
         <tbody>
         <c:forEach var="row" items="${mriModel.mriRows}">
-        <tr onMouseOver="this.style.backgroundColor='pink';" onMouseout="this.style.backgroundColor='<carlos:encode value='${row.rowBgColor}' context='javaScriptAttribute'/>';"
-            bgcolor="<carlos:encode value='${row.rowBgColor}' context='htmlAttribute'/>">
+        <tr class="mri-row" bgcolor="<carlos:encode value='${row.rowBgColor}' context='htmlAttribute'/>">
             <td><font size="2"><carlos:encode value="${row.providerName}" context="html"/></font></td>
             <td align="center"><font size="2"><carlos:encode value="${row.updateDate}" context="html"/></font></td>
             <td align="center"><font size="2"><carlos:encode value="${row.claimRecord}" context="html"/></font></td>
@@ -318,7 +263,8 @@
                     href="${pageContext.request.contextPath}/billing/CA/ON/OhipFileDownload?filename=${carlos:forUriComponent(row.ohipFile)}"
                     target="_blank"><carlos:encode value="${row.ohipFile}" context="html"/></a></c:if></font></td>
             <td width="3%"><c:if test="${row.mayRegenerate}"><input type="button" value="R" class="btn d-print-none"
-                                  onclick="recreate('<carlos:encode value='${row.diskId}' context='javaScriptAttribute'/>')"/></c:if></td>
+                                  data-on-click="billing.mri.recreate"
+                                  data-disk-id="${carlos:forHtmlAttribute(row.diskId)}"/></c:if></td>
             <td><font size="2"> <c:if test="${not empty row.htmlFile}"><a
                     href="${pageContext.request.contextPath}/billing/CA/ON/OhipFileDownload?filename=${carlos:forUriComponent(row.htmlFile)}"
                     target="_blank"><carlos:encode value="${row.htmlFile}" context="html"/></a></c:if></font></td>
@@ -344,18 +290,5 @@
     </table>
 </div><!--container-->
 
-<script>
-    flatpickr("#xml_vdate", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#xml_appointment_date", {dateFormat: "Y-m-d", allowInput: true});
-
-    document.addEventListener('DOMContentLoaded', function () {
-        // Page is normally embedded in an iframe inside the report dashboard.
-        // Guard so it still renders standalone when accessed directly.
-        if (parent !== window && typeof parent.resizeIframe === 'function') {
-            parent.resizeIframe(document.documentElement.scrollHeight);
-        }
-    });
-
-</script>
 </body>
 </html>

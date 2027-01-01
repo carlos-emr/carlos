@@ -70,6 +70,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.service.LabKeyPairService;
 import io.github.carlos_emr.carlos.admin.service.LabKeyPairService.ClientKeys;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
@@ -262,6 +263,7 @@ public class LabKeyController {
     }
 
     private static String createPage(HttpServletRequest request, Model model) {
+        model.addAttribute("pathnetLabsActive", CarlosProperties.getInstance().isPropertyActive("PATHNET_LABS"));
         model.addAttribute("submissionToken",
                 FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.LAB_KEY_CREATE, null));
         return CREATE_PAGE;

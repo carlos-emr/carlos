@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ScheduleGroupSaveService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -48,12 +49,14 @@ public class ScheduleGroupController {
     private final UserAdminTargetValidator scope;
     private final MyGroupMembershipService memberships;
     private final ScheduleGroupViewModelAssembler assembler;
+    private final ScheduleGroupSaveService groupSaver;
 
     public ScheduleGroupController(UserAdminTargetValidator scope, MyGroupMembershipService memberships,
-            ScheduleGroupViewModelAssembler assembler) {
+            ScheduleGroupViewModelAssembler assembler, ScheduleGroupSaveService groupSaver) {
         this.scope = scope;
         this.memberships = memberships;
         this.assembler = assembler;
+        this.groupSaver = groupSaver;
     }
 
     /** The groups in the administration; an administrator of single sites sees only the members who work there. */
@@ -132,6 +135,9 @@ public class ScheduleGroupController {
                     }
                 }
             }
+        }
+        if (groupSaver.saveNewGroup(request.getParameterMap()) == 1) {
+            return "redirect:/provider/ViewProviderDisplayMyGroup";
         }
         return "provider/providersavemygroup";
     }

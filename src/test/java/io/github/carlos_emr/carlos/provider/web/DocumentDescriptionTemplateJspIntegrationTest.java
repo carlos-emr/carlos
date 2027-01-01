@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.provider.web;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.jsoup.nodes.Document;
@@ -43,7 +42,6 @@ import static org.mockito.Mockito.when;
 class DocumentDescriptionTemplateJspIntegrationTest {
 
     private static final String PAGE = "/admin/DisplayDocumentDescriptionTemplate";
-    private static final Pattern POSTED = Pattern.compile("var url = \"/carlos(/\\w+)\";");
 
     @TempDir
     static Path directory;
@@ -102,7 +100,7 @@ class DocumentDescriptionTemplateJspIntegrationTest {
         assertThat(page.select("#docType option").eachAttr("value")).containsExactly("", "lab", "FAKE \"R&D\" <b>");
         assertThat(page.select("#docType option").last().text()).isEqualTo("FAKE \"R&D\" <b>");
         assertThat(page.select("[readonly]")).isEmpty();
-        assertThat(page.html()).contains("var templatesEditable = true;");
+        assertThat(page.expectFirst("form[name=docDescriptionForm]").attr("data-templates-editable")).isEqualTo("true");
     }
 
     @Test
@@ -111,7 +109,7 @@ class DocumentDescriptionTemplateJspIntegrationTest {
 
         assertThat(page.expectFirst("[name=providerNo]").val()).isEqualTo("null");
         assertThat(page.expectFirst("#usefault").attr("style")).isEqualTo("visibility:hidden");
-        assertThat(page.html()).contains("var templatesEditable = true;");
+        assertThat(page.expectFirst("form[name=docDescriptionForm]").attr("data-templates-editable")).isEqualTo("true");
     }
 
     @Test
@@ -119,16 +117,26 @@ class DocumentDescriptionTemplateJspIntegrationTest {
         Document page = open(reader, PAGE + "?setDefault=true");
 
         assertThat(page.select("[readonly]").eachAttr("id")).containsExactly("docDescriptionShortcut", "docDescription");
-        assertThat(page.html()).contains("var templatesEditable = false;");
+        assertThat(page.expectFirst("form[name=docDescriptionForm]").attr("data-templates-editable")).isEqualTo("false");
     }
 
     @Test
     void shouldPostToAddressesThatAnswer_forEachOperation() throws Exception {
-        List<String> posted = POSTED.matcher(open(writer, PAGE).html()).results().map(call -> call.group(1)).toList();
+        var form = open(writer, PAGE).expectFirst("form[name=docDescriptionForm]");
+        List<String> posted = List.of(
+                form.attr("data-add-url"),
+                form.attr("data-update-url"),
+                form.attr("data-delete-url"),
+                form.attr("data-by-doc-type-url"),
+                form.attr("data-by-id-url"),
+                form.attr("data-save-preference-url"))
+                .stream()
+                .map(url -> url.replaceFirst("^/carlos", ""))
+                .toList();
 
         assertThat(posted).containsExactly("/DocumentDescriptionTemplateAdd", "/DocumentDescriptionTemplateUpdate",
                 "/DocumentDescriptionTemplateDelete", "/DocumentDescriptionTemplateByDocType", "/DocumentDescriptionTemplateById",
-                "/DocumentDescriptionTemplateSavePreference", "/DocumentDescriptionTemplateSavePreference")
+                "/DocumentDescriptionTemplateSavePreference")
                 .allMatch(PageRoutes::has);
     }
 }

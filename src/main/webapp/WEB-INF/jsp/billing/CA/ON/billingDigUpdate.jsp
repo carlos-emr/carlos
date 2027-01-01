@@ -27,29 +27,25 @@
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function start() {
-            this.focus();
-        }
-
-        //-->
-    </script>
-
+    <title><fmt:message key="billing.billingDigSearch.btnUpdate"/> - <fmt:message key="billing.diagnostic.code"/></title>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
-<body onload="start()">
+<body>
 
 <center>
     <p><fmt:message key="billing.bc.codeList.msgSaved"/></p>
     <p></p>
     <hr width="90%"></hr>
     <form><input type="button" value="Close this window"
-                 onClick="window.close()"></form>
+                 data-start="focus" data-on-click="close-window"></form>
 </center>
 </body>
 </html>

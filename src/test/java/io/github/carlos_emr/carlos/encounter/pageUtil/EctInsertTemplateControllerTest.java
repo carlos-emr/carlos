@@ -56,7 +56,6 @@ import static org.mockito.Mockito.when;
 class EctInsertTemplateControllerTest {
     private static final String ADDRESS = "/encounter/InsertTemplate";
     private static final String POPUP = "/WEB-INF/jsp/encounter/InsertTemplate.jsp";
-    private static final String TEXT = "/WEB-INF/jsp/encounter/InsertTemplate2.jsp";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final EncounterTemplateDao templates = mock(EncounterTemplateDao.class);
@@ -112,25 +111,35 @@ class EctInsertTemplateControllerTest {
 
     // The script of the Ocean toolbar asks the .do address; its HTTP method is not known, so both stay.
     @ParameterizedTest(name = "{0} {1} version={2}")
-    @CsvSource({"GET,/encounter/InsertTemplate,2," + TEXT, "POST,/encounter/InsertTemplate,2," + TEXT,
-        "GET,/encounter/InsertTemplate,1," + POPUP, "GET,/encounter/InsertTemplate,," + POPUP,
-        "GET,/oscarEncounter/InsertTemplate.do,2," + TEXT, "POST,/oscarEncounter/InsertTemplate.do,2," + TEXT,
-        "GET,/oscarEncounter/InsertTemplate.do,," + POPUP})
+    @CsvSource({"GET,/encounter/InsertTemplate,2,true", "POST,/encounter/InsertTemplate,2,true",
+        "GET,/encounter/InsertTemplate,1,false", "GET,/encounter/InsertTemplate,,false",
+        "GET,/oscarEncounter/InsertTemplate.do,2,true", "POST,/oscarEncounter/InsertTemplate.do,2,true",
+        "GET,/oscarEncounter/InsertTemplate.do,,false"})
     @DisplayName("should hand over the text in the form that the version asks for")
-    void shouldHandOverTheText_inTheFormOfTheVersion(String method, String address, String version, String page)
+    void shouldHandOverTheText_inTheFormOfTheVersion(String method, String address, String version, boolean plainText)
             throws Exception {
         store("SOAP", "S:\nO:\nA:\nP:");
-        assertThat(send(method, address, "SOAP", version).getForwardedUrl()).isEqualTo(page);
-        assertThat(request.getAttribute("templateValue")).isEqualTo("S:\nO:\nA:\nP:");
+        MockHttpServletResponse response = send(method, address, "SOAP", version);
+        if (plainText) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getForwardedUrl()).isNull();
+            assertThat(response.getContentType()).isEqualTo("text/plain; charset=UTF-8");
+            assertThat(response.getContentAsString()).isEqualTo("S:\nO:\nA:\nP:");
+        } else {
+            assertThat(response.getForwardedUrl()).isEqualTo(POPUP);
+            assertThat(request.getAttribute("templateValue")).isEqualTo("S:\nO:\nA:\nP:");
+        }
     }
 
     @Test
-    @DisplayName("should leave the encoding to the page")
+    @DisplayName("should write special characters unencoded as text/plain for version 2")
     void shouldHandOverSpecialCharactersAsTheyAre_forThePageToEncode() throws Exception {
         String text = "<script>alert('xss')</script> & \"quotes\"";
         store("htmlTemplate", text);
-        send("GET", ADDRESS, "htmlTemplate", "2");
-        assertThat(request.getAttribute("templateValue")).isEqualTo(text);
+        MockHttpServletResponse response = send("GET", ADDRESS, "htmlTemplate", "2");
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("text/plain; charset=UTF-8");
+        assertThat(response.getContentAsString()).isEqualTo(text);
     }
 
     @Test
@@ -144,7 +153,10 @@ class EctInsertTemplateControllerTest {
     @Test
     @DisplayName("should hand over no text for an unknown template")
     void shouldHandOverNoText_whenTheTemplateIsUnknown() throws Exception {
-        assertThat(send("GET", ADDRESS, "nonexistent", "2").getForwardedUrl()).isEqualTo(TEXT);
-        assertThat(request.getAttribute("templateValue")).isNull();
+        MockHttpServletResponse response = send("GET", ADDRESS, "nonexistent", "2");
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getContentType()).isEqualTo("text/plain; charset=UTF-8");
+        assertThat(response.getContentAsString()).isEmpty();
     }
 }

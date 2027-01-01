@@ -30,8 +30,8 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   assert.match(sanitizer, /\.addEnforcedAttribute\("a",\s*"rel",\s*"noopener noreferrer"\)/);
   assert.match(sanitizer, /new Document\.OutputSettings\(\)\.prettyPrint\(false\)/);
 
-  const mainMenu = read('src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp');
-  assert.match(mainMenu, /HelpHtmlSanitizer\.sanitize\(rbuHtml\.getValue\(\)\)/);
+  const mainMenu = read('src/main/java/io/github/carlos_emr/carlos/provider/web/MainMenuViewModelAssembler.java');
+  assert.match(mainMenu, /HelpHtmlSanitizer\.sanitize\(saved\.getValue\(\)\)/);
 
   const helpLink = read('src/main/webapp/WEB-INF/jsp/admin/helpLink.jsp');
   assert.doesNotMatch(helpLink, /<%=/);
@@ -181,8 +181,10 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
 
 test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OWASP/DOM protections', () => {
   const findProvider = read('src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp');
-  assert.match(findProvider, /<carlos:encode\s+value='<%=\s*sp\s*%>'\s+context="javaScriptAttribute"\s*\/>/);
-  assert.match(findProvider, /<carlos:encode\s+value='<%=\s*spnl\s*%>'\s+context="html"\s*\/>/);
+  assert.match(findProvider, /data-provider-id="\$\{carlos:forHtmlAttribute\(row\.id\)\}"/);
+  assert.match(findProvider, /data-provider-name="\$\{carlos:forHtmlAttribute\(row\.displayName\)\}"/);
+  assert.match(findProvider, /<carlos:encode value="\$\{row\.lastName\}"\/>/);
+  assert.match(findProvider, /<carlos:encode value="\$\{row\.firstName\}"\/>/);
 
   const noteIssueList = read('src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp');
   assert.match(noteIssueList, /\$\{carlos:forHtmlAttribute\(param\.newNoteIdx\)\}/);

@@ -36,13 +36,13 @@ async function workflow(s) {
   }
   async function add(description) {
     await frame.locator('#nbr_value').fill(code);await frame.locator('#nbr_string').fill(description);
-    const json=await mutate(frame.locator('input[onclick*="addCode"]'),'add');h.assert(/^[1-9]\d*$/.test(String(json.id)),'Add returned no clinic NBR row ID');id=String(json.id);
+    const json=await mutate(frame.locator('#clinicNbrAddForm input[type="submit"]'),'add');h.assert(/^[1-9]\d*$/.test(String(json.id)),'Add returned no clinic NBR row ID');id=String(json.id);
     await expectValue(sql,`SELECT CONCAT(nbr_value,'|',nbr_string) FROM clinic_nbr WHERE nbr_id=${id}`,code+'|'+description,'Clinic NBR was not stored exactly');
     await frame.locator(`#xml_p_nbr option[value="${id}"]`).waitFor({state:'attached'});
   }
   async function remove() {
     const others=JSON.stringify(sql.rows(`SELECT * FROM clinic_nbr WHERE nbr_id<>${id} ORDER BY nbr_id`));
-    await frame.locator('#xml_p_nbr').selectOption(id);await mutate(frame.locator('input[onclick*="removeCode"]'),'remove');
+    await frame.locator('#xml_p_nbr').selectOption(id);await mutate(frame.locator('#clinicNbrRemoveForm input[type="submit"]'),'remove');
     await expectValue(sql,`SELECT nbr_status FROM clinic_nbr WHERE nbr_id=${id}`,'D','Removed clinic NBR remains active');
     h.assert(JSON.stringify(sql.rows(`SELECT * FROM clinic_nbr WHERE nbr_id<>${id} ORDER BY nbr_id`))===others,'Remove Selected changed a non-owned clinic NBR');
   }

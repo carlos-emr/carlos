@@ -7,8 +7,10 @@ const vm = require('node:vm');
 
 const correction = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp'), 'utf8');
+const correctionScript = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/billing/CA/ON/billingONCorrection.js'), 'utf8');
 
-// The page functions sit 12 spaces deep, so cut from "function name(" to its matching close brace.
+// Cut from "function name(" to its matching close brace.
 function functionByBraces(source, name) {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `Missing function ${name}`);
@@ -21,7 +23,7 @@ function functionByBraces(source, name) {
 }
 function load(names, context) {
   vm.createContext(context);
-  for (const name of names) vm.runInContext(functionByBraces(correction, name), context);
+  for (const name of names) vm.runInContext(functionByBraces(correctionScript, name), context);
   return context;
 }
 
@@ -86,4 +88,21 @@ test('the correction form posts the version of the bill it was rendered from', (
   const form = correction.slice(start, correction.indexOf('</form>', start));
   assert.ok(form.includes('<input type="hidden" name="correctionVersion" '
     + 'value="${carlos:forHtmlAttribute(correctionModel.correctionVersion)}"/>'));
+});
+
+test('search3rdParty passes the allowlisted billTo field path to ViewOnSearch3rdBillAddr', () => {
+  assert.match(correction, /<carlos:script\s+src="\/js\/billing\/CA\/ON\/billingONCorrection\.js"/);
+  assert.match(correction, /data-on-click="billing\.correction\.searchThirdParty"\s+data-field="billTo"/);
+  const opened = [];
+  const context = load(['search3rdParty'], {
+    contextPath: '/carlos',
+    popupPage: (h, w, url) => opened.push({ h, w, url }),
+  });
+  context.search3rdParty('billTo');
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].h, '600');
+  assert.equal(opened[0].w, '700');
+  const parsed = new URL(opened[0].url, 'https://example.invalid');
+  assert.equal(parsed.pathname, '/carlos/billing/CA/ON/ViewOnSearch3rdBillAddr');
+  assert.equal(parsed.searchParams.get('param'), "document.forms[1].elements['billTo'].value");
 });

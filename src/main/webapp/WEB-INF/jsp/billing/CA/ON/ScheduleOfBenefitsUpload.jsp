@@ -25,75 +25,22 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message var="invalidAssistantFeeMsg" key="oscar.billing.CA.ON.billingON.sobUpload.invalidAssistantFee"/>
 <fmt:message var="invalidAnaesthetistFeeMsg" key="oscar.billing.CA.ON.billingON.sobUpload.invalidAnaesthetistFee"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.scheduleOfBenefits"/></title>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-
-        <script type="text/javascript" LANGUAGE="JavaScript">
-
-            function checkForm() {
-                var result = true;
-                if (document.getElementById("updateAssistantInput").style.display == "inline") {
-                    if (!checkFee(document.getElementById("updateAssistantFeesValue").value)) {
-                        alert("${carlos:forJavaScript(invalidAssistantFeeMsg)}");
-                        result = false;
-                    }
-                }
-                if (document.getElementById("updateAnaesthetistInput").style.display == "inline") {
-                    if (!checkFee(document.getElementById("updateAnaesthetistFeesValue").value)) {
-                        alert("${carlos:forJavaScript(invalidAnaesthetistFeeMsg)}");
-                        result = false;
-                    }
-                }
-                return result && displayAndDisable();
-            }
-
-            function checkFee(fee) {
-                if (fee == null || fee.trim() == "") {
-                    return false;
-                }
-                var feeFormat = /^\d+?(\.\d{0,2})$/;
-                if (fee.match(feeFormat)) {
-                    return true;
-                } else {
-                    return false;
-                }
-            }
-
-            function toggleAnaesthetistInput(el) {
-                document.getElementById("updateAnaesthetistInput").style.display = el.checked ? "inline" : "none";
-            }
-
-            function toggleAssistantInput(el) {
-                document.getElementById("updateAssistantInput").style.display = el.checked ? "inline" : "none";
-            }
-
-            function displayAndDisable() {
-                document.forms[0].Submit.disabled = true;
-                //showHideItem('waitingMessage');
-                return true;
-            }
-
-            function checkAll(formId) {
-                var f = document.getElementById(formId);
-                var val = f.checkA.checked;
-                f.querySelectorAll('input[name="change"]').forEach(function (box) {
-                    box.checked = val;
-                });
-            }
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/scheduleOfBenefitsUpload.js" defer="defer"/>
     </head>
 
     <body>
@@ -124,14 +71,19 @@
                 <c:choose>
                     <c:when test="${empty warnings}">
                         <form action="${pageContext.request.contextPath}/billing/CA/ON/benefitScheduleUpload"
-                              method="POST" enctype="multipart/form-data" onsubmit="return checkForm();">
+                              method="POST" enctype="multipart/form-data"
+                              data-on-submit="billing.sobUpload.checkForm"
+                              data-invalid-assistant-fee="${carlos:forHtmlAttribute(invalidAssistantFeeMsg)}"
+                              data-invalid-anaesthetist-fee="${carlos:forHtmlAttribute(invalidAnaesthetistFeeMsg)}">
                             <input type="file" name="importFile" value="/root/apr05sob.001">
                             <input class="btn btn-primary" type="submit" name="Submit" value="<fmt:message key='oscar.billing.CA.ON.billingON.sobUpload.importButton'/>">
                             <div>
                                 <input type="checkbox" name="showChangedCodes" value="on" checked tabindex="1"/><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.showCodesChangedPrices"/><br>
                                 <input type="checkbox" name="showNewCodes" value="on" tabindex="2"/><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.showNewCodes"/><br>
                                 <input type="checkbox" name="forceUpdate" value="on" tabindex="3"/><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.forceUpdate"/><br>
-                                <input type="checkbox" name="updateAssistantFees" onclick="toggleAssistantInput(this);"
+                                <input type="checkbox" name="updateAssistantFees"
+                                       data-on-click="billing.sobUpload.toggleFeeInput"
+                                       data-target="updateAssistantInput"
                                        value="on" tabindex="5"/><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.updateAssistantFees"/><span
                                         id="updateAssistantInput" style="display:none;"><input type="text"
                                                                                                name="updateAssistantFeesValue"
@@ -139,7 +91,9 @@
                                                                                                size="7" maxlength="8"
                                                                                                style="margin-left:30px;"
                                                                                                tabindex="7"/></span><br/>
-                                <input type="checkbox" name="updateAnaesthetistFees" onclick="toggleAnaesthetistInput(this);"
+                                <input type="checkbox" name="updateAnaesthetistFees"
+                                       data-on-click="billing.sobUpload.toggleFeeInput"
+                                       data-target="updateAnaesthetistInput"
                                        value="on" tabindex="6"/><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.updateAnaesthetistFees"/><span
                                         id="updateAnaesthetistInput" style="display:none;"><input type="text"
                                                                                                   name="updateAnaesthetistFeesValue"
@@ -175,7 +129,8 @@
                         <c:if test="${not empty previewLineErrors}">
                             <ul class="mb-0">
                                 <c:forEach var="lineError" items="${previewLineErrors}">
-                                    <li><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.fileLineError"><fmt:param value="${lineError.line}"/><fmt:param><carlos:encode value='${lineError.reason}' context='html'/></fmt:param></fmt:message></li>
+                                    <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.fileLineError" var="fileLineErrorMsg"><fmt:param value="${lineError.line}"/><fmt:param value="${lineError.reason}"/></fmt:message>
+                                    <li><carlos:encode value="${fileLineErrorMsg}"/></li>
                                 </c:forEach>
                             </ul>
                             <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.fileLinesNotImported"/>
@@ -196,11 +151,11 @@
                             id="sbForm">
                         <table class="table table-striped  table-sm">
                             <tr>
-                                <th nowrap><oscar:oscarPropertiesCheck property="SOB_CHECKALL"
-                                                                       value="yes">
+                                <th nowrap><c:if test="${checkAllEnabled}">
                                     <input type="checkbox" name="checkAll2"
-                                           onclick="checkAll('sbForm')" id="checkA"/>
-                                </oscar:oscarPropertiesCheck> <fmt:message key="global.update"/>
+                                           data-on-click="billing.sobUpload.checkAll"
+                                           data-form-id="sbForm" id="checkA"/>
+                                </c:if> <fmt:message key="global.update"/>
                                 </th>
                                 <th><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.columnFeeCode"/></th>
                                 <th><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.columnCurrentPrice"/></th>
@@ -239,7 +194,7 @@
             <c:if test="${not empty skippedChanges}">
                 <div class="alert alert-warning" role="alert"><ul class="mb-0">
                     <c:forEach var="skipped" items="${skippedChanges}">
-                        <li><c:out value="${skipped.rawLine()}"/> — <c:out value="${skipped.message()}"/></li>
+                        <li><carlos:encode value="${skipped.rawLine()}"/> — <carlos:encode value="${skipped.message()}"/></li>
                     </c:forEach>
                 </ul></div>
             </c:if>
@@ -249,10 +204,12 @@
                         <c:forEach var="refused" items="${invalidChanges}">
                             <c:choose>
                                 <c:when test="${not empty refused.code}">
-                                    <li><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.invalidSelectedChange"><fmt:param><carlos:encode value='${refused.code}' context='html'/></fmt:param></fmt:message></li>
+                                    <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.invalidSelectedChange" var="invalidSelectedChangeMsg"><fmt:param value="${refused.code}"/></fmt:message>
+                                    <li><carlos:encode value="${invalidSelectedChangeMsg}"/></li>
                                 </c:when>
                                 <c:otherwise>
-                                    <li><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.invalidSelectedRow"><fmt:param value="${refused.position}"/></fmt:message></li>
+                                    <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.invalidSelectedRow" var="invalidSelectedRowMsg"><fmt:param value="${refused.position}"/></fmt:message>
+                                    <li><carlos:encode value="${invalidSelectedRowMsg}"/></li>
                                 </c:otherwise>
                             </c:choose>
                         </c:forEach>

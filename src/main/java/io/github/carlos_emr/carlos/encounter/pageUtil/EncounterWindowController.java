@@ -26,8 +26,10 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,8 +46,9 @@ public class EncounterWindowController {
     }
 
     @GetMapping("/encounter/ViewAbout")
-    public String about(HttpServletRequest request, LoggedInInfo user) {
+    public String about(HttpServletRequest request, LoggedInInfo user, Model model) {
         patients.require(request, user);
+        model.addAttribute("page", new AboutViewModel(CarlosProperties.getBuildDate(), CarlosProperties.getBuildTag()));
         return "encounter/About";
     }
 

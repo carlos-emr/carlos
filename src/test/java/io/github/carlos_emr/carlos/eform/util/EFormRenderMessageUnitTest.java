@@ -160,18 +160,24 @@ class EFormRenderMessageUnitTest {
     @DisplayName("should build the document preview's render-failure dialog from bundle text")
     void shouldTranslateThePreviewDialog_inTheAttachmentPage() throws IOException {
         String jsp = Files.readString(JSP.resolve("documentManager/attachDocument.jsp"), StandardCharsets.UTF_8);
+        String js = Files.readString(
+                Path.of("src/main/webapp/js/documentManager/attachDocument.js"), StandardCharsets.UTF_8);
         assertThat(jsp)
                 .contains("<fmt:message var=\"lblYes\" key=\"eform.renderIssue.yes\"/>")
                 .contains("<fmt:message var=\"lblNo\" key=\"eform.renderIssue.no\"/>")
                 .contains("<fmt:message var=\"msgPreviewFailed\" key=\"document.preview.msgFailed\"/>")
                 .contains("<fmt:message var=\"msgConfirmApprove\" key=\"eform.preview.confirmApprove\"/>")
                 .contains("<fmt:message var=\"msgAdvisoryScriptErrors\" key=\"eform.preview.advisoryScriptErrors\"/>")
-                .contains("\"${carlos:forJavaScript(msgAdvisoryScriptErrors)}\".replace(\"{0}\", count)")
+                .contains("data-lbl-yes=\"${carlos:forHtmlAttribute(lblYes)}\"")
+                .contains("data-msg-advisory-script-errors=\"${carlos:forHtmlAttribute(msgAdvisoryScriptErrors)}\"")
+                .contains("<carlos:script src=\"/js/documentManager/attachDocument.js\"/>")
                 .doesNotContain("Approve these issues and render?")
                 .doesNotContain("A preview of this document could not be generated.")
                 .doesNotContain("This form reported ");
+        assertThat(js)
+                .contains("(formSettings().msgAdvisoryScriptErrors || \"\").replace(\"{0}\", count)");
         for (String flag : FLAGS) {
-            assertThat(jsp).as(flag).contains("yesNo(data." + flag + ")").doesNotContain("+ data." + flag);
+            assertThat(js).as(flag).contains("yesNo(data." + flag + ")").doesNotContain("+ data." + flag);
         }
     }
 
@@ -242,6 +248,8 @@ class EFormRenderMessageUnitTest {
     @DisplayName("should show the document preview's busy notice, cancel button and frame title from bundle text, encoded")
     void shouldTranslateTheBusyNotice_inTheAttachmentPage() throws IOException {
         String jsp = Files.readString(JSP.resolve("documentManager/attachDocument.jsp"), StandardCharsets.UTF_8);
+        String js = Files.readString(
+                Path.of("src/main/webapp/js/documentManager/attachDocument.js"), StandardCharsets.UTF_8);
         assertThat(jsp)
                 .contains("<fmt:message key=\"eform.preview.msgRenderBusy\" var=\"previewBusyText\"/>")
                 .contains("<fmt:message key=\"document.preview.btnCancel\" var=\"previewCancelText\"/>")
@@ -249,18 +257,18 @@ class EFormRenderMessageUnitTest {
                 .contains("<span id=\"preview-waiting-text\"><carlos:encode value=\"${previewBusyText}\"/></span>")
                 .contains("<carlos:encode value=\"${previewCancelText}\"/></button>")
                 .contains("title=\"${carlos:forHtmlAttribute(previewFrameTitle)}\"")
-                // The server's busy message replaces the line as text, never as markup.
-                .contains("document.getElementById('preview-waiting-text').textContent = message;")
                 .doesNotContain("Waiting for your preview")
                 .doesNotContain(">Cancel preview<")
                 .doesNotContain("title=\"Attachment preview\"");
+        // The server's busy message replaces the line as text, never as markup.
+        assertThat(js).contains("document.getElementById(\"preview-waiting-text\").textContent = message;");
     }
 
     @Test
     @DisplayName("should load the attachment page's bundle in the language the server's busy message uses")
     void shouldNegotiateLikeTheServer_inTheAttachmentPage() throws IOException {
         String jsp = Files.readString(JSP.resolve("documentManager/attachDocument.jsp"), StandardCharsets.UTF_8);
-        String setLocale = "<fmt:setLocale value=\"<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>\"/>";
+        String setLocale = "<fmt:setLocale value=\"${not empty bundleLocale ? bundleLocale : pageContext.request.locale}\"/>";
         // The busy line starts as the page's own text and is then replaced by the server's: both must pick one language.
         assertThat(jsp).contains(setLocale);
         assertThat(jsp.indexOf(setLocale)).isLessThan(jsp.indexOf("<fmt:setBundle basename=\"oscarResources\"/>"));

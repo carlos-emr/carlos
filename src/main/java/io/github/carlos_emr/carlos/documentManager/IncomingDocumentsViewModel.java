@@ -28,6 +28,8 @@ package io.github.carlos_emr.carlos.documentManager;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.commn.model.Document;
+
 /**
  * What the page for incoming documents shows: the documents of one folder of a queue, one of them opened, and what
  * its filing form offers.
@@ -56,5 +58,14 @@ public record IncomingDocumentsViewModel(String providerNo, String queueId, List
     }
 
     public record RecentProvider(String number, String firstName, String lastName, String initials) {
+    }
+
+    /**
+     * Returns the maximum allowed length (in Unicode code points) for document descriptions.
+     *
+     * @return int maximum document description length
+     */
+    public int descriptionMaxLength() {
+        return Document.DESCRIPTION_MAX_LENGTH;
     }
 }

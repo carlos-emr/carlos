@@ -23,20 +23,21 @@
 <%--
   Purpose: The answer after the description of a service code was changed: leads back to the search.
 --%>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingCodeUpdate.js" defer="defer"/>
     <title>Billing Summary</title>
 </head>
 <body>
 <%-- Goes back instead of loading the search again: the bill behind it may have unsaved changes. --%>
-<p><fmt:message key="billing.bc.codeList.msgSaved"/></p>
-<script LANGUAGE="JavaScript">
-    history.go(-1);
-</script>
+<p data-start="billing.codeUpdate"><fmt:message key="billing.bc.codeList.msgSaved"/></p>
 </body>
 </html>

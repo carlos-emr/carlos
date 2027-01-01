@@ -54,6 +54,8 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.service.PatientContactService;
+import io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.ProContactRowViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -74,10 +76,13 @@ public class PatientContactsController {
 
     private final PatientContactService contacts;
     private final SecurityInfoManager security;
+    private final ManageHealthCareTeamViewModelAssembler teamEditor;
 
-    public PatientContactsController(PatientContactService contacts, SecurityInfoManager security) {
+    public PatientContactsController(PatientContactService contacts, SecurityInfoManager security,
+            ManageHealthCareTeamViewModelAssembler teamEditor) {
         this.contacts = contacts;
         this.security = security;
+        this.teamEditor = teamEditor;
     }
 
     @GetMapping(value = "/demographic/Contact", params = {"method!=addContact", "method!=addProContact",
@@ -101,7 +106,9 @@ public class PatientContactsController {
 
     @GetMapping("/demographic/ViewProContact")
     @RequiresPrivilege("_demographic")
-    public String addProfessionalRow() {
+    public String addProfessionalRow(@RequestParam(required = false) String id,
+            @RequestParam(required = false) String search, Model model) {
+        model.addAttribute("page", ProContactRowViewModel.of(id, search));
         return "demographic/procontact";
     }
 
@@ -142,8 +149,9 @@ public class PatientContactsController {
     }
 
     @GetMapping("/demographic/ViewManageHealthCareTeam")
-    public String editTeam(@RequestParam("demographicNo") String patient, LoggedInInfo user) {
+    public String editTeam(@RequestParam("demographicNo") String patient, LoggedInInfo user, Model model) {
         PatientRecordAccess.require(security, user, patient, DEMOGRAPHIC, SecurityInfoManager.WRITE);
+        model.addAttribute("teamEditor", teamEditor.assemble(patient));
         return "demographic/manageHealthCareTeam";
     }
 

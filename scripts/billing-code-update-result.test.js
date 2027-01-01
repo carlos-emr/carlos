@@ -7,14 +7,19 @@ const test = require('node:test');
 const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingCodeUpdate.jsp'), 'utf8');
-// Execute the update-result script from this fixed repository fixture.
-const scripts = [...jsp.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)];
-const resultScript = scripts.at(-1)[1];
+const script = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/billing/CA/ON/billingCodeUpdate.js'), 'utf8');
 
 test('description update returns to the search without accessing or refreshing the unsaved bill', () => {
+  assert.match(jsp, /<carlos:script\s+src="\/js\/billing\/CA\/ON\/billingCodeUpdate\.js"/);
+  assert.match(jsp, /data-start="billing\.codeUpdate"/);
   const navigations = [];
+  const starts = new Map();
   const self = {};
   Object.defineProperty(self, 'opener', { get() { throw new Error('The unsaved correction must stay untouched'); } });
-  vm.runInNewContext(resultScript, { history: { go: direction => navigations.push(direction) }, self });
+  const carlosPage = { start: (name, fn) => starts.set(name, fn) };
+  vm.runInNewContext(script, { carlosPage, history: { go: direction => navigations.push(direction) }, self });
+  assert.equal(typeof starts.get('billing.codeUpdate'), 'function');
+  starts.get('billing.codeUpdate')();
   assert.deepEqual(navigations, [-1]);
 });

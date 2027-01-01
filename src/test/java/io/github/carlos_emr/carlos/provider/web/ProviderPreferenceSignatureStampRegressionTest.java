@@ -44,16 +44,22 @@ class ProviderPreferenceSignatureStampRegressionTest {
 
     private static final Path PROVIDER_PREFERENCE_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providerpreference.jsp");
+    private static final Path PROVIDER_PREFERENCE_ASSEMBLER = Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "provider", "web",
+            "ProviderPreferenceViewModelAssembler.java");
 
     @Test
     @DisplayName("should base signature preview visibility on backing file existence")
     void shouldBaseSignaturePreviewVisibility_onBackingFileExistence() throws IOException {
         String jsp = Files.readString(PROVIDER_PREFERENCE_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(PROVIDER_PREFERENCE_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("boolean hasConsultSignature = false;")
+        assertThat(assembler)
                 .contains("consultSigFile.isFile()")
-                .contains("if (providerNo != null && !providerNo.trim().isEmpty())")
+                .contains("if (providerNo == null || providerNo.trim().isEmpty())")
+                .doesNotContain("consultSigValue");
+        assertThat(jsp)
+                .contains("page.access.hasConsultSignature")
                 .contains("id=\"sigPlaceholder\"")
                 .doesNotContain("consultSigValue");
     }

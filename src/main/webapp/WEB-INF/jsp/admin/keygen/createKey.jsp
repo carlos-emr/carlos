@@ -32,16 +32,16 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
     <title>CARLOS - Key Pair Creation</title>
-    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/OscarStandardLayout.css">
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <carlos:script src="/js/admin/createKeyPair.js" defer="defer"/>
 </head>
@@ -96,9 +96,9 @@
                             <option value="EPSILON">EPSILON/MHL</option>
 
                             <option value="PATHL7"
-                                    <oscar:oscarPropertiesCheck property="PATHNET_LABS" value="yes">
+                                    <c:if test="${pathnetLabsActive}">
                                         selected
-                                    </oscar:oscarPropertiesCheck>>EXCELLERIS
+                                    </c:if>>EXCELLERIS
                             </option>
 
                             <option value="GDML">GDML</option>

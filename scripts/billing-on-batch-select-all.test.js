@@ -15,12 +15,14 @@ const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/batchBilling.jsp'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/billing/CA/ON/batchBilling.js'), 'utf8');
 
-function slice(from, to) {
-  const start = jsp.indexOf(from);
-  const end = jsp.indexOf(to, start);
-  assert.ok(start > 0 && end > start, `${from} .. ${to}`);
-  return jsp.slice(start, end);
+function slice(source, from, to) {
+  const start = source.indexOf(from);
+  const end = source.indexOf(to, start);
+  assert.ok(start >= 0 && end > start, `${from} .. ${to}`);
+  return source.slice(start, end);
 }
 
 // The page's selectAll over rows given as [checked, refused] pairs; returns the page and its rows.
@@ -31,7 +33,7 @@ function page(rows) {
   }));
   const context = { document: { getElementsByName: (name) => (name === 'bill' ? boxes : []) } };
   vm.createContext(context);
-  vm.runInContext(slice('        var selected = false;', '        function showProvider('), context);
+  vm.runInContext(slice(script, '    var selected = false;', '    function showProvider('), context);
   return { context, boxes, ticked: () => boxes.map((box) => box.checked) };
 }
 
@@ -64,7 +66,7 @@ test('with no refusal Select All ticks every row, as before', () => {
 });
 
 test('the rows the refusal was about are marked for Select All, the others are not', () => {
-  const checkbox = slice('<input type="checkbox"\n                           name="bill"', '>\n');
+  const checkbox = slice(jsp, '<input type="checkbox"\n                           name="bill"', '>\n');
   assert.match(checkbox, /\$\{__row\.refused \? ' data-refused="true"' : ''\}/,
     'a refused row carries data-refused');
   assert.match(checkbox, /\$\{__row\.checked \? ' checked' : ''\}/, 'a row still ticked stays ticked');

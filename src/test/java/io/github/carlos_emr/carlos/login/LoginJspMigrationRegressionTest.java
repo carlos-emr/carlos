@@ -85,7 +85,9 @@ class LoginJspMigrationRegressionTest {
     private static final Path APPOINTMENT_PROVIDER_ADMIN_DAY =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp");
     private static final Path PROVIDER_SCHEDULE_PAGE_JS =
-            Path.of("src/main/webapp/WEB-INF/jsp/provider/schedulePage.js.jsp");
+            Path.of("src/main/webapp/js/provider/schedulePage.js");
+    private static final Path SCHEDULE_PAGE_SCRIPT_SERVICE =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/provider/service/SchedulePageScriptService.java");
     private static final Path ADMINISTRATION_LEFT_NAV =
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
     private static final Path LOGIN_ACTION =
@@ -337,9 +339,19 @@ class LoginJspMigrationRegressionTest {
                 .contains("../administration")
                 .doesNotContain("../administration/")
                 .doesNotContain("../administration/index");
-        assertThat(mainMenu)
-                .contains("String administrationUrl = request.getContextPath() + \"/administration\"")
-                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(administrationUrl)%>\" data-menu-section")
+        String mainMenuAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/MainMenuViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        String mainMenuItems = Files.readString(
+                Path.of("src/main/webapp/WEB-INF/tags/provider/mainMenuItems.tag"),
+                StandardCharsets.UTF_8);
+        assertThat(mainMenu).contains("<jsp:include page=\"/provider/MainMenuFragment\"/>");
+        assertThat(mainMenuAssembler)
+                .contains("String administrationUrl = ctx + \"/administration\";")
+                .doesNotContain("/administration/")
+                .doesNotContain("/administration/index");
+        assertThat(mainMenuItems)
+                .contains("data-menu-url=\"${carlos:forHtmlAttribute(menu.administrationUrl)}\" data-menu-section")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
         assertThat(appointmentProviderAdminDay)
@@ -367,12 +379,14 @@ class LoginJspMigrationRegressionTest {
         assertThat(appointmentProviderAdminDay)
                 .contains("<body")
                 .contains("showPasswordExpiryWarning();");
+        String schedulePageScriptService = Files.readString(SCHEDULE_PAGE_SCRIPT_SERVICE, StandardCharsets.UTF_8);
+        assertThat(schedulePageScriptService)
+                .contains("provider.changePassword.msgAccountExpiringWithDays");
         assertThat(providerSchedulePageJs)
                 .contains("function showPasswordExpiryWarning()")
                 .contains("function popupPageOfChangePassword()")
                 .contains("password-expiry-warning")
                 .contains("document.createElement(\"div\")")
-                .contains("provider.changePassword.msgAccountExpiringWithDays")
                 .contains("changePasswordLink.href")
                 .contains("/provider/ViewProviderChangePassword")
                 .contains("showPasswordExpiryWarning();")

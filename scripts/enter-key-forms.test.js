@@ -23,12 +23,40 @@ const FORMS = {
   'admin/providertemplate.jsp': 'template',
 };
 
+const EXTERNAL_KEY = {
+  'schedule/scheduletemplatecodesetting.jsp': '../src/main/webapp/js/schedule/scheduletemplatecodesetting.js',
+  'schedule/scheduleedittemplate.jsp': '../src/main/webapp/js/schedule/scheduleedittemplate.js',
+};
+
 for (const [page, name] of Object.entries(FORMS)) {
   const source = fs.readFileSync(path.join(PAGES, page), 'utf8');
   const form = source.match(new RegExp(`<form name="${name}"(?:<%[\\s\\S]*?%>|"[^"]*"|[^">])*>`))[0];
-  const [, handler] = form.match(/onkeydown="([^"]*)"/) ?? [];
-  const goesOn = (key, tagName, type) => vm.runInNewContext(`(event => { ${handler} })(event)`,
-    { event: { key, target: { tagName, type } } }) !== false;
+  let goesOn;
+  if (EXTERNAL_KEY[page]) {
+    assert.match(form, /data-on-keydown="schedule\.blockEnter"/);
+    const js = fs.readFileSync(path.join(__dirname, EXTERNAL_KEY[page]), 'utf8');
+    let handler;
+    vm.runInNewContext(js, {
+      carlosPage: {
+        start() {},
+        on(type, map) {
+          if (type === 'keydown') handler = map['schedule.blockEnter'];
+        },
+      },
+      window: {},
+      document: {},
+    });
+    assert.equal(typeof handler, 'function');
+    goesOn = (key, tagName, type) => {
+      let prevented = false;
+      handler(null, { key, target: { tagName, type }, preventDefault() { prevented = true; } });
+      return !prevented;
+    };
+  } else {
+    const [, handler] = form.match(/onkeydown="([^"]*)"/) ?? [];
+    goesOn = (key, tagName, type) => vm.runInNewContext(`(event => { ${handler} })(event)`,
+      { event: { key, target: { tagName, type } } }) !== false;
+  }
 
   test(`${page} does nothing when Enter is pressed in a field`, () => {
     for (const type of ['checkbox', 'radio', 'text']) assert.equal(goesOn('Enter', 'INPUT', type), false, type);

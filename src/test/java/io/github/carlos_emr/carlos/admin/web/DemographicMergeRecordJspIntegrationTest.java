@@ -19,6 +19,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -39,6 +41,7 @@ import static org.mockito.Mockito.when;
 class DemographicMergeRecordJspIntegrationTest {
 
     private static final DemographicDao PATIENTS = mock(DemographicDao.class);
+    private static final DemographicMergeResolver MERGE_RESOLVER = mock(DemographicMergeResolver.class);
 
     @TempDir
     static Path directory;
@@ -50,7 +53,8 @@ class DemographicMergeRecordJspIntegrationTest {
         when(rights.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/admin/demographicmergerecord.jsp")
-                .controller(DemographicMergeRecordController.class, () -> new DemographicMergeRecordController(PATIENTS))
+                .controller(DemographicMergeRecordController.class,
+                        () -> new DemographicMergeRecordController(PATIENTS, MERGE_RESOLVER))
                 .grantRole("admin", "x", rights)
                 .start();
     }
@@ -64,7 +68,7 @@ class DemographicMergeRecordJspIntegrationTest {
 
     @BeforeEach
     void findNobody() {
-        reset(PATIENTS);
+        reset(PATIENTS, MERGE_RESOLVER);
         when(PATIENTS.searchForMerge(any(), anyString(), anyBoolean())).thenReturn(List.of());
     }
 
@@ -108,5 +112,30 @@ class DemographicMergeRecordJspIntegrationTest {
         verify(PATIENTS).searchForMerge(
                 new DemographicMergeSearch("search_name", "FAKE-<b>\"Adams", "last_name", 0, 10, false), "999998", true);
         assertThat(page.expectFirst("#search-sort [name=mergedOnly]").val()).isEqualTo("false");
+    }
+
+    @Test
+    void shouldRenderEncodedRowsAndResolvedHeadLink_whenPatientsMatch() throws Exception {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(42);
+        patient.setLastName("FAKE <Last>");
+        patient.setFirstName("FAKE \"First\"");
+        patient.setYearOfBirth("1985");
+        patient.setMonthOfBirth("05");
+        patient.setDateOfBirth("10");
+        patient.setSex("F");
+        patient.setRosterStatus("RO");
+        when(PATIENTS.searchForMerge(any(), anyString(), anyBoolean())).thenReturn(List.of(patient));
+        when(MERGE_RESOLVER.findHead(42)).thenReturn(7);
+
+        Document page = searchFor("button[name=mergedOnly]");
+
+        Element link = page.expectFirst("form[name=mergeform] table a");
+        assertThat(link.attr("href")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/demographic/DemographicEdit?demographic_no=7");
+        assertThat(link.attr("data-on-click")).isEqualTo("open-window");
+        assertThat(link.text()).isEqualTo("42");
+        assertThat(page.expectFirst("form[name=mergeform] table").text()).contains("FAKE <Last>", "FAKE \"First\"");
+        assertThat(page.expectFirst("input[formaction]").attr("formaction"))
+                .isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/UnmergePatientRecords");
     }
 }

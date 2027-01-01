@@ -256,6 +256,19 @@ public class BillingOnFormViewModelAssembler {
         Demographic demo = loaded.demo();
         demoName = demo == null ? "" : nullToEmpty(demo.getLastName()) + ", " + nullToEmpty(demo.getFirstName());
         b.demoName(demoName);
+        if (demo != null) {
+            java.util.Locale locale = (loggedInInfo != null && loggedInInfo.getLocale() != null)
+                    ? loggedInInfo.getLocale()
+                    : java.util.Locale.getDefault();
+            String ageText = io.github.carlos_emr.carlos.util.UtilDateUtilities.calcAge(
+                    io.github.carlos_emr.carlos.util.UtilDateUtilities.calcDate(
+                            demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth()),
+                    locale);
+            b.patientNameAge(nullToEmpty(demo.getLastName()) + ", " + nullToEmpty(demo.getFirstName())
+                    + " " + nullToEmpty(demo.getSex()) + " " + nullToEmpty(ageText));
+        } else {
+            b.patientNameAge("");
+        }
         String rosterStatus = loaded.rosterStatus();
 
         // Patient Dx + add/match codes for the dx-add UI panel.
@@ -675,6 +688,7 @@ public class BillingOnFormViewModelAssembler {
                                              String demoNo,
                                              String userNo) {
         StringBuilder recommendations = new StringBuilder();
+        List<String> recommendationLines = new ArrayList<>();
         try {
             List<io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence> consequences =
                     io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines
@@ -683,6 +697,7 @@ public class BillingOnFormViewModelAssembler {
             for (io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence dscon : consequences) {
                 if (dscon.getConsequenceStrength()
                         == io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence.ConsequenceStrength.warning) {
+                    recommendationLines.add(nullToEmpty(dscon.getText()));
                     recommendations.append(io.github.carlos_emr.carlos.utility.SafeEncode
                             .forHtml(dscon.getText())).append("<br/>");
                 }
@@ -694,6 +709,7 @@ public class BillingOnFormViewModelAssembler {
             b.recommendationsUnavailable(true);
         }
         b.billingRecommendations(recommendations.toString());
+        b.billingRecommendationLines(recommendationLines);
     }
 
     /**

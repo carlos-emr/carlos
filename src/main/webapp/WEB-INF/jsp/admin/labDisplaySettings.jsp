@@ -30,15 +30,15 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
+<fmt:setLocale value="${pageContext.response.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE HTML>
 <html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="admin.labDisplaySettings.title"/></title>
-        <link href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     </head>
 
     <body class="BodyStyle">
@@ -63,13 +63,14 @@
                 <label class="form-label" for="lab_pdf_max_size_mb">
                     <fmt:message key="admin.labDisplaySettings.maxSize"/>
                 </label>
-                <input class="form-control" style="max-width: 10em;" type="number" min="1" max="${largestLimit}" step="1"
+                <input class="form-control" style="max-width: 10em;" type="number" min="1" max="${carlos:forHtmlAttribute(largestLimit)}" step="1"
                        id="lab_pdf_max_size_mb" name="lab_pdf_max_size_mb"
                        value="${carlos:forHtmlAttribute(maxMegabytes)}" required/>
                 <div class="form-text text-muted">
-                    <fmt:message key="admin.labDisplaySettings.maxSizeHelp">
-                        <fmt:param value="${largestLimit}"/>
+                    <fmt:message key="admin.labDisplaySettings.maxSizeHelp" var="maxSizeHelpText">
+                        <fmt:param value="${carlos:forHtmlAttribute(largestLimit)}"/>
                     </fmt:message>
+                    <carlos:encode value="${maxSizeHelpText}"/>
                 </div>
             </div>
         </div>
@@ -86,9 +87,10 @@
         </c:if>
         <c:if test="${invalidSize}">
             <span id="labDisplaySettingsInvalid" style="color:#b00020;">
-                <fmt:message key="admin.labDisplaySettings.invalidSize">
-                    <fmt:param value="${largestLimit}"/>
+                <fmt:message key="admin.labDisplaySettings.invalidSize" var="invalidSizeText">
+                    <fmt:param value="${carlos:forHtmlAttribute(largestLimit)}"/>
                 </fmt:message>
+                <carlos:encode value="${invalidSizeText}"/>
             </span>
         </c:if>
     </form>

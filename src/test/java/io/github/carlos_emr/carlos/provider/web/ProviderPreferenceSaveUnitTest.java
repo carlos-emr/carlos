@@ -537,7 +537,7 @@ class ProviderPreferenceSaveUnitTest {
 
         assertThat(posted(inputs, RxPageResolver.PROPERTY)).containsExactlyInAnyOrder("radio=true", "radio=false");
         assertThat(posted(inputs, RxPageResolver.PROPERTY + "_shown"))
-                .containsExactly("hidden=${carlos:forHtmlAttribute(carlosRxEnabled)}");
+                .containsExactly("hidden=${carlos:forHtmlAttribute(page.settings.carlosRxEnabled)}");
         assertThat(posted(inputs, UserProperty.SCHEDULE_WORKSPACE_ENABLED)).containsExactlyInAnyOrder(
                 "radio=" + ProviderPreferencesForm.CLINIC_DEFAULT, "radio=true", "radio=false");
         assertThat(posted(inputs, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG))
@@ -545,10 +545,12 @@ class ProviderPreferenceSaveUnitTest {
         // The shown values carry the choices the radios were drawn from, so an unchanged form stores
         // neither an older choice over a newer one nor the clinic default as the provider's own.
         assertThat(posted(inputs, ProviderPreferencesForm.WORKSPACE_SHOWN))
-                .containsExactly("hidden=${carlos:forHtmlAttribute(scheduleWorkspaceChoice)}");
+                .containsExactly("hidden=${carlos:forHtmlAttribute(page.options.scheduleWorkspaceChoice)}");
         assertThat(posted(inputs, ProviderPreferencesForm.CONFIRM_RISKY_DRAG_SHOWN))
-                .containsExactly("hidden=${carlos:forHtmlAttribute(scheduleConfirmRiskyDrag)}");
-        assertThat(page).contains("? \"" + ProviderPreferencesForm.CLINIC_DEFAULT + "\"");
+                .containsExactly("hidden=${carlos:forHtmlAttribute(page.options.scheduleConfirmRiskyDrag)}");
+        assertThat(Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceViewModelAssembler.java"),
+                StandardCharsets.UTF_8)).contains("ProviderPreferencesForm.CLINIC_DEFAULT");
     }
 
     /** What the inputs of one name post, as {@code type=value}. */

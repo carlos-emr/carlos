@@ -23,11 +23,13 @@ package io.github.carlos_emr.carlos.schedule.web;
 
 import java.io.IOException;
 import java.sql.Date;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -53,16 +55,65 @@ public class ScheduleTemplateApplyingController {
     private final SecurityInfoManager rights;
     private final SiteDao sites;
     private final ScheduleTemplateService templates;
+    private final ScheduleTemplateApplyingViewModelAssembler assembler;
 
-    public ScheduleTemplateApplyingController(SecurityInfoManager rights, SiteDao sites, ScheduleTemplateService templates) {
+    /**
+     * Creates the controller with privilege, site, template service, and view model assembler dependencies.
+     *
+     * @param rights    SecurityInfoManager privilege checks
+     * @param sites     SiteDao site lookup for {@code _site_access_privacy}
+     * @param templates ScheduleTemplateService recurring-period deletion service
+     * @param assembler ScheduleTemplateApplyingViewModelAssembler week-setting model builder
+     */
+    public ScheduleTemplateApplyingController(SecurityInfoManager rights, SiteDao sites,
+                                              ScheduleTemplateService templates,
+                                              ScheduleTemplateApplyingViewModelAssembler assembler) {
         this.rights = rights;
         this.sites = sites;
         this.templates = templates;
+        this.assembler = assembler;
     }
 
+    /**
+     * Displays the week-setting editor for the specified provider and publishes its period token.
+     *
+     * @param providerNo   String target provider number
+     * @param providerName String target provider display name
+     * @param sdate        String optional selected period start date
+     * @param alternate    String optional alternate-week toggle value
+     * @param bFirstDisp   String optional first-display flag
+     * @param user         LoggedInInfo current user
+     * @param locale       Locale request locale
+     * @param request      HttpServletRequest current request
+     * @param response     HttpServletResponse HTTP response for 403/409 errors
+     * @param model        Model view model container
+     * @return String logical view name, or {@code null} when refused
+     * @throws IOException if writing an error or refusal response fails
+     */
     @GetMapping(value = "/schedule/TemplateApplying", params = "!delete")
-    public String show(@RequestParam(name = "provider_no", required = false) String providerNo, LoggedInInfo user) {
+    public String show(@RequestParam(name = "provider_no", required = false) String providerNo,
+                       @RequestParam(name = "provider_name", defaultValue = "") String providerName,
+                       @RequestParam(name = "sdate", required = false) String sdate,
+                       @RequestParam(name = "alternate", required = false) String alternate,
+                       @RequestParam(name = "bFirstDisp", required = false) String bFirstDisp,
+                       LoggedInInfo user, Locale locale, HttpServletRequest request,
+                       HttpServletResponse response, Model model) throws IOException {
         ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
+        if (providerNo == null || providerNo.isBlank()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return null;
+        }
+        ScheduleTemplateApplyingViewModelAssembler.Selection selection = assembler.assemble(
+                user, providerNo, providerName, sdate, alternate, bFirstDisp, request.getContextPath(), locale);
+        String templateSelection = ScheduleCalendarCache.selectTemplate(
+                request.getSession(), providerNo, selection.rule());
+        if (templateSelection == null) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.scheduleCalendarChanged",
+                    "The calendar open in this session is for another provider.");
+            return null;
+        }
+        model.addAttribute("page", selection.viewModel().withTemplateSelection(templateSelection));
         return "schedule/scheduletemplateapplying";
     }
 

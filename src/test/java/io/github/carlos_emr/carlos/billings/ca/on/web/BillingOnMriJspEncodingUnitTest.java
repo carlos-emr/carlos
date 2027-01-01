@@ -26,12 +26,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BillingOnMriJspEncodingUnitTest {
 
     @Test
-    void shouldEncodeDiskId_forJavaScriptAttributeContext() throws Exception {
+    void shouldEncodeDiskId_forDataAttributeContext() throws Exception {
         String jsp = Files.readString(Path.of(
                 "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONMRI.jsp"));
 
         assertThat(jsp)
-                .doesNotContain("onclick=\"recreate(<c:out value='${row.diskId}'/>)\"")
-                .contains("onclick=\"recreate('<carlos:encode value='${row.diskId}' context='javaScriptAttribute'/>')\"");
+                .doesNotContain("onclick=\"recreate(")
+                .contains("data-on-click=\"billing.mri.recreate\"")
+                .contains("data-disk-id=\"${carlos:forHtmlAttribute(row.diskId)}\"");
     }
 }

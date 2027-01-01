@@ -143,7 +143,11 @@ class BillingOnPaymentsPagesJspIntegrationTest {
         assertThat(window.select(".errorMessage").text()).isEqualTo("FAKE <reason>");
         assertThat(window.text()).contains("FAKE <cash>", "$40.00")
                 .contains("Some payments show no amount, because their amounts cannot be confirmed from the stored records.");
-        assertThat(window.select("a:containsOwn(view)").attr("href")).isEqualTo("javascript:onViewPayment('9')");
+        assertThat(window.select("a:containsOwn(view)").attr("href"))
+                .isEqualTo("/carlos/billing/CA/ON/billingON3rdPaymentsView?billPaymentId=9");
+        assertThat(window.select("a:containsOwn(view)").attr("data-on-click")).isEqualTo("open-window");
+        assertThat(window.select("a:containsOwn(view)").attr("data-window")).isEqualTo("viewPayment");
+        assertThat(window.select("a:containsOwn(view)").attr("data-window-size")).isEqualTo("500x500");
     }
 
     @Test

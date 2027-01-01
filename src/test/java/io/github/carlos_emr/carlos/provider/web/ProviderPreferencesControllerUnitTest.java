@@ -192,7 +192,9 @@ class ProviderPreferencesControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(send(method, SHOW, shown).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/providerpreference.jsp");
 
-        verify(assembler).assemble("999998", new ScheduleShownForm("9", "24", "20", "x7"));
+        verify(assembler).assemble(
+                org.mockito.ArgumentMatchers.argThat(u -> u != null && "999998".equals(u.getLoggedInProviderNo())),
+                eq(new ScheduleShownForm("9", "24", "20", "x7")));
         verifyNoInteractions(preferences);
     }
 

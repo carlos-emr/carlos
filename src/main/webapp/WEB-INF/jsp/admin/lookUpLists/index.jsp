@@ -30,88 +30,21 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="admin.lookupLists.msgNotSaved" var="notSaved"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Look-Up List Manager</title>
 
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-
-    <script type="text/javascript">
-        $.fn.bindEvents = function () {
-
-            $(".addLookupListItemButton").off("click");
-            $(".removeLookupListItem").off("click");
-            $(".showHideEdit").off("click");
-
-            $(".addLookupListItemButton").on("click", function () {
-                var data = new Object();
-                data.lookupListId = this.id.split("_")[1];
-                data.lookupListItemLabel = $("#lookupListItemLabel_" + data.lookupListId).val();
-                data.carlosFormSubmission = $("#lookupListSubmission").val();
-                postData("${ pageContext.request.contextPath }/lookupListManagerAddItem", data, "#lookupListItems_" + data.lookupListId);
-            });
-
-            $(".removeLookupListItem").on("click", function () {
-                var lookupListId = this.id.split("_")[2];
-                var data = new Object();
-                data.lookupListItemId = this.id.split("_")[1];
-                postData("${ pageContext.request.contextPath }/lookupListManagerRemoveItem", data, "#lookupListItems_" + lookupListId);
-            });
-
-            $(".showHideEdit").on("click", function () {
-                var lookupListId = this.id.split("_")[1];
-                var showId = "#lookupListItemWrapper_" + lookupListId;
-                var cancel = "#cancel_" + lookupListId;
-                var edit = "#edit_" + lookupListId;
-
-                $(showId).toggle();
-                $(cancel).toggle();
-                $(edit).toggle();
-            });
-        }
-
-        // One change at a time: the answer to the last one brings the list and the token for the next entry.
-        var sending = false;
-
-        function postData(address, data, target) {
-            if (sending) {
-                return;
-            }
-            sending = true;
-            $.ajax({
-                method: "POST",
-                url: address,
-                data: data,
-                success: function (answer) {
-                    $(".lookupListItemLabel").val("");
-                    $(target).replaceWith($(target, answer));
-                    $("#lookupListSubmission").val($("#lookupListSubmission", answer).val());
-                    $().bindEvents();
-                },
-                error: function () {
-                    // A used token stays refused until the page brings a new one.
-                    alert("<carlos:encode value="${notSaved}" context="javaScript"/>");
-                },
-                complete: function () {
-                    sending = false;
-                }
-            });
-        }
-
-        $(document).ready(function () {
-            $().bindEvents();
-            $(".lookupListItemWrapper").hide();
-        });
-
-    </script>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/lookupLists.js" defer="defer"/>
     <style type="text/css">
         html {
             font-size: small;
@@ -251,14 +184,14 @@
     </h1>
 </header>
 
-<security:oscarSec roleName="${ sessionScope.userrole },${ sessionScope.user }"
-                   objectName="_admin" rights="w">
-
-    <div id="lookUpListWrapper">
+    <div id="lookUpListWrapper"
+         data-start="admin.lookupLists"
+         data-add-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/lookupListManagerAddItem"
+         data-remove-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/lookupListManagerRemoveItem"
+         data-not-saved="${carlos:forHtmlAttribute(notSaved)}">
         <input type="hidden" id="lookupListSubmission" value="${carlos:forHtmlAttribute(submissionToken)}"/>
         <c:import url="/WEB-INF/jsp/admin/lookUpLists/manageLookUpLists.jsp"/>
     </div>
-</security:oscarSec>
 
 <footer></footer>
 

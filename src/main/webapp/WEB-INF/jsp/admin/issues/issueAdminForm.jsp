@@ -41,16 +41,9 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="roleName$" value="${sessionScope.userrole},${sessionScope.user}"/>
-<c:set var="canWriteIssueEditor" value="${false}"/>
-<security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
-<security:oscarSec roleName="${roleName$}" objectName="_admin.issueEditor" rights="w"><c:set var="canWriteIssueEditor" value="${true}"/></security:oscarSec>
-<c:if test="${not canWriteIssueEditor}">
-    <c:redirect url="/securityError?type=_admin.issueEditor"/>
-</c:if>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -58,7 +51,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Issue Editor ~ Issue Details</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <div class="container py-3" style="max-width: 680px;">

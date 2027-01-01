@@ -141,4 +141,15 @@ class GroupAccessControllerUnitTest extends CarlosUnitTestBase {
 
         verifyNoMoreInteractions(restrictions);
     }
+
+    @Test
+    void shouldShowErrorPage_whenReplacingRestrictionsFails() throws Exception {
+        org.mockito.Mockito.doThrow(new IllegalStateException("FAKE database failure"))
+                .when(restrictions).replace(eq("FAKE North"), eq(List.of("101", "102")), administrator());
+
+        MockHttpServletResponse response = servlet.send(save("FAKE North", "101", "102"));
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
+    }
 }

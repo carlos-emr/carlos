@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
+import io.github.carlos_emr.carlos.documentManager.DocumentBrowserViewModelAssembler;
 import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController;
@@ -62,7 +63,9 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
                     mock(MrpDeliveryService.class));
             return PageRequests.call(windows, "showSplit", request, response);
         }
-        return PageRequests.answer(new DocumentBrowserController(security), view, security, request, response);
+        return PageRequests.answer(
+                new DocumentBrowserController(security, mock(DocumentBrowserViewModelAssembler.class)),
+                view, security, request, response);
     }
     void assertOpened(String view) throws Exception {
         assertThat(open(view)).isEqualTo(switch (view) {

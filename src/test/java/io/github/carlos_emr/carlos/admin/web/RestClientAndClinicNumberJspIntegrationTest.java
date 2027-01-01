@@ -75,7 +75,9 @@ class RestClientAndClinicNumberJspIntegrationTest {
 
         assertThat(page.select("#xml_p_nbr option").eachAttr("value")).containsExactly("7", "9");
         assertThat(page.select("#xml_p_nbr option").eachText()).containsExactly("1001 | FAKE <North>", "7 |");
-        assertThat(page.select("script[src$=/js/clinic-nbr-manage.js]")).hasSize(1);
+        assertThat(page.select("script[src]").stream()
+                .map(script -> script.attr("src").replaceFirst("\\?.*$", ""))
+                .filter(src -> src.endsWith("/js/clinic-nbr-manage.js"))).hasSize(1);
     }
 
     @Test

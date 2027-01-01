@@ -17,9 +17,12 @@ const {loadMainMenu, menuFile} = require('./lib/main-menu-sandbox');
 const {check: chartScriptIntegrity, views: pinnedViews} = require('./chart-script-integrity');
 
 const jsp = fs.readFileSync(menuFile, 'utf8');
+const bodyJsp = fs.readFileSync(require('node:path').join(__dirname, '../src/main/webapp/WEB-INF/jsp/provider/mainMenuBody.jsp'), 'utf8');
+const itemsTag = fs.readFileSync(require('node:path').join(__dirname, '../src/main/webapp/WEB-INF/tags/provider/mainMenuItems.tag'), 'utf8');
+const assembler = fs.readFileSync(require('node:path').join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/provider/web/MainMenuViewModelAssembler.java'), 'utf8');
 const withoutComments = jsp.replace(/<%--[\s\S]*?--%>/g, '');
-// Markup only: scriptlet blocks are Java on the server, not attributes the browser runs.
-const markup = withoutComments.replace(/<%(?![=@])[\s\S]*?%>/g, '');
+const bodyWithoutComments = (bodyJsp + '\n' + itemsTag).replace(/<%--[\s\S]*?--%>/g, '');
+const markup = bodyWithoutComments;
 
 // What each entry did before the move: [destination path, schedule-section, legacy call].
 // A new menu entry needs a row here, which is the point: its behaviour is then pinned too.
@@ -47,32 +50,33 @@ const LEGACY = {
 
 /** Every anchor in the menu that names a destination, with its data-menu-* attributes. */
 function menuEntries() {
-  // Each alternative starts differently ('<%', '<fmt:', '${', a lone '<' or '$', anything else),
-  // so a long tag is read one way only and the match cannot backtrack exponentially.
-  // A '<%=' expression ends at its first '%>': its body never contains one.
-  const anchors = markup.match(/<a\b(?:<%(?:[^%]|%(?!>))*%>|<fmt:[^>]*\/>|\$\{[^}]*\}|\$(?!\{)|<(?!%|fmt:)|[^>$<])*>/gi) || [];
+  const anchors = markup.match(/<a\b(?:\$\{[^}]*\}|\$(?!\{)|[^>$])*>/gi) || [];
   return anchors.filter(tag => /\sdata-menu-url=/.test(tag)).map(tag => {
     const attributes = {};
     for (const [, name, value] of tag.matchAll(/\s(data-menu-[\w-]+)(?:="([^"]*)")?/g)) {
       attributes[name] = value === undefined ? '' : value;
     }
-    const variable = /SafeEncode\.forHtmlAttribute\((\w+)\)/.exec(attributes['data-menu-url']);
-    assert.ok(variable, 'menu URL is not an encoded scriptlet variable: ' + attributes['data-menu-url']);
-    return {variable: variable[1], attributes, tag};
+    const expr = /carlos:forHtmlAttribute\((?:menu|mainMenu|dashboard)\.(\w+)\)/.exec(attributes['data-menu-url']);
+    assert.ok(expr, 'menu URL is not an encoded EL property: ' + attributes['data-menu-url']);
+    const variable = expr[1] === 'url' ? 'dashboardUrl' : expr[1];
+    return {variable, attributes, tag};
   });
 }
 
 test('the menu has no inline event handler, javascript: address or inline script', () => {
+  assert.doesNotMatch(withoutComments, /\son[a-z]+\s*=/i, 'inline event handlers are refused by script-src-attr');
   assert.doesNotMatch(markup, /\son[a-z]+\s*=/i, 'inline event handlers are refused by script-src-attr');
+  assert.doesNotMatch(withoutComments, /javascript:/i, 'javascript: addresses are refused by script-src');
   assert.doesNotMatch(markup, /javascript:/i, 'javascript: addresses are refused by script-src');
   const scripts = withoutComments.match(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi) || [];
   assert.equal(scripts.length, 1, 'the menu links exactly one script');
   assert.match(scripts[0], /^<script src="\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}\/share\/javascript\/mainMenu\.js\?v=\$\{carlos:forUriComponent\(carlos:assetVersion\(\)\)\}" integrity="sha384-[A-Za-z0-9+/=]+"/);
   assert.match(scripts[0], />\s*<\/script>$/, 'the menu script has no inline body');
-  assert.match(scripts[0], /\sdata-schedule-nav="\$\{mainMenuScheduleNav\}"/);
-  assert.match(scripts[0], /\sdata-schedule-root="\$\{mainMenuScheduleRoot\}"/);
+  assert.match(scripts[0], /\sdata-schedule-nav="\$\{param\.scheduleNav eq '1' \? 'true' : 'false'\}"/);
+  assert.match(scripts[0], /\sdata-schedule-root="\$\{requestScope\.mainMenuScheduleRoot eq true\}"/);
   assert.match(scripts[0], /\snonce="\$\{carlos:forHtmlAttribute\(requestScope\.cspNonce\)\}"/);
   assert.equal((withoutComments.match(/<script\b/gi) || []).length, 1);
+  assert.match(withoutComments, /<jsp:include page="\/provider\/MainMenuFragment"\/>/);
   assert.match(markup, /<table id="firstTable"[^>]*\sdata-carlos-main-menu[\s>]/);
 });
 
@@ -88,9 +92,10 @@ test('every menu destination keeps the address and helper it had before the move
   for (const {variable, attributes} of entries) {
     const [destination, section, legacyCall] = LEGACY[variable];
     if (destination) {
-      const declaration = new RegExp('String ' + variable + ' = request\\.getContextPath\\(\\) \\+ "'
+      const varName = variable === 'dashboardUrl' ? 'dashboardUrlPrefix' : variable;
+      const declaration = new RegExp('String ' + varName + ' = ctx \\+ "'
         + destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-      assert.match(jsp, declaration, variable + ' still goes to ' + destination);
+      assert.match(assembler, declaration, variable + ' still goes to ' + destination);
     }
     assert.equal(Object.hasOwn(attributes, 'data-menu-section'), section,
       variable + (section ? ' follows' : ' does not follow') + ' the schedule navigation mode');
@@ -104,7 +109,7 @@ test('every menu destination keeps the address and helper it had before the move
 });
 
 test('the unclaimed lab entry goes to the inbox with the unclaimed filter', () => {
-  assert.match(jsp, /String unclaimedLabUrl = inboxUrl \+ "&unclaimed=1";/);
+  assert.match(assembler, /String unclaimedLabUrl = inboxUrl \+ "&unclaimed=1";/);
 });
 
 test('every data-menu-popup names a helper the script knows', () => {

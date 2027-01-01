@@ -19,9 +19,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
-import org.owasp.encoder.Encode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -141,12 +142,14 @@ class SaveDemographicAccessoryJspIntegrationTest {
     void shouldCreateOnceAndReturnFields_whenAnAlertIsIntentionallyEmpty() throws Exception {
         var result = send(complete("42"));
         assertThat(result.status()).isEqualTo(200);
-        assertThat(result.body()).contains(
-                assignment("xml_Problem_List", "FAKElist"),
-                assignment("xml_Medication", "FAKEmedication"),
-                assignment("xml_Alert", ""),
-                assignment("xml_Family_Social_History", "FAKEhistory"),
-                "self.close()");
+        Document page = result.document();
+        Element payload = page.expectFirst("[data-start=provider.saveDemographicAccessory]");
+        assertThat(payload.attr("data-problem-list")).isEqualTo("FAKElist");
+        assertThat(payload.attr("data-medication")).isEqualTo("FAKEmedication");
+        assertThat(payload.attr("data-alert")).isEmpty();
+        assertThat(payload.attr("data-family-social-history")).isEqualTo("FAKEhistory");
+        assertThat(page.select("button[data-on-click=close-window]")).hasSize(1);
+        assertThat(page.select("script:not([src])")).isEmpty();
         ArgumentCaptor<DemographicAccessory> created = ArgumentCaptor.forClass(DemographicAccessory.class);
         verify(accessories).persist(created.capture());
         verify(accessories, never()).merge(any());
@@ -158,7 +161,7 @@ class SaveDemographicAccessoryJspIntegrationTest {
         DemographicAccessory stored = existing();
         var result = send(complete("42"));
         assertThat(result.status()).isEqualTo(200);
-        assertThat(result.body()).contains("self.close()");
+        assertThat(result.document().select("[data-start=provider.saveDemographicAccessory]")).hasSize(1);
         verify(accessories, never()).persist(any());
         assertContent(stored);
     }
@@ -174,7 +177,8 @@ class SaveDemographicAccessoryJspIntegrationTest {
                 .parameter("xml_Family_Social_History", ""));
 
         assertThat(result.status()).isEqualTo(200);
-        assertThat(result.body()).contains(assignment("xml_Alert", alert));
+        assertThat(result.document().expectFirst("[data-start=provider.saveDemographicAccessory]").attr("data-alert"))
+                .isEqualTo(alert);
         assertThat(stored.getContent()).isEqualTo("<xml_Alert>  FAKE café + thé &amp; lait</xml_Alert>");
     }
 
@@ -195,10 +199,6 @@ class SaveDemographicAccessoryJspIntegrationTest {
         assertThat(result.status()).isEqualTo(200);
         assertContent(stored);
         verify(accessories, never()).find(43);
-    }
-
-    private static String assignment(String field, String value) {
-        return "encounter." + field + ".value = \"" + Encode.forJavaScriptBlock(value) + "\";";
     }
 
     private static void assertContent(DemographicAccessory stored) {

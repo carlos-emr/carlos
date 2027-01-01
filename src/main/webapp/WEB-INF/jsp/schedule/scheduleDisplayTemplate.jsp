@@ -28,88 +28,23 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<%@ page import="java.util.*" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplate" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
-
+<%-- Partial HTML fragment loaded into the week setting page to preview a day template. --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    ScheduleTemplateDao scheduleTemplateDao = SpringUtils.getBean(ScheduleTemplateDao.class);
-    ScheduleTemplateCodeDao scheduleTemplateCodeDao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-%>
-<jsp:useBean id="dateTimeCodeBean" class="java.util.Hashtable"
-             scope="page"/>
-
-<%
-    ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-    int startHour = providerPreference.getStartHour();
-    int endHour = providerPreference.getEndHour();
-
-    String provider = request.getParameter("providerid");
-
-    List<ScheduleTemplate> sts = scheduleTemplateDao.findByProviderNoAndName(provider, request.getParameter("name"));
-
-
-    String bgcolordef = "#486ebd";
-
-    if (sts.isEmpty()) {
-        sts = scheduleTemplateDao.findByProviderNoAndName("Public", request.getParameter("name"));
-    }
-    if (sts.isEmpty()) {
-        response.sendError(404);
-        return;
-    }
-    String hourCode = sts.get(0).getTimecode();
-    if (hourCode == null || hourCode.isEmpty() || 1440 % hourCode.length() != 0) {
-        response.sendError(422);
-        return;
-    }
-    // Each character encodes one slot, starting at midnight.
-    int depth = 1440 / hourCode.length();
-
-    List<ScheduleTemplateCode> stcs = scheduleTemplateCodeDao.findAll();
-    Collections.sort(stcs, ScheduleTemplateCode.CodeComparator);
-
-
-    for (ScheduleTemplateCode stc : stcs) {
-        dateTimeCodeBean.put("description" + stc.getCode(), Objects.toString(stc.getDescription(), ""));
-        dateTimeCodeBean.put("color" + stc.getCode(), (stc.getColor() == null || stc.getColor().equals("")) ? bgcolordef : stc.getColor());
-    }
-
-
-%>
 
 <table border="1" bgcolor="#486ebd" width="100%">
-        <%
-            int hourCursor, minuteCursor;
-            boolean bColorHour;
-            int firstMinute = Math.max(0, startHour) * 60;
-            int lastMinute = (Math.min(23, endHour) + 1) * 60;
-            for (int slot = (firstMinute + depth - 1) / depth; slot * depth < lastMinute; slot++) {
-                hourCursor = slot * depth / 60;
-                minuteCursor = slot * depth % 60;
-                String hourmin = hourCode.substring(slot, slot + 1);
-                bColorHour = minuteCursor == 0;
-                String slotColor = (String) dateTimeCodeBean.get("color" + hourmin);
-                String textColor = slotColor == null || bgcolordef.equals(slotColor) ? "white" : "black";
-         %>
+    <c:forEach var="slot" items="${page.slots}">
     <tr>
         <td style="color: white; font-size: xx-small" align="RIGHT"
-            bgcolor="<%=bColorHour?"#3EA4E1":"#00A488"%>" width="5%" NOWRAP><b>
-            <%=(hourCursor < 10 ? "0" : "") + hourCursor + ":"%><%=(minuteCursor < 10 ? "0" : "") + minuteCursor%>&nbsp;</b>
+            bgcolor="${slot.hourRow ? '#3EA4E1' : '#00A488'}" width="5%" NOWRAP><b>
+            <carlos:encode value="${slot.timeLabel}"/>&nbsp;</b>
         </td>
-        <td style="font-size: xx-small; color: <%= textColor %>" width="1%"
-            bgcolor="<carlos:encode value='<%= Objects.toString(slotColor, bgcolordef) %>' context="htmlAttribute"/>"
-            title="<carlos:encode value='<%= Objects.toString(dateTimeCodeBean.get("description" + hourmin), "") %>' context="htmlAttribute"/>">
-            <carlos:encode value='<%= hourmin %>' context="html"/>
+        <td style="font-size: xx-small; color: ${carlos:forHtmlAttribute(slot.textColor)}" width="1%"
+            bgcolor="${carlos:forHtmlAttribute(slot.backgroundColor)}"
+            title="${carlos:forHtmlAttribute(slot.description)}">
+            <carlos:encode value="${slot.code}"/>
         </td>
     </tr>
-    <% } %>
+    </c:forEach>
 </table>

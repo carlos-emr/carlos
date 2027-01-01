@@ -47,6 +47,12 @@ class ScheduleTemplateApplyingJspRegressionTest {
 
     private static final Path TEMPLATE_APPLYING_JSP =
             projectRoot().resolve("src/main/webapp/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp");
+    private static final Path TEMPLATE_APPLYING_JS =
+            projectRoot().resolve("src/main/webapp/js/schedule/scheduletemplateapplying.js");
+    private static final Path TEMPLATE_APPLYING_ASSEMBLER = projectRoot().resolve(
+            "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateApplyingViewModelAssembler.java");
+    private static final Path TEMPLATE_APPLYING_CONTROLLER = projectRoot().resolve(
+            "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateApplyingController.java");
     private static final Pattern POST_SCHEDULE_FORM = Pattern.compile(
             "<form\\s+method=\"post\"\\s+name=\"schedule\"",
             Pattern.CASE_INSENSITIVE);
@@ -55,58 +61,60 @@ class ScheduleTemplateApplyingJspRegressionTest {
     @DisplayName("delete should reuse the rendered POST form so CSRFGuard can include its token")
     void shouldReuseRenderedPostForm_forDelete() throws IOException {
         String jsp = Files.readString(TEMPLATE_APPLYING_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(TEMPLATE_APPLYING_JS, StandardCharsets.UTF_8);
+        String assembler = Files.readString(TEMPLATE_APPLYING_ASSEMBLER, StandardCharsets.UTF_8);
 
-        // HTML form should be a POST form named "schedule"
-        assertThat(jsp).containsPattern(POST_SCHEDULE_FORM);
-
-        // JavaScript should reuse the rendered form instead of creating a new one
-        assertThat(jsp).contains("var form = document.forms['schedule'];");
-        assertThat(jsp).containsPattern("if \\(!form\\) \\{\\s+return;\\s+\\}");
-        assertThat(jsp).contains("form.method = 'post';");
-        assertThat(jsp).containsPattern("form\\.action\\s*=\\s*\"\\$\\{pageContext\\.request\\.contextPath}/schedule/TemplatePeriodDelete\";");
-        assertThat(jsp).contains("setFormValue(form, 'provider_no', '<%= providerNoForJavaScript %>');");
-        assertThat(jsp).contains("setFormValue(form, 'provider_name', '<%= providerNameForJavaScript %>');");
-
-        // The period that is chosen in the list
-        assertThat(jsp).contains("setFormValue(form, 'sdate', s.options[s.selectedIndex].value);");
-
-        // Regression guard: we should not be creating a brand new form element
-        assertThat(jsp).doesNotContain("var form = document.createElement('form');");
+        assertThat(jsp).containsPattern(POST_SCHEDULE_FORM)
+                .contains("/js/schedule/scheduletemplateapplying.js")
+                .doesNotContain("msgScheduleConflict");
+        assertThat(js).contains("const form = document.forms['schedule'];")
+                .containsPattern("if \\(!form\\) \\{\\s+return;\\s+\\}")
+                .contains("form.method = 'post';")
+                .contains("form.action = settings.deleteUrl;")
+                .contains("setFormValue(form, 'provider_no', settings.providerNo);")
+                .contains("setFormValue(form, 'provider_name', settings.providerName);")
+                .contains("setFormValue(form, 'sdate', select.options[select.selectedIndex].value);")
+                .doesNotContain("document.createElement('form')");
+        assertThat(assembler).contains("contextPath + \"/schedule/TemplatePeriodDelete\"");
     }
 
     @Test
     @DisplayName("delete helper should update existing named controls before appending hidden inputs")
     void shouldUpdateExistingNamedControls_forDeleteFields() throws IOException {
-        String jsp = Files.readString(TEMPLATE_APPLYING_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(TEMPLATE_APPLYING_JS, StandardCharsets.UTF_8);
 
-        assertThat(jsp).containsPattern("Array\\.prototype\\.slice\\.call\\(form\\.elements\\)");
-        assertThat(jsp).containsPattern("return control\\.name === name;");
-        assertThat(jsp).containsPattern("controls\\[0]\\.value = value;");
-        assertThat(jsp).containsPattern("if \\(controls\\[i]\\.type === 'hidden'\\)");
+        assertThat(js).containsPattern("Array\\.prototype\\.slice\\.call\\(form\\.elements\\)")
+                .containsPattern("return control\\.name === name;")
+                .containsPattern("controls\\[0]\\.value = value;")
+                .containsPattern("if \\(controls\\[i]\\.type === 'hidden'\\)");
     }
 
     @Test
     @DisplayName("page should use the current request locale for the HTML language")
     void shouldUseRequestLocale_forHtmlLanguage() throws IOException {
         String jsp = Files.readString(TEMPLATE_APPLYING_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(TEMPLATE_APPLYING_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).containsPattern(
-                "<html\\s+lang=\"<%=\\s*SafeEncode\\.forHtmlAttribute\\(request\\.getLocale\\(\\)\\.toLanguageTag\\(\\)\\)\\s*%>\"");
-        assertThat(jsp).doesNotContain("${pageContext.request.locale.language}");
-        assertThat(jsp).doesNotContain("<html lang=\"en\">");
+        assertThat(jsp).contains("<html lang=\"${carlos:forHtmlAttribute(page.htmlLang)}\">")
+                .doesNotContain("${pageContext.request.locale.language}")
+                .doesNotContain("<html lang=\"en\">");
+        assertThat(assembler).contains("locale.toLanguageTag()");
     }
 
     @Test
     void shouldRenderItsOwnProviderAndPublishTheCompletedTemplateSelection() throws IOException {
         String jsp = Files.readString(TEMPLATE_APPLYING_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(TEMPLATE_APPLYING_ASSEMBLER, StandardCharsets.UTF_8);
+        String controller = Files.readString(TEMPLATE_APPLYING_CONTROLLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("RscheduleBean scheduleRscheduleBean = new RscheduleBean()",
-                "scheduleRscheduleBean.provider_no = reqProviderNo", "if (selectedRule != null)",
-                "name=\"templateSelection\"", "value='<%= templateSelection %>' context=\"htmlAttribute\"")
-                .doesNotContain("<jsp:useBean id=\"scheduleRscheduleBean\"", "scheduleRscheduleBean.clear()");
-        int selected = jsp.indexOf("ScheduleCalendarCache.selectTemplate(session, reqProviderNo, scheduleRscheduleBean)");
-        assertThat(selected).isGreaterThan(jsp.indexOf("scheduleRscheduleBean.setRscheduleBean("))
-                .isLessThan(jsp.indexOf("<head>"));
+        assertThat(assembler).contains("RscheduleBean rule = new RscheduleBean()",
+                "rule.provider_no = providerNo", "if (selectedRule == null)");
+        assertThat(controller).contains("ScheduleCalendarCache.selectTemplate(")
+                .contains("withTemplateSelection(templateSelection)");
+        assertThat(jsp).contains("name=\"templateSelection\"",
+                "value=\"${carlos:forHtmlAttribute(page.templateSelection)}\"")
+                .doesNotContain("<jsp:useBean")
+                .doesNotContain("overlap");
     }
 
     private static Path projectRoot() {

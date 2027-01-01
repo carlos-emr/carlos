@@ -69,13 +69,14 @@ class ScheduleCalendarJspIntegrationTest {
         when(periods.search_rschedule_future1(any(), any())).thenReturn(List.of(stored));
         ScheduleHolidayService holidays = mock(ScheduleHolidayService.class);
         when(holidays.names()).thenReturn(Map.of(LocalDate.of(2032, 2, 9), "FAKE <holiday>"));
+        ScheduleTemplateDao scheduleTemplates = mock(ScheduleTemplateDao.class);
+        ScheduleTemplateApplyingViewModelAssembler applyingAssembler =
+                new ScheduleTemplateApplyingViewModelAssembler(periods, scheduleTemplates, sites, rights);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp", "/WEB-INF/jsp/schedule/schedulecreatedate.jsp")
                 .grantRole("admin", "x", rights)
-                .bean(RScheduleDao.class, periods)
-                .bean(ScheduleTemplateDao.class, mock(ScheduleTemplateDao.class))
                 .controller(ScheduleTemplateApplyingController.class,
-                        () -> new ScheduleTemplateApplyingController(rights, sites, templates))
+                        () -> new ScheduleTemplateApplyingController(rights, sites, templates, applyingAssembler))
                 .controller(ScheduleCreateDateController.class,
                         () -> new ScheduleCreateDateController(rights, sites, templates, openDays(), holidays))
                 .start();
@@ -122,7 +123,7 @@ class ScheduleCalendarJspIntegrationTest {
     }
 
     private static Element day(Document page, int number) {
-        return page.selectFirst("td:has(> a[onclick*='&day=" + number + "&'])");
+        return page.selectFirst("td:has(> a[href*='&day=" + number + "&'])");
     }
 
     @Test
@@ -141,8 +142,9 @@ class ScheduleCalendarJspIntegrationTest {
         Document page = weekSetting();
 
         assertThat(page.select("select[name=select] option[selected]").eachAttr("value")).containsExactly("2032-02-01");
-        assertThat(page.select("input[name=command]").attr("onclick")).startsWith("onBtnDelete(");
-        assertThat(page.select("script").html()).contains("form.action = \"/carlos/schedule/TemplatePeriodDelete\";");
+        assertThat(page.select("input[name=command]").attr("data-on-click")).isEqualTo("schedule.deletePeriod");
+        assertThat(page.expectFirst("form[name=schedule]").attr("data-settings"))
+                .contains("\"deleteUrl\":\"/carlos/schedule/TemplatePeriodDelete\"");
     }
 
     @Test
@@ -150,7 +152,7 @@ class ScheduleCalendarJspIntegrationTest {
         Document page = february();
 
         assertThat(page.selectFirst("span.title").text()).isEqualTo("2032-2");
-        assertThat(page.select("a[onclick*='/schedule/DatePopup']")).hasSize(29);
+        assertThat(page.select("a[href*='/schedule/DatePopup']")).hasSize(29);
         assertThat(day(page, 2).attr("bgcolor")).isEqualTo("white");
         assertThat(day(page, 2).text()).contains("FAKE early");
         assertThat(day(page, 3).attr("bgcolor")).isEqualTo("navy");
@@ -176,12 +178,9 @@ class ScheduleCalendarJspIntegrationTest {
     /** The calendar is the answer to a POST: a reload would apply the week setting again. */
     @Test
     void shouldShowTheMonthAgainWithAGet_forTheWindowOfADate() throws Exception {
-        String script = february().select("script").html();
+        String address = february().body().attr("data-shown-month-url");
 
-        assertThat(script).containsPattern("function showCalendarMonth\\(\\) \\{\\s+location\\.href = '[^']*CreateDate[^']*';\\s+}")
-                .doesNotContain("reload(");
-        String address = script.replaceAll("(?s).*location\\.href = '([^']*)'.*", "$1").replace("\\/", "/")
-                .replace("\\x26", "&").replace("\\x27", "'");
+        assertThat(address).contains("/schedule/CreateDate").contains("delta=0");
         assertThat(calendar(address.substring(JspRenderServer.CONTEXT_PATH.length())).selectFirst("span.title").text())
                 .isEqualTo("2032-2");
     }

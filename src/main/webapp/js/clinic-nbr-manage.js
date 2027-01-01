@@ -174,36 +174,14 @@
         }
     }
 
-    window.addCode = function addCode() {
-        void handleAdd();
-        return false;
-    };
-
-    window.removeCode = function removeCode() {
-        void handleRemove();
-        return false;
-    };
-
-    function initClinicNbrManage() {
-        const els = resolveElements();
-        if (!els) {
-            return;
-        }
-
-        els.removeForm.addEventListener('submit', function (event) {
+    carlosPage.on('submit', {
+        'clinicNbr.remove': function (form, event) {
             event.preventDefault();
             void handleRemove();
-        });
-
-        els.addForm.addEventListener('submit', function (event) {
+        },
+        'clinicNbr.add': function (form, event) {
             event.preventDefault();
             void handleAdd();
-        });
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initClinicNbrManage);
-    } else {
-        initClinicNbrManage();
-    }
+        }
+    });
 }());

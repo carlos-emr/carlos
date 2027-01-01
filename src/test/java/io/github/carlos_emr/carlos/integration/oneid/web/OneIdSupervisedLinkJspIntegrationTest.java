@@ -78,15 +78,34 @@ class OneIdSupervisedLinkJspIntegrationTest {
 
     @BeforeAll
     static void start() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(CONFIRM_PAGE, ACCOUNT_PAGE, RECOVERY_PAGE, ADMINISTRATION_PAGE)
+        SecObjPrivilegeDao privileges = onlyOneIdRecovery("receptionist");
+        SecurityInfoManager rights = liveRoles(privileges);
+        var mainMenuAssembler = new io.github.carlos_emr.carlos.provider.web.MainMenuViewModelAssembler(
+                rights,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.provider.web.TabAlertsRefreshViewModelAssembler.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DashboardManager.class));
+        server = JspRenderServer.builder(directory)
+                .controller(io.github.carlos_emr.carlos.provider.web.SchedulePagesController.class)
+                .jsp(CONFIRM_PAGE, ACCOUNT_PAGE, RECOVERY_PAGE, ADMINISTRATION_PAGE,
+                        "/WEB-INF/jsp/provider/administrationMenuGate.jsp")
                 .file(MENU_GATE_PAGE, """
                         <%@ page contentType="text/html; charset=UTF-8" %>
                         <% String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user"); %>
                         <%@ include file="/WEB-INF/jspf/administration-menu-gate.jspf" %>
                         <c:if test="${canOpenAdministration}"><a id="admin-panel">Administration</a></c:if>
                         """)
-                .bean(SecObjPrivilegeDao.class, onlyOneIdRecovery("receptionist"))
-                .bean(SecurityInfoManager.class, liveRoles())
+                .bean(SecObjPrivilegeDao.class, privileges)
+                .bean(SecurityInfoManager.class, rights)
+                .bean(io.github.carlos_emr.carlos.provider.web.TabAlertsRefreshViewModelAssembler.class,
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.provider.web.TabAlertsRefreshViewModelAssembler.class))
+                .bean(io.github.carlos_emr.carlos.provider.web.MainMenuViewModelAssembler.class, mainMenuAssembler)
+                .bean(io.github.carlos_emr.carlos.provider.web.ReceptionistFindProviderViewModelAssembler.class,
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.provider.web.ReceptionistFindProviderViewModelAssembler.class))
+                .bean(io.github.carlos_emr.carlos.provider.service.SchedulePageScriptService.class,
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.provider.service.SchedulePageScriptService.class))
                 .start();
     }
 
@@ -259,12 +278,18 @@ class OneIdSupervisedLinkJspIntegrationTest {
         request.getSession().setAttribute("user", provider.getProviderNo());
     }
 
-    private static SecurityInfoManager liveRoles() {
+    private static SecurityInfoManager liveRoles(SecObjPrivilegeDao privileges) {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.getRoles(any())).thenAnswer(call -> {
             Secuserrole role = new Secuserrole();
             role.setRoleName(call.<LoggedInInfo>getArgument(0).getLoggedInProviderNo().substring("fake-".length()));
             return List.of(role);
+        });
+        when(security.hasPrivilege(any(), any(), any(), any())).thenAnswer(call -> {
+            String roleName = call.<LoggedInInfo>getArgument(0).getLoggedInProviderNo().substring("fake-".length());
+            String objectName = call.getArgument(1);
+            return privileges.findByObjectNames(List.of(objectName)).stream()
+                    .anyMatch(grant -> roleName.equals(grant.getId().getRoleUserGroup()));
         });
         return security;
     }

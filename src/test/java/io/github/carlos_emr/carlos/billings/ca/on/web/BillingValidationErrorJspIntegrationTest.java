@@ -24,8 +24,13 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -34,9 +39,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+
 /**
  * Renders {@code billingValidationError.jsp}, the answer to every {@link BillingValidationException} of the
- * Ontario billing controllers, with the exception the page servlet leaves on the request.
+ * Ontario billing controllers, through {@link OntarioBillingFailures}, and confirms a direct error-page render
+ * never echoes raw exception details.
  *
  * @since 2026-12-10
  */
@@ -44,6 +56,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("billing")
 class BillingValidationErrorJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/billing/CA/ON/billingValidationError.jsp";
+    private static final GstReportViewModelAssembler REPORT = mock(GstReportViewModelAssembler.class);
 
     @TempDir
     static Path directory;
@@ -51,7 +64,14 @@ class BillingValidationErrorJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(PAGE).start();
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenReturn(true);
+        server = JspRenderServer.builder(directory)
+                .controller(GstController.class, () -> new GstController(REPORT, mock(GstSettingsService.class)))
+                .controller(OntarioBillingFailures.class, OntarioBillingFailures::new)
+                .jsp(PAGE)
+                .grantRole("doctor", "x", security)
+                .start();
     }
 
     @AfterAll
@@ -83,19 +103,41 @@ class BillingValidationErrorJspIntegrationTest {
 
     @Test
     void shouldShowTheGenericText_whenAnyOtherValidationFailureIsRaised() throws Exception {
-        Document html = render(new BillingValidationException("PRIVATE_PATIENT detail"));
+        Document html = render(new BillingValidationException("FAKE_PATIENT detail"));
 
         assertThat(html.select("div.alert").text())
                 .contains("Billing information could not be validated.")
                 .doesNotContain("disease registry")
-                .doesNotContain("PRIVATE_PATIENT");
+                .doesNotContain("FAKE_PATIENT");
     }
 
-    private static Document render(Exception failure) throws Exception {
-        return server.request(PAGE)
+    @Test
+    void shouldWithholdRawExceptionDetails_whenRenderedDirectlyWithoutControllerAdvice() throws Exception {
+        Document html = server.request(PAGE)
                 .header("Accept-Language", "en-CA")
                 .post()
-                .render(request -> request.setAttribute("exception", failure))
+                .render(request -> request.setAttribute("exception",
+                        new BillingValidationException("FAKE_PATIENT detail")))
+                .assertOk()
+                .document();
+
+        assertThat(html.select("div.alert").text())
+                .contains("Bill submission rejected")
+                .doesNotContain("FAKE_PATIENT");
+    }
+
+    private static Document render(RuntimeException failure) throws Exception {
+        reset(REPORT);
+        when(REPORT.assemble(any(), any())).thenThrow(failure);
+        return server.open("/admin/GstReport")
+                .header("Accept-Language", "en-CA")
+                .render(request -> {
+                    LoggedInInfo login = new LoggedInInfo();
+                    login.setLoggedInProvider(new Provider("999998"));
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+                    request.getSession().setAttribute("userrole", "doctor");
+                    request.getSession().setAttribute("user", "999998");
+                })
                 .assertOk()
                 .document();
     }

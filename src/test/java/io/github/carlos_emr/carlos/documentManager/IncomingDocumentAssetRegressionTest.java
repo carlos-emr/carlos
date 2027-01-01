@@ -27,6 +27,8 @@ class IncomingDocumentAssetRegressionTest {
             "src", "main", "webapp", "WEB-INF", "jsp", "documentManager", "showDocument.jsp");
     private static final Path INCOMING_DOCS_JSP = Path.of(
             "src", "main", "webapp", "WEB-INF", "jsp", "documentManager", "incomingDocs.jsp");
+    private static final Path INCOMING_DOCS_JS = Path.of(
+            "src", "main", "webapp", "js", "documentManager", "incomingDocs.js");
     private static final Path DOCUMENT_JS = Path.of(
             "src", "main", "webapp", "share", "javascript", "oscarMDSIndex.js");
 
@@ -65,14 +67,16 @@ class IncomingDocumentAssetRegressionTest {
     @DisplayName("should expose the disabled Save explanation beyond pointer hover")
     void shouldExposeDisabledSaveExplanationAccessibly() throws IOException {
         String jsp = read(INCOMING_DOCS_JSP);
+        String javascript = read(INCOMING_DOCS_JS);
 
         assertThat(jsp)
                 .contains("<fmt:message key=\"dms.incomingDocs.selectPatientToSave\" var=\"selectPatientToSaveMessage\"/>")
                 .contains("value='${selectPatientToSaveMessage}' context=\"htmlAttribute\"")
                 .contains("value='${selectPatientToSaveMessage}' context=\"html\"")
                 .contains("id=\"save-disabled-help\"")
-                .contains("aria-describedby=\"save-disabled-help\"")
-                .contains("saveObj.setAttribute('aria-describedby', 'save-disabled-help')")
+                .contains("aria-describedby=\"save-disabled-help\"");
+        assertThat(javascript)
+                .contains("saveObj.setAttribute(\"aria-describedby\", \"save-disabled-help\")")
                 .contains("saveHelp.hidden = false")
                 .contains("saveHelp.hidden = true");
     }

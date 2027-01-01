@@ -51,6 +51,8 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(DemographicDao.class);
         createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         registerMock(NamedPatientAccess.class, new NamedPatientAccess(rights));
         pages = PageServletFixture.withRegisteredMocks(ChartWindowController.class, EncounterWindowController.class,
                 CalculatorController.class, ConsultationWindowController.class, ConsultationDirectoryController.class,

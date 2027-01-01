@@ -28,31 +28,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%-- The day templates of a provider, or those for everybody: one can be opened, changed, added and deleted. --%>
-<%@ page contentType="text/html; charset=UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="editor" value="${pageContext.request.contextPath}/schedule/EditTemplate"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/schedule/scheduleedittemplate.js" defer="defer"/>
         <title><fmt:message key="schedule.scheduleedittemplate.title"/></title>
-
-        <script language="JavaScript">
-            function setfocus() {
-                this.focus();
-                document.addtemplatecode.name.focus();
-                document.addtemplatecode.name.select();
-            }
-        </script>
     </head>
-    <body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
-          topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
+          data-start="schedule.editTemplate">
 
     <table border="0" width="100%">
         <tr>
@@ -84,22 +78,21 @@
                     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="95%">
                         <tr>
                             <td width="50%" align="right">&nbsp;
-                            <select name="step" onChange="this.form.submit()">
+                            <select name="step" data-on-change="schedule.submitForm">
                                 <c:forTokens var="minutes" items="5,10,15,20,30" delims=",">
-                                <option value="${minutes}" <c:if test="${minutes eq step}">selected</c:if>>${minutes}</option>
+                                <option value="${carlos:forHtmlAttribute(minutes)}"<c:if test="${minutes eq step}"> selected</c:if>><carlos:encode value="${minutes}"/></option>
                                 </c:forTokens>
                             </select>
                             <input type="hidden" name="providerid" value="${carlos:forHtmlAttribute(form.providerid)}">
                             <input type="hidden" name="providername" value="${carlos:forHtmlAttribute(form.providername)}">
                             <input type="submit" value='<fmt:message key="encounter.Index.btnGo"/>'>
                             </td>
-            </td>
-        </tr>
-    </table>
-    </form>
+                        </tr>
+                    </table>
+                </form>
     <%-- The Enter key in a field would press Save, and an existing template would be replaced by the empty form. --%>
     <form name="addtemplatecode" method="post" action="${editor}Save"
-          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
+          data-on-keydown="schedule.blockEnter">
         <table width="95%" border="1" cellspacing="0" cellpadding="2"
                bgcolor="silver">
             <tr bgcolor="#FOFOFO" align="center">
@@ -114,7 +107,7 @@
             <tr bgcolor='ivory'>
                 <td nowrap><fmt:message key="schedule.scheduleedittemplate.formTemplateName"/>:
                 </td>
-                <td><input type="text" name="name" size="30" maxlength="20"
+                <td><input type="text" name="name" size="30" maxlength="20" data-start="focus-and-select"
                         value="${carlos:forHtmlAttribute(name)}">
                     <span style="font-size: x-small"><c:choose><c:when test="${isPublic}"><fmt:message key="schedule.scheduleedittemplate.msgPublicNameLength"/></c:when><c:otherwise><fmt:message key="schedule.scheduleedittemplate.msgLessTwentyChars"/></c:otherwise></c:choose></span></td>
                 <td></td>
@@ -124,7 +117,7 @@
                 </td>
                 <td><input type="text" name="summary" size="30" maxlength="30"
                         value="${carlos:forHtmlAttribute(summary)}"></td>
-                <td nowrap><a href=#
+                <td nowrap><a href="#"
                               title="<c:forEach var="code" items="${codes}">${carlos:forHtmlAttribute(code.code)} - ${carlos:forHtmlAttribute(code.description)}
 </c:forEach>"><fmt:message key="schedule.scheduleedittemplate.formTemplateCode"/></a></td>
             </tr>
@@ -133,10 +126,10 @@
                     <table>
                         <c:forEach var="hour" begin="0" end="23">
                         <c:if test="${hour % 4 eq 0}"><tr></c:if>
-                            <td bgcolor='silver'>${hour lt 10 ? '0' : ''}${hour}:00</td>
+                            <td bgcolor='silver'>${hour lt 10 ? '0' : ''}<carlos:encode value="${hour}"/>:00</td>
                             <c:forEach var="field" begin="0" end="${fieldsOfAnHour - 1}">
                             <c:set var="number" value="${hour * fieldsOfAnHour + field}"/>
-                            <td><input type="text" name="timecode${number}" size="1" maxlength="1"
+                            <td><input type="text" name="timecode${carlos:forHtmlAttribute(number)}" size="1" maxlength="1"
                                        value="${carlos:forHtmlAttribute(letters[number])}"></td>
                             </c:forEach>
                         <c:if test="${hour % 4 eq 3}"></tr></c:if>
@@ -156,7 +149,7 @@
                     <input type="submit" value='<fmt:message key="schedule.scheduleedittemplate.btnSave"/>'>
                     <input type="button" name="Button"
                            value='<fmt:message key="global.btnExit"/>'
-                           onclick="window.close()">
+                           data-on-click="close-window">
                     <input type="submit" formaction="${editor}Delete" style="float: left"
                            value='<fmt:message key="schedule.scheduleedittemplate.btnDelete"/>'></td>
             </tr>

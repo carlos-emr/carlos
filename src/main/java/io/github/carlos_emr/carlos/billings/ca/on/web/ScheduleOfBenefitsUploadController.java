@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
@@ -108,6 +109,7 @@ public class ScheduleOfBenefitsUploadController {
             addResult(fees.applyAll(preview.changes()), model);
         } else if (preview != null) {
             model.addAttribute("warnings", preview.warningMaps());
+            model.addAttribute("checkAllEnabled", isCheckAllEnabled());
         }
         return PAGE;
     }
@@ -177,5 +179,10 @@ public class ScheduleOfBenefitsUploadController {
     static Map<String, String> unreadableChangeView(String change, int position) {
         String code = change.split("\\|", 2)[0].trim();
         return Map.of("code", FEE_CODE.matcher(code).matches() ? code : "", "position", String.valueOf(position));
+    }
+
+    /** Matches the {@code <oscar:oscarPropertiesCheck property="SOB_CHECKALL" value="yes">} rule. */
+    private static boolean isCheckAllEnabled() {
+        return "yes".equals(CarlosProperties.getInstance().getProperty("SOB_CHECKALL"));
     }
 }

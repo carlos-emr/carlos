@@ -83,7 +83,7 @@ class PatientNameEncodingJspUnitTest {
                 Arguments.of("rx/Preview2.jsp", "<b><%=doctorName%>", "<b><%= SafeEncode.forHtmlContent(doctorName) %>"),
                 Arguments.of("email/emailCompose.jsp", "${ receiverName }", "${carlos:forHtmlContent(receiverName)}"),
                 Arguments.of("provider/providerpreference.jsp", "value=\"<%=faxNum%>\"",
-                        "value=\"<carlos:encode value='<%= faxNum %>' context=\"htmlAttribute\"/>\""));
+                        "value=\"${carlos:forHtmlAttribute(page.settings.faxNum)}\""));
     }
 
     @ParameterizedTest(name = "{0}: {2}")

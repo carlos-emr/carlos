@@ -33,11 +33,14 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/groupnoacl.js" defer="defer"/>
         <title><fmt:message key="admin.groupacl.title"/></title>
     </head>
 
@@ -75,7 +78,7 @@
                                     </font>
                                 </td>
                                 <td ALIGN="center">
-                                    <select id="chosen_group" name="chosen_group" form="chooseGroup" onChange="this.form.submit()">
+                                    <select id="chosen_group" name="chosen_group" form="chooseGroup" data-on-change="admin.chooseGroup">
                                         <option value=""></option>
                                         <c:forEach var="group" items="${access.groups}">
                                         <option value="<carlos:encode value='${group}' context="htmlAttribute"/>" ${group eq chosenGroup ? 'selected="selected"' : ''}><carlos:encode value='${group}'/>
@@ -112,7 +115,7 @@
                 <TD align="center">
                     <input type="submit" name="Submit" ${empty chosenGroup ? 'disabled="disabled"' : ''}
                            value="<fmt:message key="admin.adminnewgroup.btnSubmit"/>"/>
-                    <INPUT TYPE="BUTTON" VALUE="<fmt:message key="global.btnClose"/>" onClick="window.top.close();">
+                    <INPUT TYPE="BUTTON" VALUE="<fmt:message key="global.btnClose"/>" data-on-click="admin.closeTopWindow">
                 </TD>
             </tr>
         </TABLE>

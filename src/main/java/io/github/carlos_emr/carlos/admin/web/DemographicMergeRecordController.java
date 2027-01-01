@@ -32,6 +32,8 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,9 +50,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class DemographicMergeRecordController {
 
     private final DemographicDao patients;
+    private final DemographicMergeResolver mergeResolver;
 
-    public DemographicMergeRecordController(DemographicDao patients) {
+    public DemographicMergeRecordController(DemographicDao patients, DemographicMergeResolver mergeResolver) {
         this.patients = patients;
+        this.mergeResolver = mergeResolver;
     }
 
     /**
@@ -67,10 +71,39 @@ public class DemographicMergeRecordController {
                        @RequestParam(name = "limit2", defaultValue = "10") int pageSize,
                        @RequestParam(defaultValue = "false") boolean mergedOnly, LoggedInInfo user, Model model) {
         DemographicMergeSearch search = search(mode, keyword, orderBy, first, pageSize, mergedOnly);
+        List<Demographic> found = keyword == null ? List.of()
+                : patients.searchForMerge(search, user.getLoggedInProviderNo(), true);
         model.addAttribute("mergeSearch", search);
-        model.addAttribute("mergeSearchResults", keyword == null ? List.of()
-                : patients.searchForMerge(search, user.getLoggedInProviderNo(), true));
+        model.addAttribute("mergeSearchResults", found);
+        model.addAttribute("mergeRows", found.stream().map(this::toRow).toList());
+        model.addAttribute("providerNo", user.getLoggedInProviderNo());
         return "admin/demographicmergerecord";
+    }
+
+    private MergeRow toRow(Demographic demo) {
+        Integer id = demo.getDemographicNo();
+        String demographicNo = id == null ? "" : id.toString();
+        Integer headId = id == null ? null : mergeResolver.findHead(id);
+        return new MergeRow(demographicNo, headId == null ? "" : headId.toString(),
+                demo.getHeadRecord() == null, demo.getLastName(), demo.getFirstName(), demo.getAge(),
+                demo.getRosterStatus(), demo.getSex(), demo.getFormattedDob());
+    }
+
+    /**
+     * Display row for one patient returned by the merge-record search.
+     *
+     * @param demographicNo String patient number
+     * @param head          String resolved primary patient number, or empty if unresolved
+     * @param headRecord    boolean true when this patient is not merged under another head record
+     * @param lastName      String patient last name
+     * @param firstName     String patient first name
+     * @param age           String formatted age
+     * @param rosterStatus  String patient roster status
+     * @param sex           String patient sex
+     * @param formattedDob  String formatted date of birth
+     */
+    public record MergeRow(String demographicNo, String head, boolean headRecord, String lastName, String firstName,
+            String age, String rosterStatus, String sex, String formattedDob) {
     }
 
     private static DemographicMergeSearch search(String mode, String keyword, String orderBy, int first, int pageSize,

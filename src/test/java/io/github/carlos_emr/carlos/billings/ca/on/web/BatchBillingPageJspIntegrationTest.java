@@ -112,7 +112,9 @@ class BatchBillingPageJspIntegrationTest {
         assertThat(form.attr("action")).isEqualTo("/carlos" + PAGE + "Generate");
         assertThat(sent.select("input[type=submit]").eachAttr("formaction")).containsExactly("/carlos" + PAGE + "Remove");
         assertThat(sent.select("input[type=submit]").eachAttr("value")).hasSize(2).doesNotContain("");
-        assertThat(sent.select("input[type=submit][formaction]").attr("onclick")).startsWith("return confirm('");
+        assertThat(sent.select("input[type=submit][formaction]").attr("data-on-click"))
+                .isEqualTo("billing.batch.confirmRemove");
+        assertThat(sent.select("input[type=submit][formaction]").attr("data-confirm-message")).isNotBlank();
         assertThat(sent.select("[name=bill]").eachAttr("value")).containsExactly(FIRST, SECOND);
         assertThat(sent.select("[name=providers], [name=service_code], [name=clinic_view], [name=BillDate]"))
                 .as("what the form sends beside the rows").hasSize(4);
@@ -125,7 +127,8 @@ class BatchBillingPageJspIntegrationTest {
         Document page = page(server.open(PAGE).parameter("provider_no", "all").parameter("service_code", "all"));
 
         assertThat(page.select("[type=checkbox], [name=BillDate]")).hasSize(4)
-                .allMatch(field -> field.closest("[onkeydown]") != null);
+                .allMatch(field -> field.closest("[data-on-keydown=billing.batch.blockEnter]") != null);
+        assertThat(page.select("script[src*=/js/billing/CA/ON/batchBilling.js]")).hasSize(1);
         assertThat(FieldNames.missingOn(page)).isEmpty();
     }
 

@@ -35,88 +35,38 @@
     page shell. Both modes use the oscarResources bundle and require demographic read access.
     @since 2026-10-02 (shared localization setup for both rendering modes)
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ page import="java.util.List, org.apache.commons.lang3.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.service.ContactDirectoryService" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ContactSpecialty" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<security:oscarSec roleName="${ sessionScope.userrole }" objectName="_demographic" rights="r" reverse="${ false }">
-
-    <%
-        List<DemographicContact> demographicContacts = null;
-        List<Provider> providerList = null;
-        ProviderDao providerDao = null;
-        DemographicDao demographicDao = null;
-        Demographic demographic = null;
-        ContactSpecialtyDao contactSpecialtyDao = null;
-        List<ContactSpecialty> specialty = null;
-        String demographicNoString = request.getParameter("demographicNo");
-
-        if (!StringUtils.isBlank(demographicNoString)) {
-            providerDao = SpringUtils.getBean(ProviderDao.class);
-            providerList = providerDao.getActiveProviders();
-            demographicDao = SpringUtils.getBean(DemographicDao.class);
-            demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
-            // Family and other personal contacts are kept in Manage Contacts, not in the team.
-            demographicContacts = SpringUtils.getBean(ContactDirectoryService.class).getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
-            contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
-            specialty = contactSpecialtyDao.findAll();
-        }
-
-        pageContext.setAttribute("professionalSpecialistType", DemographicContact.TYPE_PROFESSIONALSPECIALIST);
-        pageContext.setAttribute("providerType", DemographicContact.TYPE_PROVIDER);
-        pageContext.setAttribute("professionalContactType", DemographicContact.TYPE_CONTACT);
-        pageContext.setAttribute("demographicNoString", demographicNoString);
-        pageContext.setAttribute("demographic", demographic);
-        pageContext.setAttribute("demographicContacts", demographicContacts);
-        pageContext.setAttribute("specialty", specialty);
-        pageContext.setAttribute("providerList", providerList);
-
-    %>
-
     <%-- DETACHED VIEW ENABLED  --%>
-    <c:if test="${ param.view eq 'detached' }">
-
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-
+    <c:if test="${param.view eq 'detached'}">
         <!DOCTYPE html>
-        <html>
+        <html lang="${pageContext.response.locale.language}">
         <head>
         <%@ include file="record-policy.jspf" %>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
-        <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/css/healthCareTeam.css"/>
-        <link rel="stylesheet" type="text/css"
-              href="${ pageContext.request.contextPath }/share/css/OscarStandardLayout.css"/>
-        <script type="text/javascript" src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-UF6B4k1UGlk8lsiB98KivljFOtNXVgFk6TeGm+gid9FgfLrOANorfovo4HENmXoX"></script>
-
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <title><fmt:message key="demographic.manageHealthCareTeam.title"/></title>
+        <carlos:stylesheet href="/css/healthCareTeam.css"/>
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+        <carlos:script src="/library/jquery/jquery-compat.js"/>
     </c:if>
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-LOfSyu/+S8/8YbMKeE1+t9i85Z64W6PpiI+7P8yXE8jXOZBdn2MMEzGyVFrrugQ+"
-                data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
-                data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
-                data-context-path="${pageContext.request.contextPath}"></script>
+    <carlos:script src="/js/demographic/team-editor.js"
+                   data-placeholder="${teamSearchPlaceholder}"
+                   data-patient="${teamEditor.demographicNo}"
+                   data-context-path="${pageContext.request.contextPath}"/>
 
     <%-- DETACHED VIEW ENABLED  --%>
-    <c:if test="${ param.view eq 'detached' }">
+    <c:if test="${param.view eq 'detached'}">
         </head>
-        <body id="${carlos:forHtmlAttribute(param.view)}View" >
-        <table class="MainTable" >
+        <body id="${carlos:forHtmlAttribute(param.view)}View">
+        <table class="MainTable">
 
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn" width="20%"><fmt:message key="demographic.manageHealthCareTeam.title"/></td>
@@ -125,12 +75,11 @@
                     <tr>
                         <td>&nbsp;</td>
                         <td>
-                            ${carlos:forHtml(demographic.lastName)},&nbsp;
-                            ${carlos:forHtml(demographic.firstName)}&nbsp;
-                            ${carlos:forHtml(demographic.age)}&nbsp;years
+                            ${carlos:forHtml(teamEditor.patientLastName)},&nbsp;
+                            ${carlos:forHtml(teamEditor.patientFirstName)}&nbsp;
+                            ${carlos:forHtml(teamEditor.patientAge)}&nbsp;years
                         </td>
                         <td style="text-align: right">
-
                             <%@ include file="/WEB-INF/jsp/includes/about-license-links.jspf" %></td>
                     </tr>
                 </table>
@@ -150,13 +99,11 @@
                         <%-- MANAGE PATIENTS HEALTH CARE TEAM  --%>
                         <%-- LIST CURRENT HEALTH CARE TEAM --%>
 
-                    <c:set value="${ demographicContacts }" var="demographicContactList" scope="page"/>
-
                     <tr id="tableTitle" class="category_table_heading">
                         <th colspan="6" class="alignLeft"><h3><i class="fa-solid fa-users" aria-hidden="true"></i> <fmt:message key="demographic.manageHealthCareTeam.heading"/></h3></th>
                     </tr>
 
-                    <c:if test="${ not empty demographicContactList }">
+                    <c:if test="${not empty teamEditor.members}">
                         <tr id="healthCareTeamSubHeading">
                             <td></td>
                             <td><fmt:message key="demographic.manageHealthCareTeam.colName"/></td>
@@ -166,39 +113,36 @@
                             <td></td>
                         </tr>
                     </c:if>
-                    <c:forEach items="${ demographicContactList }" var="demographicContact">
-                        <c:set value="internal" var="internal" scope="page"/>
-                        <c:set value="${ demographicContact.details.workPhoneForDisplay() }" var="workPhone" scope="page"/>
-
-                        <tr data-team-contact="${carlos:forHtmlAttribute(demographicContact.contactId)}"
-                            data-team-type="${carlos:forHtmlAttribute(demographicContact.type)}"
-                            data-team-link="${carlos:forHtmlAttribute(demographicContact.id)}">
+                    <c:forEach items="${teamEditor.members}" var="member">
+                        <tr data-team-contact="${carlos:forHtmlAttribute(member.contactId)}"
+                            data-team-type="${carlos:forHtmlAttribute(member.type)}"
+                            data-team-link="${carlos:forHtmlAttribute(member.id)}">
                             <td class="alignRight">
-                                ${carlos:forHtml(demographicContact.role)}
+                                ${carlos:forHtml(member.role)}
                             </td>
                             <td class="alignLeft">
-                                ${carlos:forHtml(demographicContact.contactName)}
+                                ${carlos:forHtml(member.contactName)}
                             </td>
 
-                            <c:if test="${ workPhone eq internal }">
-                                <td>&#40;${carlos:forHtml(internal)}&#41;</td>
+                            <c:if test="${member.internalPhone}">
+                                <td>&#40;internal&#41;</td>
                                 <td>&nbsp;</td>
                             </c:if>
 
-                            <c:if test="${ workPhone ne internal }">
-                                <td>${carlos:forHtml(workPhone)}</td>
-                                <td>${carlos:forHtml(demographicContact.details.fax)}</td>
+                            <c:if test="${not member.internalPhone}">
+                                <td>${carlos:forHtml(member.workPhone)}</td>
+                                <td>${carlos:forHtml(member.fax)}</td>
                             </c:if>
 
                             <td class="alignRight">
                                 <input type="button"
-                                       id="remove${carlos:forHtmlAttribute(demographicContact.type)}_${carlos:forHtml(demographicContact.id)}"
+                                       id="remove${carlos:forHtmlAttribute(member.type)}_${carlos:forHtmlAttribute(member.id)}"
                                        class="actionlink" value="remove"/>
                             </td>
                             <td class="alignLeft">
-                                <c:if test="${ demographicContact.type gt 0 }">
+                                <c:if test="${member.editable}">
                                     <input type="button"
-                                           id="edit${carlos:forHtmlAttribute(demographicContact.type)}_${carlos:forHtml(demographicContact.id)}"
+                                           id="edit${carlos:forHtmlAttribute(member.type)}_${carlos:forHtmlAttribute(member.id)}"
                                            class="actionlink" value="edit"/>
                                 </c:if>
                             </td>
@@ -216,8 +160,8 @@
                             <td class="alignLeft"><strong><label for="searchInternalExternal"><fmt:message key="demographic.manageHealthCareTeam.addProvider"/></label></strong></td>
                             <td class="alignLeft">
                                 <select name="searchInternalExternal" id="searchInternalExternal">
-                                    <option value="${ providerType }"><fmt:message key="demographic.manageHealthCareTeam.internal"/></option>
-                                    <option value="${ professionalContactType }"><fmt:message key="demographic.manageHealthCareTeam.external"/></option>
+                                    <option value="${carlos:forHtmlAttribute(teamEditor.providerType)}"><fmt:message key="demographic.manageHealthCareTeam.internal"/></option>
+                                    <option value="${carlos:forHtmlAttribute(teamEditor.professionalContactType)}"><fmt:message key="demographic.manageHealthCareTeam.external"/></option>
                                 </select>
                             </td>
 
@@ -227,8 +171,8 @@
                         <td class="internal">
                             <label class="visually-hidden" for="internalProviderList"><fmt:message key="demographic.demographicexport.selectProvider"/></label>
                             <select name="internalProviderList" id="internalProviderList">
-                                <c:forEach items="${ providerList }" var="providerDetail">
-                                    <option value="${ providerDetail.providerNo }">
+                                <c:forEach items="${teamEditor.providers}" var="providerDetail">
+                                    <option value="${carlos:forHtmlAttribute(providerDetail.providerNo)}">
                                         ${carlos:forHtml(providerDetail.formattedName)}
                                         &#40;${carlos:forHtml(providerDetail.specialty)}&#41;
                                     </option>
@@ -244,7 +188,7 @@
                         <td class="external">
                             <label class="visually-hidden" for="selectHealthCareTeamRoleType"><fmt:message key="demographic.contactSearch.specialty"/></label>
                             <select id="selectHealthCareTeamRoleType" name="selectHealthCareTeamRoleType">
-                                <c:forEach items="${specialty}" var="specialtyType"><option value="${specialtyType.id}" ${specialtyType.specialty eq 'UNKNOWN' ? 'selected' : ''}>${carlos:forHtml(specialtyType.specialty)}</option></c:forEach>
+                                <c:forEach items="${teamEditor.specialties}" var="specialtyType"><option value="${carlos:forHtmlAttribute(specialtyType.id)}" ${specialtyType.selected ? 'selected' : ''}>${carlos:forHtml(specialtyType.specialty)}</option></c:forEach>
                             </select>
                         </td>
 
@@ -269,13 +213,10 @@
     </table>
 
     <%-- DETACHED VIEW ENABLED  --%>
-    <c:if test="${ param.view eq 'detached' }">
+    <c:if test="${param.view eq 'detached'}">
         </td></tr>
         </table>
         </body>
         </html>
     </c:if>
     <%-- END DETACHED VIEW ENABLED  --%>
-
-
-</security:oscarSec>

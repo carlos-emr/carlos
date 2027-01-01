@@ -28,56 +28,39 @@
 
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%
-    String curUser_no = (String) session.getAttribute("user");
-    UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-    String defaultPrinterName = "";
-    boolean silentPrint = false;
-    UserProperty prop = null;
-    prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE);
-    if (prop != null) {
-        defaultPrinterName = prop.getValue();
-    }
-    prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE_SILENT_PRINT);
-    if (prop != null) {
-        if (prop.getValue().equalsIgnoreCase("yes")) {
-            silentPrint = true;
-        }
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="report.printLabel.title"/></title>
     </head>
     <body>
-    <% if (!defaultPrinterName.isEmpty()) {
-        if (silentPrint == true) {%>
-    <fmt:message key="report.printLabel.SilentlyPrintToDefaultPrinter"/>
-    <%} else {%>
-    <fmt:message key="report.printLabel.DefaultPrinter"/>
-    <%}%>
-    <carlos:encode value='<%= defaultPrinterName %>' context="html"/>
-    <%}%>
+    <c:if test="${page.hasDefaultPrinter()}">
+        <c:choose>
+            <c:when test="${page.silentPrint}">
+                <fmt:message key="report.printLabel.SilentlyPrintToDefaultPrinter"/>
+            </c:when>
+            <c:otherwise>
+                <fmt:message key="report.printLabel.DefaultPrinter"/>
+            </c:otherwise>
+        </c:choose>
+        <carlos:encode value="${page.defaultPrinterName}"/>
+    </c:if>
     <br>
-
 
     <%-- The packaged CSP intentionally blocks object/embed (object-src 'none').
          A same-origin frame allows the browser's PDF viewer without weakening it.
          The download link stays as the fallback the <object> body used to provide. --%>
     <p><a id="envelopePdfLink"
-          href="<%= request.getContextPath() %>/report/GenerateEnvelopes?demos=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("demos")) %>' context="uriComponent"/>">Download the envelopes (PDF)</a></p>
+          href="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.pdfUrl)}">Download the envelopes (PDF)</a></p>
     <iframe id="pdf" title="Envelopes"
-            src="<%= request.getContextPath() %>/report/GenerateEnvelopes?demos=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("demos")) %>' context="uriComponent"/>"
+            src="${pageContext.request.contextPath}${carlos:forHtmlAttribute(page.pdfUrl)}"
             style="width: 100%; height: 80vh; min-height: 240px; border: 0;"></iframe>
     </body>
 </html>

@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.RScheduleDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateService;
@@ -42,8 +44,11 @@ class ScheduleTemplateApplyingControllerUnitTest {
     @BeforeEach
     void startServlet() {
         when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
+        SiteDao sites = mock(SiteDao.class);
+        ScheduleTemplateApplyingViewModelAssembler assembler = new ScheduleTemplateApplyingViewModelAssembler(
+                mock(RScheduleDao.class), mock(ScheduleTemplateDao.class), sites, rights);
         servlet = PageServletFixture.with(rights, ScheduleTemplateApplyingController.class,
-                () -> new ScheduleTemplateApplyingController(rights, mock(SiteDao.class), templates));
+                () -> new ScheduleTemplateApplyingController(rights, sites, templates, assembler));
     }
 
     @AfterEach

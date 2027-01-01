@@ -37,16 +37,18 @@
 <fmt:message key="dms.documentUploader.uploaded" var="msgUploaded"/>
 <fmt:message key="dms.documentUploader.selectPdfs" var="msgSelectPdfs"/>
 <fmt:message key="dms.documentUploader.choiceNotSaved" var="msgChoiceNotSaved"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title><fmt:message key="inboxmanager.document.title"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/OscarStandardLayout.css"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/share/css/global.css"/>
+    <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:script src="/js/documentManager/documentUploader.js" defer="defer"/>
     <style>
         #drop-area {
             border: 2px dashed #6c757d;
@@ -69,7 +71,14 @@
     <form id="fileupload"
           action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/documentUpload"
           method="POST"
-          enctype="multipart/form-data">
+          enctype="multipart/form-data"
+          data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+          data-msg-only-pdf="${carlos:forHtmlAttribute(msgOnlyPdf)}"
+          data-msg-upload-failed="${carlos:forHtmlAttribute(msgUploadFailed)}"
+          data-msg-uploaded="${carlos:forHtmlAttribute(msgUploaded)}"
+          data-msg-remove="${carlos:forHtmlAttribute(msgRemove)}"
+          data-msg-file-error="${carlos:forHtmlAttribute(msgFileError)}"
+          data-msg-choice-not-saved="${carlos:forHtmlAttribute(msgChoiceNotSaved)}">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
         <input type="hidden" id="destination" name="destination" value="${carlos:forHtmlAttribute(uploaderViewModel.uploadDestination())}"/>
         <input type="hidden" id="destFolder" name="destFolder" value="${carlos:forHtmlAttribute(uploaderViewModel.incomingFolder())}"/>
@@ -146,253 +155,5 @@
         <table class="table table-sm mb-0"><tbody id="fileList"></tbody></table>
     </form>
 </div>
-
-<script>
-(function () {
-    "use strict";
-
-    var contextPath = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}";
-    var MSG_ONLY_PDF = "${carlos:forJavaScriptBlock(msgOnlyPdf)}";
-    var MSG_UPLOAD_FAILED = "${carlos:forJavaScriptBlock(msgUploadFailed)}";
-    var MSG_UPLOADED = "${carlos:forJavaScriptBlock(msgUploaded)}";
-    var MSG_REMOVE = "${carlos:forJavaScriptBlock(msgRemove)}";
-    var MSG_FILE_ERROR = "${carlos:forJavaScriptBlock(msgFileError)}";
-    var MSG_CHOICE_NOT_SAVED = "${carlos:forJavaScriptBlock(msgChoiceNotSaved)}";
-
-    var destinationDrop = document.getElementById("destinationDrop");
-    var providerDrop = document.getElementById("providerDrop");
-    var folderSelect = document.getElementById("carlos-upload-folder-select");
-    var queueSelect = document.getElementById("carlos-upload-queue-select");
-    var providerGroup = document.getElementById("carlos-upload-provider-group");
-    var folderGroup = document.getElementById("carlos-upload-folder-group");
-
-    var destinationInput = document.getElementById("destination");
-    var destFolderInput = document.getElementById("destFolder");
-    var providerInput = document.getElementById("provider");
-    var queueInput = document.getElementById("queue");
-
-    var dropArea = document.getElementById("drop-area");
-    var fileInput = document.getElementById("fileInput");
-    var fileList = document.getElementById("fileList");
-    var btnAddFiles = document.getElementById("btnAddFiles");
-    var btnUpload = document.getElementById("btnUpload");
-    var btnReset = document.getElementById("btnReset");
-    var globalProgress = document.getElementById("globalProgress");
-    var msgEl = document.getElementById("msg");
-    var msgUEl = document.getElementById("msgU");
-    var form = document.getElementById("fileupload");
-
-    var queuedFiles = [];
-
-    function syncDestinationGroups() {
-        var isIncoming = destinationDrop.value === "incomingDocs";
-        providerGroup.style.display = isIncoming ? "none" : "";
-        folderGroup.style.display = isIncoming ? "" : "none";
-    }
-
-    // The choice holds for this page in any case. Only the next one opens without it if it could not be stored.
-    function postPreference(address, body) {
-        var xhr = new XMLHttpRequest();
-        xhr.open("POST", contextPath + address, true);
-        xhr.onloadend = function () {
-            if (xhr.status !== 204) {
-                msgEl.textContent = MSG_CHOICE_NOT_SAVED;
-            } else if (msgEl.textContent === MSG_CHOICE_NOT_SAVED) {
-                msgEl.textContent = "";
-            }
-        };
-        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
-        xhr.send(body);
-    }
-
-    function setProgress(percent) {
-        var clamped = Math.max(0, Math.min(100, Math.round(percent)));
-        globalProgress.style.width = clamped + "%";
-        globalProgress.setAttribute("aria-valuenow", String(clamped));
-        globalProgress.textContent = clamped + "%";
-    }
-
-    function renderFileList() {
-        while (fileList.firstChild) {
-            fileList.removeChild(fileList.firstChild);
-        }
-        queuedFiles.forEach(function (entry, index) {
-            var tr = document.createElement("tr");
-
-            var infoCell = document.createElement("td");
-            infoCell.className = "align-middle";
-            infoCell.textContent = entry.file.name + (entry.statusText ? " — " + entry.statusText : "");
-            tr.appendChild(infoCell);
-
-            var actionCell = document.createElement("td");
-            actionCell.className = "text-end align-middle";
-
-            var removeBtn = document.createElement("button");
-            removeBtn.type = "button";
-            removeBtn.className = "btn btn-sm btn-outline-danger btn-remove";
-            removeBtn.title = MSG_REMOVE;
-            removeBtn.setAttribute("aria-label", MSG_REMOVE);
-
-            var icon = document.createElement("i");
-            icon.className = "fa-solid fa-trash-can";
-            icon.setAttribute("aria-hidden", "true");
-            removeBtn.appendChild(icon);
-
-            removeBtn.addEventListener("click", function () {
-                queuedFiles.splice(index, 1);
-                renderFileList();
-            });
-
-            actionCell.appendChild(removeBtn);
-            tr.appendChild(actionCell);
-            fileList.appendChild(tr);
-        });
-    }
-
-    function enqueueFiles(files) {
-        msgEl.textContent = "";
-        for (var i = 0; i < files.length; i++) {
-            var f = files[i];
-            if (!f || !/\.pdf$/i.test(f.name || "")) {
-                msgEl.textContent = MSG_ONLY_PDF;
-                continue;
-            }
-            queuedFiles.push({ file: f, statusText: "", uploaded: false, tried: false });
-        }
-        renderFileList();
-    }
-
-    function isDone(entry) {
-        return entry.uploaded || entry.tried;
-    }
-
-    function showUploadProgress() {
-        setProgress(queuedFiles.length ? (queuedFiles.filter(isDone).length / queuedFiles.length) * 100 : 0);
-    }
-
-    // Rows can be removed or added while a file is being sent, so the next file is looked up in the list as it
-    // is now. A position in the list would skip a waiting file as soon as a row before it is removed.
-    function uploadNext() {
-        var entry = queuedFiles.find(function (candidate) { return !isDone(candidate); });
-        if (!entry) {
-            btnUpload.disabled = false;
-            showUploadProgress();
-            return;
-        }
-        entry.tried = true;
-        var formData = new FormData();
-        formData.append("filedata", entry.file);
-        formData.append("destination", destinationInput.value);
-        formData.append("destFolder", destFolderInput.value);
-        formData.append("provider", providerInput.value);
-        formData.append("queue", queueInput.value);
-
-        var xhr = new XMLHttpRequest();
-        xhr.open("POST", form.action, true);
-        xhr.onreadystatechange = function () {
-            if (xhr.readyState !== 4) {
-                return;
-            }
-            var item = null;
-            try {
-                var parsed = JSON.parse(xhr.responseText);
-                item = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : null;
-            } catch (_err) {
-                // Not an answer of the upload, such as an error page: reported as a failed upload below.
-            }
-            if (item && item.error) {
-                // A refusal gives its reason in the same form with any status, such as 403 for a queue without access.
-                entry.statusText = MSG_FILE_ERROR + ": " + String(item.error);
-                msgEl.textContent = String(item.error);
-            } else if (item && xhr.status >= 200 && xhr.status < 300) {
-                entry.uploaded = true;
-                entry.statusText = MSG_UPLOADED + " (" + String(item.name || entry.file.name) + ")";
-                msgUEl.textContent = String(item.name || entry.file.name);
-                if (item.warning) {
-                    entry.statusText += ". " + String(item.warning);
-                    msgEl.textContent = String(item.warning);
-                }
-            } else {
-                entry.statusText = MSG_UPLOAD_FAILED;
-                msgEl.textContent = MSG_UPLOAD_FAILED;
-            }
-            showUploadProgress();
-            renderFileList();
-            uploadNext();
-        };
-        xhr.send(formData);
-    }
-
-    destinationDrop.addEventListener("change", function () {
-        destinationInput.value = destinationDrop.value;
-        syncDestinationGroups();
-        postPreference("/documentManager/SaveUploadDestination", "destination=" + encodeURIComponent(destinationDrop.value));
-    });
-
-    folderSelect.addEventListener("change", function () {
-        destFolderInput.value = folderSelect.value;
-        postPreference("/documentManager/SaveUploadIncomingFolder", "destFolder=" + encodeURIComponent(folderSelect.value));
-    });
-
-    providerDrop.addEventListener("change", function () {
-        providerInput.value = providerDrop.value;
-    });
-
-    queueSelect.addEventListener("change", function () {
-        queueInput.value = queueSelect.value;
-    });
-
-    fileInput.addEventListener("change", function () {
-        if (fileInput.files && fileInput.files.length > 0) {
-            enqueueFiles(fileInput.files);
-            fileInput.value = "";
-        }
-    });
-
-    dropArea.addEventListener("dragover", function (event) {
-        event.preventDefault();
-        dropArea.classList.add("drag-over");
-    });
-    dropArea.addEventListener("dragleave", function () {
-        dropArea.classList.remove("drag-over");
-    });
-    dropArea.addEventListener("drop", function (event) {
-        event.preventDefault();
-        dropArea.classList.remove("drag-over");
-        if (event.dataTransfer && event.dataTransfer.files) {
-            enqueueFiles(event.dataTransfer.files);
-        }
-    });
-
-    if (btnAddFiles) {
-        btnAddFiles.addEventListener("click", function () {
-            fileInput.click();
-        });
-    }
-
-    btnUpload.addEventListener("click", function () {
-        if (queuedFiles.length === 0) {
-            return;
-        }
-        msgEl.textContent = "";
-        msgUEl.textContent = "";
-        btnUpload.disabled = true;
-        setProgress(0);
-        queuedFiles.forEach(function (entry) { entry.tried = false; });
-        uploadNext();
-    });
-
-    btnReset.addEventListener("click", function () {
-        queuedFiles = [];
-        fileInput.value = "";
-        msgEl.textContent = "";
-        msgUEl.textContent = "";
-        setProgress(0);
-        renderFileList();
-    });
-
-    syncDestinationGroups();
-})();
-</script>
 </body>
 </html>

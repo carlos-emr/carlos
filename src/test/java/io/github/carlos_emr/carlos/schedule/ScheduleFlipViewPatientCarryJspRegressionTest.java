@@ -26,8 +26,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,83 +48,84 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("schedule")
 class ScheduleFlipViewPatientCarryJspRegressionTest {
 
-    private static final Path FLIP_VIEW = Path.of("src/main/webapp/WEB-INF/jsp/schedule/scheduleflipview.jsp");
+    private static final Path FLIP_VIEW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/schedule/scheduleflipview.jsp");
+    private static final Path FLIP_VIEW_JS = Path.of("src/main/webapp/js/schedule/scheduleflipview.js");
+    private static final Path FLIP_VIEW_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleFlipViewViewModelAssembler.java");
 
-    private static String flipView() throws IOException {
-        return Files.readString(FLIP_VIEW, StandardCharsets.UTF_8);
+    private static String read(Path path) throws IOException {
+        return Files.readString(path, StandardCharsets.UTF_8);
     }
 
-    private static String functionBody(String page, String name) {
-        Matcher function = Pattern.compile("function " + name + "\\([^)]*\\)\\s*\\{(.*?)\\n\\s*}", Pattern.DOTALL)
-                .matcher(page);
+    private static String functionBody(String source, String name) {
+        Matcher function = Pattern.compile("function " + name + "\\([^)]*\\)\\s*\\{").matcher(source);
         assertThat(function.find()).as("Flip View defines " + name + "()").isTrue();
-        return function.group(1);
+        int bodyStart = function.end();
+        int depth = 1;
+        for (int i = bodyStart; i < source.length(); i++) {
+            char ch = source.charAt(i);
+            if (ch == '{') {
+                depth++;
+            } else if (ch == '}') {
+                depth--;
+                if (depth == 0) {
+                    return source.substring(bodyStart, i);
+                }
+            }
+        }
+        throw new AssertionError("Flip View function " + name + "() has no closing brace");
     }
 
     @Test
     void shouldCarryThePatient_whenTheProviderChanges() throws IOException {
-        String body = functionBody(flipView(), "changePro");
+        String body = functionBody(read(FLIP_VIEW_JS), "changeProvider");
 
-        assertThat(body).contains("/schedule/FlipView?originalpage=")
-                .contains("curDemoNo.isEmpty() ? \"\" : \"&demographic_no=\"")
-                .doesNotContain("demographic_name=")
-                // Building the URL is not enough: the provider change must go there.
-                .contains("self.location.href = destination;");
+        assertThat(body).contains("params.set('originalpage', config.originalPage);")
+                .contains("params.set('provider_no', providerNo);")
+                .contains("if (config.demographicNo)")
+                .contains("params.set('demographic_no', config.demographicNo);")
+                .doesNotContain("demographic_name")
+                .contains("window.location.href = config.flipUrl + '?' + params.toString();");
     }
 
     @Test
-    void shouldBuildAValidUrl_whenNoStartDateIsGiven() throws IOException {
-        String body = functionBody(flipView(), "changePro");
+    void shouldOmitStartDate_whenNoStartDateIsGiven() throws IOException {
+        String body = functionBody(read(FLIP_VIEW_JS), "changeProvider");
 
-        // The old expression wrote a lone quote when startDate was absent, an unterminated string.
-        // Only what release and develop share is asserted, so the forward merge keeps this green.
-        assertThat(body).doesNotContain(":\"\\\"\"%>")
-                .contains("&startDate=");
-        // Wherever startDate is written, its value is an encoded expression, never an empty
-        // literal that Flip View would then fail to parse: release appends the whole parameter
-        // only when one was given, develop always writes its defaulted value.
-        assertThat(body).containsPattern("&startDate=(\" \\+ SafeEncode\\.|<%=SafeEncode\\.)")
-                .doesNotContainPattern("&startDate=\"\\s*(;|\\+\\s*\")");
+        assertThat(body).contains("if (config.startDate)")
+                .contains("params.set('startDate', config.startDate);");
     }
 
     @Test
-    void shouldUseChangePro_whenAProviderIsSelected() throws IOException {
-        String body = functionBody(flipView(), "selectprovider");
+    void shouldUseChangeProvider_whenAProviderIsSelected() throws IOException {
+        String script = read(FLIP_VIEW_JS);
 
-        assertThat(body).contains("changePro(s.options[s.selectedIndex].value)")
-                .doesNotContain("/schedule/FlipView?");
+        assertThat(script).contains("'schedule.flipSelectProvider'")
+                .contains("changeProvider(select.options[select.selectedIndex].value)");
     }
 
     @Test
-    void shouldBookFromASlotButton_withOneCompleteCall() throws IOException {
-        String page = flipView();
-        List<String> slotHandlers = new ArrayList<>();
-        for (String line : page.split("\n")) {
-            if (line.contains("onclick=\"t(")) {
-                slotHandlers.add(line.trim());
-            }
-        }
+    void shouldBookFromASlotButton_withDataAttributes() throws IOException {
+        String page = read(FLIP_VIEW_JSP);
 
-        // A button, not an href="#" link, and the booking call closes once: an extra ')' is a
-        // syntax error that makes every slot do nothing.
-        assertThat(page).contains("<!DOCTYPE html>").contains("<button type=\"button\"");
-        assertThat(slotHandlers).hasSize(1);
-        assertThat(slotHandlers.get(0)).endsWith("'<%=allowWeek%>');\">");
+        assertThat(page).contains("<!DOCTYPE html>")
+                .contains("<button type=\"button\" class=\"flipview-slot\"")
+                .contains("data-on-click=\"schedule.flipBookSlot\"")
+                .contains("data-allow-week=\"${carlos:forHtmlAttribute(slot.allowWeek)}\"")
+                .doesNotContain("onclick=")
+                .doesNotContain("javascript:")
+                .doesNotContain("waitingList");
     }
 
     @Test
-    void shouldCarryThePatient_onEveryMonthLink() throws IOException {
-        // Each link sits on one line; its href holds JSP tags with their own double quotes.
-        List<String> monthLinks = new ArrayList<>();
-        for (String line : flipView().split("\n")) {
-            if (line.contains("href=\"${pageContext.request.contextPath}/schedule/FlipView?")) {
-                monthLinks.add(line);
-            }
-        }
+    void shouldCarryThePatient_onEveryMonthLinkAndDropWaitingListDeadBranch() throws IOException {
+        String page = read(FLIP_VIEW_JSP);
+        String assembler = read(FLIP_VIEW_ASSEMBLER);
 
-        // Last and next month, at the top and at the bottom of the page.
-        assertThat(monthLinks).hasSize(4).allSatisfy(link -> assertThat(link)
-                .contains("<% if (!curDemoNo.isEmpty()) { %>&amp;demographic_no=<carlos:encode value='<%= curDemoNo %>' context=\"uriComponent\"/>")
-                .contains("<% } %>").doesNotContain("demographic_name="));
+        assertThat(page.split("page\\.prevMonthUrl", -1)).hasSize(3);
+        assertThat(page.split("page\\.nextMonthUrl", -1)).hasSize(3);
+        assertThat(assembler).contains(".withOptional(\"demographic_no\", demographicNo)")
+                .doesNotContain("demographic_name")
+                .doesNotContain("SetupDisplayWaitingList");
     }
 }

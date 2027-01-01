@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.HandlerMethod;
 
+import io.github.carlos_emr.carlos.app.PublicExceptionDetails;
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
@@ -47,9 +48,16 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 @ControllerAdvice("io.github.carlos_emr.carlos.billings.ca.on")
 public final class OntarioBillingFailures {
 
+    /** Request attribute carrying the fixed public guidance message for billing error JSPs. */
+    static final String MESSAGE_ATTRIBUTE = "billingErrorMessage";
+    /** Request attribute carrying the fixed {@link BillingDataLoadException.Phase} name, if any. */
+    static final String PHASE_ATTRIBUTE = "billingErrorPhase";
+    /** Request attribute indicating a non-claim-file data load failure. */
+    static final String DATA_LOAD_ONLY_ATTRIBUTE = "billingDataLoadOnly";
+
     @ExceptionHandler
     public String invalidClaim(BillingValidationException failure, HandlerMethod handler, HttpServletRequest request) {
-        IncidentLog.expected(failure, handler, request);
+        publish(failure, handler, request);
         return "billing/CA/ON/billingValidationError";
     }
 
@@ -67,7 +75,21 @@ public final class OntarioBillingFailures {
     }
 
     private static String unfinished(Exception failure, HandlerMethod handler, HttpServletRequest request) {
-        IncidentLog.expected(failure, handler, request);
+        publish(failure, handler, request);
         return "billing/CA/ON/billingFileWriteError";
+    }
+
+    private static void publish(Exception failure, HandlerMethod handler, HttpServletRequest request) {
+        IncidentLog.expected(failure, handler, request);
+        Throwable visible = request.getAttribute("exception") instanceof Throwable t ? t : null;
+        request.setAttribute(MESSAGE_ATTRIBUTE, PublicExceptionDetails.message(visible));
+        String phase = "";
+        boolean dataLoadOnly = false;
+        if (visible instanceof BillingDataLoadException dataFailure) {
+            phase = dataFailure.phase().name();
+            dataLoadOnly = !dataFailure.duringClaimFileGeneration();
+        }
+        request.setAttribute(PHASE_ATTRIBUTE, phase);
+        request.setAttribute(DATA_LOAD_ONLY_ATTRIBUTE, dataLoadOnly);
     }
 }

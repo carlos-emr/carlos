@@ -32,8 +32,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.nio.charset.StandardCharsets;
+
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.SchedulePageScriptService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,8 +61,13 @@ class SchedulePagesControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final TabAlertsRefreshViewModelAssembler tabAlerts = mock(TabAlertsRefreshViewModelAssembler.class);
+    private final MainMenuViewModelAssembler mainMenuAssembler = mock(MainMenuViewModelAssembler.class);
+    private final ReceptionistFindProviderViewModelAssembler findProviderAssembler =
+            mock(ReceptionistFindProviderViewModelAssembler.class);
+    private final SchedulePageScriptService schedulePageScript = mock(SchedulePageScriptService.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, SchedulePagesController.class,
-            () -> new SchedulePagesController(rights, tabAlerts));
+            () -> new SchedulePagesController(
+                    rights, tabAlerts, mainMenuAssembler, findProviderAssembler, schedulePageScript));
 
     @AfterEach
     void tearDown() {
@@ -80,8 +88,7 @@ class SchedulePagesControllerUnitTest {
 
     @ParameterizedTest
     @CsvSource({"ViewAppointmentAdminDay, appointmentprovideradminday", "ViewAppointmentAdminMonth, appointmentprovideradminmonth",
-            "ViewErClerk, er_clerk", "ViewMainMenu, mainMenu", "ViewReceptionistFindProvider, receptionistfindprovider",
-            "ViewSchedulePageJs, schedulePage.js"})
+            "ViewErClerk, er_clerk", "ViewMainMenu, mainMenu", "ViewReceptionistFindProvider, receptionistfindprovider"})
     void shouldShowThePage_onlyWithTheRightToTheSchedule(String name, String page) throws Exception {
         MockHttpServletResponse refused = pages.send(pages.signedIn("GET", "/provider/" + name));
         assertThat(refused.getStatus()).isEqualTo(403);
@@ -90,6 +97,40 @@ class SchedulePagesControllerUnitTest {
         allow("_appointment");
         assertThat(pages.send(pages.signedIn("GET", "/provider/" + name)).getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp/provider/" + page + ".jsp");
+    }
+
+    @Test
+    void shouldServeScheduleScript_onlyWithTheRightToTheSchedule() throws Exception {
+        MockHttpServletResponse refused = pages.send(pages.signedIn("GET", "/provider/ViewSchedulePageJs"));
+        assertThat(refused.getStatus()).isEqualTo(403);
+
+        allow("_appointment");
+        when(schedulePageScript.render(any(), any(), any(), any()))
+                .thenReturn("window.carlosSchedulePageConfig = {};\n".getBytes(StandardCharsets.UTF_8));
+        MockHttpServletResponse ok = pages.send(pages.signedIn("GET", "/provider/ViewSchedulePageJs"));
+        assertThat(ok.getStatus()).isEqualTo(200);
+        assertThat(ok.getContentType()).isEqualTo("application/javascript; charset=UTF-8");
+        assertThat(ok.getHeader("Cache-Control")).isEqualTo("private, no-store");
+        assertThat(ok.getContentAsString()).contains("window.carlosSchedulePageConfig");
+    }
+
+    @Test
+    void shouldAllowSignedInUsers_forMainMenuFragmentAndAdministrationGate() throws Exception {
+        assertThat(pages.send(pages.request("GET", "/provider/MainMenuFragment")).getStatus()).isEqualTo(403);
+        assertThat(pages.send(pages.request("GET", "/provider/AdministrationMenuGate")).getStatus()).isEqualTo(403);
+
+        MainMenuViewModel menuModel = mock(MainMenuViewModel.class);
+        when(mainMenuAssembler.assemble(any(), any())).thenReturn(menuModel);
+        MockHttpServletRequest menuRequest = pages.signedIn("GET", "/provider/MainMenuFragment");
+        MockHttpServletResponse menuResponse = pages.send(menuRequest);
+        assertThat(menuResponse.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/mainMenuBody.jsp");
+        assertThat(menuRequest.getAttribute("mainMenu")).isSameAs(menuModel);
+
+        when(mainMenuAssembler.canOpenAdministration(any())).thenReturn(true);
+        MockHttpServletRequest gateRequest = pages.signedIn("GET", "/provider/AdministrationMenuGate");
+        MockHttpServletResponse gateResponse = pages.send(gateRequest);
+        assertThat(gateResponse.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/administrationMenuGate.jsp");
+        assertThat(gateRequest.getAttribute("canOpenAdministration")).isEqualTo(true);
     }
 
     @Test
@@ -103,9 +144,14 @@ class SchedulePagesControllerUnitTest {
     @Test
     void shouldSearchForAProvider_whenTheScheduleSendsItsForm() throws Exception {
         allow("_appointment");
+        ReceptionistFindProviderViewModel viewModel = mock(ReceptionistFindProviderViewModel.class);
+        when(findProviderAssembler.assemble(anyString(), anyString(), eq(false), eq(false), any(), any(), any(),
+                any(), any(), any())).thenReturn(viewModel);
 
-        assertThat(pages.send(pages.signedIn("POST", "/provider/ViewReceptionistFindProvider")).getForwardedUrl())
+        MockHttpServletRequest request = pages.signedIn("POST", "/provider/ViewReceptionistFindProvider");
+        assertThat(pages.send(request).getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp/provider/receptionistfindprovider.jsp");
+        assertThat(request.getAttribute("page")).isSameAs(viewModel);
     }
 
     @ParameterizedTest(name = "{0} needs {1}")

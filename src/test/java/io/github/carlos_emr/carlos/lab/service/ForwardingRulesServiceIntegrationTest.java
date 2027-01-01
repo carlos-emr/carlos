@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
@@ -44,6 +45,8 @@ class ForwardingRulesServiceIntegrationTest extends CarlosTestBase {
     @Autowired
     private IncomingLabRulesDao dao;
     @Autowired
+    private ProviderDao providerDao;
+    @Autowired
     private ProviderInboxRoutingDao routing;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -53,7 +56,7 @@ class ForwardingRulesServiceIntegrationTest extends CarlosTestBase {
 
     @BeforeEach
     void createProviders() {
-        rules = new ForwardingRulesService(dao);
+        rules = new ForwardingRulesService(dao, providerDao);
         for (String number : List.of(OWNER, FIRST, SECOND)) {
             Provider provider = new Provider(number, "FAKE", "doctor", "F", "", "Forwarding");
             provider.setStatus("1");

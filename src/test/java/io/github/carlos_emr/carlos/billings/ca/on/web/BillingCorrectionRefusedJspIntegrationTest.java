@@ -105,8 +105,9 @@ class BillingCorrectionRefusedJspIntegrationTest {
                 .isEqualTo("/carlos/billing/CA/ON/BillingONCorrection?billing_no=42&admin");
         assertThat(html.select("a#billing-correction-reopen").text()).isEqualTo("Reopen the bill");
         assertThat(html.select("#billing-correction-refused").text()).contains("This bill cannot be settled");
-        assertThat(html.select("button[onclick=history.back()]")).singleElement()
+        assertThat(html.select("button[data-on-click=go-back]")).singleElement()
                 .satisfies(button -> assertThat(button.text()).isEqualTo("Go back"));
+        assertThat(html.select("script[src*=/js/carlosPage.js]")).hasSize(1);
     }
 
     @Test

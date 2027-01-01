@@ -98,22 +98,61 @@ public class PatientLabelLoader {
     }
 
     /**
+     * Resolved default printer configuration for a provider and label kind.
+     *
+     * @param defaultPrinterName String configured printer name, or empty when unset
+     * @param silentPrint        boolean {@code true} when silent printing is enabled
+     */
+    record PrinterSettings(String defaultPrinterName, boolean silentPrint) {
+    }
+
+    /**
+     * Reads the provider's printer settings for a label template.
+     *
+     * @param label    PatientLabel label type
+     * @param provider String provider number
+     * @return PrinterSettings with null-safe printer name and silent flag
+     */
+    PrinterSettings printerSettings(PatientLabel label, String provider) {
+        return printerSettings(provider, label.printer(), label.silentPrint());
+    }
+
+    /**
+     * Reads the provider's printer settings for envelopes.
+     *
+     * @param provider String provider number
+     * @return PrinterSettings with null-safe printer name and silent flag
+     */
+    PrinterSettings envelopePrinterSettings(String provider) {
+        return printerSettings(provider, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE,
+                UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE_SILENT_PRINT);
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive reading of the stored preference "yes"; not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive reading of the stored preference 'yes'; not a security or authorization decision")
+    private PrinterSettings printerSettings(String provider, String printerProp, String silentProp) {
+        String printer = preference(provider, printerProp);
+        if (printer == null || printer.isEmpty()) {
+            return new PrinterSettings("", false);
+        }
+        boolean silent = "yes".equalsIgnoreCase(preference(provider, silentProp));
+        return new PrinterSettings(printer, silent);
+    }
+
+    /**
      * The script that sends the PDF to the printer when it opens.
      *
      * @return null if the user has chosen no printer
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive reading of the stored preference "yes"; not a security or authorization decision.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive reading of the stored preference 'yes'; not a security or authorization decision")
     String printScript(PatientLabel label, String provider) {
-        String printer = preference(provider, label.printer());
-        if (printer == null || printer.isEmpty()) {
+        PrinterSettings settings = printerSettings(label, provider);
+        if (settings.defaultPrinterName().isEmpty()) {
             return null;
         }
-        boolean silent = "yes".equalsIgnoreCase(preference(provider, label.silentPrint()));
         return "var params = this.getPrintParams();"
                 + "params.pageHandling=params.constants.handling.none;"
-                + "params.printerName='" + SafeEncode.forJavaScript(printer) + "';"
-                + (silent ? "params.interactive=params.constants.interactionLevel.silent;" : "")
+                + "params.printerName='" + SafeEncode.forJavaScript(settings.defaultPrinterName()) + "';"
+                + (settings.silentPrint() ? "params.interactive=params.constants.interactionLevel.silent;" : "")
                 + "this.print(params);";
     }
 

@@ -125,13 +125,13 @@ class RemovedJspReferenceRegressionTest {
         String printEnvelope = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic/printEnvelope.jsp"), StandardCharsets.UTF_8);
 
         assertThat(printDemoLabel)
-                .contains("<carlos:encode value='<%= defaultPrinterName %>' context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.defaultPrinterName}\"")
                 .doesNotContain("<%=defaultPrinterName%>");
         assertThat(printClientLabLabel)
-                .contains("<carlos:encode value='<%= defaultPrinterName %>' context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.defaultPrinterName}\"")
                 .doesNotContain("<%=defaultPrinterName%>");
         assertThat(printEnvelope)
-                .contains("<carlos:encode value='<%= defaultPrinterName %>' context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.defaultPrinterName}\"")
                 .doesNotContain("<%=defaultPrinterName%>");
     }
 
@@ -139,24 +139,28 @@ class RemovedJspReferenceRegressionTest {
     @DisplayName("Standalone admin JSPs should guard admin-chrome helper calls")
     void shouldGuardAdminChromeHelpers_inStandaloneAdminJsps() throws IOException {
         String myGroup = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp"), StandardCharsets.UTF_8);
-        String labForwarding = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/labforwardingrules.jsp"), StandardCharsets.UTF_8);
+        String labForwardingJs = Files.readString(Path.of("src/main/webapp/js/admin/labforwardingrules.js"), StandardCharsets.UTF_8);
 
         assertThat(myGroup)
                 .doesNotContain("if it is")
                 .contains("typeof parent.parent.resizeIframe === 'function'");
-        assertThat(labForwarding).contains("typeof registerFormSubmit === 'function'");
+        assertThat(labForwardingJs).contains("typeof registerFormSubmit === 'function'");
     }
 
     @Test
-    @DisplayName("Lab forwarding JSP should load jQuery for standalone popup use")
+    @DisplayName("Lab forwarding JSP should load jQuery before its external script for standalone popup use")
     void shouldLoadJqueryBeforeInlineScript_inLabForwardingJsp() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/labforwardingrules.jsp"), StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/admin/labforwardingrules.js"), StandardCharsets.UTF_8);
 
-        assertThat(jsp.indexOf("/library/jquery/jquery-3.7.1.min.js"))
+        assertThat(jsp.indexOf("<carlos:script src=\"/library/jquery/jquery-3.7.1.min.js\" defer=\"defer\"/>"))
                 .isPositive()
-                .isLessThan(jsp.indexOf("$(\"#provider-selection\")"));
+                .isLessThan(jsp.indexOf("/js/admin/labforwardingrules.js"));
+        assertThat(jsp).contains("id=\"provider-selection\" data-on-change=\"admin.selectForwardingProvider\"");
+        assertThat(js).contains("'admin.selectForwardingProvider':");
         // The select is #provider-selection; a handler on #providers-selection never fires (#4131).
         assertThat(jsp).doesNotContain("#providers-selection");
+        assertThat(js).doesNotContain("#providers-selection");
     }
 
     @Test

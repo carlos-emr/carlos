@@ -1161,7 +1161,7 @@ public final class IncomingDocUtil {
         } else {
             success = f.delete();
             if (!success) {
-                throw new Exception("Error in deleting file:" + filePathName);
+                throw new Exception("Error in deleting file: " + myPdfName);
             }
         }
     }

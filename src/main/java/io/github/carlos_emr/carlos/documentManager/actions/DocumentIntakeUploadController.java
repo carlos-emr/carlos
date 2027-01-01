@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import java.io.IOException;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -78,9 +79,15 @@ public class DocumentIntakeUploadController {
 
     /** The answer has the form that the page expects of an upload. Of an error page it could show only the status. */
     @ExceptionHandler
-    public String refused(UploadRefusedException refused, PageMessages messages) {
+    public void refused(UploadRefusedException refused, PageMessages messages, HttpServletResponse response)
+            throws IOException {
         messages.addErrors(refused);
-        return "documentManager/uploadRejected";
+        List<String> errors = messages.errors();
+        String message = errors.isEmpty()
+                ? messages.text("dms.addDocument.errorZeroSize")
+                : String.join(" ", errors);
+        DocumentUploadOutcome outcome = new DocumentUploadOutcome.Rejected(message);
+        JsonResponseWriter.write(response, outcome.httpStatus(), outcome.toJsonArray());
     }
 
     @PostMapping("/documentManager/SaveUploadDestination")

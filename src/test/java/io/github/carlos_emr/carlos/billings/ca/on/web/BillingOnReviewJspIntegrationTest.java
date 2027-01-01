@@ -68,7 +68,7 @@ class BillingOnReviewJspIntegrationTest {
 
     @Test
     void shouldShowTheWholeReview_whenTheRoleHasNoRightToTheDiseaseRegistry() throws Exception {
-        Document page = review("receptionist", false);
+        Document page = review("receptionist", false, true);
 
         assertThat(page.selectFirst("form[name=titlesearch]")).isNotNull();
         assertThat(page.select(".dxBox")).isEmpty();
@@ -77,27 +77,41 @@ class BillingOnReviewJspIntegrationTest {
 
     @Test
     void shouldShowTheDiseaseRegistry_whenTheRoleMayReadIt() throws Exception {
-        Document page = review("doctor", true);
+        Document page = review("doctor", true, true);
 
         assertThat(page.selectFirst("form[name=titlesearch]")).isNotNull();
         assertThat(page.select(".dxBox")).hasSize(2);
         assertThat(page.selectFirst("#dxFullListing").text()).isEqualTo("Registry of patient 42");
+        assertThat(page.selectFirst("#dxListing").text()).isEqualTo("Quick pick of patient 42");
     }
 
-    private Document review(String role, boolean registry) throws Exception {
+    @Test
+    void shouldHideTheDiseaseRegistry_whenSettingIsDisabled() throws Exception {
+        Document page = review("doctor", true, false);
+
+        assertThat(page.selectFirst("form[name=titlesearch]")).isNotNull();
+        assertThat(page.select(".dxBox")).isEmpty();
+        assertThat(page.html()).endsWith("</html>");
+    }
+
+    private Document review(String role, boolean registry, boolean quickListEnabled) throws Exception {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_dxresearch"), any(), any())).thenReturn(registry);
         BillingOnReviewViewModelAssembler reviews = mock(BillingOnReviewViewModelAssembler.class);
         when(reviews.assemble(any(), any())).thenReturn(
-                BillingOnReviewViewModel.builder().requestParamEchoes(Map.of("demographic_no", "42")).build());
+                BillingOnReviewViewModel.builder()
+                        .requestParamEchoes(Map.of("demographic_no", "42"))
+                        .dxQuickListEnabled(quickListEnabled)
+                        .build());
         var controller = new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
                 mock(BillingEditWithApptNoViewModelAssembler.class), mock(BillingOnReviewDiagPersister.class), reviews,
                 mock(ReviewedBillService.class), mock(UserPropertyDAO.class), rights);
         JspRenderServer.Builder builder = JspRenderServer.builder(directory)
                 .controller(BillingEntryController.class, () -> controller)
                 .bean(QuickListDao.class, mock(QuickListDao.class))
-                .servlet("/oscarResearch/oscarDxResearch/ViewCurrentCodeList", new RegistryOfPatient());
+                .servlet("/oscarResearch/oscarDxResearch/ViewCurrentCodeList", new RegistryOfPatient("Registry"))
+                .servlet("/oscarResearch/oscarDxResearch/ViewQuickCodeList", new RegistryOfPatient("Quick pick"));
         if (registry) {
             builder.grantRole(role, "x", rights);
         } else {
@@ -112,11 +126,17 @@ class BillingOnReviewJspIntegrationTest {
         }
     }
 
-    /** Stands in for the page that lists the diagnoses of the patient. */
+    /** Stands in for the pages that list the diagnoses and quick-pick codes of the patient. */
     private static final class RegistryOfPatient extends HttpServlet {
+        private final String label;
+
+        private RegistryOfPatient(String label) {
+            this.label = label;
+        }
+
         @Override
         protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
-            response.getWriter().print("Registry of patient " + Integer.parseInt(request.getParameter("demographicNo")));
+            response.getWriter().print(label + " of patient " + Integer.parseInt(request.getParameter("demographicNo")));
         }
     }
 }

@@ -30,7 +30,8 @@ import java.util.Map;
 
 /**
  * Sealed outcome hierarchy serialized by {@code documentManager/documentUpload}
- * as a 1-element JSON array matching {@code uploadRejected.jsp}.
+ * as a 1-element JSON array, including refusals written by
+ * {@code DocumentIntakeUploadController#refused}.
  *
  * @since 2026-12-19
  */

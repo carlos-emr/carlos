@@ -22,7 +22,9 @@
 package io.github.carlos_emr.carlos.schedule.web;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
@@ -33,9 +35,28 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class ScheduleTemplateSettingController {
 
+    private final ScheduleTemplateSettingViewModelAssembler assembler;
+
+    /**
+     * Creates the controller with its view model assembler.
+     *
+     * @param assembler ScheduleTemplateSettingViewModelAssembler page model builder
+     */
+    public ScheduleTemplateSettingController(ScheduleTemplateSettingViewModelAssembler assembler) {
+        this.assembler = assembler;
+    }
+
+    /**
+     * Renders the Schedule Setting entry page.
+     *
+     * @param user  LoggedInInfo current user
+     * @param model Model view model container
+     * @return String logical view name
+     */
     @GetMapping("/schedule/TemplateSetting")
     @RequiresPrivilege("_admin.schedule")
-    public String show() {
+    public String show(LoggedInInfo user, Model model) {
+        model.addAttribute("page", assembler.assemble(user));
         return "schedule/scheduletemplatesetting";
     }
 }

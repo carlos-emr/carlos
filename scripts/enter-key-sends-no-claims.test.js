@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const pages = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp');
 const mailboxScript = path.join(__dirname, '../src/main/webapp/js/mcedt/mailbox.js');
@@ -49,7 +50,21 @@ for (const page of ['mcedt/mailbox/upload.jsp', 'mcedt/mailbox/sent.jsp']) {
 }
 
 test('billing/CA/ON/batchBilling.jsp: Enter sends nothing unless a button has the focus', () => {
-  const handlers = [...fs.readFileSync(path.join(pages, 'billing/CA/ON/batchBilling.jsp'), 'utf8').matchAll(/onkeydown="([^"]+)"/g)];
-  assert.equal(handlers.length, 1);
-  assertEnterGuard(new Function('event', handlers[0][1]));
+  const jsp = fs.readFileSync(path.join(pages, 'billing/CA/ON/batchBilling.jsp'), 'utf8');
+  assert.equal([...jsp.matchAll(/data-on-keydown="billing\.batch\.blockEnter"/g)].length, 1);
+  assert.match(jsp, /<carlos:script\s+src="\/js\/billing\/CA\/ON\/batchBilling\.js"/);
+  const src = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/billing/CA/ON/batchBilling.js'), 'utf8');
+  let handler;
+  vm.runInNewContext(src, {
+    carlosPage: {
+      start() {},
+      on(type, map) {
+        if (type === 'keydown') handler = map['billing.batch.blockEnter'];
+      },
+    },
+    document: {},
+    window: {},
+  });
+  assert.equal(typeof handler, 'function');
+  assertEnterGuard(event => handler(null, event));
 });

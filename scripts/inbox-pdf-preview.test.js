@@ -119,7 +119,6 @@ const IE_PRINT_FALLBACK = '<OBJECT ID="WebBrowser1" WIDTH=0 HEIGHT=0 CLASSID="CL
 const UNREACHABLE = new Set([
   'src/main/webapp/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp',
   'src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCorrection.jsp',
-  'src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingOB2.jsp',
 ]);
 
 test('shouldUseNoElementThePolicyRefuses_inTheWebApplication', () => {

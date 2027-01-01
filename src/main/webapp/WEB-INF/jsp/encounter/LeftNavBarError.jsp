@@ -29,10 +29,12 @@
 
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <h3><fmt:message key="encounter.LeftNavBar.ErrorH3"/></h3>
 
 Could not retrieve data for
-<%=request.getAttribute("navbarName")%>
+<carlos:encode value="${navbarName}"/>

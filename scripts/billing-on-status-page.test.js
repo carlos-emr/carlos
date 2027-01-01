@@ -26,15 +26,17 @@ const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/billing/CA/ON/billingONStatus.js'), 'utf8');
 
-/** The whole submitForm function, taken by matching braces from its declaration. */
+/** The whole function, taken by matching braces from its declaration in billingONStatus.js. */
 function functionSource(name) {
-  const start = jsp.indexOf(`function ${name}(`);
-  assert.ok(start >= 0, `${name} is not declared in billingONStatus.jsp`);
+  const start = js.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `${name} is not declared in billingONStatus.js`);
   let depth = 0;
-  for (let i = jsp.indexOf('{', start); i < jsp.length; i++) {
-    if (jsp[i] === '{') depth++;
-    else if (jsp[i] === '}' && --depth === 0) return jsp.slice(start, i + 1);
+  for (let i = js.indexOf('{', start); i < js.length; i++) {
+    if (js[i] === '{') depth++;
+    else if (js[i] === '}' && --depth === 0) return js.slice(start, i + 1);
   }
   throw new Error(`${name} has no closing brace`);
 }
@@ -55,7 +57,7 @@ function printWith(checkedCount) {
   };
   vm.runInNewContext(`${submitFormSource}\nsubmitForm('print');`, {
     document: { invoiceForm },
-    alert: message => alerts.push(message),
+    window: { alert: message => alerts.push(message) },
   });
   return { alerts, submissions, selectors };
 }
@@ -79,7 +81,7 @@ test('the invoice list form posts to the dedicated list print route with the lim
   assert.ok(form, 'billingONStatus.jsp has no invoiceForm');
   assert.match(form[0], /\saction="\$\{pageContext\.request\.contextPath\}\/BillingInvoiceListPrint"/);
   assert.match(form[0], /\smethod="post"/);
-  assert.match(form[0], /\sdata-max-invoices="\$\{statusModel\.maxInvoicesPerListPrint\}"/);
+  assert.match(form[0], /\sdata-max-invoices="\$\{carlos:forHtmlAttribute\(statusModel\.maxInvoicesPerListPrint\)\}"/);
   assert.match(form[0], /\sdata-too-many-message="<carlos:encode value='\$\{tooManyInvoicesMessage\}' context='htmlAttribute'\/>"/);
   assert.match(jsp, /<fmt:message key="error\.refusal\.billingInvoiceListTooLarge" var="tooManyInvoicesMessage"\/>/);
 });
@@ -87,7 +89,7 @@ test('the invoice list form posts to the dedicated list print route with the lim
 /** Runs checkAll the way the page does: isChecked starts false and persists between calls. */
 function checkAllRunner() {
   const context = {};
-  vm.runInNewContext(`var isChecked = false;\n${functionSource('checkAll')}`, context);
+  vm.runInNewContext(`let isChecked = false;\n${functionSource('checkAll')}`, context);
   return group => context.checkAll(group);
 }
 

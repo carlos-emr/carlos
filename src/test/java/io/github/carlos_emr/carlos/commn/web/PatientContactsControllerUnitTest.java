@@ -67,6 +67,9 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.service.PatientContactService;
+import io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModel;
+import io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.ProContactRowViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -93,9 +96,11 @@ class PatientContactsControllerUnitTest extends CarlosUnitTestBase {
     private final ContactDao contacts = mock(ContactDao.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
+    private final ManageHealthCareTeamViewModelAssembler teamEditor = mock(ManageHealthCareTeamViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, PatientContactsController.class,
             () -> new PatientContactsController(
-                    new PatientContactService(links, patients, contacts, providers, specialists, rights), rights));
+                    new PatientContactService(links, patients, contacts, providers, specialists, rights), rights,
+                    teamEditor));
 
     private MockHttpServletRequest request;
 
@@ -173,6 +178,36 @@ class PatientContactsControllerUnitTest extends CarlosUnitTestBase {
 
             when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
             assertThat(send().getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/" + page + ".jsp");
+        }
+
+        @Test
+        void shouldPopulateProContactRowModel_whenAddingProfessionalRow() throws Exception {
+            when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            open("GET", "/demographic/ViewProContact");
+            request.setParameter("id", "3");
+            request.setParameter("search", "Search");
+
+            assertThat(send().getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/procontact.jsp");
+            ProContactRowViewModel model = (ProContactRowViewModel) request.getAttribute("page");
+            assertThat(model.id()).isEqualTo("3");
+            assertThat(model.searchLabel()).isEqualTo("Search");
+            assertThat(model.providerType()).isEqualTo(DemographicContact.TYPE_PROVIDER);
+            assertThat(model.contactType()).isEqualTo(DemographicContact.TYPE_CONTACT);
+            assertThat(model.specialistType()).isEqualTo(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        }
+
+        @Test
+        void shouldPopulateTeamEditorModel_whenEditingTeam() throws Exception {
+            ManageHealthCareTeamViewModel viewModel = new ManageHealthCareTeamViewModel(
+                    String.valueOf(PATIENT), "FAKE-Last", "FAKE-First", "30",
+                    List.of(), List.of(), List.of(),
+                    DemographicContact.TYPE_PROVIDER, DemographicContact.TYPE_CONTACT);
+            when(teamEditor.assemble(String.valueOf(PATIENT))).thenReturn(viewModel);
+            request = pages.signedIn("GET", "/demographic/ViewManageHealthCareTeam");
+            request.setParameter("demographicNo", String.valueOf(PATIENT));
+
+            assertThat(send().getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp");
+            assertThat(request.getAttribute("teamEditor")).isSameAs(viewModel);
         }
 
         private DemographicContact shown(int type, String contactId) {

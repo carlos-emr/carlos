@@ -89,11 +89,11 @@ public class ServiceCodePersister {
     public PrivateCodeResult savePrivateCode(PrivateServiceCodeForm form) {
         String serviceCode = PRIVATE_CODE_PREFIX + form.service_code();
         if (!isSearched(form.searchedCode(), form.service_code())) {
-            return new PrivateCodeResult(REFUSED, searchFirst(serviceCode), form.service_code());
+            return new PrivateCodeResult(REFUSED, searchFirstPlain(serviceCode), form.service_code());
         }
         List<BillingService> rows = dao.findByServiceCode(serviceCode);
         if (rows.isEmpty()) {
-            return new PrivateCodeResult(REFUSED, SafeEncode.forHtml(serviceCode) + " was not found. Nothing was saved.",
+            return new PrivateCodeResult(REFUSED, serviceCode + " was not found. Nothing was saved.",
                     form.service_code());
         }
         for (BillingService b : rows) {
@@ -108,7 +108,7 @@ public class ServiceCodePersister {
             b.setBillingserviceDate(ConversionUtils.fromDateString(form.billingservice_date()));
             dao.merge(b);
         }
-        return new PrivateCodeResult("info", SafeEncode.forHtml(serviceCode) + " is updated.<br>" + SEARCH_PROMPT,
+        return new PrivateCodeResult("info", serviceCode + " is updated.<br>" + SEARCH_PROMPT,
                 form.service_code());
     }
 
@@ -116,7 +116,7 @@ public class ServiceCodePersister {
     public PrivateCodeResult addPrivateCode(PrivateServiceCodeForm form) {
         String serviceCode = PRIVATE_CODE_PREFIX + form.service_code();
         if (!isSearched(form.searchedCode(), form.service_code())) {
-            return new PrivateCodeResult(REFUSED, searchFirst(serviceCode), form.service_code());
+            return new PrivateCodeResult(REFUSED, searchFirstPlain(serviceCode), form.service_code());
         }
         BillingService b = new BillingService();
         b.setServiceCompositecode("");
@@ -129,9 +129,9 @@ public class ServiceCodePersister {
         b.setSliFlag(false);
         b.setTerminationDate(ConversionUtils.fromDateString("9999-12-31"));
         if (!dao.persistPrivateCodeIfAbsent(b)) {
-            return new PrivateCodeResult(REFUSED, searchFirst(serviceCode), form.service_code());
+            return new PrivateCodeResult(REFUSED, searchFirstPlain(serviceCode), form.service_code());
         }
-        return new PrivateCodeResult("info", SafeEncode.forHtml(serviceCode) + " is added.<br>" + SEARCH_PROMPT,
+        return new PrivateCodeResult("info", serviceCode + " is added.<br>" + SEARCH_PROMPT,
                 form.service_code());
     }
 
@@ -139,13 +139,13 @@ public class ServiceCodePersister {
         String serviceCode = PRIVATE_CODE_PREFIX + code;
         List<BillingService> rows = dao.findByServiceCode(serviceCode);
         if (rows.isEmpty()) {
-            return new PrivateCodeResult(REFUSED, SafeEncode.forHtml(serviceCode) + " was not found. Nothing was deleted.",
+            return new PrivateCodeResult(REFUSED, serviceCode + " was not found. Nothing was deleted.",
                     code);
         }
         for (BillingService b : rows) {
             dao.remove(b.getId());
         }
-        return new PrivateCodeResult("info", SafeEncode.forHtml(serviceCode) + " is deleted.<br>" + SEARCH_PROMPT, "");
+        return new PrivateCodeResult("info", serviceCode + " is deleted.<br>" + SEARCH_PROMPT, "");
     }
 
     /**
@@ -282,6 +282,10 @@ public class ServiceCodePersister {
     private static String searchFirst(String serviceCode) {
         return "You can not save the service code - " + SafeEncode.forHtml(serviceCode)
                 + ". Please search the service code first.";
+    }
+
+    private static String searchFirstPlain(String serviceCode) {
+        return "You can not save the service code - " + serviceCode + ". Please search the service code first.";
     }
 
     private static boolean isOntarioFee(BillingService bs) {

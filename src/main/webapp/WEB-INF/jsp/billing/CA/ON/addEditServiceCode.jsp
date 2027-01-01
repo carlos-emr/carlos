@@ -24,134 +24,25 @@
   The OHIP service codes and their fees: a code is searched, then one of its entries is changed or another one is added.
   Model: addEditModel (AddEditServiceCodeViewModel).
 --%>
-<!DOCTYPE html>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.manageBillingServiceCode"/></title>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
-
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-
-        <script type="text/javascript">
-
-            <!--
-            function displayStyleText(value) {
-                var tmp = value.split(",");
-                document.getElementById('displayStyle').value = tmp[1];
-            }
-
-            function setfocus() {
-                var optionElements = document.getElementById("servicecode_style");
-                displayStyleText(optionElements.options[optionElements.selectedIndex].value);
-                this.focus();
-                document.forms[0].service_code.focus();
-                document.forms[0].service_code.select();
-            }
-
-            function onSearch() {
-                var ret = checkServiceCode();
-                return ret;
-            }
-
-            function onSave() {
-                var ret = checkServiceCode();
-                if (ret == true) {
-                    ret = checkAllFields();
-                }
-                if (ret == true) {
-                    ret = confirm("Are you sure you want to save?");
-                }
-                return ret;
-            }
-
-            function checkServiceCode() {
-                var b = true;
-                if (document.forms[0].service_code.value.length != 5 || !isServiceCode(document.forms[0].service_code.value)) {
-                    b = false;
-                    alert("You must type in a service code with 5 (upper case) letters/digits. The service code ends with \'A\' or \'B\'...");
-                }
-                return b;
-            }
-
-            function isServiceCode(s) {
-                if (s.length == 0) return true;
-                if (s.length != 5) return false;
-                if ((s.charAt(0) < "A") || (s.charAt(0) > "Z")) return false;
-                if ((s.charAt(4) < "A") || (s.charAt(4) > "Z")) return false;
-
-                var i;
-                for (i = 1; i < s.length - 1; i++) {
-                    var c = s.charAt(i);
-                    if (((c < "0") || (c > "9"))) return false;
-                }
-                return true;
-            }
-
-            function checkAllFields() {
-                var b = true;
-                if (document.forms[0].value.value.length > 0 && document.forms[0].percentage.value.length > 0) {
-                    b = false;
-                    alert("You can NOT type in a fee and a percentage at the same time. (leave one blank)");
-                } else if (document.forms[0].value.value.length > 0) {
-                    if (!isNumber(document.forms[0].value.value)) {
-                        b = false;
-                        alert("You must type in a number in the field fee");
-                    }
-                } else if (document.forms[0].percentage.value.length > 0) {
-                    if (!isNumber(document.forms[0].percentage.value)) {
-                        b = false;
-                        alert("You must type in a number in the field percentage");
-                    } else if (document.forms[0].percentage.value > 1) {
-                        b = false;
-                        alert("The percentage should be less than 1.");
-                    }
-                    if (document.forms[0].min.value.length > 0 && document.forms[0].max.value.length > 0) {
-                        if (!isNumber(document.forms[0].min.value) || !isNumber(document.forms[0].max.value)) {
-                            b = false;
-                            alert("You must type in a number in the min/max fields.");
-                        }
-                    }
-                } else if (document.forms[0].value.value.length == 0 && document.forms[0].percentage.value.length == 0) {
-                    b = false;
-                    alert("You must type in a number in the field fee");
-                }
-
-                if (document.forms[0].billingservice_date.value.length < 10) {
-                    b = false;
-                    alert("You need to select a date from the calendar.");
-                }
-                return b;
-            }
-
-            function isNumber(s) {
-                var i;
-                for (i = 0; i < s.length; i++) {
-                    var c = s.charAt(i);
-                    if (c == ".") continue;
-                    if (((c < "0") || (c > "9"))) return false;
-                }
-                return true;
-            }
-
-            function upCaseCtrl(ctrl) {
-                ctrl.value = ctrl.value.toUpperCase();
-            }
-
-            //-->
-
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/addEditServiceCode.js" defer="defer"/>
 
         <style type="text/css">
             input[name=value], input[name=percentage], input[name=min], input[name=max] {
@@ -168,33 +59,33 @@
         </style>
 
     </head>
-    <body onLoad="setfocus()">
+    <body>
     <h3><fmt:message key="admin.admin.manageBillingServiceCode"/></h3>
 
     <div class="container-fluid card card-body bg-body-tertiary">
 
         <div class="alert alert-<carlos:encode value="${addEditModel.alert}" context="htmlAttribute"/>">
-            <%-- The message holds a <br>. The assembler and ServiceCodePersister encode the code in it. --%>
-            ${addEditModel.message}
+            <c:forEach var="__line" items="${addEditModel.messageLines()}" varStatus="__lineStatus"><c:if test="${not __lineStatus.first}"><br/></c:if><carlos:encode value="${__line}"/></c:forEach>
         </div>
 
         <%-- Search stays the first button of the form, because the Enter key presses it. --%>
-        <form method="post" id="baseurl" name="baseurl" action="${pageContext.request.contextPath}/billing/CA/ON/AddEditServiceCodeSearch">
+        <form method="post" id="baseurl" name="baseurl" data-start="billing.serviceCode"
+              action="${pageContext.request.contextPath}/billing/CA/ON/AddEditServiceCodeSearch">
             <input type="hidden" name="searchedCode" value="<carlos:encode value="${addEditModel.searchedCode}" context="htmlAttribute"/>">
 
             <div class="col-md-10">
                 Service Code <small>5 Characters, e.g. A001A</small><br>
                 <div class="input-group">
                     <input type="text" name="service_code" value="<carlos:encode value="${addEditModel.prop['service_code']}" context="htmlAttribute"/>"
-                           class="col-md-2" maxlength='5' onblur="upCaseCtrl(this)"/>
-                    <button class="btn btn-primary" type="submit" onclick="javascript:return onSearch();">Search
+                           class="col-md-2" maxlength='5' data-on-blur="billing.serviceCode.upperCase"/>
+                    <button class="btn btn-primary" type="submit" data-on-click="billing.serviceCode.search">Search
                     </button>
                 </div>
                 <br/>
                 <%-- Shown for a single row too, so the edit always posts the chosen row's id. --%>
                 <c:if test="${fn:length(addEditModel.codes) > 0}">
                 <label for="billingservice_no">Edit Entry</label><br>
-                <select name="billingservice_no" id="billingservice_no" onchange="document.getElementById('showEntry').click();">
+                <select name="billingservice_no" id="billingservice_no" data-on-change="billing.serviceCode.showEntry">
                     <c:forEach var="__c" items="${addEditModel.codes}">
                     <option value="<carlos:encode value='${__c.key}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['billingservice_no'] == __c.key}">selected</c:if>><carlos:encode value="${__c.value}" context="html"/> (#<carlos:encode value="${__c.key}" context="html"/>)</option>
                     </c:forEach>
@@ -212,7 +103,7 @@
             <div class="col-md-10">
                 Style<br>
                 <select id="servicecode_style" name="servicecode_style" class="form-select"
-                        onchange="displayStyleText(this.options[this.selectedIndex].value);" title="CSS Style Viewer">
+                        data-on-change="billing.serviceCode.styleChange" title="CSS Style Viewer">
                     <option value="-1,None">None</option>
                     <c:forEach var="__cs" items="${addEditModel.cssStyles}">
                     <option value="<carlos:encode value='${__cs.id}' context='htmlAttribute'/>,<carlos:encode value='${__cs.style}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['displaystyle'] == __cs.id}">selected</c:if>><carlos:encode value="${__cs.name}" context="html"/></option>
@@ -268,45 +159,16 @@
                 <br>
                 <%-- Save adds the first entry of a code that has none. --%>
                 <c:set var="saveAddress" value="${empty addEditModel.codes ? '/billing/CA/ON/AddEditServiceCodeAdd' : '/billing/CA/ON/AddEditServiceCodeSave'}"/>
-                <button class="btn btn-secondary mb-2" type="submit" onclick="return onSave();"
+                <button class="btn btn-secondary mb-2" type="submit" data-on-click="billing.serviceCode.save"
                         formaction="${pageContext.request.contextPath}${saveAddress}"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
                 <c:if test="${not empty addEditModel.codes}">
-                <button class="btn btn-secondary mb-2" type="submit" onclick="return onSave();"
+                <button class="btn btn-secondary mb-2" type="submit" data-on-click="billing.serviceCode.save"
                         formaction="${pageContext.request.contextPath}/billing/CA/ON/AddEditServiceCodeAdd"><fmt:message key="admin.resourcebaseurl.btnAdd"/></button>
                 </c:if>
             </div>
 
         </form>
     </div>
-    <script type="text/javascript">
-        // Flatpickr normalizes impossible typed dates on blur. Keep its calendar separate
-        // from the posted field so a refusal displays exactly what the user entered.
-        function attachDatePicker(fieldId, calendarId, buttonId) {
-            const field = document.getElementById(fieldId);
-            const button = document.getElementById(buttonId);
-            const picker = flatpickr(document.getElementById(calendarId), {
-                dateFormat: "Y-m-d",
-                disableMobile: true,
-                clickOpens: false,
-                positionElement: field,
-                ignoredFocusElements: [field, button],
-                onChange: function (dates, value) {
-                    field.value = value;
-                }
-            });
-            function openPicker() {
-                const raw = field.value;
-                const day = new Date(raw + "T00:00:00Z");
-                const valid = !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === raw;
-                picker.setDate(valid ? raw : null, false);
-                picker.open();
-            }
-            field.addEventListener("click", openPicker);
-            button.addEventListener("click", openPicker);
-        }
-        attachDatePicker("billingservice_date", "issued-date-picker", "open-issued-date-picker");
-        attachDatePicker("termination_date", "termination-date-picker", "open-termination-date-picker");
-    </script>
 
     </body>
 </html>

@@ -134,6 +134,34 @@ public final class BillingOnFormViewModel {
      */
     public record LegacySiteOption(String name, boolean suggested) { }
 
+    /** JSON-friendly billing form option for client-side autocomplete. */
+    public record BillingFormOption(String code, String name, String billType, String label, String value) { }
+
+    /** JSON-friendly multisite provider option for client-side site switching. */
+    public record SiteProviderOption(String value, String text) { }
+
+    /** Immutable configuration payload serialized as JSON for {@code billingON.js}. */
+    public record ClientConfig(
+            boolean rmaEnabled,
+            String appointmentNo,
+            String ctlBillForm,
+            String defaultFormName,
+            String servicesChecked,
+            String demographicNo,
+            List<String> patientDx,
+            String patientDxAddCode,
+            String patientDxMatchCode,
+            String referralOhip,
+            String referralName,
+            String primaryCareIncentive,
+            String defaultView,
+            Map<String, String> requestParamEchoes,
+            List<String> serviceTypes,
+            List<BillingFormOption> billingForms,
+            boolean multisiteEnabled,
+            Map<String, List<SiteProviderOption>> multisiteProviders,
+            String selectedXmlProvider) { }
+
     /** Degraded lookup surfaces that should render operator-visible banners. */
     public enum DegradationFlag {
         RECOMMENDATIONS_UNAVAILABLE,
@@ -158,11 +186,17 @@ public final class BillingOnFormViewModel {
     private final BillingOnDisplayPresentation display;
     private final BillingOnReferralDefaults referralDefaults;
     private final Set<DegradationFlag> degradationFlags;
+    private final String patientNameAge;
+    private final List<String> billingRecommendationLines;
 
     private BillingOnFormViewModel(Builder b) {
         this.degradationFlags = b.degradationFlags.isEmpty()
                 ? Collections.emptySet()
                 : Collections.unmodifiableSet(EnumSet.copyOf(b.degradationFlags));
+        this.patientNameAge = b.patientNameAge == null ? "" : b.patientNameAge;
+        this.billingRecommendationLines = b.billingRecommendationLines == null
+                ? Collections.emptyList()
+                : List.copyOf(b.billingRecommendationLines);
         // Resolve composed records first — either the composed-setter wins or
         // we synthesize from the legacy flat-field accumulators.
         this.demographic = (b.demographic != null)
@@ -440,6 +474,57 @@ public final class BillingOnFormViewModel {
         return degradationFlags.contains(DegradationFlag.ASSIGNED_PROVIDER_UNAVAILABLE);
     }
 
+    /** Patient banner label matching the legacy {@code oscar:nameage} tag output. */
+    public String getPatientNameAge() { return patientNameAge; }
+
+    /** Unescaped billing guideline warning lines for encoded JSTL rendering. */
+    public List<String> getBillingRecommendationLines() { return billingRecommendationLines; }
+
+    /** Billing form options formatted for client-side autocomplete JSON. */
+    public List<BillingFormOption> getBillingFormOptions() {
+        return billForm.forms().stream()
+                .map(f -> new BillingFormOption(f.code(), f.name(), f.billType(), f.name(), f.name()))
+                .toList();
+    }
+
+    /** Multisite provider options keyed by site name for client-side picker switching. */
+    public Map<String, List<SiteProviderOption>> getMultisiteProvidersMap() {
+        java.util.LinkedHashMap<String, List<SiteProviderOption>> map = new java.util.LinkedHashMap<>();
+        for (BillingMultisiteContext.MultisiteSite site : multisite.sites()) {
+            List<SiteProviderOption> options = site.providers().stream()
+                    .map(p -> new SiteProviderOption(
+                            p.providerNo() + "|" + p.ohipNo(),
+                            p.lastName() + ", " + p.firstName()))
+                    .toList();
+            map.put(site.name(), options);
+        }
+        return Map.copyOf(map);
+    }
+
+    /** Serialized configuration passed to {@code billingON.js} via {@code data-config}. */
+    public ClientConfig getClientConfig() {
+        return new ClientConfig(
+                multisite.rmaEnabled(),
+                requestContext.appointmentNo(),
+                requestContext.ctlBillForm(),
+                billForm.defaultFormName(),
+                requestContext.requestParamEchoes().getOrDefault("services_checked", ""),
+                requestContext.demographicNo(),
+                patient.patientDx(),
+                patient.patientDxAddCode(),
+                patient.patientDxMatchCode(),
+                referral.ohip(),
+                referral.name(),
+                display.primaryCareIncentive(),
+                display.defaultView(),
+                requestContext.requestParamEchoes(),
+                serviceGrid.serviceTypes(),
+                getBillingFormOptions(),
+                multisite.enabled(),
+                getMultisiteProvidersMap(),
+                multisite.selectedXmlProvider());
+    }
+
     public static final class Builder {
         // ---- Composed-record setters (preferred) ----
         private BillingDemographicSummary demographic;
@@ -535,6 +620,8 @@ public final class BillingOnFormViewModel {
         private String defaultView;
         private String demoNameUrlEncoded;
         private Map<String, String> requestParamEchoes;
+        private String patientNameAge;
+        private List<String> billingRecommendationLines;
 
         // Multisite + RMA flat accumulators
         private boolean multisiteEnabled;
@@ -694,6 +781,11 @@ public final class BillingOnFormViewModel {
         public Builder demoNameUrlEncoded(String v) { this.demoNameUrlEncoded = v; return this; }
         public Builder selectedXmlProvider(String v) { this.selectedXmlProvider = v; return this; }
         public Builder requestParamEchoes(Map<String, String> v) { this.requestParamEchoes = v == null ? null : Map.copyOf(v); return this; }
+        public Builder patientNameAge(String v) { this.patientNameAge = v; return this; }
+        public Builder billingRecommendationLines(List<String> v) {
+            this.billingRecommendationLines = v == null ? null : List.copyOf(v);
+            return this;
+        }
 
         public BillingOnFormViewModel build() {
             return new BillingOnFormViewModel(this);

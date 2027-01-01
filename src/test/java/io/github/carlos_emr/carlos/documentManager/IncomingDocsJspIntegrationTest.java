@@ -123,11 +123,11 @@ class IncomingDocsJspIntegrationTest {
         Document page = page("queueId", "1", "entryMode", mode);
 
         assertThat(page.select("#docType option").eachAttr("value")).containsExactly("", "Lab", "Other");
-        var buttons = page.select("input[onclick^=selectDocType]");
+        var buttons = page.select("input[data-on-click=documentManager.incomingDocs.selectDocType]");
         assertThat(buttons).hasSize(shortcuts);
         for (var button : buttons) {
             // The number of a button is the place of its type in the list below.
-            int place = Integer.parseInt(button.attr("onclick").replaceAll("\\D", ""));
+            int place = Integer.parseInt(button.attr("data-index"));
             assertThat(page.select("#docType option").get(place).attr("value")).isEqualTo(button.attr("title"));
         }
         assertThat(page.select("#entryModeList option[selected]").eachAttr("value")).containsExactly(mode);
@@ -168,7 +168,10 @@ class IncomingDocsJspIntegrationTest {
 
         var button = page.getElementById("demvalueid11");
         assertThat(button.attr("value")).isEqualTo("FAKE-O'Neil, \"Test\" (1980-01-02)");
-        assertThat(button.attr("onclick")).startsWith("choosePatient('11','FAKE-O\\").contains("'101'");
+        assertThat(button.attr("data-on-click")).isEqualTo("documentManager.incomingDocs.choosePatient");
+        assertThat(button.attr("data-demographic-no")).isEqualTo("11");
+        assertThat(button.attr("data-label")).isEqualTo("FAKE-O'Neil, \"Test\" (1980-01-02)");
+        assertThat(button.attr("data-mrp-no")).isEqualTo("101");
     }
 
     private static CtlDocType type(String name, String status) {

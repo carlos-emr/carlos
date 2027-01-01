@@ -32,42 +32,19 @@
 
     @since 2006
 --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title>oscarBilling :: Clip board ::</title>
-    <link rel="stylesheet" href="billing.css">
-
-    <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/share/css/extractedFromPages.css"/>
-    <script language="JavaScript">
-        <!--
-
-        function selectprovider(s) {
-            if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-            else a = self.location.href;
-            self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-        }
-
-        function refresh() {
-            var u = self.location.href;
-            if (u.lastIndexOf("view=1") > 0) {
-                self.location.href = u.substring(0, u.lastIndexOf("view=1")) + "view=0" + u.substring(eval(u.lastIndexOf("view=1") + 6));
-            } else {
-                history.go(0);
-            }
-        }
-
-
-        //-->
-    </script>
+    <carlos:stylesheet href="/billing/CA/ON/billing.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
 </head>
 
 <body leftmargin="0" topmargin="5" rightmargin="0">
@@ -75,8 +52,8 @@
     <tr bgcolor="#000000">
         <td height="40" width="20%">
             <form><input class=mbttn type=button name=print value=PRINT
-                         onClick=window.print()><input class=mbttn type=button
-                                                       name=back value=BACK onClick="history.go(-1);return false;">
+                         data-on-click="print-page"><input class=mbttn type=button
+                                                       name=back value=BACK data-on-click="go-back">
             </form>
         </td>
         <td width="80%" align="left" bgcolor="#000000">

@@ -37,35 +37,25 @@
     window (issue #4673).
 --%>
 <!-- Jan 20, 2003,-->
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-
-<%
-    boolean refreshOpener = Boolean.TRUE.equals(request.getAttribute("refreshOpener"));
-%>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <meta charset="UTF-8">
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/timeOut.js" defer="defer"/>
         <title><fmt:message key="encounter.timeOut.title"/></title>
-        <script type="text/javascript">
-            function loadUp() {
-                window.resizeTo(900, 50);
-                setTimeout(function() { window.close(); }, 1000);
-                <%
-                    if (refreshOpener) {
-                        out.print("if (opener && typeof opener.refresh === 'function') { opener.refresh(); }");
-                    }
-                %>
-            }
-        </script>
     </head>
-    <body onload="loadUp()">
+    <body>
 
-    <div class="container">
+    <div class="container" data-start="encounter.time-out" data-refresh-opener="${refreshOpener eq true ? 'true' : 'false'}">
 
         <div class="page-header-bar d-flex align-items-center justify-content-between
                     py-2 mb-3 border-bottom" id="header">

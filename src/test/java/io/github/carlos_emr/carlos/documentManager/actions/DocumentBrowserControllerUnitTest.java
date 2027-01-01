@@ -39,6 +39,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.documentManager.DocumentBrowserViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /** What a request for a list of documents must say, and whose documents it may ask for. */
@@ -50,7 +51,8 @@ class DocumentBrowserControllerUnitTest {
     private static final String LIST = "/WEB-INF/jsp/documentManager/documentReport.jsp";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
-    private final DocumentBrowserController controller = new DocumentBrowserController(rights);
+    private final DocumentBrowserViewModelAssembler browser = mock(DocumentBrowserViewModelAssembler.class);
+    private final DocumentBrowserController controller = new DocumentBrowserController(rights, browser);
     private MockHttpServletRequest sent;
 
     @BeforeEach
@@ -82,6 +84,59 @@ class DocumentBrowserControllerUnitTest {
     void shouldShowTheBrowser_forAnyCategory(String method, String category) throws Exception {
         assertThat(send(method, "ViewDocumentBrowser", Map.of("categorykey", category)).getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp/documentManager/documentBrowser.jsp");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"provider,private", "providers,private", "Provider,Private Documents"})
+    void shouldAllowOwnPrivateDocuments_whenNoDocumentManagementRight(String function, String category) throws Exception {
+        MockHttpServletResponse answer = send("GET", "ViewDocumentBrowser",
+                Map.of("function", function, "functionid", "999998", "categorykey", category));
+
+        assertThat(answer.getStatus()).isEqualTo(200);
+        assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/documentManager/documentBrowser.jsp");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"provider,private", "providers,private", "Provider,Private Documents"})
+    void shouldRefuseOtherProvidersPrivateDocuments_whenNoDocumentManagementRight(String function, String category)
+            throws Exception {
+        MockHttpServletResponse answer = send("GET", "ViewDocumentBrowser",
+                Map.of("function", function, "functionid", "101", "categorykey", category));
+
+        assertThat(answer.getStatus()).isEqualTo(403);
+        assertThat(answer.getForwardedUrl()).isNull();
+        verify(browser, never()).assemble(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin.document", "_admin"})
+    void shouldAllowOtherProvidersPrivateDocuments_whenDocumentManagementRightGranted(String right) throws Exception {
+        when(rights.hasPrivilege(any(), eq(right), eq("r"), isNull())).thenReturn(true);
+
+        MockHttpServletResponse answer = send("GET", "ViewDocumentBrowser",
+                Map.of("function", "provider", "functionid", "101", "categorykey", "private"));
+
+        assertThat(answer.getStatus()).isEqualTo(200);
+        assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/documentManager/documentBrowser.jsp");
+    }
+
+    @Test
+    void shouldAllowOtherProvidersPublicDocuments_whenNoDocumentManagementRight() throws Exception {
+        MockHttpServletResponse answer = send("GET", "ViewDocumentBrowser",
+                Map.of("function", "provider", "functionid", "101", "categorykey", "public"));
+
+        assertThat(answer.getStatus()).isEqualTo(200);
+        assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/documentManager/documentBrowser.jsp");
+    }
+
+    @Test
+    void shouldRefuseBlankProviderIdPrivateDocuments_whenNoDocumentManagementRight() throws Exception {
+        MockHttpServletResponse answer = send("GET", "ViewDocumentBrowser",
+                Map.of("function", "provider", "functionid", "  ", "categorykey", "private"));
+
+        assertThat(answer.getStatus()).isEqualTo(403);
+        assertThat(answer.getForwardedUrl()).isNull();
+        verify(browser, never()).assemble(any(), any(), any());
     }
 
     @Test
@@ -169,7 +224,8 @@ class DocumentBrowserControllerUnitTest {
     @Test
     void shouldRefuseEveryPage_withoutTheRight() throws Exception {
         SecurityInfoManager none = mock(SecurityInfoManager.class);
-        DocumentBrowserController untouched = new DocumentBrowserController(mock(SecurityInfoManager.class));
+        DocumentBrowserController untouched = new DocumentBrowserController(mock(SecurityInfoManager.class),
+                mock(DocumentBrowserViewModelAssembler.class));
         try (PageServletFixture pages =
                 PageServletFixture.with(none, DocumentBrowserController.class, () -> untouched)) {
             for (String page : new String[] {"ViewDocumentBrowser", "ViewDocumentReport", "ViewShowDocument",

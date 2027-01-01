@@ -29,6 +29,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.junit.jupiter.api.DisplayName;
@@ -47,9 +49,12 @@ class ScheduleDatePopupControllerUnitTest {
         "_appointment,w,POST,405"})
     void shouldOpen_withOneOfTheTwoRightsToWrite(String object, String level, String method, int status) throws Exception {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        SiteDao sites = mock(SiteDao.class);
+        ScheduleDatePopupViewModelAssembler assembler = new ScheduleDatePopupViewModelAssembler(
+                mock(ScheduleTemplateDao.class), mock(ScheduleDateDao.class), sites);
         when(rights.hasPrivilege(any(), eq(object), eq(level), isNull())).thenReturn(true);
         try (PageServletFixture servlet = PageServletFixture.with(rights, ScheduleDatePopupController.class,
-                () -> new ScheduleDatePopupController(rights, mock(SiteDao.class)))) {
+                () -> new ScheduleDatePopupController(rights, sites, assembler))) {
             MockHttpServletRequest request = servlet.signedIn(method, "/schedule/DatePopup");
             request.setParameter("provider_no", "999998");
 

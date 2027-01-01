@@ -4,8 +4,8 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp'), 'utf8');
-const source = jsp.slice(jsp.indexOf('function reportTemplateError('), jsp.indexOf('function adddocDescription('));
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/admin/displayDocumentDescriptionTemplate.js'), 'utf8');
+const source = js.slice(js.indexOf('function reportTemplateError('), js.indexOf('function adddocDescription('));
 function fixture({token = 'test-token', response = {ok: true, redirected: false, text: async () => '{"ok":true}'}} = {}) {
   const status = {textContent: ''};
   const calls = [];

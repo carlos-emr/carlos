@@ -193,16 +193,12 @@ class JspJavaScriptEncodingRegressionTest {
 
         assertThat(jsp)
                 .doesNotContain("<option value=\"<%= prov_no %>\"")
-                .doesNotContain("removeProvider('<%= (String) ((ArrayList) frwdProviders.get(i)).get(0) %>'")
-                .contains("<option value=\"<carlos:encode value='<%= prov_no %>' context=\"htmlAttribute\"/>\"")
-                .contains("<option value=\"<carlos:encode value='<%= prov_no %>' context=\"htmlAttribute\"/>\"><carlos:encode "
-                        + "value='<%= (String) ((ArrayList) providers.get(i)).get(1) %>' context=\"html\"/>")
-                .contains("<td><carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(1) %>' context=\"html\"/> "
-                        + "<carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(2) %>' context=\"html\"/>")
-                .contains("removeProvider('<carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(0) %>' "
-                        + "context=\"javaScriptAttribute\"/>', '<carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(1) %>' "
-                        + "context=\"javaScriptAttribute\"/> <carlos:encode value='<%= (String) ((ArrayList) frwdProviders.get(i)).get(2) %>' "
-                        + "context=\"javaScriptAttribute\"/>')");
+                .doesNotContain("removeProvider(")
+                .contains("<option value=\"${carlos:forHtmlAttribute(prov.providerNo)}\"")
+                .contains("<carlos:encode value=\"${prov.firstName}\"/>")
+                .contains("<carlos:encode value=\"${prov.lastName}\"/>")
+                .contains("data-provider-no=\"${carlos:forHtmlAttribute(prov.providerNo)}\"")
+                .contains("data-provider-name=\"${carlos:forHtmlAttribute(prov.firstName)} ${carlos:forHtmlAttribute(prov.lastName)}\"");
     }
 
     @Test

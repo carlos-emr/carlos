@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -141,11 +142,13 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
         login.setLoggedInProvider(provider);
         session = new MockHttpSession();
         session.setAttribute("user", PROVIDER);
+        session.setAttribute("userrole", "doctor");
         session.setAttribute("userfirstname", "Synthetic");
         session.setAttribute("userlastname", "Provider");
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), eq("_demographic"), eq("r"), nullable(String.class))).thenReturn(true);
+        when(security.hasPrivilege(eq(login), eq("_eChart"), eq("r"), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, a)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, b)).thenReturn(true);
         demographics = mock(DemographicManager.class);
@@ -187,9 +190,9 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     @DisplayName("should refuse A with a visit that is not A's, leaving both entries and all rows unchanged")
     void shouldRefuseLeavingEntriesAndRowsUnchanged_whenTheVisitIsNotThePatientsOwn(String scenario) throws Exception {
         assertThat(enter(a, Integer.toString(aVisit), "FAKE reason A", false, new MockHttpServletResponse()))
-                .isEqualTo("encounter/Index2");
+                .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=" + a + "&");
         assertThat(enter(b, Integer.toString(bVisit), "FAKE reason B", false, new MockHttpServletResponse()))
-                .isEqualTo("encounter/Index2");
+                .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=" + b + "&");
         List<List<Object>> rowsBefore = rows();
         Object sessionBean = session.getAttribute("EctSessionBean");
 
@@ -213,7 +216,8 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     @DisplayName("should open A's chart for A's own visit")
     void shouldOpenThePatientsChart_whenTheVisitIsThePatientsOwn(boolean legacyFlag) throws Exception {
         MockHttpServletRequest request = request(a, Integer.toString(aVisit), "FAKE reason A", legacyFlag);
-        assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+        assertThat(execute(request, new MockHttpServletResponse()))
+                .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=" + a + "&");
 
         EctSessionBean bean = (EctSessionBean) request.getAttribute("EctSessionBean");
         assertEntry(bean, a, aVisit, "FAKE reason A");
@@ -228,7 +232,8 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     @DisplayName("should open A's chart without a visit when the request names none")
     void shouldOpenWithoutAVisit_whenTheRequestNamesNone() throws Exception {
         MockHttpServletRequest request = request(a, "0", "FAKE reason A", false);
-        assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
+        assertThat(execute(request, new MockHttpServletResponse()))
+                .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=" + a + "&");
         assertThat(EncounterPatientContext.findEncounter(request, Integer.toString(a)).appointmentNo).isEqualTo("0");
     }
 
@@ -236,9 +241,9 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     @DisplayName("should preserve stored charts, drafts and remembered entries when record access is withdrawn")
     void shouldRefuseWithoutClinicalChanges_whenTheRequestedRecordIsExcluded() throws Exception {
         assertThat(enter(a, Integer.toString(aVisit), "FAKE reason A", false, new MockHttpServletResponse()))
-                .isEqualTo("encounter/Index2");
+                .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=" + a + "&");
         assertThat(enter(b, Integer.toString(bVisit), "FAKE reason B", false, new MockHttpServletResponse()))
-                .isEqualTo("encounter/Index2");
+                .startsWith("redirect:/casemgmt/ViewForward?action=view&demographicNo=" + b + "&");
         tx.executeWithoutResult(status -> {
             for (int patient : patients) {
                 CaseManagementTmpSave draft = new CaseManagementTmpSave();
@@ -303,7 +308,8 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     }
 
     private String execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+        try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
+             var _ = mockStatic(LogAction.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
             // The provider has never saved a display setting, so the chart opens in the legacy eChart.

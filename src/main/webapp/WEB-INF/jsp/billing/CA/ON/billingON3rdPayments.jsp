@@ -30,88 +30,21 @@
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<html>
+<fmt:message key="global.javascript.calendar" var="calendarLangFile"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" type="text/css" media="all"
-          href="${pageContext.request.contextPath}/share/calendar/calendar.css" title="win2k-cold-1"/>
+    <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
 
-    <script type="text/javascript" src="${pageContext.request.contextPath}/share/calendar/calendar.js"></script>
-    <script type="text/javascript"
-            src="${pageContext.request.contextPath}/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/share/calendar/calendar-setup.js"></script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript">
-
-        function popupPage(vheight, vwidth, varpage) {
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-            var popup = window.open(page, "viewPayment", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-
-        function onViewPayment(id) {
-            popupPage(500, 500, "${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPaymentsView?billPaymentId=" + id);
-        }
-
-        /** @param status the status that the invoice gets with the payment, null to leave it as it is */
-        function savePayment(status) {
-            var date = document.getElementById('paymentDate');
-            if (date.value === '') {
-                alert('Payment Date is required');
-                return;
-            }
-            // The calendar has marked the date as unreadable. It stops a form submission, not this request.
-            if (!date.reportValidity()) {
-                return;
-            }
-            var form = jQuery("#editPayment");
-            jQuery.ajax({
-                url: form.attr("action"),
-                type: "POST",
-                async: false,
-                timeout: 30000,
-                data: form.serialize() + (status ? "&status=" + status : ""),
-                dataType: "json",
-                success: function (data) {
-                    if (data == null) {
-                        alert("Error happened after getting response!");
-                        return;
-                    }
-                    if (data.ret == 0) {
-                        alert("Save payments successfully!");
-                    } else {
-                        alert(data.reason);
-                    }
-                    location.reload(true);
-                },
-                error: function () {
-                    alert("Error happened while saving payments!");
-                }
-            });
-        }
-
-        // Read-only and not disabled: the form sends every field of every row, and the rows are read by their position.
-        function allowDiscount(selection, row) {
-            document.getElementById("discount" + row).readOnly = selection.value !== "payment";
-        }
-
-        function checkAmount(field) {
-            if (field.value === "") {
-                field.value = "0.00";
-            } else if (!/^([1-9]\d{0,9}|0)(\.\d{1,2})?$/.test(field.value)) {
-                field.value = "0.00";
-                alert("Please enter digital numbers !");
-            }
-        }
-
-    </script>
+    <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+    <carlos:script src="/share/calendar/lang/${calendarLangFile}" defer="defer"/>
+    <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingON3rdPayments.js" defer="defer"/>
     <title><fmt:message key="admin.admin.editBillPaymentList"/></title>
     <style>
         input[readonly] { background-color: #eee; color: #545454; }
@@ -120,7 +53,7 @@
 <body bgcolor="ivory" text="#000000" topmargin="0" leftmargin="0" rightmargin="0">
 
 <c:if test="${not empty paymentsViewModel.paymentTypes}">
-    <form name="editPayment" id="editPayment" method="POST" action="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPaymentsSave">
+    <form name="editPayment" id="editPayment" data-start="billing.thirdPartyPayments" method="POST" action="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPaymentsSave">
         <input type="hidden" name="billingNo" value="<carlos:encode value='${paymentsViewModel.billingNo}' context='htmlAttribute'/>"/>
         <%-- One save per rendering (issue #4225): the window reloads after every answer, so each
              save is sent with a fresh token. --%>
@@ -137,7 +70,7 @@
                     <td width="30%">
                         <div align="right">
                             <fmt:message key="billing.billingON3rdPayments.entryTypeOf" var="entryTypeOf"><fmt:param value="${rowItem.serviceCode}"/></fmt:message>
-                            <select id="sel${itr.index}" name="sel" aria-label="${carlos:forHtmlAttribute(entryTypeOf)}" onchange="allowDiscount(this, ${itr.index})">
+                            <select id="sel${itr.index}" name="sel" aria-label="${carlos:forHtmlAttribute(entryTypeOf)}" data-on-change="billing.thirdPartyPayments.allowDiscount" data-row="${itr.index}">
                                 <option value="payment">Payment</option>
                                 <option value="credit">Refund Credit / Overpayment</option>
                                 <option value="refund">Refund / Write off</option>
@@ -147,9 +80,9 @@
                     <td width="70%" align="left">
                         <fmt:message key="billing.billingON3rdPayments.amountOf" var="amountOf"><fmt:param value="${rowItem.serviceCode}"/></fmt:message>
                         <input type="text" name="payment" id="payment${itr.index}" value="0.00" WIDTH="8" HEIGHT="20"
-                               aria-label="${carlos:forHtmlAttribute(amountOf)}" border="0" hspace="2" maxlength="50" onchange="checkAmount(this)"/>
+                               aria-label="${carlos:forHtmlAttribute(amountOf)}" border="0" hspace="2" maxlength="50" data-on-change="billing.thirdPartyPayments.checkAmount"/>
                         <label for="discount${itr.index}">Discount</label> <input type="text" id="discount${itr.index}" name="discount" value="0.00"
-                                        onchange="checkAmount(this)">
+                                        data-on-change="billing.thirdPartyPayments.checkAmount">
                     </td>
                 </tr>
                 <tr BGCOLOR="#EEEEFF">
@@ -181,9 +114,9 @@
                                 </c:if>
                                 <td width="50%">
                                     <input type="radio" name="paymentType"
-                                        id="paymentType${billingPaymentType.id}"
-                                        value="${billingPaymentType.id}" ${ttr.index == 0 ? "checked" : ""}/>
-                                    <label for="paymentType${billingPaymentType.id}">${carlos:forHtml(billingPaymentType.paymentType)}</label>
+                                        id="paymentType${carlos:forHtmlAttribute(billingPaymentType.id)}"
+                                        value="${carlos:forHtmlAttribute(billingPaymentType.id)}" ${ttr.index == 0 ? "checked" : ""}/>
+                                    <label for="paymentType${carlos:forHtmlAttribute(billingPaymentType.id)}">${carlos:forHtml(billingPaymentType.paymentType)}</label>
                                 </td>
                                 <c:if test="${ttr.index % 2 != 0}">
                                     </tr>
@@ -199,25 +132,15 @@
             <tr bgcolor="#CCCCFF">
                 <td nowrap align="center">
                     <fmt:message key="billing.billingCorrection.3rdPartyPaymentDate" var="paymentDateText"/>
-                    <input type="text" name="paymentDate" id="paymentDate" aria-label="${carlos:forHtmlAttribute(paymentDateText)}" onDblClick="calToday(this)" size="10"
+                    <input type="text" name="paymentDate" id="paymentDate" aria-label="${carlos:forHtmlAttribute(paymentDateText)}" data-on-dblclick="billing.thirdPartyPayments.today" size="10"
                            value="<carlos:encode value='${paymentsViewModel.today}' context='htmlAttribute'/>">
                     <a id="btn_date"><img title="Calendar" src="${pageContext.request.contextPath}/images/cal.gif" alt="Calendar" border="0"/></a>
-                    <input type="button" id="saveBtn" value="    Save  " onclick="savePayment(null)"/>
-                    <input type="button" id="saveAndSettleBtn" value="Save & settle" onclick="savePayment('S')"/>
+                    <input type="button" id="saveBtn" value="    Save  " data-on-click="billing.thirdPartyPayments.save"/>
+                    <input type="button" id="saveAndSettleBtn" value="Save & settle" data-on-click="billing.thirdPartyPayments.save" data-status="S"/>
                 </td>
             </tr>
         </table>
     </form>
-    <script type="text/javascript">
-        Calendar.setup({
-            inputField: "paymentDate",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "btn_date",
-            singleClick: true,
-            step: 1
-        });
-    </script>
 </c:if>
 
 <table border=0 cellspacing=0 cellpadding=0 width="100%">
@@ -251,7 +174,7 @@
                 <td><carlos:encode value='${payRow.refund}' context='html'/></td>
                 <td><carlos:encode value='${payRow.balanceDisplay}' context='html'/></td>
                 <td>
-                    <a href="javascript:onViewPayment('<carlos:encode value="${payRow.id}" context="javaScript"/>')" >view</a>
+                    <a href="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPaymentsView?billPaymentId=${carlos:forUriComponent(payRow.id)}" data-on-click="open-window" data-window="viewPayment" data-window-size="500x500">view</a>
                 </td>
             </tr>
         </c:forEach>

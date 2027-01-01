@@ -190,6 +190,15 @@ class IncomingDocumentsViewModelAssemblerUnitTest extends CarlosUnitTestBase {
                 .containsExactly("FdBE", "FA", "F");
     }
 
+    @Test
+    void shouldGiveInitials_whenFirstNameHasDoubleSpace() throws Exception {
+        when(routes.findLastRoutingIdGroupedByProviderAndCreatedByDocCreator("999998")).thenReturn(List.of(12));
+        when(routes.findProviderAndLabRoutingById(12)).thenReturn(routed("104", "FAKE-Lin", "Ann  Marie"));
+
+        assertThat(assemble("Fax", 1, 1, "Fast").recentProviders()).extracting(RecentProvider::initials)
+                .containsExactly("FAM");
+    }
+
     private static List<Object[]> routed(String number, String lastName, String firstName) {
         return List.<Object[]>of(new Object[] {new Provider(number, lastName, "doctor", "F", "", firstName), null});
     }

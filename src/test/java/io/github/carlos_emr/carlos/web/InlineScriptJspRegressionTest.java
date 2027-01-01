@@ -120,7 +120,7 @@ class InlineScriptJspRegressionTest {
                 Path.of("src/main/webapp/js/demographic/waiting-list-confirm.js"),
                 Path.of("src/main/webapp/js/demographic/waiting-list-submit.js"),
                 Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp"),
-                Path.of("src/main/webapp/WEB-INF/jsp/documentManager/documentBrowser.jsp"));
+                Path.of("src/main/webapp/js/documentManager/documentBrowser.js"));
     }
 
     @ParameterizedTest(name = "{0}")

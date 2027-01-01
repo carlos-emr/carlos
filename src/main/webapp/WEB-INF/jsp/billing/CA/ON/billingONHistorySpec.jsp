@@ -34,24 +34,22 @@
 
     @since 2006
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>BILLING HISTORY</title>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"> <!-- Bootstrap -->
-    <script src="${pageContext.request.contextPath}/js/global.js"></script>
-    <script language="JavaScript">
-        function upCaseCtrl(ctrl) {
-            ctrl.value = ctrl.value.toUpperCase();
-        }
-    </script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONHistorySpec.js" defer="defer"/>
 </head>
 <body>
 
@@ -73,12 +71,12 @@
         <tr>
             <td style="text-align:left"><carlos:encode value="${historySpecModel.demoName}" context="html"/>
                 (<carlos:encode value="${historySpecModel.demographicNo}" context="html"/>)
-                <carlos:encode value="${historySpecModel.todayStr} - ${historySpecModel.startDayStr}" context="html"/>
+                <carlos:encode value="${historySpecModel.todayStr}" context="html"/> - <carlos:encode value="${historySpecModel.startDayStr}" context="html"/>
             </td>
             <td style="text-align:right">Service Code <input type="text"
                                                              name="serviceCode"
                                                              value="<carlos:encode value='${historySpecModel.serviceCodeFilter}' context='htmlAttribute'/>" maxlength="5"
-                                                             onBlur="upCaseCtrl(this)"/> <input type="hidden" name="day"
+                                                             data-on-blur="billing.historySpec.upperCase"/> <input type="hidden" name="day"
                                                                                                 value="<carlos:encode value='${historySpecModel.day}' context='htmlAttribute'/>"/>
                 <input type="hidden" name="demo_name"
                        value="<carlos:encode value='${historySpecModel.demoName}' context='htmlAttribute'/>"/> <input
@@ -124,8 +122,8 @@
 
 <table style="width:100%">
     <tr>
-        <td style="text-align:right"><a href="" onClick="self.close();">Close
-            the Window</a></td>
+        <td style="text-align:right"><button type="button" class="link-button" data-on-click="close-window">Close
+            the Window</button></td>
     </tr>
 </table>
 

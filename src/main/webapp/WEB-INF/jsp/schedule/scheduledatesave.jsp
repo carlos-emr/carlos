@@ -28,33 +28,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     Result page of schedule/DateSave and schedule/DateDelete (ScheduleDateSaveController). The controller validates the
     command, replaces the provider's override for the date in one transaction and updates the
     session caches after it commits (#5297); this page only refreshes the calendar and closes
     the popup.
 --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/schedule/scheduledatesave.js" defer="defer"/>
         <title><fmt:message key="schedule.scheduledatesave.title"/></title>
     </head>
-    <script language="JavaScript">
-        <!--
-        // Redisplay the calendar (the only page that opens this popup) without posting: reloading it
-        // would resubmit the week setting and regenerate every rule-made day in the range (issue #4880).
-        if (opener && !opener.closed && typeof opener.showCalendarMonth === 'function') {
-            opener.showCalendarMonth();
-        }
-        self.close();
-        //-->
-    </script>
-    <body>
+    <body data-start="schedule.dateSave">
     </body>
 </html>

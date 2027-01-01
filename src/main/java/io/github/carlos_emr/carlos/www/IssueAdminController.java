@@ -57,25 +57,28 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class IssueAdminController {
 
     private final IssueEditorService issues;
+    private final SecurityInfoManager rights;
 
-    public IssueAdminController(IssueEditorService issues) {
+    public IssueAdminController(IssueEditorService issues, SecurityInfoManager rights) {
         this.issues = issues;
+        this.rights = rights;
     }
 
     /** @param saved whether the request before this one stored an issue */
     @GetMapping(path = "/issueAdmin", params = "!method")
     @RequiresPrivilege({"_admin", "_admin.issueEditor"})
-    public String list(@RequestParam(defaultValue = "false") boolean saved, PageMessages messages, Model model) {
+    public String list(@RequestParam(defaultValue = "false") boolean saved, LoggedInInfo user,
+            PageMessages messages, Model model) {
         if (saved) {
             messages.addNote("issueAdmin.saved");
         }
-        return listPage(model);
+        return listPage(user, model);
     }
 
     /** The form, empty for a new issue. */
     @GetMapping("/issueAdminEdit")
     @RequiresPrivilege(value = {"_admin", "_admin.issueEditor"}, level = SecurityInfoManager.WRITE)
-    public String edit(@RequestParam(required = false) Long id, PageMessages messages, Model model,
+    public String edit(@RequestParam(required = false) Long id, LoggedInInfo user, PageMessages messages, Model model,
             HttpServletRequest request) {
         if (id == null) {
             return formPage(new IssueAdminForm(null, null, null, null), model, request);
@@ -85,7 +88,7 @@ public class IssueAdminController {
             return formPage(IssueAdminForm.of(issues.editable(id)), model, request);
         } catch (IssueNotEditableException refused) {
             messages.addError(refused.textKey());
-            return listPage(model);
+            return listPage(user, model);
         }
     }
 
@@ -113,7 +116,7 @@ public class IssueAdminController {
                     }
                 } catch (IssueNotEditableException refused) {
                     messages.addError(refused.textKey());
-                    return listPage(model);
+                    return listPage(user, model);
                 } catch (IssueRefusedException refused) {
                     messages.addError(refused.textKey());
                     return formPage(form, model, request);
@@ -137,7 +140,10 @@ public class IssueAdminController {
         }
     }
 
-    private String listPage(Model model) {
+    private String listPage(LoggedInInfo user, Model model) {
+        boolean canWrite = rights.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
+                || rights.hasPrivilege(user, "_admin.issueEditor", SecurityInfoManager.WRITE, null);
+        model.addAttribute("canWriteIssueEditor", canWrite);
         model.addAttribute("issueAdmins", issues.all());
         return "admin/issues/issueAdminList";
     }

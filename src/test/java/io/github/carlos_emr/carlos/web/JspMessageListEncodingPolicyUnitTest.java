@@ -55,8 +55,7 @@ class JspMessageListEncodingPolicyUnitTest {
     private static final Set<String> LISTS = Set.of("actionErrors", "actionMessages", "fieldErrors");
 
     /** Pages that write a message without one of the encoders, and why they may. */
-    private static final Map<String, String> EXCEPTIONS = Map.of("WEB-INF/jsp/documentManager/uploadRejected.jsp",
-            "The answer is JSON and not HTML. The page escapes the text for JSON itself.");
+    private static final Map<String, String> EXCEPTIONS = Map.of();
 
     /** Tags that write their value. {@code fmt:message} writes a parameter as it is, and {@code c:out} is not our encoder. */
     private static final Set<String> WRITING_TAGS = Set.of("c:out", "fmt:param");

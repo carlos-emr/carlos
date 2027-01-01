@@ -48,29 +48,58 @@ const ASSETS = new Map([
   ['/jquery-ui.js', 'library/jquery/jquery-ui-1.14.2.min.js'],
   ['/jquery-ui.css', 'library/jquery/jquery-ui.structure-1.14.2.min.css'],
   ['/datatables.js', 'library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js'],
+  ['/js/carlosPage.js', 'js/carlosPage.js'],
   ...['444444', 'ffffff', '777620', 'cc0000', '555555', '777777'].map(color => [
     `/images/ui-icons_${color}_256x240.png`, `library/jquery/images/ui-icons_${color}_256x240.png`,
   ]),
 ]);
 
+const SCRIPT_LABELS = {
+  jobTypesSaveLabel: 'Save',
+  jobTypesCancelLabel: 'Cancel',
+  jobTypesSaveErrorLabel: 'FAKE save failed',
+  jobTypesSaveUnconfirmedLabel: 'FAKE create unconfirmed',
+  jobTypesLoadErrorLabel: 'FAKE load failed',
+};
+
+function renderExternalizedScript() {
+  const src = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/admin/jobTypes.js'), 'utf8');
+  const close = src.lastIndexOf('}());');
+  assert.ok(close > 0, 'The externalized jobTypes.js wrapper was not found');
+  return src.slice(0, close)
+    + '    window.getJobTypes = getJobTypes;\n'
+    + "    Object.defineProperty(window, 'jobTypeTable', { get: function () { return jobTypeTable; } });\n"
+    + src.slice(close);
+}
+
 function renderFixture() {
   const jsp = fs.readFileSync(JSP, 'utf8');
+  const bodyMatch = jsp.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  assert.ok(bodyMatch, 'The JSP body was not found');
+  let body = bodyMatch[1].replace(/<fmt:message\s+key=['"]([^'"]+)['"]\s*\/>/g,
+    (_, key) => LABELS[key] || key);
+  if (jsp.includes('/js/admin/jobTypes.js')) {
+    body = body
+      .replaceAll('${carlos:forHtmlAttribute(pageContext.request.contextPath)}', '')
+      .replace(/\$\{carlos:forHtmlAttribute\(([^)]+)\)\}/g, (_, key) => SCRIPT_LABELS[key] ?? key);
+    assert.ok(!/<%|\$\{/.test(body), 'A server-side expression remains in the fixture body');
+    return `<!doctype html><html><head><link rel="stylesheet" href="/jquery-ui.css">
+      <script src="/jquery.js" defer></script><script src="/jquery-ui.js" defer></script>
+      <script src="/datatables.js" defer></script><script src="/js/carlosPage.js" defer></script>
+      <script src="/js/admin/jobTypes.js" defer></script></head><body>${body}</body></html>`;
+  }
   const inline = [...jsp.matchAll(/<script>\s*([\s\S]*?)<\/script>/gi)]
     .map(match => match[1]).find(script => script.includes('function getJobTypes()'));
   assert.ok(inline, 'The JSP inline job types script was not found');
   const script = inline
-    .replaceAll('${carlos:forJavaScript(jobTypesSaveLabel)}', 'Save')
-    .replaceAll('${carlos:forJavaScript(jobTypesCancelLabel)}', 'Cancel')
-    .replaceAll('${carlos:forJavaScript(jobTypesSaveErrorLabel)}', 'FAKE save failed')
-    .replaceAll('${carlos:forJavaScript(jobTypesSaveUnconfirmedLabel)}', 'FAKE create unconfirmed')
-    .replaceAll('${carlos:forJavaScript(jobTypesLoadErrorLabel)}', 'FAKE load failed')
+    .replaceAll('${carlos:forJavaScript(jobTypesSaveLabel)}', SCRIPT_LABELS.jobTypesSaveLabel)
+    .replaceAll('${carlos:forJavaScript(jobTypesCancelLabel)}', SCRIPT_LABELS.jobTypesCancelLabel)
+    .replaceAll('${carlos:forJavaScript(jobTypesSaveErrorLabel)}', SCRIPT_LABELS.jobTypesSaveErrorLabel)
+    .replaceAll('${carlos:forJavaScript(jobTypesSaveUnconfirmedLabel)}', SCRIPT_LABELS.jobTypesSaveUnconfirmedLabel)
+    .replaceAll('${carlos:forJavaScript(jobTypesLoadErrorLabel)}', SCRIPT_LABELS.jobTypesLoadErrorLabel)
     .replaceAll('${pageContext.request.contextPath}', '')
     .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '');
   assert.ok(!/<%|\$\{/.test(script), 'A server-side expression remains in the fixture script');
-  const bodyMatch = jsp.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-  assert.ok(bodyMatch, 'The JSP body was not found');
-  const body = bodyMatch[1].replace(/<fmt:message\s+key=['"]([^'"]+)['"]\s*\/>/g,
-    (_, key) => LABELS[key] || key);
   return `<!doctype html><html><head><link rel="stylesheet" href="/jquery-ui.css">
     <script src="/jquery.js"></script><script src="/jquery-ui.js"></script>
     <script src="/datatables.js"></script><script>${script}</script></head><body>${body}</body></html>`;
@@ -92,6 +121,9 @@ async function withFixture(browser, exercise) {
         response.setHeader('Content-Type', url.pathname.endsWith('.css') ? 'text/css'
           : url.pathname.endsWith('.png') ? 'image/png' : 'application/javascript');
         response.end(fs.readFileSync(path.join(ROOT, 'src/main/webapp', ASSETS.get(url.pathname))));
+      } else if (url.pathname === '/js/admin/jobTypes.js') {
+        response.setHeader('Content-Type', 'application/javascript');
+        response.end(renderExternalizedScript());
       } else if (url.pathname === '/') {
         response.setHeader('Content-Type', 'text/html');
         response.end(renderFixture());
@@ -401,7 +433,8 @@ const CASES = [
 ];
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true,
+    ...(process.env.PLAYWRIGHT_BROWSER_PATH ? { executablePath: process.env.PLAYWRIGHT_BROWSER_PATH } : {}) });
   const results = [];
   try {
     for (const [name, exercise] of CASES) {

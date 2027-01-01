@@ -28,58 +28,24 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-
-    String user_no = (String) session.getAttribute("user");
-    String creator = (String) session.getAttribute("userlastname") + "," + (String) session.getAttribute("userfirstname");
-%>
-<%@ page
-        import="java.util.*, java.lang.*, java.net.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%-- Confirmation page shown at the end of the schedule setting wizard. --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<jsp:useBean id="scheduleDateBean" class="java.util.Hashtable"
-             scope="session"/>
-<%
-    //String provider_name = URLDecoder.decode(request.getParameter("provider_name"));
-    String sdate = "";
-    String provider_no = request.getParameter("provider_no");
-    String available = "";
-    String priority = "c";
-    String reason = "";
-    String hour = "";
-
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/schedule/scheduledatefinal.js" defer="defer"/>
         <title><fmt:message key="schedule.scheduledatefinal.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-
-        <script language="JavaScript">
-            <!--
-            function setfocus() {
-                this.focus();
-                //document.schedule.keyword.focus();
-                //document.schedule.keyword.select();
-            }
-
-            function upCaseCtrl(ctrl) {
-                ctrl.value = ctrl.value.toUpperCase();
-            }
-
-
-            //-->
-        </script>
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
-          topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
+          data-start="schedule.dateFinal">
         <table border="0" width="100%">
             <tr>
                 <td width="150" bgcolor="#009966"><!--left column-->
@@ -127,7 +93,8 @@
                                 <td bgcolor="#CCFFCC">
                                     <div align="right"><input type="button" name="Button"
                                                               value='<fmt:message key="schedule.scheduledatefinal.btnDoAgain"/>'
-                                                              onclick="self.location.href='${pageContext.request.contextPath}/schedule/TemplateSetting'">
+                                                              data-on-click="schedule.doAgain"
+                                                              data-href="${pageContext.request.contextPath}/schedule/TemplateSetting">
                                     </div>
                                 </td>
                             </tr>
@@ -138,7 +105,5 @@
                 </td>
             </tr>
         </table>
-
-
     </body>
 </html>

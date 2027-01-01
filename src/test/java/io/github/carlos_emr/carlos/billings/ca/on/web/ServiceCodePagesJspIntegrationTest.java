@@ -88,8 +88,9 @@ class ServiceCodePagesJspIntegrationTest {
         assertThat(form.select("input[name=searchedCode]").val()).isEqualTo("A001A");
         assertThat(form.select("select[name=billingservice_no] option[selected]").val()).isEqualTo("1");
         assertThat(form.select("#showEntry").attr("formaction")).isEqualTo(BILLING + "AddEditServiceCodeEntry");
-        assertThat(form.select("button[onclick='return onSave();']").eachAttr("formaction"))
+        assertThat(form.select("button[data-on-click='billing.serviceCode.save']").eachAttr("formaction"))
                 .containsExactly(BILLING + "AddEditServiceCodeSave", BILLING + "AddEditServiceCodeAdd");
+        assertThat(page.select("script[src*=/js/billing/CA/ON/addEditServiceCode.js]")).hasSize(1);
         assertThat(form.select("textarea[name=description]").text()).isEqualTo("FAKE <visit>");
         assertThat(form.select("select[name=servicecode_style] option[selected]").val()).isEqualTo("3,color:red;");
         assertThat(form.select("input[name=sliFlag]").hasAttr("checked")).isTrue();
@@ -106,7 +107,7 @@ class ServiceCodePagesJspIntegrationTest {
         Document page = page(server.open("/billing/CA/ON/AddEditServiceCodeSearch").post().parameter("service_code", "A002A"));
 
         assertThat(page.select("select[name=billingservice_no]")).isEmpty();
-        assertThat(page.select("button[onclick='return onSave();']").eachAttr("formaction"))
+        assertThat(page.select("button[data-on-click='billing.serviceCode.save']").eachAttr("formaction"))
                 .containsExactly(BILLING + "AddEditServiceCodeAdd");
     }
 

@@ -53,11 +53,11 @@ class ReferralDoctorDirectoryControllerUnitTest {
     private static final String PAGE = "/WEB-INF/jsp/admin/billingreferralAdmin.jsp";
 
     /** The rights of the user, each as object and level. */
-    private final Set<String> held = new HashSet<>(Set.of("_billing:r", "_billing:w"));
+    private final Set<String> held = new HashSet<>(Set.of("_billing:r", "_billing:w", "_admin.misc:r"));
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final ProfessionalSpecialistDao doctors = mock(ProfessionalSpecialistDao.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, ReferralDoctorDirectoryController.class,
-            () -> new ReferralDoctorDirectoryController(doctors));
+            () -> new ReferralDoctorDirectoryController(doctors, rights));
 
     private MockHttpSession session = new MockHttpSession();
     private MockHttpServletRequest request;
@@ -227,6 +227,32 @@ class ReferralDoctorDirectoryControllerUnitTest {
             assertThat(response.getStatus()).as(address).isEqualTo(403);
         }
         verifyNoInteractions(doctors);
+    }
+
+    @Test
+    void shouldRequireAdminOrAdminMiscRead_inAdditionToBillingRead() throws Exception {
+        held.clear();
+        held.addAll(Set.of("_billing:r", "_billing:w"));
+        for (String address : List.of(LIST, SEARCH)) {
+            send("GET", address);
+            assertThat(response.getStatus()).as(address).isEqualTo(403);
+        }
+        send("POST", UPDATE, "revision", "0", "id", "7", "checked", "true");
+        assertThat(response.getStatus()).as(UPDATE).isEqualTo(403);
+        assertThat(ReferralLabelChecklist.of(session).selection().doctors()).isEmpty();
+        verifyNoInteractions(doctors);
+
+        for (String adminRight : List.of("_admin:r", "_admin.misc:r")) {
+            held.clear();
+            held.addAll(Set.of("_billing:r", "_billing:w", adminRight));
+            send("GET", LIST);
+            assertThat(response.getStatus()).as("LIST with " + adminRight).isEqualTo(200);
+            send("GET", SEARCH);
+            assertThat(response.getStatus()).as("SEARCH with " + adminRight).isEqualTo(200);
+            send("POST", UPDATE, "revision", String.valueOf(ReferralLabelChecklist.of(session).selection().revision()),
+                    "clear", "true");
+            assertThat(response.getStatus()).as("UPDATE with " + adminRight).isEqualTo(200);
+        }
     }
 
     private List<Integer> change(int status, long revision, String... parameters) throws Exception {

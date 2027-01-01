@@ -26,60 +26,33 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="billing.billingDigSearch.title"/></title>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <script>
-            function CodeAttach(File2) {
-                // The parent callback exists before this document's single-result auto-selection runs.
-                if (self.parent !== self && typeof self.parent.selectDefaultDiagnosticCode === 'function') {
-                    self.parent.selectDefaultDiagnosticCode(File2);
-                    return;
-                }
-                if (!self.opener || self.opener.closed) {
-                    alert("Unable to transfer diagnostic code: the calling window is unavailable.");
-                    return;
-                }
-                if (typeof self.opener.callChangeCodeDesc === 'function') self.opener.callChangeCodeDesc();
-
-                <c:choose>
-                    <c:when test="${digSearchModel.hasTargetElement}">
-                self.opener.document.forms[${digSearchModel.targetFormIdx}].elements["<carlos:encode value='${digSearchModel.targetElement}' context='javaScriptBlock'/>"].value = File2.substring(0, 3);
-                    </c:when>
-                    <c:when test="${digSearchModel.name2ParseError}">
-                alert("Error: Unable to transfer diagnostic code to the billing form. Please close this window and try again.");
-                return;
-                    </c:when>
-                    <c:otherwise>
-                self.opener.document.forms[1].xml_diagnostic_detail.value = File2;
-                    </c:otherwise>
-                </c:choose>
-                setTimeout("self.close();", 100);
-            }
-
-            function setfocus() {
-                this.focus();
-                document.forms[0].codedesc.focus();
-                document.forms[0].codedesc.select();
-            }
-        </script>
-
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/billingDigSearch.js" defer="defer"/>
     </head>
 
-    <body onLoad="setfocus()">
-    <c:if test="${digSearchModel.name2ParseError}">
-    <script>alert("Warning: The diagnostic code field reference could not be parsed. Selecting a code may not work correctly. Please close this window and try again from the billing form.");</script>
-    </c:if>
+    <body>
+    <div id="billingDigSearchConfig" hidden
+         data-start="billing.digSearch"
+         data-has-target="${digSearchModel.hasTargetElement ? 'true' : 'false'}"
+         data-target-form-idx="${carlos:forHtmlAttribute(digSearchModel.targetFormIdx)}"
+         data-target-element="${carlos:forHtmlAttribute(digSearchModel.targetElement)}"
+         data-name2-parse-error="${digSearchModel.name2ParseError ? 'true' : 'false'}"
+         data-auto-select="${digSearchModel.autoSelect ? 'true' : 'false'}"
+         data-auto-select-code="${carlos:forHtmlAttribute(digSearchModel.autoSelectCode)}"
+         data-auto-select-desc="${carlos:forHtmlAttribute(digSearchModel.autoSelectDesc)}"></div>
     <table style="width:100%">
         <tr>
             <th style="text-align:center; background-color:silver;"><fmt:message key="billing.billingDigSearch.msgDiagnostic"/><fmt:message key="billing.billingDigSearch.msgMaxSelections"/></th>
@@ -126,7 +99,9 @@
             <c:forEach var="__row" items="${digSearchModel.rows}">
             <tr>
                 <td style="width:12%"><a
-                        href="javascript:CodeAttach('<carlos:encode value='${__row.code}' context='javaScriptAttribute'/>|<carlos:encode value='${__row.description}' context='javaScriptAttribute'/>')"><carlos:encode value="${__row.code}" context="html"/>
+                        href="#" data-on-click="billing.digSearch.attach"
+                        data-code="${carlos:forHtmlAttribute(__row.code)}"
+                        data-description="${carlos:forHtmlAttribute(__row.description)}"><carlos:encode value="${__row.code}" context="html"/>
                 </a></td>
                 <td style="width:88%"><form method="post" action="${pageContext.request.contextPath}/billing/CA/ON/BillingDigUpdate"><input
                         type="hidden" name="code" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><input
@@ -143,13 +118,6 @@
             </tr>
             </c:if>
 
-            <c:if test="${digSearchModel.autoSelect}">
-            <script LANGUAGE="JavaScript">
-                <!--
-                CodeAttach('<carlos:encode value="${digSearchModel.autoSelectCode}" context="javaScript"/>|<carlos:encode value="${digSearchModel.autoSelectDesc}" context="javaScript"/>');
-                -->
-            </script>
-            </c:if>
             </tbody>
         </table>
     <p>&nbsp;</p>

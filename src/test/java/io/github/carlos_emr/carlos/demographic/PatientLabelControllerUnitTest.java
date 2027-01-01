@@ -335,13 +335,120 @@ class PatientLabelControllerUnitTest extends CarlosUnitTestBase {
     void shouldRecordThatTheRecordWasRead_whenAWindowOpens(String address, String page) throws Exception {
         try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
             when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("12345"))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(any(), eq(12345))).thenReturn(true);
             MockHttpServletRequest opened = pages.signedIn("GET", address);
             opened.setParameter("demographic_no", "12345");
 
             assertThat(pages.send(opened).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/" + page + ".jsp");
+            assertThat(opened.getAttribute("page")).isInstanceOf(PatientLabelViewModel.class);
 
             logActionMock.verify(() -> LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(opened).getLoggedInProviderNo(),
                     LogConst.READ, LogConst.CON_DEMOGRAPHIC, "12345", opened.getRemoteAddr(), "12345"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/demographic/ViewPrintDemoLabel", "/demographic/ViewPrintAddressLabel",
+            "/demographic/ViewPrintDemoChartLabel", "/demographic/ViewPrintClientLabLabel"})
+    void shouldNotRecordRead_whenPatientPrivilegeDenied(String address) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("12345"))).thenReturn(false);
+            MockHttpServletRequest opened = pages.signedIn("GET", address);
+            opened.setParameter("demographic_no", "12345");
+
+            assertThat(pages.send(opened).getStatus()).isEqualTo(403);
+
+            logActionMock.verifyNoInteractions();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/demographic/ViewPrintDemoLabel", "/demographic/ViewPrintAddressLabel",
+            "/demographic/ViewPrintDemoChartLabel", "/demographic/ViewPrintClientLabLabel"})
+    void shouldNotRecordRead_whenPatientRecordLocked(String address) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("12345"))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(any(), eq(12345))).thenReturn(false);
+            MockHttpServletRequest opened = pages.signedIn("GET", address);
+            opened.setParameter("demographic_no", "12345");
+
+            assertThat(pages.send(opened).getStatus()).isEqualTo(403);
+
+            logActionMock.verifyNoInteractions();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/demographic/ViewPrintDemoLabel", "/demographic/ViewPrintAddressLabel",
+            "/demographic/ViewPrintDemoChartLabel", "/demographic/ViewPrintClientLabLabel"})
+    void shouldNotRecordRead_whenWindowPatientIdInvalid(String address) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            for (String invalid : new String[] {"", "0", "-1", "0012345", "invalid"}) {
+                MockHttpServletRequest opened = pages.signedIn("GET", address);
+                opened.setParameter("demographic_no", invalid);
+
+                assertThat(pages.send(opened).getStatus()).as("[%s %s]", address, invalid).isEqualTo(400);
+            }
+
+            logActionMock.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void shouldPopulateEnvelopeViewModel_whenPreferencesNull() throws Exception {
+        when(preferences.getProp(eq("999998"), anyString())).thenReturn(new UserProperty());
+        try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            MockHttpServletRequest opened = pages.signedIn("GET", "/demographic/ViewPrintEnvelope");
+            opened.setParameter("demos", "1,2");
+
+            assertThat(pages.send(opened).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/printEnvelope.jsp");
+            PatientLabelViewModel model = (PatientLabelViewModel) opened.getAttribute("page");
+            assertThat(model.hasDefaultPrinter()).isFalse();
+            assertThat(model.defaultPrinterName()).isEmpty();
+            assertThat(model.silentPrint()).isFalse();
+            assertThat(model.pdfUrl()).isEqualTo("/report/GenerateEnvelopes?demos=1%2C2");
+            logActionMock.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void shouldIncludeLabelNameInChartLabelUrl_whenProvided() throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("12345"))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(any(), eq(12345))).thenReturn(true);
+            MockHttpServletRequest opened = pages.signedIn("GET", "/demographic/ViewPrintDemoChartLabel");
+            opened.setParameter("demographic_no", "12345");
+            opened.setParameter("labelName", "SexualHealthClinicLabel");
+
+            assertThat(pages.send(opened).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/printDemoChartLabel.jsp");
+            PatientLabelViewModel model = (PatientLabelViewModel) opened.getAttribute("page");
+            assertThat(model.pdfUrl()).isEqualTo("printDemoChartLabelAction?demographic_no=12345&labelName=SexualHealthClinicLabel");
+        }
+    }
+
+    @Test
+    void shouldPopulateLabelPrinterSettings_whenConfigured() throws Exception {
+        stubPreferences("yes");
+        try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("12345"))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(any(), eq(12345))).thenReturn(true);
+            MockHttpServletRequest opened = pages.signedIn("GET", "/demographic/ViewPrintDemoLabel");
+            opened.setParameter("demographic_no", "12345");
+            opened.setParameter("appointment_no", "77");
+
+            assertThat(pages.send(opened).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/printDemoLabel.jsp");
+            PatientLabelViewModel model = (PatientLabelViewModel) opened.getAttribute("page");
+            assertThat(model.hasDefaultPrinter()).isTrue();
+            assertThat(model.defaultPrinterName()).isEqualTo("Test printer");
+            assertThat(model.silentPrint()).isTrue();
+            assertThat(model.pdfUrl()).isEqualTo("printDemoLabelAction?demographic_no=12345&appointment_no=77");
         }
     }
 

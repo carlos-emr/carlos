@@ -145,6 +145,17 @@ class ViewScheduleWorkspaceControllerUnitTest {
     }
 
     @Test
+    @DisplayName("password expiry days are read from the session into the view model")
+    void shouldCopyExpiredDaysFromSession_intoViewModel() throws Exception {
+        request.getSession().setAttribute("expired_days", " 5 ");
+
+        assertThat(show(action(false))).isEqualTo("schedule/workspace");
+
+        ScheduleWorkspaceViewModel rendered = (ScheduleWorkspaceViewModel) request.getAttribute("schedulePage");
+        assertThat(rendered.expiredDays()).isEqualTo("5");
+    }
+
+    @Test
     @DisplayName("each response gets a new URL-safe nonce of 144 random bits, without padding")
     void shouldIssueFreshNonce_forEachResponse() throws Exception {
         show(action(false));

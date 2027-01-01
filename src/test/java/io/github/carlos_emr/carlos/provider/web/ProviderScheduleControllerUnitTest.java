@@ -510,7 +510,8 @@ class ProviderScheduleControllerUnitTest {
             assertThat(ScheduleViewRoute.mayOpenWorkspace(rights, viewer, "_day")).isFalse();
 
             // Both places ask the same question.
-            assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"),
+            assertThat(Files.readString(Path.of(
+                    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceViewModelAssembler.java"),
                     StandardCharsets.UTF_8)).contains("ScheduleViewRoute.mayOpenWorkspace(");
         }
 

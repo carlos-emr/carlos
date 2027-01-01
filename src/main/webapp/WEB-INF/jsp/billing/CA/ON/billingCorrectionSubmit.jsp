@@ -34,11 +34,13 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title><fmt:message key="billing.billingCorrectionSubmit.title"/></title>
 </head>
 <body>
@@ -70,7 +72,7 @@
     <c:if test="${empty correctionError}">
         <input type="submit" value="<fmt:message key='billing.billingCorrectionSubmit.btnCorrectAnother'/>" name="submit">
     </c:if>
-    <input type="button" value="<fmt:message key='billing.billingCorrectionSubmit.btnClose'/>" onClick="window.close()">
+    <input type="button" value="<fmt:message key='billing.billingCorrectionSubmit.btnClose'/>" data-on-click="close-window">
 </form>
 </body>
 </html>

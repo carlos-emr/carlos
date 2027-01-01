@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SchedulePageStatusUpdateRegressionTest {
 
     private static final Path SCHEDULE_PAGE_SCRIPT =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "schedulePage.js.jsp");
+            Path.of("src", "main", "webapp", "js", "provider", "schedulePage.js");
     private static final Path DAY_VIEW =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "appointmentprovideradminday.jsp");
 

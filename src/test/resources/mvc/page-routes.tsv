@@ -962,8 +962,8 @@
 /encounter/GraphMeasurementsLabResults	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphController#showLabResults	sign-in	-
 /encounter/GraphMeasurementsMedications	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphController#showMedications	sign-in	-
 /encounter/IncomingConsultation	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationController#showIncoming	right:_con:w	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp
-/encounter/IncomingEncounter	GET	io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController#open	right:_demographic:r	redirect:/encounter/chartspace?demographicNo=** view:/WEB-INF/jsp/casemgmt/domain-error.jsp view:/WEB-INF/jsp/encounter/Index2.jsp
-/encounter/InsertTemplate	GET,POST	io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController#show	right:_newCasemgmt.templates:r	view:/WEB-INF/jsp/encounter/InsertTemplate.jsp view:/WEB-INF/jsp/encounter/InsertTemplate2.jsp
+/encounter/IncomingEncounter	GET	io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController#open	right:_demographic:r	redirect:/acctLocked.html redirect:/casemgmt/ViewForward redirect:/encounter/chartspace?demographicNo=** redirect:/logoutPage redirect:/securityError?type=_eChart view:/WEB-INF/jsp/casemgmt/domain-error.jsp
+/encounter/InsertTemplate	GET,POST	io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController#show	right:_newCasemgmt.templates:r	view:/WEB-INF/jsp/encounter/InsertTemplate.jsp
 /encounter/MeasurementDataByType	POST	io.github.carlos_emr.carlos.measurements.web.MeasurementDataController#listByType	sign-in	-
 /encounter/MeasurementDataSave	POST	io.github.carlos_emr.carlos.measurements.web.MeasurementDataController#save	sign-in	-
 /encounter/Measurements	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementEntryController#save	right:_measurement:w	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp
@@ -1413,7 +1413,7 @@
 /oscarConsultationRequest/consultationClinicalDataLongTermMedications	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController#longTermMedications	sign-in	-
 /oscarConsultationRequest/consultationClinicalDataMedications	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController#medications	sign-in	-
 /oscarConsultationRequest/consultationClinicalDataRiskFactors	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController#riskFactors	sign-in	-
-/oscarEncounter/InsertTemplate.do	GET,POST	io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController#show	right:_newCasemgmt.templates:r	view:/WEB-INF/jsp/encounter/InsertTemplate.jsp view:/WEB-INF/jsp/encounter/InsertTemplate2.jsp
+/oscarEncounter/InsertTemplate.do	GET,POST	io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController#show	right:_newCasemgmt.templates:r	view:/WEB-INF/jsp/encounter/InsertTemplate.jsp
 /oscarMDS/AddReportComment	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#addComment	right:_lab:w	-
 /oscarMDS/FileLabs	POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileSelection	sign-in	-
 /oscarMDS/FileLabsOnBehalf	POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileForColleagues	sign-in	-
@@ -1557,13 +1557,15 @@
 /programs/ProgramWaitlistResume	POST	io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController#resume	right:_program:w	view:/WEB-INF/jsp/programs/programWaitlist.jsp
 /programs/ProgramWaitlistWithdraw	POST	io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController#withdraw	right:_program:w	view:/WEB-INF/jsp/programs/programWaitlist.jsp
 /provider/AddStatus	POST	io.github.carlos_emr.carlos.provider.web.ProviderScheduleController#changeStatus	right:_appointment:w	redirect:/provider/providercontrol
+/provider/AdministrationMenuGate	GET,POST	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#administrationMenuGate	sign-in	view:/WEB-INF/jsp/provider/administrationMenuGate.jsp
 /provider/CppPreferences	GET	io.github.carlos_emr.carlos.provider.web.CppPreferencesController#show	right:_pref:w	view:/WEB-INF/jsp/provider/cpp_preferences.jsp
 /provider/CppPreferencesSave	POST	io.github.carlos_emr.carlos.provider.web.CppPreferencesController#save	right:_pref:w	view:/WEB-INF/jsp/encounter/close.jsp
 /provider/DeleteMyGroupMembers	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#deleteMembers	right:_admin:w	redirect:/provider/ViewProviderDisplayMyGroup
+/provider/MainMenuFragment	GET,POST	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showMenuFragment	sign-in	view:/WEB-INF/jsp/provider/mainMenuBody.jsp
 /provider/ProviderPreferenceQuickLinkAdd	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#addQuickLink	right:_pref:w	redirect:/provider/ViewProviderPreference
 /provider/ProviderPreferenceQuickLinkRemove	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#removeQuickLink	right:_pref:w	redirect:/provider/ViewProviderPreference
 /provider/SaveDemographicAccessory	POST	io.github.carlos_emr.carlos.providers.gate.SaveDemographicAccessoryController#saveDemographicAccessory	right:_demographic:w	view:/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
-/provider/SaveMyGroup	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#saveNewGroup	right:_admin:w	view:/WEB-INF/jsp/provider/providersavemygroup.jsp
+/provider/SaveMyGroup	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#saveNewGroup	right:_admin:w	redirect:/provider/ViewProviderDisplayMyGroup view:/WEB-INF/jsp/provider/providersavemygroup.jsp
 /provider/SearchProvider	GET,POST	io.github.carlos_emr.carlos.commn.web.SearchProviderAutoCompleteController#search	right:_admin:r	-
 /provider/SearchProviderForLab	GET	io.github.carlos_emr.carlos.commn.web.SearchProviderAutoCompleteController#searchForLab	right:_admin:r	-
 /provider/ViewAppointmentAdminDay	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showDay	right:_appointment:r	view:/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
@@ -1585,7 +1587,7 @@
 /provider/ViewProviderUpdatePassword	POST	io.github.carlos_emr.carlos.provider.web.PasswordChangeController#update	right:_appointment:w	redirect:/provider/ViewProviderChangePassword view:/WEB-INF/jsp/provider/providerupdatepassword.jsp
 /provider/ViewProviderUpdatePreference	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#save	right:_pref:w	view:/WEB-INF/jsp/common/phoneFormError.jsp view:/WEB-INF/jsp/provider/providerupdatepreference.jsp
 /provider/ViewReceptionistFindProvider	GET,POST	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#findProvider	right:_appointment:r	view:/WEB-INF/jsp/provider/receptionistfindprovider.jsp
-/provider/ViewSchedulePageJs	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showScript	right:_appointment:r	view:/WEB-INF/jsp/provider/schedulePage.js.jsp
+/provider/ViewSchedulePageJs	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showScript	right:_appointment:r	-
 /provider/ViewStoreApptInSession	POST	io.github.carlos_emr.carlos.provider.web.ScheduleVisitController#remember	right:_appointment:r	-
 /provider/ViewTabAlertsRefresh	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#countNewItems	right:_appointment:r	view:/WEB-INF/jsp/provider/tabAlertsRefresh.jsp
 /provider/oneIdAccount	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#show	right:_oneid.use:r only:ONTARIO	view:/WEB-INF/jsp/provider/oneIdAccount.jsp

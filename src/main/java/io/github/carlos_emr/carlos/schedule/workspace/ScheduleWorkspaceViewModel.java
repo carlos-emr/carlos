@@ -42,6 +42,7 @@ import java.util.Map;
  * @param clinicMessagesFailed whether the clinic messages could not be loaded (the page says so)
  * @param labels              the page's words by message key, in the request locale, as plain text:
  *                            markup removed and character references decoded (the JSP encodes them)
+ * @param expiredDays         password expiry warning days from the session, or empty when none
  * @since 2026-12-21
  */
 public record ScheduleWorkspaceViewModel(String assetVersion, String fullCalendarLocale, String configJson,
@@ -51,7 +52,39 @@ public record ScheduleWorkspaceViewModel(String assetVersion, String fullCalenda
                                          String selectedGroup, boolean groupSessionOnly, boolean multisites,
                                          List<SiteOption> sites, String selectedSite, String selectedSiteColour,
                                          List<ScheduleRangeDto.ClinicMessageDto> clinicMessages, boolean clinicMessagesFailed,
-                                         Map<String, String> labels) {
+                                         Map<String, String> labels, String expiredDays) {
+
+    /**
+     * Convenience constructor when no password expiry warning is present.
+     */
+    public ScheduleWorkspaceViewModel(String assetVersion, String fullCalendarLocale, String configJson,
+                                      String legacyUrl, String mode, boolean viewAll, boolean canDay,
+                                      boolean canMonth, String weekProviderName,
+                                      List<ScheduleResourceResolver.GroupOption> groupOptions,
+                                      String selectedGroup, boolean groupSessionOnly, boolean multisites,
+                                      List<SiteOption> sites, String selectedSite, String selectedSiteColour,
+                                      List<ScheduleRangeDto.ClinicMessageDto> clinicMessages, boolean clinicMessagesFailed,
+                                      Map<String, String> labels) {
+        this(assetVersion, fullCalendarLocale, configJson, legacyUrl, mode, viewAll, canDay, canMonth,
+                weekProviderName, groupOptions, selectedGroup, groupSessionOnly, multisites, sites, selectedSite,
+                selectedSiteColour, clinicMessages, clinicMessagesFailed, labels, "");
+    }
+
+    /**
+     * Returns this model with {@code expiredDays} updated, or {@code this} when unchanged.
+     *
+     * @param value String password expiry days warning (null treated as empty)
+     * @return ScheduleWorkspaceViewModel view model carrying the requested value
+     */
+    public ScheduleWorkspaceViewModel withExpiredDays(String value) {
+        String normalized = value == null ? "" : value;
+        if (normalized.equals(expiredDays)) {
+            return this;
+        }
+        return new ScheduleWorkspaceViewModel(assetVersion, fullCalendarLocale, configJson, legacyUrl, mode, viewAll,
+                canDay, canMonth, weekProviderName, groupOptions, selectedGroup, groupSessionOnly, multisites, sites,
+                selectedSite, selectedSiteColour, clinicMessages, clinicMessagesFailed, labels, normalized);
+    }
 
     /**
      * One site the caller may choose.

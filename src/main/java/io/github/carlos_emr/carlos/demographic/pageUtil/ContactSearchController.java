@@ -29,12 +29,15 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import java.util.List;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 
 /**
@@ -63,12 +66,21 @@ public class ContactSearchController {
     /** @param list "all" adds the professional specialists, for the health care team */
     @GetOrPostMapping("/demographic/ViewProContactSearch")
     public String searchProfessionals(@RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String list, Model model) {
+            @RequestParam(required = false) String list,
+            @RequestParam(required = false) String form,
+            @RequestParam(required = false) String elementName,
+            @RequestParam(required = false) String elementId,
+            @RequestParam(required = false) String contactRole,
+            @RequestParam(required = false) String contactType,
+            Model model) {
+        List<? extends Contact> contacts = null;
         if (keyword != null) {
-            model.addAttribute("contacts", "all".equals(list)
+            contacts = "all".equals(list)
                     ? directory.searchAllContacts("search_name", "lastName,firstName", keyword)
-                    : directory.searchProContacts(keyword));
+                    : directory.searchProContacts(keyword);
         }
+        model.addAttribute("page", ProContactSearchViewModel.of(
+                form, elementName, elementId, keyword, contactRole, contactType, list, contacts));
         return "demographic/procontactSearch";
     }
 

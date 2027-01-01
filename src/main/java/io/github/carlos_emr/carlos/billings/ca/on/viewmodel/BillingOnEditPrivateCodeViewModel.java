@@ -28,7 +28,7 @@ import java.util.Map;
  * What the page of the private service codes ({@code billingONEditPrivateCode.jsp}) shows. Its codes stand without the
  * "_" that marks them in the table.
  *
- * @param message      HTML. The code in it is encoded where the message is built
+ * @param message      plain text with optional {@code <br>} break markers, encoded by the JSP
  * @param searchedCode the code of the last search, which can be saved; null when a code has to be searched first
  * @param newCode      whether the search has found no such code, so that Save adds it
  * @param formFields   the values of the fields under the names of the fields

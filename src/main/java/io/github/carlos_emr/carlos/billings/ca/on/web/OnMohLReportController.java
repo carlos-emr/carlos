@@ -64,6 +64,12 @@ public class OnMohLReportController {
      */
     public static final String REPORT_HTML_ATTR = "mohLReportHtml";
 
+    /**
+     * Request attribute storing the structured report view model for safe JSTL rendering, absent when the
+     * report could not be read or built.
+     */
+    public static final String REPORT_CONTENT_ATTR = "mohLReport";
+
     /** Request attribute storing the resolved ISO language code for {@code <html lang>}. */
     public static final String PAGE_LANG_ATTR = "pageLang";
 
@@ -103,6 +109,8 @@ public class OnMohLReportController {
             model.addAttribute(ERROR_MESSAGE_ATTR, result.readErrorMessage());
         } else {
             model.addAttribute(REPORT_HTML_ATTR, composeHtml(request.getServletContext(), result.viewModel()));
+            model.addAttribute(REPORT_CONTENT_ATTR, BillingMohReportHtmlComposer.composeContent(
+                    result.viewModel().reportXml(), "OU".equals(result.viewModel().stylesheetName())).orElse(null));
         }
         return "billing/CA/ON/billingLreport";
     }

@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -38,13 +39,14 @@ class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final DemographicDao patients = mock(DemographicDao.class);
+    private final DemographicMergeResolver mergeResolver = mock(DemographicMergeResolver.class);
     private PageServletFixture servlet;
 
     @BeforeEach
     void startServlet() {
         when(rights.hasPrivilege(any(), eq("_demographic"), eq("w"), isNull())).thenReturn(true);
         servlet = PageServletFixture.with(rights, DemographicMergeRecordController.class,
-                () -> new DemographicMergeRecordController(patients));
+                () -> new DemographicMergeRecordController(patients, mergeResolver));
     }
 
     @AfterEach

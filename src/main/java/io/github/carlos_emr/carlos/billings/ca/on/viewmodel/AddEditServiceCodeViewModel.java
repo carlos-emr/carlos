@@ -21,9 +21,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.regex.Pattern;
+
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * What the page of the service codes ({@code addEditServiceCode.jsp}) shows.
@@ -35,6 +39,27 @@ import java.util.Properties;
  */
 public record AddEditServiceCodeViewModel(String alert, String message, String searchedCode, Properties prop,
                                           Map<String, String> codes, List<CssStyleEntry> cssStyles) {
+
+    private static final Pattern BREAK_MARKER = Pattern.compile("(?i)<br\\s*/?>");
+
+    /**
+     * Splits {@link #message()} at literal {@code <br>} separators and unescapes HTML entities
+     * previously applied by the producer so the JSP can encode each line once with
+     * {@code <carlos:encode>}.
+     *
+     * @return immutable list of plain-text message lines
+     */
+    public List<String> messageLines() {
+        if (message == null || message.isEmpty()) {
+            return List.of();
+        }
+        String[] parts = BREAK_MARKER.split(message, -1);
+        List<String> lines = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            lines.add(HtmlUtils.htmlUnescape(part));
+        }
+        return List.copyOf(lines);
+    }
 
     public record CssStyleEntry(String id, String name, String style) {
     }

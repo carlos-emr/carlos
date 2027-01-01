@@ -50,7 +50,7 @@ async function expectScheduleConflict(response, messageKey) {
     const html = await response.text();
     const expected = bundleMessage(messageKey, '');
     const reason = html.match(/id="refusal-reason"[^>]*>([^<]*)<\/p>/)?.[1].trim();
-    h.assert(response.status() === 409 && !html.includes('function showCalendarMonth'), 'A stale schedule form rendered the calendar');
+    h.assert(response.status() === 409 && !html.includes('schedulecreatedate.js'), 'A stale schedule form rendered the calendar');
     h.assert(expected && reason === expected, `The stale schedule form did not show the recovery message for ${messageKey}`);
   } finally { await response.dispose(); }
 }
@@ -169,7 +169,7 @@ async function workflow(s) {
   // so the two owned codes are saved through Template Code Setting, as an administrator would.
   await s.step('Template Code Setting saves the two owned codes', async () => {
     const frame = await scheduleSetting();
-    const popup = await ui.clickOpensPopup(admin, frame.locator('a[onclick*="/schedule/TemplateCodeSetting"]').first(),
+    const popup = await ui.clickOpensPopup(admin, frame.locator('a[href*="/schedule/TemplateCodeSetting"]').first(),
       { context, recorder, label: 'template-code-setting', timeout: TIMEOUT });
     const form = popup.locator('form[name="addtemplatecode"]');
     for (const t of [A, B]) {
@@ -242,7 +242,7 @@ async function workflow(s) {
     const current = await context.request.get(month.href);
     try {
       const html = await current.text();
-      h.assert(current.status() === 200 && html.includes('function showCalendarMonth') && html.includes(`name="provider_no" value="${owner}"`),
+      h.assert(current.status() === 200 && html.includes('schedulecreatedate.js') && html.includes(`name="provider_no" value="${owner}"`),
         'The open provider could not redisplay the month after the stale tab was refused');
     } finally { await current.dispose(); }
   });
@@ -260,7 +260,7 @@ async function workflow(s) {
   await s.step('the date popup puts template B on today: today shows B on exactly 12:00-12:45 and A is gone', async () => {
     const f = settingFrame;
     const [, , todayDay] = today.split('-').map(Number);
-    const cell = f.locator(`a[onclick*="/schedule/DatePopup"][onclick*="&day=${todayDay}&"]`);
+    const cell = f.locator(`a[href*="/schedule/DatePopup"][href*="&day=${todayDay}&"]`);
     const popup = await ui.clickOpensPopup(admin, cell, { context, recorder, label: 'schedule-date-popup', timeout: TIMEOUT });
     await popup.locator('select[name="hour"]').waitFor();
     h.assert(await popup.locator('input[name="available"][value="1"]').isChecked(), 'The date popup did not load today as available');

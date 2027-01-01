@@ -26,223 +26,36 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<fmt:message key="global.i18n.datatablescode" var="dtLanguageCode"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>
             <fmt:message key="admin.admin.invoiceRpts"/>
         </title>
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script src="${pageContext.request.contextPath}/js/table-export.js"></script>
-        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"
-              rel="stylesheet">
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css">
-        <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                flatpickr("#xml_vdate", {dateFormat: "Y-m-d", allowInput: true});
-                flatpickr("#xml_appointment_date", {dateFormat: "Y-m-d", allowInput: true});
-
-                flatpickr("#paymentStartDate", {dateFormat: "Y-m-d", allowInput: true});
-                flatpickr("#paymentEndDate", {dateFormat: "Y-m-d", allowInput: true});
-            });
-        </script>
-        <script>
-            function nav_colour_swap(navid, num) {
-                for (var i = 0; i < num; i++) {
-                    var nav = document.getElementById("A" + i);
-                    if (navid == nav.id) { //selected td
-                        nav.style.color = "red";
-                    } else { //other td
-                        nav.style.color = "#645FCD";
-                    }
-                }
-            }
-
-            function submitForm(methodName) {
-                // The sendListEmail() method in BillingInvoiceController.java is not supported. For more details, please refer to the sendListEmail() method.
-                // if (methodName=="email"){
-                //     document.invoiceForm.method.value="sendListEmail";
-                // } else
-
-                // The address that answers with the PDF takes only POST, since each print stamps a
-                // "Printed" note on the bill (#7154 F8), and at most data-max-invoices invoices; the
-                // server refuses a longer list too (F6).
-                var form = document.invoiceForm;
-                var selected = form.querySelectorAll('input[name="invoiceAction"]:checked').length;
-                if (selected > Number(form.dataset.maxInvoices)) {
-                    alert(form.dataset.tooManyMessage);
-                    return;
-                }
-                form.submit();
-            }
-
-            function fillEndDate(d) {
-                document.serviceform.xml_appointment_date.value = d;
-            }
-
-            function setDemographic(demoNo) {
-                //alert(demoNo);
-                document.serviceform.demographicNo.value = demoNo;
-            }
-
-            function popupPage(vheight, vwidth, varpage) {
-                var page = "" + varpage;
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-                var popup = window.open(page, "billcorrection", windowprops);
-                if (popup != null) {
-                    if (popup.opener == null) {
-                        popup.opener = self;
-                    }
-                    popup.focus();
-                }
-                return popup;
-            }
-
-            function openReportLink(event, link, width, rowCount) {
-                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return true;
-                if (!popupPage(800, width, link.href)) return true;
-                if (rowCount !== undefined) nav_colour_swap(link.id, rowCount);
-                return false;
-            }
-
-            function check(stat) {
-                for (var x = 0; x < 10; x++) {
-                    document.serviceform.billType[x].checked = stat;
-                }
-            }
-
-            function changeStatus() {
-                //alert(document.serviceform.billTypeAll.checked);
-                if (document.serviceform.billTypeAll.checked) {
-                    check(true);
-                } else {
-                    check(false);
-                }
-            }
-
-            // Provider->OHIP map driven from the view model so the runtime
-            // lookup is data-only (no scriptlet emission).
-            var _providerOhipMap = {};
-            <c:forEach var="po" items="${statusModel.providers}">
-                _providerOhipMap["<carlos:encode value='${po.providerNo}' context='javaScript'/>"] = "<carlos:encode value='${po.ohipNo}' context='javaScript'/>";
-            </c:forEach>
-
-            function changeProvider(shouldSubmit) {
-                var index = document.serviceform.providerview.selectedIndex;
-                if (index < 0) return;
-                var provider_no = document.serviceform.providerview[index].value;
-                var ohip = _providerOhipMap[provider_no];
-                if (ohip != null && ohip !== undefined) {
-                    document.serviceform.provider_ohipNo.value = ohip;
-                    if (shouldSubmit) {
-                        if (document.getElementById("xml_vdate").value.length > 0
-                                && document.getElementById("xml_appointment_date").value.length > 0)
-                            document.serviceform.submit();
-                    }
-                    return;
-                }
-                document.serviceform.provider_ohipNo.value = "";
-                if (shouldSubmit) document.serviceform.submit();
-            }
-        </script>
-        <script>
-            function startRequest(idNum) {
-                var box = document.getElementById('status' + idNum);
-                if (box.disabled) return;
-                var checked = box.checked;
-                box.disabled = true;
-
-                function failed() {
-                    box.checked = !checked;
-                    box.disabled = false;
-                    alert('Could not confirm the status update. Reload the report to check the saved status.');
-                }
-
-                try {
-                    var request = new XMLHttpRequest();
-                    request.open("POST", "${pageContext.request.contextPath}/billing/CA/ON/BillingONStatusERUpdateStatus", true);
-                    request.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-                    request.timeout = 30000;
-                    request.onerror = request.onabort = request.ontimeout = failed;
-                    request.onload = function () {
-                        if (request.status === 200 && request.responseText === (checked ? 'checked' : 'uncheck')) {
-                            box.disabled = false;
-                        } else {
-                            failed();
-                        }
-                    };
-                    request.send("id=" + encodeURIComponent(idNum) + "&val=" + (checked ? 'Y' : 'N'));
-                } catch (error) {
-                    failed();
-                }
-            }
-
-            var isChecked = false;
-
-            function checkAll(group) {
-                // A one-invoice list gives a single element, not a collection, and an empty list gives none.
-                var boxes = !group ? [] : (group.length === undefined ? [group] : group);
-                for (var i = 0; i < boxes.length; i++)
-                    boxes[i].checked = !isChecked;
-                isChecked = !isChecked;
-            }
-
-            updateSort = function (name) {
-                var sortName = document.getElementById("sortName").value;
-                var sortOrder = document.getElementById("sortOrder").value;
-
-                if (sortName != name) {
-                    sortName = name;
-                    sortOrder = 'asc';
-                } else {
-                    if (sortOrder == 'asc') {
-                        sortOrder = 'desc';
-                    } else if (sortOrder == 'desc') {
-                        sortOrder = 'asc';
-                    } else {
-                        //this shouldn't happen..but just in case
-                        sortOrder = 'asc';
-                    }
-                }
-
-                document.getElementById("sortName").value = sortName;
-                document.getElementById("sortOrder").value = sortOrder;
-
-                document.serviceform.submit();
-            }
-
-            let isFiltered = false;
-
-            function filterChecked() {
-                isFiltered = !isFiltered;
-                let billingErrorRows = document.getElementsByName("BillingErrorRow");
-                for (let i = 0; i < billingErrorRows.length; i++) {
-                    let rowId = billingErrorRows[i].id.split("_")[1];
-                    let billingErrorRowStatus = document.getElementById("status" + rowId);
-                    if (billingErrorRowStatus.checked) {
-                        if (isFiltered) {
-                            billingErrorRows[i].style.display = "none";
-                        } else {
-                            billingErrorRows[i].style.display = "";
-                        }
-                    }
-                }
-            }
-
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/js/table-export.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+        <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/billingONStatus.js" defer="defer"/>
         <style>
             table td, th {
                 font-size: 12px;
@@ -260,23 +73,30 @@
     <c:if test="${statusModel.partialTotal}">
         <div style="background:#fff3cd;color:#7a5b00;border:1px solid #d4a700;padding:8px;margin:4px 0;">
             <strong>Total may be incomplete.</strong>
-            ${statusModel.unreadableTotalRowCount} row(s) had unreadable amounts and were skipped &#8212; refresh, or contact admin if persistent.
+            <carlos:encode value="${statusModel.unreadableTotalRowCount}" context="html"/> row(s) had unreadable amounts and were skipped &#8212; refresh, or contact admin if persistent.
         </div>
     </c:if>
     <h3>
         <fmt:message key="admin.admin.invoiceRpts"/>
     </h3>
-    <div class="container-fluid">
+    <div class="container-fluid"
+         data-start="billing.status"
+         data-provider-ohip-map="${carlos:forJsonAttribute(statusModel.providerOhipMap)}"
+         data-site-providers-map="${carlos:forJsonAttribute(statusModel.siteProvidersMap)}"
+         data-selected-site="${carlos:forHtmlAttribute(empty statusModel.requestParamEchoes['site'] ? '' : statusModel.requestParamEchoes['site'])}"
+         data-selected-provider="${carlos:forHtmlAttribute(empty statusModel.requestParamEchoes['providerview'] ? '' : statusModel.requestParamEchoes['providerview'])}"
+         data-update-status-url="${pageContext.request.contextPath}/billing/CA/ON/BillingONStatusERUpdateStatus"
+         data-dt-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(dtLanguageCode)}.json">
         <form name="serviceform" class="d-flex flex-wrap align-items-center gap-2" method="get"
               action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONStatus"
-              onsubmit="ShowSpin(true);">
+              data-on-submit="billing.status.showSpinner">
             <input type="hidden" id="sortName" name="sortName" value="${carlos:forHtmlAttribute(statusModel.sortName)}">
             <input type="hidden" id="sortOrder" name="sortOrder" value="${carlos:forHtmlAttribute(statusModel.sortOrder)}">
             <div class="row card card-body bg-body-tertiary d-print-none">
                 <div class="row">
                     <div class="col-md-12">
                         <div class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="billTypeAll" id="ALL" value="ALL"
-                                                              ${statusModel.allBillTypesSelected ? 'checked' : ''} onclick="changeStatus();"><label class="form-check-label" for="ALL">ALL</label></div>
+                                                              ${statusModel.allBillTypesSelected ? 'checked' : ''} data-on-click="billing.status.changeStatus"><label class="form-check-label" for="ALL">ALL</label></div>
                         <div class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="billType" id="billType_HCP"
                                                               value="HCP" ${fn:contains(statusModel.billTypes, 'HCP') ? 'checked' : ''}><label class="form-check-label" for="billType_HCP">Bill
                             OHIP</label></div>
@@ -304,45 +124,9 @@
                     <div class="col-md-10">
                         <c:choose>
                             <c:when test="${statusModel.multisites}">
-                                <script>
-                                    var _providers = {};
-                                    <c:forEach var="msite" items="${statusModel.multisiteSites}">
-                                        _providers["<carlos:encode value='${msite.name}' context='javaScript'/>"] = [
-                                            <c:forEach var="provider" items="${msite.providers}" varStatus="providerStatus">
-                                            {
-                                                value: "<carlos:encode value='${provider.providerNo}' context='javaScript'/>",
-                                                text: "<carlos:encode value='${provider.lastName}, ${provider.firstName}' context='javaScript'/>"
-                                            }<c:if test="${not providerStatus.last}">,</c:if>
-                                            </c:forEach>
-                                        ];
-                                    </c:forEach>
-
-                                    function changeSite(sel) {
-                                        var providerSelect = sel.form.providerview;
-                                        providerSelect.innerHTML = "";
-                                        if (sel.value != "none") {
-                                            var placeholder = document.createElement("option");
-                                            placeholder.value = "none";
-                                            placeholder.textContent = "---select provider---";
-                                            providerSelect.appendChild(placeholder);
-                                            (_providers[sel.value] || []).forEach(function (provider) {
-                                                var option = document.createElement("option");
-                                                option.value = provider.value;
-                                                option.textContent = provider.text;
-                                                providerSelect.appendChild(option);
-                                            });
-                                        }
-                                        sel.style.backgroundColor = sel.options[sel.selectedIndex].style.backgroundColor;
-                                        if (sel.value == '<carlos:encode value="${empty statusModel.requestParamEchoes['site'] ? '' : statusModel.requestParamEchoes['site']}" context="javaScriptBlock"/>') {
-                                            if (document.serviceform.provider_ohipNo.value != '')
-                                                sel.form.providerview.value = '<carlos:encode value="${empty statusModel.requestParamEchoes['providerview'] ? '' : statusModel.requestParamEchoes['providerview']}" context="javaScriptBlock"/>';
-                                        }
-                                        changeProvider(false);
-                                    }
-                                </script>
                                 <label>
                                     Site:
-                                    <select id="site" name="site" class="form-select" onchange="changeSite(this)">
+                                    <select id="site" name="site" class="form-select" data-on-change="billing.status.changeSite">
                                         <option value="none" style="background-color:white">---select clinic---</option>
                                         <c:forEach var="msite" items="${statusModel.multisiteSites}">
                                             <option value="<carlos:encode value='${msite.name}' context='htmlAttribute'/>"
@@ -355,19 +139,12 @@
                                 </label>
                                 <label>Provider:
                                     <select id="providerview" class="form-select" name="providerview"
-                                            onchange="changeProvider(true);"></select></label>
-                                <c:if test="${not empty statusModel.requestParamEchoes['providerview']}">
-                                    <script>
-                                        window.onload = function () {
-                                            changeSite(document.getElementById("site"));
-                                        }
-                                    </script>
-                                </c:if>
+                                            data-on-change="billing.status.changeProvider" data-auto-submit="true"></select></label>
                             </c:when>
                             <c:otherwise>
                                 <label>
                                     Provider:
-                                    <select name="providerview" class="form-select" onchange="changeProvider(false);">
+                                    <select name="providerview" class="form-select" data-on-change="billing.status.changeProvider" data-auto-submit="false">
                                         <c:choose>
                                             <c:when test="${fn:length(statusModel.providers) eq 1}">
                                                 <c:forEach var="po" items="${statusModel.providers}">
@@ -403,12 +180,15 @@
                         </div>
                         <label for="xml_appointment_date">End:
                             <small>
-                                <a href="javascript: function myFunction() {return false; }"
-                                   onClick="fillEndDate('<carlos:encode value="${statusModel.endDateMinus30}" context="javaScriptBlock"/>')">30</a>
-                                <a href="javascript: function myFunction() {return false; }"
-                                   onClick="fillEndDate('<carlos:encode value="${statusModel.endDateMinus60}" context="javaScriptBlock"/>')">60</a>
-                                <a href="javascript: function myFunction() {return false; }"
-                                   onClick="fillEndDate('<carlos:encode value="${statusModel.endDateMinus90}" context="javaScriptBlock"/>')">90</a>
+                                <button type="button" class="link-button"
+                                        data-on-click="billing.status.fillEndDate"
+                                        data-date="${carlos:forHtmlAttribute(statusModel.endDateMinus30)}">30</button>
+                                <button type="button" class="link-button"
+                                        data-on-click="billing.status.fillEndDate"
+                                        data-date="${carlos:forHtmlAttribute(statusModel.endDateMinus60)}">60</button>
+                                <button type="button" class="link-button"
+                                        data-on-click="billing.status.fillEndDate"
+                                        data-date="${carlos:forHtmlAttribute(statusModel.endDateMinus90)}">90</button>
                                 days back
                             </small></label>
                         <div class="input-group">
@@ -534,7 +314,7 @@
                         <!--<div class="row">-->
                         <div class="col-md-4" style="padding-top:10px;">
                             <input class="btn btn-primary" type="submit" name="Submit" value="Create Report">
-                            <button class="btn btn-secondary" type='button' name='print' value='Print' onClick='window.print()'><i
+                            <button class="btn btn-secondary" type='button' name='print' value='Print' data-on-click="print-page"><i
                                     class="fa-solid fa-print"></i> Print
                             </button>
                         </div>
@@ -546,7 +326,7 @@
         </form>
         <fmt:message key="error.refusal.billingInvoiceListTooLarge" var="tooManyInvoicesMessage"/>
         <form name="invoiceForm" action="${pageContext.request.contextPath}/BillingInvoiceListPrint" method="post"
-              data-max-invoices="${statusModel.maxInvoicesPerListPrint}"
+              data-max-invoices="${carlos:forHtmlAttribute(statusModel.maxInvoicesPerListPrint)}"
               data-too-many-message="<carlos:encode value='${tooManyInvoicesMessage}' context='htmlAttribute'/>">
             <c:choose>
                 <c:when test="${statusModel.statusType eq '_'}">
@@ -569,20 +349,22 @@
                             <th>Code Error</th>
                             <th>
                                 <button class="btn-link d-print-none" type="button" title="Show/Hide Checked"
-                                        onClick="filterChecked()">Status
+                                        data-on-click="billing.status.filterChecked">Status
                                 </button>
                             </th>
                             <th>Filename</th>
                         </tr>
                         </thead>
                         <c:forEach var="row" items="${statusModel.rejectedBillRows}">
-                            <tr class="${row.rowClass}" name="BillingErrorRow"
+                            <tr class="${carlos:forHtmlAttribute(row.rowClass)}" name="BillingErrorRow"
                                 id="BillingErrorRow_<carlos:encode value='${row.id}' context='htmlAttribute'/>">
                                 <td><small><carlos:encode value='${row.hin}' context='html'/> <carlos:encode value='${row.ver}' context='html'/></small></td>
                                 <td><font size="-1"><carlos:encode value='${row.dob}' context='html'/></font></td>
                                 <td style="text-align:right">
-                                    <a href="#"
-                                       onclick="popupPage(800,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(row.billingNo)}');return false;">
+                                    <a href="${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(row.billingNo)}"
+                                       data-on-click="open-window"
+                                       data-window="billcorrection"
+                                       data-window-size="700x800">
                                         <carlos:encode value='${row.billingNo}' context='html'/>
                                     </a>
                                 </td>
@@ -607,7 +389,8 @@
                                            id="status<carlos:encode value='${row.id}' context='htmlAttribute'/>"
                                            name="status<carlos:encode value='${row.id}' context='htmlAttribute'/>"
                                            value="Y" ${row.checked ? 'checked' : ''}
-                                           onclick="startRequest('<carlos:encode value="${row.id}" context="javaScriptAttribute"/>');"/>
+                                           data-on-click="billing.status.updateErStatus"
+                                           data-row-id="${carlos:forHtmlAttribute(row.id)}"/>
                                 </td>
                                 <td id="<carlos:encode value='${row.id}' context='htmlAttribute'/>">
                                     <carlos:encode value='${row.reportName}' context='html'/>
@@ -615,27 +398,18 @@
                             </tr>
                         </c:forEach>
                     </table>
-                    <script>
-                        $('#rejectTbl').DataTable({
-                            "bPaginate": false,
-                            "order": [],
-                            "language": {
-                                "url": "${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                            }
-                        });
-                    </script>
                 </c:when>
                 <c:otherwise>
                     <table class="table display nowrap" id="bListTable" data-export-types="explicit">
                         <thead>
                         <tr>
-                            <th><a href="javascript:void(0);" onClick="updateSort('ServiceDate');return false;">SERVICE
-                                DATE</a></th>
-                            <th><a href="javascript:void(0);"
-                                   onClick="updateSort('DemographicNo');return false;">PATIENT</a></th>
+                            <th><button type="button" class="link-button" data-on-click="billing.status.updateSort" data-sort="ServiceDate">SERVICE
+                                DATE</button></th>
+                            <th><button type="button" class="link-button"
+                                   data-on-click="billing.status.updateSort" data-sort="DemographicNo">PATIENT</button></th>
                             <th class="${statusModel.hideName ? 'd-print-none' : ''}">PATIENT NAME</th>
-                            <th><a href="javascript:void(0);"
-                                   onClick="updateSort('VisitLocation');return false;">LOCATION</a></th>
+                            <th><button type="button" class="link-button"
+                                   data-on-click="billing.status.updateSort" data-sort="VisitLocation">LOCATION</button></th>
                             <th title="Status">STAT</th>
                             <th>SETTLED</th>
                             <th title="Code Billed">CODE</th>
@@ -654,19 +428,19 @@
                                 <th>SITE</th>
                             </c:if>
                             <%-- CSV export reads textContent. Keep JSP indentation out of cell text, including when a value is empty. --%>
-                            <th class="d-print-none"><a href="#"
-                                onClick="checkAll(document.invoiceForm.invoiceAction)"><fmt:message key="billing.billingStatus.action"/></a></th>
+                            <th class="d-print-none"><button type="button" class="link-button"
+                                data-on-click="billing.status.checkAll"><fmt:message key="billing.billingStatus.action"/></button></th>
                         </tr>
                         </thead>
                         <tbody>
                         <c:forEach var="bill" items="${statusModel.billRows}" varStatus="rowStat">
-                            <c:set var="demographicUrl">${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}</c:set>
-                            <c:set var="invoiceUrl">${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}</c:set>
-                            <tr class="${bill.rowClass}">
+                            <c:set var="demographicUrl" value="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}"/>
+                            <c:set var="invoiceUrl" value="${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}"/>
+                            <tr class="${carlos:forHtmlAttribute(bill.rowClass)}">
                                 <td style="text-align:center"><carlos:encode value='${bill.billingDate}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.demographicNo}' context='html'/></td>
                                 <td style="text-align:center" class="${statusModel.hideName ? 'd-print-none' : ''}"><a href="${carlos:forHtmlAttribute(demographicUrl)}"
-                                    onclick="return openReportLink(event, this, 740)"><carlos:encode value='${bill.demographicName}' context='html'/></a></td>
+                                    data-on-click="billing.status.openReportLink" data-width="740"><carlos:encode value='${bill.demographicName}' context='html'/></a></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.facilityNum}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.status}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.settleDate}' context='html'/></td>
@@ -677,12 +451,12 @@
                                 <td style="text-align:center"><carlos:encode value='${bill.recId}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.payProgram}' context='html'/></td>
                                 <td style="text-align:center"><a href="${carlos:forHtmlAttribute(invoiceUrl)}"
-                                    onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
+                                    data-on-click="billing.status.openReportLink" data-width="700" data-row-count="${fn:length(statusModel.billRows)}"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
                                 <td class="highlightBox"><a id="A${rowStat.index}" href="${carlos:forHtmlAttribute(invoiceUrl)}"
-                                    onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
+                                    data-on-click="billing.status.openReportLink" data-width="700" data-row-count="${fn:length(statusModel.billRows)}">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
                                 <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.cash)}">$<carlos:encode value='${bill.cash}' context='html'/></td>
                                 <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.debit)}">$<carlos:encode value='${bill.debit}' context='html'/></td>
-                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.qty)}">${bill.qty}</td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.qty)}"><carlos:encode value='${bill.qty}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.providerName}' context='html'/></td>
                                 <c:if test="${statusModel.multisites}">
                                     <c:choose>
@@ -702,19 +476,10 @@
                         </c:forEach>
                         </tbody>
                     </table>
-                    <script>
-                        $('#bListTable').DataTable({
-                            "bPaginate": false,
-                            "order": [],
-                            "language": {
-                                "url": "${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                            }
-                        });
-                    </script>
                     <table>
                         <tr class="table-warning">
                             <td>Count:</td>
-                            <td style="text-align:center">${statusModel.patientCount}</td>
+                            <td style="text-align:center"><carlos:encode value="${statusModel.patientCount}" context="html"/></td>
                             <td style="text-align:center" class="${statusModel.hideName ? 'd-print-none' : ''}">&nbsp;</td>
                             <td>&nbsp;</td>
                             <td>&nbsp;</td>
@@ -735,19 +500,19 @@
                                 <td>&nbsp;</td>
                             </c:if>
                             <td style="text-align:center" class="d-print-none">
-                                <a href="#" onClick="submitForm('print')">
+                                <button type="button" class="link-button" data-on-click="billing.status.submitPrint">
                                     <fmt:message key="billing.billingStatus.print"/>
-                                </a>
-                                    <%-- <a href="#" onClick="submitForm('email')">
+                                </button>
+                                    <%-- <button type="button" class="link-button" data-on-click="billing.status.submitEmail">
                                         <fmt:message key="billing.billingStatus.email"/>
-                                    </a> --%>
+                                    </button> --%>
                             </td>
                         </tr>
                     </table>
                     <c:if test="${not empty statusModel.billRows}">
                         <a download="carlos_invoices.xls" href="#"
-                           onclick="return TableExport.excel(this, 'bListTable', 'CARLOS Invoices');">Export to Excel</a>
-                        <a download="carlos_invoices.csv" href="#" onclick="return TableExport.csv(this, 'bListTable');">Export
+                           data-on-click="billing.status.exportExcel">Export to Excel</a>
+                        <a download="carlos_invoices.csv" href="#" data-on-click="billing.status.exportCsv">Export
                             to CSV</a>
                     </c:if>
                 </c:otherwise>

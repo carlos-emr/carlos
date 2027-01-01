@@ -29,22 +29,19 @@
 
 --%>
 
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/batchsaved.js" defer="defer"/>
     <title>Batch Saved</title>
-
-    <script type="text/javascript">
-        function exit() {
-            self.close();
-        }
-
-
-    </script>
 </head>
-<body style="background-color:#C4D9E7;" onload='setTimeout("exit();",5000)'>
+<body style="background-color:#C4D9E7;" data-start="billing.batchSaved">
 
 <h3><fmt:message key="billing.batchbilling.msgConfirmSaved"/></h3>
 

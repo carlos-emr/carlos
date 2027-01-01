@@ -98,6 +98,7 @@ public class DemographicEditController {
     private final SecurityInfoManager securityInfoManager;
     private final MasterRecordViewModelAssembler pages;
     private final FirstNationsModuleViewModelAssembler firstNations;
+    private final ManageHealthCareTeamViewModelAssembler teamEditor;
     private final DemographicDao demographicDao;
     private final DemographicExtDao demographicExtDao;
     private final DemographicCustDao demographicCustDao;
@@ -130,10 +131,12 @@ public class DemographicEditController {
             WaitingListNameDao waitingListNameDao, UserPropertyDAO userPropertyDAO,
             DemographicManager demographicManager, ProgramManager programManager, ProgramDao programDao,
             WaitingListAvailabilityService waitingListAvailabilityService,
-            FirstNationsModuleViewModelAssembler firstNations) {
+            FirstNationsModuleViewModelAssembler firstNations,
+            ManageHealthCareTeamViewModelAssembler teamEditor) {
         this.securityInfoManager = securityInfoManager;
         this.pages = pages;
         this.firstNations = firstNations;
+        this.teamEditor = teamEditor;
         this.demographicDao = demographicDao;
         this.demographicExtDao = demographicExtDao;
         this.demographicCustDao = demographicCustDao;
@@ -252,6 +255,9 @@ public class DemographicEditController {
         addLookupLists(model, user, extensions);
         addWaitingLists(model, request.getSession());
         addCollaborators(model);
+        if ("true".equals(settings.getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM"))) {
+            model.addAttribute("teamEditor", teamEditor.assemble(number));
+        }
 
         if (request.getAttribute("phoneMessagesByInput") == null) {
             return "demographic/edit";

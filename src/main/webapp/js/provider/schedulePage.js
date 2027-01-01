@@ -1,64 +1,39 @@
-<%--
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * Modifications by CARLOS Contributors, 2026: derived from WEB-INF/jsp/provider/schedulePage.js.jsp.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
-    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
-    This software is published under the GPL GNU General Public License.
-    This program is free software; you can redistribute it and/or
-    modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 3
-    of the License, or (at your option) any later version.
+var carlosScheduleCfg = window.carlosSchedulePageConfig || {};
+var scheduleContextPath = carlosScheduleCfg.contextPath || '';
 
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program; if not, write to the Free Software
-    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-
-    This software was written for the
-    Department of Family Medicine
-    McMaster University
-    Hamilton
-    Ontario, Canada
-
-
-    Now maintained by the CARLOS EMR Project (2026+).
-    https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
-
---%>
-<%@ page contentType="application/javascript; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%
-    String newticklerwarningwindow = null;
-
-    // Load schedule navigation separately from the legacy encounter-tab flag.
-    // Junior-dev note: focused schedule navigation should not change how other
-    // screens open encounters, so the old flag remains true only in "tab" mode.
-    String curProviderNo = (String) session.getAttribute("user");
-    boolean openEncounterInTab = false;
-    String scheduleNavigationMode = UserProperty.SCHEDULE_NAVIGATION_MODE_POPUP;
-    if (curProviderNo != null) {
-        UserPropertyDAO upDao = SpringUtils.getBean(UserPropertyDAO.class);
-        UserProperty tabProp = upDao.getProp(curProviderNo, UserProperty.ENCOUNTER_OPEN_IN_TAB);
-        UserProperty navProp = upDao.getProp(curProviderNo, UserProperty.SCHEDULE_NAVIGATION_MODE);
-        String savedMode = navProp != null ? navProp.getValue() : null;
-        scheduleNavigationMode = UserProperty.resolveScheduleNavigationMode(
-                savedMode,
-                tabProp != null && "yes".equalsIgnoreCase(tabProp.getValue()));
-        openEncounterInTab = UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(scheduleNavigationMode);
-    }
-    pageContext.setAttribute("scheduleNavigationModeValue", scheduleNavigationMode);
-%>
 function storeApptNo(apptNo) {
-var url = "<%= request.getContextPath() %>/provider/ViewStoreApptInSession";
+var url = scheduleContextPath + "/provider/ViewStoreApptInSession";
 var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
 var csrfToken = csrfEl ? csrfEl.value : '';
 fetch(url, {
@@ -225,8 +200,7 @@ function getLocation(id, multiplier) {
     // Parse and validate multiplier
     multiplier = parseInt(multiplier, 10);
     if (isNaN(multiplier) || multiplier < 1 || multiplier > 99) {
-        <fmt:message var="multiplierErrorMsg" key="provider.appointmentProviderAdminDay.multiplierError"/>
-        alert('${carlos:forJavaScript(multiplierErrorMsg)}');
+        alert(carlosScheduleCfg.multiplierErrorMsg || '');
         return;
     }
 
@@ -275,7 +249,7 @@ function getLocation(id, multiplier) {
 
     var dateDestination = DateAdd(itemType, dateSelected, valueToAdd);
 
-    var destination = '<%= request.getContextPath() %>/provider/providercontrol?year=' + dateDestination.getFullYear()
+    var destination = scheduleContextPath + '/provider/providercontrol?year=' + dateDestination.getFullYear()
         + '&month=' + getMonthNumber(dateDestination.getMonth())
         + '&day=' + dateDestination.getDate()
         + '&view=' + encodeURIComponent(qsParm['view'] || '0')
@@ -405,13 +379,13 @@ function updateTooltipsForProvider(providerNo, showReason) {
 
 function confirmPopupPage(height, width, queryString, doConfirm, allowDay, allowWeek){
 if (doConfirm == "Yes") {
-if (confirm("<fmt:message key="provider.appointmentProviderAdminDay.confirmBooking"/>")){
+if (confirm(carlosScheduleCfg.confirmBookingMsg || '')){
 popupPage(height, width, queryString);
 }
 }
 else if (doConfirm == "Day"){
 if (allowDay == "No") {
-alert("<fmt:message key="provider.appointmentProviderAdminDay.sameDay"/>");
+alert(carlosScheduleCfg.sameDayMsg || '');
 }
 else {
 popupPage(height, width, queryString);
@@ -419,7 +393,7 @@ popupPage(height, width, queryString);
 }
 else if (doConfirm == "Wk"){
 if (allowWeek == "No") {
-alert("<fmt:message key="provider.appointmentProviderAdminDay.sameWeek"/>");
+alert(carlosScheduleCfg.sameWeekMsg || '');
 }
 else {
 popupPage2(queryString, 'appointment', height, width);
@@ -427,8 +401,7 @@ popupPage2(queryString, 'appointment', height, width);
 }
 else if( doConfirm == "Onc" ) {
 if( allowDay == "No" ) {
-<fmt:message var="confirmOnCallMsg" key="provider.appointmentProviderAdminDay.confirmOnCall"/>
-if( confirm('${carlos:forJavaScript(confirmOnCallMsg)}') ) {
+if( confirm(carlosScheduleCfg.confirmOnCallMsg || '') ) {
 popupPage(height, width, queryString);
 }
 }
@@ -441,9 +414,8 @@ popupPage2(queryString, 'appointment', height, width);
 }
 }
 
-var openEncounterInTab = <%=openEncounterInTab%>;
-// Use the JSP encoder wrapper here so null modes render safely and match the rest of this file.
-var scheduleNavigationMode = '${carlos:forJavaScript(scheduleNavigationModeValue)}';
+var openEncounterInTab = Boolean(carlosScheduleCfg.openEncounterInTab);
+var scheduleNavigationMode = carlosScheduleCfg.scheduleNavigationMode || 'popup';
 
 function normalizeScheduleNavigationMode(mode) {
 if (mode === 'tab' || mode === 'focused') {
@@ -515,7 +487,7 @@ function popupPage(vheight,vwidth,varpage) {
 var page = "" + varpage;
 if (openEncounterInTab && !isForceWindowUrl(page)) { return popupTab(page); }
 windowprops = "height="+vheight+",width="+vwidth+",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
-var popup=window.open(page, "<fmt:message key="provider.appointmentProviderAdminDay.apptProvider"/>", windowprops);
+var popup=window.open(page, carlosScheduleCfg.apptProviderWindowName || '', windowprops);
 if (popup != null) {
 if (popup.opener == null) {
 popup.opener = self;
@@ -539,19 +511,9 @@ popup.focus();
 }
 
 function showPasswordExpiryWarning(){
-<%
-    String expired_days = "";
-    Object expiredDaysAttr = session.getAttribute("expired_days");
-    if (expiredDaysAttr != null) {
-        expired_days = String.valueOf(expiredDaysAttr).trim();
-    }
-    if (!expired_days.isEmpty()) {
-        //javascript
-%>
-<fmt:message var="accountExpiringWithDaysMsg" key="provider.changePassword.msgAccountExpiringWithDays">
-    <fmt:param value="<%= expired_days %>"/>
-</fmt:message>
-<fmt:message var="changePasswordLabel" key="provider.providerchangepassword.title"/>
+if (!carlosScheduleCfg.expiredDays) {
+return;
+}
 var warningId = "password-expiry-warning";
 if (document.getElementById(warningId)) {
 return;
@@ -561,15 +523,14 @@ warning.id = warningId;
 warning.className = "alert alert-warning d-flex align-items-center justify-content-between gap-2 m-2";
 warning.setAttribute("role", "alert");
 var warningText = document.createElement("span");
-warningText.textContent = '${carlos:forJavaScript(accountExpiringWithDaysMsg)}';
+warningText.textContent = carlosScheduleCfg.accountExpiringWithDaysMsg || '';
 var changePasswordLink = document.createElement("a");
 changePasswordLink.className = "btn btn-sm btn-warning";
-changePasswordLink.href = "<%= request.getContextPath() %>/provider/ViewProviderChangePassword";
-changePasswordLink.textContent = '${carlos:forJavaScript(changePasswordLabel)}';
+changePasswordLink.href = scheduleContextPath + "/provider/ViewProviderChangePassword";
+changePasswordLink.textContent = carlosScheduleCfg.changePasswordLabel || '';
 warning.appendChild(warningText);
 warning.appendChild(changePasswordLink);
 document.body.insertBefore(warning, document.body.firstChild);
-<%}%>
 }
 
 function popupPageOfChangePassword() {
@@ -591,14 +552,6 @@ popup.focus();
 }
 }
 
-function popupPage2(varpage) {
-popupPage2(varpage, "apptProviderSearch");
-}
-
-function popupPage2(varpage, windowname) {
-popupPage2(varpage, windowname, 700, 1024);
-}
-
 function popupPage2(varpage, windowname, vheight, vwidth) {
 // Provide default values for windowname, vheight, and vwidth incase popupPage2
 // is called with only 1 or 2 arguments (must always specify varpage)
@@ -617,12 +570,12 @@ popup.focus();
 }
 }
 
-<!--messenger code block-->
+// messenger code block
 function popupOscarRx(vheight,vwidth,varpage) {
 var page = varpage;
 if (openEncounterInTab && !isForceWindowUrl(page)) { return popupTab(page); }
 windowprops = "height="+vheight+",width="+vwidth+",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-var popup=window.open(varpage, "<fmt:message key="global.oscarRx"/>_appt", windowprops);
+var popup=window.open(varpage, (carlosScheduleCfg.oscarRxWindowPrefix || '') + "_appt", windowprops);
 if (popup != null) {
 if (popup.opener == null) {
 popup.opener = self;
@@ -663,15 +616,15 @@ try {
 function refresh1() {
 var u = self.location.href;
 if(u.lastIndexOf("view=1") > 0) {
-self.location.href = u.substring(0,u.lastIndexOf("view=1")) + "view=0" + u.substring(eval(u.lastIndexOf("view=1")+6));
+self.location.href = u.substring(0,u.lastIndexOf("view=1")) + "view=0" + u.substring(u.lastIndexOf("view=1")+6);
 } else {
 document.location.reload();
 }
 }
 
-<fmt:message key="provider.appointmentProviderAdminDay.onUnbilled" var="onUnbilledConfirmMessage"/>
+var onUnbilledConfirmMessage = carlosScheduleCfg.onUnbilledConfirmMessage || '';
 function onUnbilled(url) {
-if(confirm("${carlos:forJavaScript(onUnbilledConfirmMessage)}")) {
+if(confirm(onUnbilledConfirmMessage)) {
 var targetWindow = 'unbilled';
 var popupHeight = 700;
 var popupWidth = 720;
@@ -716,19 +669,8 @@ function onUpdatebill(url) {
 popupPage(700,720, url);
 }
 
-//popup a new tickler warning window
+// Refresh password expiry notice and tab alerts on schedule load
 function load() {
-if ("<%=newticklerwarningwindow%>"=="enabled") {
-if (IsPopupBlocker()) {
-<fmt:message var="popupBlockerMsg" key="provider.appointmentProviderAdminDay.popupBlockerAlert"/>
-alert('${carlos:forJavaScript(popupBlockerMsg)}');
-} else{
-var pu=window.open("<%=request.getContextPath()%>/UnreadTickler",'viewUnreadTickler',"height=120,width=250,location=no,scrollbars=no,menubars=no,toolbars=no,resizable=yes,top=500,left=700");
-if(window.focus)
-pu.focus();
-}
-}
-
 showPasswordExpiryWarning();
 refreshAllTabAlerts();
 }
@@ -743,7 +685,7 @@ return false;
 }
 }
 
-<%-- Refresh tab alerts --%>
+// Refresh tab alerts
 function refreshAllTabAlerts() {
 refreshTabAlerts("oscar_new_lab");
 refreshTabAlerts("oscar_new_msg");
@@ -753,16 +695,16 @@ refreshTabAlerts("oscar_scratch");
 }
 
 function callRefreshTabAlerts(id) {
-setTimeout("refreshTabAlerts('"+id+"')", 10);
+setTimeout(function() { refreshTabAlerts(id); }, 10);
 }
 
 function refreshTabAlerts(id) {
-<%-- Only tabs the day view rendered for this role are refreshed; the server refuses a hidden
-     tab's count (#2689), so polling one is a wasted 403. --%>
+// Only tabs the day view rendered for this role are refreshed; the server refuses a hidden
+// tab's count (#2689), so polling one is a wasted 403.
 if (!document.getElementById(id)) {
 return;
 }
-var url = "<%= request.getContextPath() %>/provider/ViewTabAlertsRefresh";
+var url = scheduleContextPath + "/provider/ViewTabAlertsRefresh";
 var pars = "id=" + id;
 jQuery.ajax({
 url: url,
@@ -831,7 +773,7 @@ document.body.appendChild(form);
 form.submit();
 }
 
-<fmt:message var="apptStatusUpdateErrorMessage" key="provider.appointmentProviderAdminDay.statusUpdateError"/>
+var apptStatusUpdateErrorMessage = carlosScheduleCfg.statusUpdateErrorMessage || '';
 var apptStatusUpdateInFlight = false;
 /**
  * Updates an appointment status in place via an AJAX POST instead of a
@@ -872,7 +814,7 @@ body.append('y', Y);
 var csrfInput = document.querySelector('input[name="CSRF-TOKEN"]');
 if (!csrfInput || !csrfInput.value) {
     console.error(new Error('CSRF token unavailable'));
-    alert('${carlos:forJavaScript(apptStatusUpdateErrorMessage)}');
+    alert(apptStatusUpdateErrorMessage);
     return false;
 }
 body.append(csrfInput.name, csrfInput.value);
@@ -901,7 +843,7 @@ fetch(parts[0], {
     apptStatusUpdateInFlight = false;
     document.body.style.cursor = previousCursor;
     console.error(e);
-    alert('${carlos:forJavaScript(apptStatusUpdateErrorMessage)}');
+    alert(apptStatusUpdateErrorMessage);
 });
 return false;
 }

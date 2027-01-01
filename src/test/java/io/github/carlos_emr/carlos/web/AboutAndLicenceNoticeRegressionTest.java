@@ -101,15 +101,17 @@ class AboutAndLicenceNoticeRegressionTest {
     @DisplayName("About page should expose the build stamp selector the browser checks read")
     void shouldExposeBuildStampSelector_forAboutPage() throws IOException {
         String jsp = Files.readString(ABOUT_JSP);
+        String controller = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterWindowController.java"));
 
         assertThat(jsp)
                 .as("scripts/rx-fax-*-playwright-checks.js locate the build stamp by .build_info")
                 .contains("class=\"build_info")
-                .contains("CarlosProperties.getBuildDate()")
-                .contains("CarlosProperties.getBuildTag()")
                 .as("build stamp must go through the CARLOS null-safe encoder")
-                .contains("SafeEncode.forHtmlContent(CarlosProperties.getBuildDate())")
-                .contains("SafeEncode.forHtmlContent(CarlosProperties.getBuildTag())");
+                .contains("<carlos:encode value=\"${page.buildDate}\"/>")
+                .contains("<carlos:encode value=\"${page.buildTag}\"/>");
+        assertThat(controller)
+                .contains("new AboutViewModel(CarlosProperties.getBuildDate(), CarlosProperties.getBuildTag())");
     }
 
     @Test

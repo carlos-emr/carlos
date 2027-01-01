@@ -50,7 +50,7 @@ async function workflow(s) {
     const types = await pro('type').locator('option').evaluateAll(options => options.map(option => option.value));
     assert(types.includes(TYPE_CONTACT), 'The professional row offers no External type: run the server with NEW_CONTACTS_UI_EXTERNAL_CONTACT=true');
     await pro('type').selectOption(TYPE_CONTACT);
-    return s.popup(editor, editor.locator('#procontact_1 a[onclick*="doProfessionalSearch"]').first(), 'professional-search');
+    return s.popup(editor, editor.locator('#procontact_1 button[data-on-click="procontact.search"]').first(), 'professional-search');
   };
   await s.step('the professional search\'s Add/Edit form stores one record with what was typed', async () => {
     const search = await searchFromExternalRow();

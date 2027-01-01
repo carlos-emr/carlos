@@ -160,11 +160,16 @@ public class ViewScheduleWorkspaceController {
         String nonce = nonce();
         // Not only for the page: the filter for the sign-out broadcast reads it too.
         request.setAttribute(NONCE_ATTRIBUTE, nonce);
-        model.addAttribute(PAGE_ATTRIBUTE, schedule);
+        model.addAttribute(PAGE_ATTRIBUTE, schedule.withExpiredDays(expiredDays(session)));
         response.addHeader("Content-Security-Policy", policy(nonce));
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         return "schedule/workspace";
+    }
+
+    private static String expiredDays(HttpSession session) {
+        Object value = session.getAttribute("expired_days");
+        return value == null ? "" : value.toString().trim();
     }
 
     /**

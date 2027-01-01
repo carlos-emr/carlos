@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SchedulePageUnbillPostRegressionTest {
 
     private static final Path SCHEDULE_PAGE_SCRIPT =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "schedulePage.js.jsp");
+            Path.of("src", "main", "webapp", "js", "provider", "schedulePage.js");
     private static final String UNTIL_NEXT_FUNCTION = "(?:(?!\\nfunction\\s+).)*";
     private static final Pattern POST_VIA_FORM_USES_POST = Pattern.compile(
             "function\\s+postViaForm\\s*\\(\\s*url\\s*,\\s*targetWindow\\s*\\)\\s*\\{"
@@ -49,7 +49,7 @@ class SchedulePageUnbillPostRegressionTest {
             "function\\s+onUnbilled\\s*\\(\\s*url\\s*\\)\\s*\\{",
             Pattern.DOTALL);
     private static final Pattern ON_UNBILLED_CONFIRM_USES_SAFE_MESSAGE = Pattern.compile(
-            "confirm\\s*\\(\\s*['\"]\\$\\{carlos:forJavaScript\\(onUnbilledConfirmMessage\\)}['\"]\\s*\\)",
+            "confirm\\s*\\(\\s*onUnbilledConfirmMessage\\s*\\)",
             Pattern.DOTALL);
     private static final Pattern ON_UNBILLED_POSTS_TO_TARGET = Pattern.compile(
             "targetWindow\\s*=\\s*['\"]unbilled['\"].*?postViaForm\\s*\\(\\s*url\\s*,\\s*targetWindow\\s*\\)",
@@ -71,8 +71,7 @@ class SchedulePageUnbillPostRegressionTest {
             "popupPage\\s*\\(",
             Pattern.DOTALL);
     private static final Pattern ON_UNBILLED_CONFIRM_MESSAGE_DECLARATION = Pattern.compile(
-            "<fmt:message\\s+key=['\"]provider\\.appointmentProviderAdminDay\\.onUnbilled['\"]"
-                    + "\\s+var=['\"]onUnbilledConfirmMessage['\"]\\s*/>",
+            "var\\s+onUnbilledConfirmMessage\\s*=\\s*carlosScheduleCfg\\.onUnbilledConfirmMessage\\s*\\|\\|\\s*''\\s*;",
             Pattern.DOTALL);
 
     @Test

@@ -52,6 +52,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <c:set var="swPageTitle" value="${schedulePage.labels['provider.appointmentProviderAdminDay.title']}"/>
 <c:set var="swTitle" value="${schedulePage.labels['schedule.workspace.title']}"/>
 <c:set var="swOpenLegacy" value="${schedulePage.labels['schedule.workspace.openLegacy']}"/>
@@ -125,9 +126,9 @@
 <c:set var="mainMenuScheduleRoot" value="${true}" scope="request"/>
 <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 
-<c:if test="${not empty sessionScope.expired_days}">
+<c:if test="${not empty schedulePage.expiredDays}">
     <fmt:message key="provider.changePassword.msgAccountExpiringWithDays" var="swPasswordExpiring">
-        <fmt:param value="${sessionScope.expired_days}"/>
+        <fmt:param value="${carlos:forHtmlAttribute(schedulePage.expiredDays)}"/>
     </fmt:message>
     <div id="password-expiry-warning" class="alert alert-warning d-flex align-items-center justify-content-between gap-2 m-2 noprint" role="alert">
         <span><carlos:encode value="${swPasswordExpiring}"/></span>

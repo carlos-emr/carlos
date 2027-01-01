@@ -12,7 +12,12 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -23,7 +28,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.SchedulePageScriptService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -49,10 +56,21 @@ public class SchedulePagesController {
 
     private final SecurityInfoManager rights;
     private final TabAlertsRefreshViewModelAssembler tabAlerts;
+    private final MainMenuViewModelAssembler mainMenuAssembler;
+    private final ReceptionistFindProviderViewModelAssembler findProviderAssembler;
+    private final SchedulePageScriptService schedulePageScript;
 
-    public SchedulePagesController(SecurityInfoManager rights, TabAlertsRefreshViewModelAssembler tabAlerts) {
+    public SchedulePagesController(
+            SecurityInfoManager rights,
+            TabAlertsRefreshViewModelAssembler tabAlerts,
+            MainMenuViewModelAssembler mainMenuAssembler,
+            ReceptionistFindProviderViewModelAssembler findProviderAssembler,
+            SchedulePageScriptService schedulePageScript) {
         this.rights = rights;
         this.tabAlerts = tabAlerts;
+        this.mainMenuAssembler = mainMenuAssembler;
+        this.findProviderAssembler = findProviderAssembler;
+        this.schedulePageScript = schedulePageScript;
     }
 
     @GetMapping("/provider/ViewAppointmentAdminDay")
@@ -76,15 +94,49 @@ public class SchedulePagesController {
         return "provider/mainMenu";
     }
 
+    /** Shared top navigation menu body included by {@code mainMenu.jsp} across schedule, inbox, messaging, report, tickler, and administration pages. */
+    @GetOrPostMapping("/provider/MainMenuFragment")
+    @RequiresSignIn("shared navigation menu fragment included by authorized pages")
+    public String showMenuFragment(HttpServletRequest request, LoggedInInfo user, Model model) {
+        model.addAttribute("mainMenu", mainMenuAssembler.assemble(request, user));
+        return "provider/mainMenuBody";
+    }
+
+    /** Shared administration-menu visibility gate included by {@code administration-menu-gate.jspf} (issues #4238, #4623). */
+    @GetOrPostMapping("/provider/AdministrationMenuGate")
+    @RequiresSignIn("shared administration menu visibility check included by schedule menus")
+    public String administrationMenuGate(HttpServletRequest request, LoggedInInfo user) {
+        request.setAttribute("canOpenAdministration", mainMenuAssembler.canOpenAdministration(user));
+        return "provider/administrationMenuGate";
+    }
+
     /** The schedule opens the search with the name in the address, and its form posts it. */
     @GetOrPostMapping("/provider/ViewReceptionistFindProvider")
-    public String findProvider() {
+    public String findProvider(
+            @RequestParam(name = "providername", defaultValue = "") String providerName,
+            @RequestParam(name = "caisi", defaultValue = "false") boolean caisi,
+            @RequestParam(name = "custom", defaultValue = "false") boolean custom,
+            @RequestParam(name = "form", required = false) String form,
+            @RequestParam(name = "elementName", required = false) String elementName,
+            @RequestParam(name = "elementId", required = false) String elementId,
+            HttpServletRequest request,
+            LoggedInInfo user,
+            Locale locale,
+            Model model) {
+        model.addAttribute("page", findProviderAssembler.assemble(
+                request.getContextPath(), providerName, caisi, custom, form, elementName, elementId,
+                user, request.getSession(false), locale));
         return "provider/receptionistfindprovider";
     }
 
+    /** Serves per-user schedule configuration ahead of the static {@code /js/provider/schedulePage.js}. */
     @GetMapping("/provider/ViewSchedulePageJs")
-    public String showScript() {
-        return "provider/schedulePage.js";
+    public void showScript(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Locale locale)
+            throws IOException {
+        byte[] body = schedulePageScript.render(request.getServletContext(), request, user, locale);
+        response.setContentType("application/javascript; charset=UTF-8");
+        response.setHeader("Cache-Control", "private, no-store");
+        response.getOutputStream().write(body);
     }
 
     /** The number of new items on one tab. The schedule asks for it again and again. */

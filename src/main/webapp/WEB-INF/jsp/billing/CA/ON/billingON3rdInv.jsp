@@ -26,14 +26,13 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <style type="text/css" media="print">
@@ -49,20 +48,12 @@
             padding-left: .5em;
         }
     </style>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-    <script>
-        jQuery.noConflict();
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-    <script type="text/javascript">
-        function submitForm(methodName) {
-            // The form posts to the address that answers with the PDF.
-            document.forms[0].submit();
-        }
-    </script>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingON3rdInv.js" defer="defer"/>
     <title>Billing Invoice</title>
-    <oscar:customInterface section="invoice"/>
 </head>
 <body>
 <c:if test="${invoiceModel.amountsUnreadable}">
@@ -76,8 +67,8 @@
     <div class="doNotPrint">
         <div class="titleBar">
             <input type="button" name="printInvoice" value="<fmt:message key="billing.billing3rdInv.printPDF"/>"
-                   onClick="submitForm('print')"/>
-            <input type="button" name="printHtml" value="Print" onclick="window.print();">
+                   data-on-click="billing.thirdPartyInv.printPdf"/>
+            <input type="button" name="printHtml" value="Print" data-on-click="print-page">
         </div>
     </div>
 </form>
@@ -134,7 +125,6 @@
     </tr>
 </table>
 
-<oscar:customInterface section="billingInvoice"/>
 <table width="100%" border="0">
     <c:if test="${invoiceModel.invoiceParseError}">
         <tr>

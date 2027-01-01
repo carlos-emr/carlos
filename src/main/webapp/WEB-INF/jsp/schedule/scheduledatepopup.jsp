@@ -28,81 +28,31 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     Schedule date editor: loads the active generated day or manual override directly
     for the requested provider and date, including availability, hours and reason.
     Parameters: provider_no, year, month, day. Saves through schedule/DateSave, deletes through schedule/DateDelete.
     Since 2026.08, generated days are visible without requiring a session cache entry.
 --%>
-<% boolean bMultisites = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable(); %>
-
-<%@ page import="java.util.*, io.github.carlos_emr.*, java.lang.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleDate" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplate" %>
-<%
-    ScheduleTemplateDao scheduleTemplateDao = SpringUtils.getBean(ScheduleTemplateDao.class);
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<%
-    String year = request.getParameter("year");
-    String month = MyDateFormat.getDigitalXX(Integer.parseInt(request.getParameter("month")));
-    String day = MyDateFormat.getDigitalXX(Integer.parseInt(request.getParameter("day")));
-
-    String available = "checked", strHour = "", strReason = "value=''", strCreator = "Me";
-    ResourceBundle scheduleBundle = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());
-    strCreator = scheduleBundle.getString("schedule.scheduledatepopup.me");
-    // The session map contains manual overrides only; read the active day for this provider.
-    ScheduleDate scheduleDate = SpringUtils.getBean(ScheduleDateDao.class).findByProviderNoAndDate(
-            request.getParameter("provider_no"), MyDateFormat.getSysDate(year + "-" + month + "-" + day));
-    if (scheduleDate != null) {
-        available = scheduleDate.getAvailable() == '1' ? "checked" : "";
-        strHour = scheduleDate.getHour();
-        strReason = scheduleDate.getReason();
-        strCreator = scheduleDate.getCreator();
-    }
-
-%>
-
-<%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/schedule/scheduledatepopup.js" defer="defer"/>
         <title><fmt:message key="schedule.scheduledatepopup.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-
-        <script language="JavaScript">
-            <!--
-            function setfocus() {
-                this.focus();
-                document.schedule.hour.focus();
-                //document.schedule.hour.select();
-            }
-
-            function upCaseCtrl(ctrl) {
-                ctrl.value = ctrl.value.toUpperCase();
-            }
-
-            //-->
-        </script>
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
-          topmargin="0" leftmargin="0" rightmargin="0">
-    <form method="post" name="schedule" action="${pageContext.request.contextPath}/schedule/DateSave">
+    <body bgcolor="ivory" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
+    <form method="post" name="schedule" action="${pageContext.request.contextPath}/schedule/DateSave"
+          data-start="schedule.datePopup">
 
         <table border="0" width="100%">
             <tr>
@@ -113,99 +63,55 @@
                             <td bgcolor="#CCFFCC">
                                 <p align="right"><fmt:message key="schedule.scheduledatepopup.formDate"/>:</p>
                             </td>
-                            <td bgcolor="#CCFFCC"><carlos:encode value='<%= year %>' context="html"/>-<carlos:encode value='<%= month %>' context="html"/>-<carlos:encode value='<%= day %>' context="html"/>
+                            <td bgcolor="#CCFFCC"><carlos:encode value="${page.year}"/>-<carlos:encode value="${page.month}"/>-<carlos:encode value="${page.day}"/>
+                                <input type="hidden" name="date"
+                                       value="${carlos:forHtmlAttribute(page.dateValue)}">
                             </td>
-                            <input type="hidden" name="date"
-                                   value="<carlos:encode value='<%= year %>' context="htmlAttribute"/>-<carlos:encode value='<%= month %>' context="htmlAttribute"/>-<carlos:encode value='<%= day %>' context="htmlAttribute"/>">
                         </tr>
                         <tr>
                             <td>
                                 <div align="right"><fmt:message key="schedule.scheduledatepopup.formAvailable"/>:
                                 </div>
                             </td>
-                            <td><input type="radio" name="available" value="1"
-                                    <%=available.equals("checked")?"checked":""%>> <fmt:message key="schedule.scheduledatepopup.formAvailableYes"/> <input
-                                    type="radio" name="available" value="0"
-                                    <%=available.equals("checked")?"":"checked"%>> <fmt:message key="schedule.scheduledatepopup.formAvailableNo"/></td>
+                            <td><input type="radio" name="available" value="1"<c:if test="${page.available}"> checked</c:if>> <fmt:message key="schedule.scheduledatepopup.formAvailableYes"/> <input
+                                    type="radio" name="available" value="0"<c:if test="${not page.available}"> checked</c:if>> <fmt:message key="schedule.scheduledatepopup.formAvailableNo"/></td>
                         </tr>
                         <tr>
                             <td>
                                 <div align="right"><fmt:message key="schedule.scheduledatepopup.formTemplate"/>:
                                 </div>
                             </td>
-                            <td><select
-                                    name="hour">
-                                <%
-
-                                    for (ScheduleTemplate st : scheduleTemplateDao.findByProviderNo("Public")) {
-
-                                %>
-                                <option value="<carlos:encode value='<%= st.getId().getName() %>' context="htmlAttribute"/>"
-                                        <%=Objects.equals(strHour, st.getId().getName()) ? "selected" : ""%>><carlos:encode value='<%= st.getId().getName() + " |" + st.getSummary() %>' context="html"/>
+                            <td><select name="hour" data-start="focus">
+                                <c:forEach var="template" items="${page.templates}">
+                                <option value="${carlos:forHtmlAttribute(template.name)}"<c:if test="${template.selected}"> selected</c:if>><carlos:encode value="${template.label}"/>
                                 </option>
-                                <% }
-                                    for (ScheduleTemplate st : scheduleTemplateDao.findByProviderNo(request.getParameter("provider_no"))) {
-
-                                %>
-                                <option value="<carlos:encode value='<%= st.getId().getName() %>' context="htmlAttribute"/>"
-                                        <%=st.getId().getName().equals(strHour) ? "selected" : ""%>><carlos:encode value='<%= st.getId().getName() + " |" + st.getSummary() %>' context="html"/>
-                                </option>
-                                <% } %>
+                                </c:forEach>
                             </select></td>
                         </tr>
-                        <%
-                            CarlosProperties props = CarlosProperties.getInstance();
-                            boolean bMoreAddr = bMultisites
-                                    ? true
-                                    : props.getProperty("scheduleSiteID", "").equals("") ? false : true;
-                            String[] siteList;
-                            String[] bgColors = null;
-                            if (bMultisites) {
-                                //multisite starts =====================
-                                SiteDao siteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);
-                                List<Site> sites = siteDao.getActiveSitesByProviderNo(request.getParameter("provider_no"));
-                                siteList = new String[sites.size() + 1];
-                                bgColors = new String[sites.size() + 1];
-                                for (int i = 0; i < sites.size(); i++) {
-                                    siteList[i] = sites.get(i).getName();
-                                    bgColors[i] = sites.get(i).getBgColor();
-                                }
-                                siteList[sites.size()] = "NONE";
-                                bgColors[sites.size()] = "white";
-                                //multisite ends =====================
-                            } else {
-                                siteList = props.getProperty("scheduleSiteID", "").split("\\|");
-                            }
-
-                            if (bMoreAddr) {
-                        %>
+                        <c:if test="${page.showLocation}">
                         <tr>
                             <td>
                                 <div align="right"><fmt:message key="schedule.scheduledatepopup.formLocation"/>:</div>
                             </td>
                             <td><select id="reason" name="reason"
-                                        onchange='this.style.backgroundColor=this.options[this.selectedIndex].style.backgroundColor'>
-                                <% for (int i = 0; i < siteList.length; i++) { %>
-                                <option value="<carlos:encode value='<%= siteList[i] %>' context="htmlAttribute"/>" <%=(bMultisites ? " style='background-color:" + SafeEncode.forCssString(bgColors[i]) + "'" : "")%>
-                                        <%=Objects.equals(strReason, siteList[i]) ? "selected" : ""%>><b><carlos:encode value='<%= siteList[i] %>' context="html"/>
-                                </b></option>
-                                <% } %>
+                                        data-on-change="schedule.syncSiteColor"
+                                        data-multisites="${page.multisites ? 'true' : 'false'}"<c:if test="${page.multisites and not empty page.selectedLocationColor}"> style="background-color:${carlos:forHtmlAttribute(page.selectedLocationColor)}"</c:if>>
+                                <c:forEach var="site" items="${page.locations}">
+                                <option value="${carlos:forHtmlAttribute(site.name)}"<c:if test="${page.multisites and not empty site.color}"> style="background-color:${carlos:forHtmlAttribute(site.color)}"</c:if><c:if test="${site.selected}"> selected</c:if>><carlos:encode value="${site.name}"/>
+                                </option>
+                                </c:forEach>
                             </select></td>
                         </tr>
-                        <% } %>
-                        <!--  input type="hidden" name="reason" <%--=strReason--%> -->
+                        </c:if>
                         <tr>
                             <td>
                                 <div align="right"><fmt:message key="schedule.scheduledatepopup.formCreator"/>:
                                 </div>
                             </td>
-                            <td><carlos:encode value='<%= strCreator %>' context="html"/>
+                            <td><c:choose><c:when test="${page.creatorSelf}"><fmt:message key="schedule.scheduledatepopup.me"/></c:when><c:otherwise><carlos:encode value="${page.creator}"/></c:otherwise></c:choose>
                             </td>
                         </tr>
                     </table>
-                    <% if (bMultisites)
-                        out.println("<script>var _r=document.getElementById('reason'); _r.style.backgroundColor=_r.options[_r.selectedIndex].style.backgroundColor;</script>");
-                    %>
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td>&nbsp;</td>
@@ -213,12 +119,12 @@
                         <tr>
                             <td bgcolor="#CCFFCC">
                                 <div align="right"><input type="hidden" name="provider_no"
-                                           value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="htmlAttribute"/>">
+                                           value="${carlos:forHtmlAttribute(page.providerNo)}">
                                     <input type="submit"
                                            value='<fmt:message key="schedule.scheduledatepopup.btnSave"/>'>
                                     <input type="button" name="Button"
                                            value='<fmt:message key="schedule.scheduledatepopup.btnCancel"/>'
-                                           onClick="window.close()">
+                                           data-on-click="close-window">
                                     <input type="submit"
                                            formaction="${pageContext.request.contextPath}/schedule/DateDelete"
                                            value='<fmt:message key="schedule.scheduledatepopup.btnDelete"/>'>

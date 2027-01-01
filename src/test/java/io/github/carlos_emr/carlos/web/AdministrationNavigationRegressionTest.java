@@ -381,34 +381,45 @@ class AdministrationNavigationRegressionTest {
     @DisplayName("Schedule Administration link should check each admin object on its own")
     void shouldGateScheduleAdministrationLink_withPerObjectReadChecks() throws IOException {
         String gate = Files.readString(Path.of("src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf"));
-        String checks = gate.substring(gate.indexOf("<c:set var=\"canOpenAdministration\" value=\"${false}\" />"));
-        assertThat(checks).doesNotContainPattern("objectName=\"[^\"]*,");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/MainMenuViewModelAssembler.java"));
+        String mainMenu = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp"));
+        String mainMenuItems = Files.readString(Path.of("src/main/webapp/WEB-INF/tags/provider/mainMenuItems.tag"));
+        String apptDay = Files.readString(
+                Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
+
+        assertThat(gate).contains("<c:remove var=\"canOpenAdministration\" scope=\"page\"/>")
+                .contains("<jsp:include page=\"/provider/AdministrationMenuGate\"/>");
+        assertThat(mainMenu).contains("<jsp:include page=\"/provider/MainMenuFragment\"/>");
+        assertThat(assembler)
+                .contains("rights.hasPrivilege(user, objectName, SecurityInfoManager.READ, null)")
+                .doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
 
         // Everyone the Administration shell admits must be offered the link that opens it.
         String right = PageRoutes.of("/administration").flags().stream().filter(flag -> flag.startsWith("right:")).findFirst().orElseThrow();
         assertThat(right).endsWith(":r");
         List<String> admitted = List.of(right.split(":")[1].split(","));
         for (String objectName : admitted) {
-            assertThat(checks)
-                    .as("administration-menu-gate.jspf should check %s on its own", objectName)
-                    .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
-                            + Pattern.quote(objectName) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"\\$\\{true\\}\" />");
+            assertThat(assembler)
+                    .as("MainMenuViewModelAssembler should check %s on its own", objectName)
+                    .contains("\"" + objectName + "\"");
         }
         assertThat(admitted).as("objects admitted by AdministrationController").contains("_admin").hasSizeGreaterThan(1);
 
-        for (String page : List.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp",
-                "src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp")) {
-            String jsp = Files.readString(Path.of(page));
-            int link = jsp.indexOf("id=\"admin-panel\"");
-            assertThat(link).as(page + " should offer the Administration link").isNotNegative();
-            int include = jsp.lastIndexOf("<%@ include file=\"/WEB-INF/jspf/administration-menu-gate.jspf\" %>", link);
-            int test = jsp.lastIndexOf("<c:if test=\"${canOpenAdministration}\">", link);
-            assertThat(include).as(page + " should include the per-object gate").isNotNegative();
-            assertThat(test).as(page + " should wrap the link in the gate's flag").isGreaterThan(include);
-            assertThat(jsp.indexOf("</c:if>", link)).as(page + " should close the gate after the link").isPositive();
-            assertThat(jsp).as(page + " should not keep the combined thirteen-object tag")
-                    .doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
-        }
+        int menuLink = mainMenuItems.indexOf("id=\"admin-panel\"");
+        assertThat(menuLink).as("mainMenuItems.tag should offer the Administration link").isNotNegative();
+        int menuTest = mainMenuItems.lastIndexOf("<c:if test=\"${menu.canOpenAdministration}\">", menuLink);
+        assertThat(menuTest).isNotNegative();
+        assertThat(mainMenuItems.indexOf("</c:if>", menuLink)).isPositive();
+
+        int apptLink = apptDay.indexOf("id=\"admin-panel\"");
+        assertThat(apptLink).as("appointmentprovideradminday.jsp should offer the Administration link").isNotNegative();
+        int apptInclude = apptDay.lastIndexOf("<%@ include file=\"/WEB-INF/jspf/administration-menu-gate.jspf\" %>", apptLink);
+        int apptTest = apptDay.lastIndexOf("<c:if test=\"${canOpenAdministration}\">", apptLink);
+        assertThat(apptInclude).isNotNegative();
+        assertThat(apptTest).isGreaterThan(apptInclude);
+        assertThat(apptDay.indexOf("</c:if>", apptLink)).isPositive();
+        assertThat(apptDay).doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
     }
 
     /**

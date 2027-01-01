@@ -15,20 +15,32 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const JSP = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'billing', 'CA', 'ON', 'billingONEditPrivateCode.jsp');
+const JS = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'billing', 'CA', 'ON', 'billingONEditPrivateCode.js');
 const source = fs.readFileSync(JSP, 'utf8');
+const script = fs.readFileSync(JS, 'utf8');
 
 function pageWith(checked, hiddenValue) {
-  const start = source.indexOf('function setFlag() {');
-  assert.ok(start >= 0, 'the page defines setFlag');
-  const end = source.indexOf('\n            }', start);
-  assert.ok(end > start, 'setFlag has a closing brace');
   const elements = {
     gstCheck: { checked },
     gstFlag: { value: hiddenValue },
   };
-  const context = { document: { getElementById: (id) => elements[id] } };
-  vm.runInNewContext(`${source.slice(start, end + '\n            }'.length)}\nthis.setFlag = setFlag;`, context);
-  return { elements, setFlag: context.setFlag };
+  let toggleGst;
+  const context = {
+    document: { getElementById: (id) => elements[id], forms: { baseurl: { elements: {} } } },
+    window: {
+      carlosPage: {
+        start() {},
+        on(type, handlers) {
+          if (type === 'click' && handlers['billing.editPrivateCode.toggleGst']) {
+            toggleGst = handlers['billing.editPrivateCode.toggleGst'];
+          }
+        },
+      },
+    },
+  };
+  vm.runInNewContext(script, context);
+  assert.equal(typeof toggleGst, 'function', 'billingONEditPrivateCode.js registers toggleGst');
+  return { elements, setFlag: () => toggleGst(elements.gstCheck) };
 }
 
 test('ticking the box posts 1 whatever the hidden field held', () => {
@@ -47,14 +59,14 @@ test('unticking the box posts 0 whatever the hidden field held', () => {
   }
 });
 
-test('the checkbox calls setFlag on click, so every change reaches the hidden field', () => {
-  assert.match(source, /<input type="checkbox" name="gstCheck" id="gstCheck" onclick="setFlag\(\)"/);
+test('the checkbox calls toggleGst on click, so every change reaches the hidden field', () => {
+  assert.match(source, /<input type="checkbox" name="gstCheck" id="gstCheck" data-on-click="billing\.editPrivateCode\.toggleGst"/);
 });
 
 test('the page renders the stored flag as the hidden value and the checkbox state, never an empty hidden value', () => {
   assert.match(source, /<c:set var="gstChecked" value="\$\{privateCodeModel\.formFields\['gstFlag'\] == '1'\}"\/>/);
   assert.match(source, /<c:if test="\$\{gstChecked\}">checked<\/c:if>/);
-  assert.match(source, /<input type="hidden" value='<carlos:encode value="\$\{gstChecked \? '1' : '0'\}" context="htmlAttribute"\/>' id="gstFlag" name="gstFlag"\/>/);
+  assert.match(source, /<input type="hidden" value="\$\{gstChecked \? '1' : '0'\}" id="gstFlag" name="gstFlag"\/>/);
   assert.doesNotMatch(source, /value="" id="gstFlag"/);
 });
 
