@@ -183,24 +183,36 @@ public final class PreventionReportUtil {
         return uncertainDate ? PreventionReportDisplay.eligibilityReview(patient, date, count) : null;
     }
 
-    /** A partial screening date can leave the cohort denominator unsettled even when all charts were read. */
-    static Hashtable<String, Object> screeningResults(ArrayList<PreventionReportDisplay> rows, int unreadable,
-            int ineligible, double done, double doneWithGrace) {
-        Collections.sort(rows);
-        long review = rows.stream().filter(row -> PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(row.state)).count();
-        Hashtable<String, Object> result = new Hashtable<>();
-        result.put("returnReport", rows);
-        result.put(PreventionReport.UNREADABLE_COUNT, Integer.toString(unreadable));
-        result.put(PreventionReport.ELIGIBILITY_REVIEW_COUNT, Long.toString(review));
-        result.put("up2date", Long.toString(Math.round(done)));
-        if (review == 0) {
-            double eligible = rows.size() - ineligible;
-            result.put("inEligible", Integer.toString(ineligible));
-            result.put("percent", eligible == 0 ? "0" : Long.toString(Math.round(done / eligible * 100)));
-            result.put("percentWithGrace", eligible == 0 ? "0"
-                    : Long.toString(Math.round((done + doneWithGrace) / eligible * 100)));
+    /** Count eligibility once per patient independently of the status displayed on the report. */
+    static final class ScreeningTotals {
+        private int ineligible;
+        private int review;
+
+        void record(boolean excluded, PreventionReportDisplay uncertain) {
+            if (excluded) {
+                ineligible++;
+            } else if (uncertain != null && PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(uncertain.state)) {
+                review++;
+            }
         }
-        return result;
+
+        Hashtable<String, Object> results(ArrayList<PreventionReportDisplay> rows, int unreadable,
+                double done, double doneWithGrace) {
+            Collections.sort(rows);
+            Hashtable<String, Object> result = new Hashtable<>();
+            result.put("returnReport", rows);
+            result.put(PreventionReport.UNREADABLE_COUNT, Integer.toString(unreadable));
+            result.put(PreventionReport.ELIGIBILITY_REVIEW_COUNT, Integer.toString(review));
+            result.put("up2date", Long.toString(Math.round(done)));
+            if (review == 0) {
+                double eligible = rows.size() - ineligible;
+                result.put("inEligible", Integer.toString(ineligible));
+                result.put("percent", eligible == 0 ? "0" : Long.toString(Math.round(done / eligible * 100)));
+                result.put("percentWithGrace", eligible == 0 ? "0"
+                        : Long.toString(Math.round((done + doneWithGrace) / eligible * 100)));
+            }
+            return result;
+        }
     }
 
     /** Include unknown native outcomes without dates. A dated future outcome belongs to a later report. */

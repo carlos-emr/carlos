@@ -71,7 +71,7 @@ public class FOBTReport implements PreventionReport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public Hashtable<String, Object> runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate) {
 
-        int inList = 0;
+        var totals = new PreventionReportUtil.ScreeningTotals();
         int unreadable = 0;
         double done = 0, doneWithGrace = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
@@ -98,28 +98,29 @@ public class FOBTReport implements PreventionReport {
 
             PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
                     Stream.concat(prevs.stream(), colonoscopies.stream()));
-            if (unknown != null) {
-                returnReport.add(unknown);
-                continue;
-            }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
 
             ColonoscopyWindow window = colonoscopyWindow(colonoscopies, asofDate);
             PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(
                     demo, prevs, noFutureItems, asofDate, window == ColonoscopyWindow.UNCERTAIN);
+            boolean excluded = ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)
+                    || window == ColonoscopyWindow.INSIDE;
+            totals.record(excluded, uncertain);
+            if (unknown != null) {
+                returnReport.add(unknown);
+                continue;
+            }
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)
-                    || window == ColonoscopyWindow.INSIDE) {
+            if (excluded) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
-                inList++;
             } else if (uncertain != null) {
                 returnReport.add(uncertain);
                 continue;
@@ -216,8 +217,7 @@ public class FOBTReport implements PreventionReport {
             returnReport.add(prd);
 
         }
-        Hashtable<String, Object> h = PreventionReportUtil.screeningResults(
-                returnReport, unreadable, inList, done, doneWithGrace);
+        Hashtable<String, Object> h = totals.results(returnReport, unreadable, done, doneWithGrace);
         h.put("eformSearch", "FOBT");
         h.put("followUpType", "FOBF");
         h.put("BillCode", "Q005A");

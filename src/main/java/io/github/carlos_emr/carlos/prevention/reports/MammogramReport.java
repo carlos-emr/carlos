@@ -67,7 +67,7 @@ public class MammogramReport implements PreventionReport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public Hashtable runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate) {
-        int inList = 0;
+        var totals = new PreventionReportUtil.ScreeningTotals();
         int unreadable = 0;
         double done = 0, doneWithGrace = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
@@ -91,24 +91,25 @@ public class MammogramReport implements PreventionReport {
 
             PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
                     prevs.stream());
+            ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
+            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
+            boolean excluded = ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate);
+            totals.record(excluded, uncertain);
             if (unknown != null) {
                 returnReport.add(unknown);
                 continue;
             }
-            ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
-            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)) {
+            if (excluded) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
-                inList++;
             } else if (uncertain != null) {
                 // A refusal or partial procedure already has a no-recall disposition.
                 returnReport.add(uncertain);
@@ -209,8 +210,7 @@ public class MammogramReport implements PreventionReport {
             returnReport.add(prd);
 
         }
-        Hashtable<String, Object> h = PreventionReportUtil.screeningResults(
-                returnReport, unreadable, inList, done, doneWithGrace);
+        Hashtable<String, Object> h = totals.results(returnReport, unreadable, done, doneWithGrace);
         h.put("eformSearch", "Mam");
         h.put("followUpType", "MAMF");
         h.put("BillCode", "Q002A");

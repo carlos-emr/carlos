@@ -622,6 +622,68 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT"})
+    void shouldCountReviewIndependentlyOfTheUnknownScreeningLabel_whenProcedureDatesAreUnresolved(
+            String reportName, String type) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            var unknown = event("2026-10-01", "-1");
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "3"), unknown)));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2024-01-01", "YYYY", "0"),
+                            event("2024-01-02", "0"), unknown)));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(unknown, event("2026-12-01", "2"))));
+
+            @SuppressWarnings("unchecked")
+            Hashtable<String, Object> report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "2")
+                    .containsEntry("up2date", "0").doesNotContainKeys("percent", "percentWithGrace", "inEligible");
+            assertThat(rows(report)).hasSize(3).allSatisfy(row -> {
+                assertThat(row.state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+                assertThat(row.billStatus).isEqualTo("N");
+                assertThat(row.bonusStatus).isEqualTo("N");
+                assertThat(row.nextSuggestedProcedure).isEqualTo("----");
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT"})
+    void shouldRemoveOnlyConfirmedExclusionsFromTheDenominator_whenScreeningStatusIsUnknown(
+            String reportName, String type) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExtValue("9001", "result")).thenReturn("normal");
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(Map.<String, Object>of("id", "9001",
+                            "prevention_date", "2026-09-01", "refused", "0"))));
+            var unknown = event("2026-10-01", "-1");
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "0"), unknown, event("2026-10-15", "2"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(unknown, event("2026-12-01", "2"))));
+
+            @SuppressWarnings("unchecked")
+            Hashtable<String, Object> report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "0")
+                    .containsEntry("inEligible", "1").containsEntry("up2date", "1")
+                    .containsEntry("percent", "50").containsEntry("percentWithGrace", "50");
+            for (int patient : List.of(UNREADABLE, NO_HISTORY)) {
+                var unknownRow = row(rows(report), patient);
+                assertThat(unknownRow.state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+                assertThat(unknownRow.billStatus).isEqualTo("N");
+                assertThat(unknownRow.nextSuggestedProcedure).isEqualTo("----");
+            }
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"Flu,Inf,Inf", "ChildImmunizations,DTaP-IPV,MMR-Var", "ChildImmunizations,MMR,Hib"})
     void shouldPreserveEligibilityReview_whenUnknownAndIneligibleVaccinationsCoexist(
             String reportName, String unknownType, String reviewType) throws Exception {

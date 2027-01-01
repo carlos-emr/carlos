@@ -66,7 +66,7 @@ public class PapReport implements PreventionReport {
     }
 
     public Hashtable runReport(LoggedInInfo loggedInInfo, ArrayList list, Date asofDate) {
-        int inList = 0;
+        var totals = new PreventionReportUtil.ScreeningTotals();
         int unreadable = 0;
         double done = 0, doneWithGrace = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
@@ -91,25 +91,26 @@ public class PapReport implements PreventionReport {
             }
 
             PreventionReportDisplay unknownPap = PreventionReportUtil.unknownOutcome(demo, asofDate, prevs.stream());
-            if (unknownPap != null) {
-                returnReport.add(unknownPap);
-                continue;
-            }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
             boolean refused = !noFutureItems.isEmpty() && "1".equals(noFutureItems.getLast().get("refused"));
             PreventionReportDisplay unknownHpv = PreventionReportUtil.unknownOutcome(demo, asofDate, hpv.stream());
             PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
+            boolean excluded = ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate);
+            totals.record(excluded, uncertain);
+            if (unknownPap != null) {
+                returnReport.add(unknownPap);
+                continue;
+            }
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
-            if (ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)) {
+            if (excluded) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
-                inList++;
             } else if (uncertain != null) {
                 // A refusal or partial procedure already has a no-recall disposition.
                 returnReport.add(uncertain);
@@ -221,8 +222,7 @@ public class PapReport implements PreventionReport {
             returnReport.add(prd);
 
         }
-        Hashtable<String, Object> h = PreventionReportUtil.screeningResults(
-                returnReport, unreadable, inList, done, doneWithGrace);
+        Hashtable<String, Object> h = totals.results(returnReport, unreadable, done, doneWithGrace);
         h.put("eformSearch", "Pap");
         h.put("followUpType", "PAPF");
         h.put("BillCode", "Q001A");
