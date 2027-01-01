@@ -129,6 +129,16 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseBillingSetup_withoutGeneralReadPrivilege() {
+        openFromReport("101", "7");
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), isNull())).thenReturn(false);
+
+        assertThatThrownBy(opened::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(reports);
+    }
+
+    @Test
     void shouldNotOpenSavedReport_whenPatientRecordIsLocked() {
         openFromReport("00101", "7");
         when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);

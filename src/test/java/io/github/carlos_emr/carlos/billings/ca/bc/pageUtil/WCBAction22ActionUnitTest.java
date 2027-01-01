@@ -123,6 +123,16 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
     }
 
+    @Test
+    void shouldRefuseReportSave_withoutGeneralWritePrivilege() {
+        request.setMethod("POST");
+        when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(false);
+
+        assertThatThrownBy(postedForm()::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(billingmasterDao);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"save", "saveAndClose", "saveandbill"})
     void shouldReplaySavedReport_whenSubmittedTwice(String button) throws Exception {
