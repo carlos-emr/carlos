@@ -47,9 +47,13 @@ import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.prescript.service.AllergenSearchService;
 import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
+import io.github.carlos_emr.carlos.prescript.web.RxRecordDetailsViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
@@ -96,6 +100,7 @@ class RxPageOutputEncodingJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static WebApplicationContext spring;
+    private static RxRecordDetailsViewModelAssembler recordDetailsAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -144,6 +149,10 @@ class RxPageOutputEncodingJspIntegrationTest {
         CLINIC.setClinicPhone("555-0100 " + SCRIPT);
         CLINIC.setClinicFax("555-0101 " + SCRIPT);
 
+        PartialDateDao partialDates = mock(PartialDateDao.class);
+        CodingSystemManager codingSystems = mock(CodingSystemManager.class);
+        recordDetailsAssembler = new RxRecordDetailsViewModelAssembler(
+                partialDates, REASONS, codingSystems, pharmacies, providers, demographics);
         UserPropertyDAO properties = mock(UserPropertyDAO.class);
         spring = mock(WebApplicationContext.class);
         when(spring.getBean(UserPropertyDAO.class)).thenReturn(properties);
@@ -153,6 +162,12 @@ class RxPageOutputEncodingJspIntegrationTest {
                         RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp",
                         RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp",
                         "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp")
+                .servlet("/rx/TopLinksFragment", new HttpServlet() {
+                    @Override
+                    protected void service(HttpServletRequest req, HttpServletResponse resp) {
+                        // Stubbed navigation bar for isolated JSP output-encoding checks.
+                    }
+                })
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp", "<td></td>")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp", "<td></td>")
                 .file("WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp", "")
@@ -169,9 +184,9 @@ class RxPageOutputEncodingJspIntegrationTest {
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
                 .bean(DemographicDao.class, demographics)
                 .bean(DemographicManager.class, demographicManager)
-                .bean(PartialDateDao.class, mock(PartialDateDao.class))
+                .bean(PartialDateDao.class, partialDates)
                 .bean(DrugReasonDao.class, REASONS)
-                .bean(CodingSystemManager.class, mock(CodingSystemManager.class))
+                .bean(CodingSystemManager.class, codingSystems)
                 .bean(PharmacyManager.class, pharmacies)
                 .bean(RxPharmacyService.class, mock(RxPharmacyService.class))
                 .bean(PrescriptionDao.class, mock(PrescriptionDao.class))
@@ -234,7 +249,10 @@ class RxPageOutputEncodingJspIntegrationTest {
                     bean.setDemographicNo(patientNo);
                     bean.setProviderNo(PROVIDER);
                     RxSessionBeanResolver.register(request.getSession(), bean);
-                    if ("DisplayRxRecord.jsp".equals(page)) request.setAttribute("reviewedDrug", DRUG);
+                    if ("DisplayRxRecord.jsp".equals(page)) {
+                        request.setAttribute("reviewedDrug", DRUG);
+                        request.setAttribute("rxRecordDetails", recordDetailsAssembler.assemble(user, DRUG));
+                    }
                     before.prepare(request);
                 });
     }
@@ -328,11 +346,12 @@ class RxPageOutputEncodingJspIntegrationTest {
 
         assertThat(page.select("[onerror]")).isEmpty();
         assertThat(page.select("#quantity_71").val()).isEqualTo("21");
-        List<String> warnings = page.select("script").stream().map(org.jsoup.nodes.Element::data)
-                .filter(script -> script.contains("card._rxPolicy")).toList();
-        assertThat(warnings).singleElement().satisfies(script -> assertThat(script)
-                .contains("const row = '71'", "Review", "Use\\x20daily", "showRxCalculationState(card, row)")
-                .doesNotContain(SCRIPT, "const row = '72'"));
+        assertThat(page.select("#set_71").attr("data-restored-policy"))
+                .isEqualTo("Review 'q.d.' Use daily </script>" + SCRIPT);
+        assertThat(page.select("#set_72").attr("data-restored-policy")).isEmpty();
+        List<String> scripts = page.select("script").stream().map(org.jsoup.nodes.Element::data).toList();
+        assertThat(scripts).allSatisfy(script -> assertThat(script).doesNotContain(SCRIPT));
+        assertThat(scripts).anySatisfy(script -> assertThat(script).contains("restoreRxCardPolicy("));
     }
 
     /** No stored tag became an element, and every stored text can still be read as it was typed. */

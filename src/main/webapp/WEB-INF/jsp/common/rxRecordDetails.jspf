@@ -264,8 +264,8 @@
                 <tr>
                     <td class="label">Problem Code:</td>
                     <td>
-                        <c:forEach var="problemCode" items="${rxRecordDetails.problemCodes}" varStatus="status">
-                            <carlos:encode value="${problemCode}" context="html"/><c:if test="${not status.last}"><br></c:if>
+                        <c:forEach var="problemCode" items="${rxRecordDetails.problemCodes}">
+                            <carlos:encode value="${problemCode}" context="html"/><br>
                         </c:forEach>
                     </td>
                 </tr>
