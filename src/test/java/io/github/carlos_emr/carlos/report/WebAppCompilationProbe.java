@@ -14,23 +14,32 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.text.DateFormat;
+import java.text.FieldPosition;
+import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.Executors;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import net.sf.jasperreports.engine.JREmptyDataSource;
+import net.sf.jasperreports.engine.JRParameter;
 import net.sf.jasperreports.engine.JRPrintText;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.SimpleJasperReportsContext;
 import net.sf.jasperreports.engine.data.JRMapCollectionDataSource;
+import net.sf.jasperreports.engine.util.DefaultFormatFactory;
 import org.kie.api.KieBase;
 import org.springframework.mock.web.MockServletContext;
 
@@ -154,6 +163,9 @@ public final class WebAppCompilationProbe {
             var report = manager.compile(stream);
             var params = new HashMap<String, Object>();
             String name = path.getFileName().toString();
+            if (name.equals("pdf_rep_payref.jrxml") || name.equals("pdf_rep_payref_sum.jrxml")) {
+                params.put(JRParameter.REPORT_FORMAT_FACTORY, new PaymentReportFormats());
+            }
             if (List.of("SexualHealthClinicLabel.xml", "pdf_rep_account_rec.jrxml", "pdf_rep_invoice.jrxml",
                     "pdf_rep_rej.jrxml", "pdf_rep_wo.jrxml").contains(name)) {
                 params.putAll(Map.of("demo", "42", "program", "Clinic", "startDate", "20260101",
@@ -166,6 +178,23 @@ public final class WebAppCompilationProbe {
                 return digest(JasperFillManager.fillReport(report, params, new JRMapCollectionDataSource(List.of(row))));
             }
             return digest(JasperFillManager.fillReport(report, params, new JREmptyDataSource()));
+        }
+    }
+
+    // The 90-point print timestamp can wrap and move every subsequent row before digest() sees it.
+    // Use a fixed timestamp for this layout fixture while compiling the original report expressions.
+    private static final class PaymentReportFormats extends DefaultFormatFactory {
+        @Override
+        public DateFormat createDateFormat(String pattern, Locale locale, TimeZone zone) {
+            if (!"dd-MMM-yy 'at' h:mm aaa".equals(pattern)) {
+                return super.createDateFormat(pattern, locale, zone);
+            }
+            return new SimpleDateFormat(pattern, locale) {
+                @Override
+                public StringBuffer format(Date date, StringBuffer target, FieldPosition field) {
+                    return super.format(Date.from(Instant.parse("2026-12-26T11:45:00Z")), target, field);
+                }
+            };
         }
     }
 

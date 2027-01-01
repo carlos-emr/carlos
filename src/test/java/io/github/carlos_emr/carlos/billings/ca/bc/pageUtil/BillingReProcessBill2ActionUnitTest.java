@@ -27,6 +27,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -465,8 +466,10 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         service.setServiceCode("A12345");
         service.setValue(fee);
         service.setGstFlag(taxable);
-        service.setBillingserviceDate(java.sql.Date.valueOf("2026-01-01"));
-        var future = service.nextFee("30.00", java.sql.Date.valueOf("2027-01-01"));
+        // With no service date the resolver applies today's fee.
+        LocalDate serviceDay = date == null ? LocalDate.now() : LocalDate.parse(date);
+        service.setBillingserviceDate(java.sql.Date.valueOf(serviceDay.minusMonths(1)));
+        var future = service.nextFee("30.00", java.sql.Date.valueOf(serviceDay.plusMonths(1)));
         future.setGstFlag(!taxable);
         when(fees.findByServiceCode("A12345")).thenReturn(fee == null ? List.of() : List.of(future, service));
         when(createAndRegisterMock(GstSettingsService.class).getCurrentPercent()).thenReturn(new BigDecimal("5"));
