@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ddd259068682377e85ae8d2e4c0c1c6adf1e8181",
+  "comparisonSha256": "bbf870dd01d63ba8c14f73368195b055a55c926385e6ef270450c1349c8e3417",
+  "baselineCommit": "a4d3d94f554d6e3557749eb65968345009a48043",
+  "baselineSourceTree": "ddd259068682377e85ae8d2e4c0c1c6adf1e8181",
+  "baselineReportSha256": "38937fe40c843f425e570e6facc863d6884edcc17f6f53618d3a9a4081005b8f",
+  "baselineLane": "411 WorkSafeBC, BC billing and JSP binding tests passed on JDK 25 with JaCoCo 0.8.16. Temporary local Maven descriptor omitted unavailable OpenSAML artifacts. Historical higher floors are preserved.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetup2Action.java": {
+      "executableLines": 141,
+      "lines": 90.78014184397163,
+      "instructions": 92.40121580547113,
+      "branches": 91.11111111111111,
+      "sourceBlob": "b016a8dc035729b889a382beecfbf221bc690651"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "executableLines": 466,
+      "lines": 49.35622317596567,
+      "instructions": 49.532710280373834,
+      "branches": 37.77777777777778,
+      "sourceBlob": "cf6352418d63c4346f55a0c496bfdb3b804d20eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java": {
+      "executableLines": 303,
+      "lines": 25.082508250825082,
+      "instructions": 33.04904051172708,
+      "branches": 80.76923076923077,
+      "sourceBlob": "f787eaadc5b360ca10dbc8deb6ae74d5ff92d50f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
+      "executableLines": 340,
+      "lines": 75.29411764705883,
+      "instructions": 84.91436100131752,
+      "branches": 95.0,
+      "sourceBlob": "2486719bf4ab065455530dd896474776513d02ad"
+    }
+  }
+}
