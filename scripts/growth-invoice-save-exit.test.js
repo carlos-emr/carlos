@@ -7,8 +7,8 @@ const vm = require('node:vm');
 
 // These three JSPs keep the save handlers and validation helpers together in one inline script.
 function handlerScript(markup, jsp) {
-  // Only consider complete script blocks from the checked-in JSP fixture.
-  const scripts = markup.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi);
+  // Match HTML tag boundaries, including whitespace before '>', but never a longer tag name.
+  const scripts = markup.matchAll(/<script(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/script(?=[\t\n\f\r />])[^>]*>/gi);
   const handlers = Array.from(scripts, match => match[1])
     .filter(script => script.includes('function onSaveExit('));
   assert.equal(handlers.length, 1, `Expected one save script in ${jsp}`);
@@ -57,3 +57,12 @@ for (const jsp of ['formGrowth0_36.jsp', 'formGrowthChart.jsp', 'formInvoice.jsp
     assert.equal(form.submit.value, 'save');
   });
 }
+
+test('the fixture reader keeps script-like text and stops at the actual end tag', () => {
+  const source = 'function onSaveExit() { return "</script-not-real>"; }';
+  const fixture = '<SCRIPT title="a > b">function onSaveExit() { return "</script-not-real>"; }</sCrIpT >after';
+  assert.equal(handlerScript(fixture, 'synthetic.jsp'), source);
+  assert.throws(() => handlerScript(fixture.repeat(2), 'synthetic.jsp'), /Expected one save script/);
+  assert.throws(() => handlerScript('<script-example>function onSaveExit() {}</script-example>', 'synthetic.jsp'),
+    /Expected one save script/);
+});
