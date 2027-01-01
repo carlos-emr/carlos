@@ -108,4 +108,18 @@ class DxresearchDAOImplUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldInitializeInMinimalSpringContext_whenOptionalCollaboratorDaosAreAbsent() {
+        try (var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            context.getBeanFactory().registerSingleton(
+                    "entityManagerFactory", mock(jakarta.persistence.EntityManagerFactory.class));
+            context.register(DxresearchDAOImpl.class);
+            context.refresh();
+
+            DxresearchDAOImpl minimalDao = context.getBean(DxresearchDAOImpl.class);
+            assertThat(minimalDao).isNotNull();
+            assertThat(minimalDao.getDescription("icd9", "401")).isNull();
+        }
+    }
+
 }

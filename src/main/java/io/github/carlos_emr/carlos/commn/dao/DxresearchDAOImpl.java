@@ -125,12 +125,12 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
         super(Dxresearch.class);
     }
 
-    @Autowired
+    @Autowired(required = false)
     public void setDemographicDao(DemographicDao demographicDao) {
         this.demographicDao = demographicDao;
     }
 
-    @Autowired
+    @Autowired(required = false)
     public void setCodeSystemDaos(Icd9Dao icd9Dao, Icd10Dao icd10Dao, IchppccodeDao ichppccodeDao,
                                   DiagnosticCodeDao diagnosticCodeDao, SnomedCoreDao snomedCoreDao) {
         this.codeSystemDaoResolver = new CodeSystemDaoResolver(
@@ -683,6 +683,9 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
 
     public String getDescription(String codingSystem, String code) {
+        if (codeSystemDaoResolver == null) {
+            return null;
+        }
         String description = null;
         try {
             Class<?> daoClass = AbstractCodeSystemDao.getDaoName(AbstractCodeSystemDaoImpl.codingSystem.valueOf(codingSystem));
