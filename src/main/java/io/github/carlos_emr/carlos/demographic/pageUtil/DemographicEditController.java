@@ -97,6 +97,7 @@ public class DemographicEditController {
 
     private final SecurityInfoManager securityInfoManager;
     private final MasterRecordViewModelAssembler pages;
+    private final FirstNationsModuleViewModelAssembler firstNations;
     private final DemographicDao demographicDao;
     private final DemographicExtDao demographicExtDao;
     private final DemographicCustDao demographicCustDao;
@@ -128,9 +129,11 @@ public class DemographicEditController {
             OscarAppointmentDao appointments, ScheduleTemplateCodeDao scheduleTemplateCodeDao, WaitingListDao waitingListDao,
             WaitingListNameDao waitingListNameDao, UserPropertyDAO userPropertyDAO,
             DemographicManager demographicManager, ProgramManager programManager, ProgramDao programDao,
-            WaitingListAvailabilityService waitingListAvailabilityService) {
+            WaitingListAvailabilityService waitingListAvailabilityService,
+            FirstNationsModuleViewModelAssembler firstNations) {
         this.securityInfoManager = securityInfoManager;
         this.pages = pages;
+        this.firstNations = firstNations;
         this.demographicDao = demographicDao;
         this.demographicExtDao = demographicExtDao;
         this.demographicCustDao = demographicCustDao;
@@ -398,6 +401,7 @@ public class DemographicEditController {
             model.addAttribute("phuName", healthUnit.getLabel());
         }
         model.addAttribute("firstNationCommunities", communities);
+        model.addAttribute("firstNations", firstNations.assemble(extensions, communities));
         model.addAttribute("phuLookupList", healthUnits);
         model.addAttribute("lookupListManager", lookupListManager);
     }

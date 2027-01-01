@@ -28,6 +28,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
+import io.github.carlos_emr.carlos.demographic.PatientHeaderViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -46,10 +48,13 @@ public class FlowsheetWindowController {
 
     private final NamedPatientAccess patients;
     private final SecurityInfoManager security;
+    private final PatientHeaderViewModelAssembler patientHeaders;
 
-    public FlowsheetWindowController(NamedPatientAccess patients, SecurityInfoManager security) {
+    public FlowsheetWindowController(NamedPatientAccess patients, SecurityInfoManager security,
+                                     PatientHeaderViewModelAssembler patientHeaders) {
         this.patients = patients;
         this.security = security;
+        this.patientHeaders = patientHeaders;
     }
 
     @GetMapping("/encounter/oscarMeasurements/ViewTemplateFlowSheet")
@@ -59,8 +64,9 @@ public class FlowsheetWindowController {
     }
 
     @GetMapping("/encounter/oscarMeasurements/ViewHealthTracker")
-    public String healthTracker(HttpServletRequest request, LoggedInInfo user) {
+    public String healthTracker(HttpServletRequest request, LoggedInInfo user, Model model) {
         patients.require(request, user);
+        model.addAttribute("patientHeader", patientHeaders.assemble(request));
         return "encounter/oscarMeasurements/HealthTracker";
     }
 
@@ -82,15 +88,17 @@ public class FlowsheetWindowController {
     }
 
     @GetMapping("/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet")
-    public String customization(HttpServletRequest request, LoggedInInfo user) {
+    public String customization(HttpServletRequest request, LoggedInInfo user, Model model) {
         patients.require(request, user);
+        model.addAttribute("patientHeader", patientHeaders.assemble(request));
         return "encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet";
     }
 
     @GetMapping("/encounter/oscarMeasurements/adminFlowsheet/ViewUpdateFlowsheet")
-    public String customizedMeasurement(HttpServletRequest request, LoggedInInfo user) {
+    public String customizedMeasurement(HttpServletRequest request, LoggedInInfo user, Model model) {
         requireParameters(request, "flowsheet", "measurement");
         patients.require(request, user);
+        model.addAttribute("patientHeader", patientHeaders.assemble(request));
         return "encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet";
     }
 

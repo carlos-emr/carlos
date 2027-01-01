@@ -48,6 +48,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
@@ -85,6 +87,8 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
     @BeforeEach
     void prepare() {
         stored = createAndRegisterMock(FlowSheetCustomizationDao.class);
+        createAndRegisterMock(DemographicDao.class);
+        createAndRegisterMock(DemographicCustDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         allow("_flowsheet");
         allow("_demographic");

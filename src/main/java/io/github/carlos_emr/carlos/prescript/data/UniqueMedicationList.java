@@ -333,6 +333,38 @@ public final class UniqueMedicationList {
                 drug.isPastMed(), drug.getRxStatus());
     }
 
+    /**
+     * Returns the medication status badge key shared by both prescribing editors.
+     *
+     * @param drug Drug the medication row
+     * @param partial boolean true when the row's start date is partial
+     * @param noteRow boolean true when the row is a custom note
+     * @return String one of VOIDED, ARCHIVED, SUSPENDED, NEW, HISTORICAL, CURRENT,
+     *     UNKNOWN_IMPORTED, UNCERTAIN, INACTIVE, or null when no badge applies
+     */
+    public static String statusKey(Drug drug, boolean partial, boolean noteRow) {
+        if (MedicationTimeline.isVoidedOrder(drug)) {
+            return "VOIDED";
+        }
+        if (drug.isArchived()) {
+            return "ARCHIVED";
+        }
+        String importedStatus = drug.getCdsCurrentness();
+        if (importedStatus != null) {
+            return switch (importedStatus) {
+                case "SUSPENDED", "NEW", "HISTORICAL", "CURRENT" -> importedStatus;
+                default -> "UNKNOWN_IMPORTED";
+            };
+        }
+        if (uncertainStatus(drug, partial)) {
+            return "UNCERTAIN";
+        }
+        if (!noteRow && !isActive(drug)) {
+            return "INACTIVE";
+        }
+        return null;
+    }
+
     /** A profile reports when a row was archived, even when its scheduled end was in the future. */
     public static Date profileStatusDate(Drug drug, boolean partialStart) {
         if (drug.isArchived()) return recordedDate(drug.getArchivedDate());

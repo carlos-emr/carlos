@@ -2,35 +2,38 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Included only inside the patient-specific allergy read check. --%>
-<% if (!rxSidebarComplete) { %>
+<c:if test="${not rxSidebarAllergies.complete}">
     <p class="PropSheetMenuItemLevel1" role="alert"><strong><fmt:message key="WriteScript.allergyCheck.failed"/></strong></p>
-<% } %>
-<% if (rxSidebarComplete && allergies.length == 0) { %>
+</c:if>
+<c:if test="${rxSidebarAllergies.complete and empty rxSidebarAllergies.entries}">
     <p class="PropSheetMenuItemLevel1"><fmt:message key="carlosrx.none"/></p>
-<% } %>
-<% io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus sidebarStatus = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(allergies);
-   if (sidebarStatus.hasDrugAllergy() && sidebarStatus.nkdaCount() > 0) { %>
+</c:if>
+<c:if test="${rxSidebarAllergies.nkdaConflict}">
     <p class="rx-severe"><fmt:message key="carlosrx.nkdaConflict"/></p>
-<% } %>
-<% for (Allergy entry : allergies) { %>
-    <p class="PropSheetMenuItemLevel1 rx-allergy<%= "3".equals(entry.getSeverityOfReaction()) ? " rx-severe" : "" %>">
-        <strong><carlos:encode value='<%= entry.getDescription() %>' context="html"/></strong>
-        <% if (!io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.isNkda(entry)) { %>
-            <span class="rx-severity"><carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context="html"/></span>
+</c:if>
+<c:forEach var="entry" items="${rxSidebarAllergies.entries}">
+    <p class="PropSheetMenuItemLevel1 rx-allergy${entry.severe ? ' rx-severe' : ''}">
+        <strong><carlos:encode value="${entry.description}" context="html"/></strong>
+        <c:if test="${not entry.nkda}">
+            <span class="rx-severity"><carlos:encode value="${entry.severity}" context="html"/></span>
             <span class="d-block">
-                <% if (entry.getReaction() == null || entry.getReaction().isBlank()) { %>
-                    <fmt:message key="carlosrx.noReaction"/>
-                <% } else { %>
-                    <carlos:encode value='<%= entry.getReaction() %>' context="html"/>
-                <% } %>
+                <c:choose>
+                    <c:when test="${empty entry.reaction}">
+                        <fmt:message key="carlosrx.noReaction"/>
+                    </c:when>
+                    <c:otherwise>
+                        <carlos:encode value="${entry.reaction}" context="html"/>
+                    </c:otherwise>
+                </c:choose>
             </span>
-            <% if (Boolean.TRUE.equals(entry.isNonDrug())) { %>
+            <c:if test="${entry.nonDrug}">
                 <span class="rx-nondrug"><fmt:message key="carlosrx.nonDrug"/></span>
-            <% } %>
-        <% } %>
+            </c:if>
+        </c:if>
     </p>
-<% } %>
+</c:forEach>

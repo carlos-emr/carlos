@@ -132,6 +132,7 @@
                 RxPrescriptionData.Prescription drug = prescribedDrugs[i];
                 boolean localScript = localIds.contains(drug.getDrugId());
                 if (drug.getScript_no() == null || !script_no.equals(drug.getScript_no())) {
+                    pageContext.setAttribute("scriptEnteredDate", drug.getScriptEnteredDate());
                     if (i > 0) { %></div><% } %>
                     <div class="reprintRxItem">
                         <div class="reprintRxItemHeading">
@@ -239,6 +240,7 @@
                 // colour (the page's scripts find them by id) but get no href.
                 boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());
                 String importedStatus = prescriptDrug.getCdsCurrentness();
+                pageContext.setAttribute("rxMedicationStatus", UniqueMedicationList.statusKey(prescriptDrug, partial, noteRow));
         %>
         <tr>
 

@@ -33,7 +33,8 @@
 
     The messages are read without MessageFormat (fmt:message with no fmt:param), so "{0}" reaches
     the script intact and the script substitutes the HTTP status or the failure reason into it.
-    Every value is encoded for a JavaScript string literal.
+    LinkedFileTag HTML-attribute-encodes every dynamic attribute value itself, so pass raw EL
+    values here to avoid double-encoding punctuation.
 
     @since 2026-10-08
 --%>
@@ -56,23 +57,20 @@
 <fmt:message key="rx.allergyDialog.msgSaveConflict" var="rxAllergyMsgSaveConflict"/>
 <fmt:message key="rx.allergyDialog.msgSaveInvalidStartDate" var="rxAllergyMsgSaveInvalidStartDate"/>
 <fmt:message key="rx.allergyDialog.msgSaveInvalidAgeOfOnset" var="rxAllergyMsgSaveInvalidAgeOfOnset"/>
-<script type="text/javascript">
-    window.CarlosAllergyDialogMessages = {
-        msgReasonUnreachable: '${carlos:forJavaScript(rxAllergyMsgReasonUnreachable)}',
-        msgReasonUnexpectedPage: '${carlos:forJavaScript(rxAllergyMsgReasonUnexpectedPage)}',
-        msgReasonRefused: '${carlos:forJavaScript(rxAllergyMsgReasonRefused)}',
-        msgReasonHttpStatus: '${carlos:forJavaScript(rxAllergyMsgReasonHttpStatus)}',
-        msgOpenFormFailed: '${carlos:forJavaScript(rxAllergyMsgOpenFormFailed)}',
-        msgInactivateFailed: '${carlos:forJavaScript(rxAllergyMsgInactivateFailed)}',
-        msgReactivateFailed: '${carlos:forJavaScript(rxAllergyMsgReactivateFailed)}',
-        msgSearchUnavailable: '${carlos:forJavaScript(rxAllergyMsgSearchUnavailable)}',
-        msgSearchFailed: '${carlos:forJavaScript(rxAllergyMsgSearchFailed)}',
-        msgRequestFailed: '${carlos:forJavaScript(rxAllergyMsgRequestFailed)}',
-        msgRequestFailedReload: '${carlos:forJavaScript(rxAllergyMsgRequestFailedReload)}',
-        msgSaveRefused: '${carlos:forJavaScript(rxAllergyMsgSaveRefused)}',
-        msgSaveUnconfirmed: '${carlos:forJavaScript(rxAllergyMsgSaveUnconfirmed)}',
-        msgSaveConflict: '${carlos:forJavaScript(rxAllergyMsgSaveConflict)}',
-        msgSaveInvalidStartDate: '${carlos:forJavaScript(rxAllergyMsgSaveInvalidStartDate)}',
-        msgSaveInvalidAgeOfOnset: '${carlos:forJavaScript(rxAllergyMsgSaveInvalidAgeOfOnset)}'
-    };
-</script>
+<carlos:script src="/share/javascript/rx-allergy-dialog-messages.js"
+               data-msg-reason-unreachable="${rxAllergyMsgReasonUnreachable}"
+               data-msg-reason-unexpected-page="${rxAllergyMsgReasonUnexpectedPage}"
+               data-msg-reason-refused="${rxAllergyMsgReasonRefused}"
+               data-msg-reason-http-status="${rxAllergyMsgReasonHttpStatus}"
+               data-msg-open-form-failed="${rxAllergyMsgOpenFormFailed}"
+               data-msg-inactivate-failed="${rxAllergyMsgInactivateFailed}"
+               data-msg-reactivate-failed="${rxAllergyMsgReactivateFailed}"
+               data-msg-search-unavailable="${rxAllergyMsgSearchUnavailable}"
+               data-msg-search-failed="${rxAllergyMsgSearchFailed}"
+               data-msg-request-failed="${rxAllergyMsgRequestFailed}"
+               data-msg-request-failed-reload="${rxAllergyMsgRequestFailedReload}"
+               data-msg-save-refused="${rxAllergyMsgSaveRefused}"
+               data-msg-save-unconfirmed="${rxAllergyMsgSaveUnconfirmed}"
+               data-msg-save-conflict="${rxAllergyMsgSaveConflict}"
+               data-msg-save-invalid-start-date="${rxAllergyMsgSaveInvalidStartDate}"
+               data-msg-save-invalid-age-of-onset="${rxAllergyMsgSaveInvalidAgeOfOnset}"/>

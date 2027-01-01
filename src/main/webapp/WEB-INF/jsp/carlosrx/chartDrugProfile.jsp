@@ -84,6 +84,8 @@
     MedicationTimeline timeline = MedicationTimeline.load(caller, Integer.parseInt(demographicNo), requested);
     Map<String, List<MedicationTimeline.Course>> products = timeline.products();
     Set<String> selected = timeline.selected();
+    pageContext.setAttribute("timelineView",
+            io.github.carlos_emr.carlos.prescript.web.MedicationTimelineView.of(demographicNo, timeline));
 %>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>

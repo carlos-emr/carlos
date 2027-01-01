@@ -56,8 +56,8 @@ function fixture() {
         requests.push(request);
         return request;
     };
-    vm.runInNewContext(widget, {jQuery, setDrugSearchAlert: value => alerts.push(value),
-        msgDrugrefUnavailableContact: 'unavailable', toDrugSearchItem: item => item});
+    vm.runInNewContext(widget, {ctx: '/carlos', jQuery, setDrugSearchAlert: value => alerts.push(value),
+        unavailableMessage: 'unavailable', toDrugSearchItem: item => item});
     return {search, requests, alerts, replies, events, state};
 }
 

@@ -61,7 +61,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     private String execute(Route route)throws Exception{return switch(route){
         case BILLING->{var lookup=new BillingPatientLookupController(demographics,security);
             DeclaredRights.check(lookup,"patient",security,request);lookup.patient(request,user,response);yield PageSupport.NONE;}
-        case ENROLLMENT->page(new MasterRecordWindowController(security),"showEnrolments");
+        case ENROLLMENT->page(new MasterRecordWindowController(security,mock(io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsModuleViewModelAssembler.class)),"showEnrolments");
         case LABEL->page(new PatientLabelController(null,null,security),"askForLabelSheet");};}
     /** The answer of the page servlet: the handler after the declared right, and the status of a refused number. */
     private String page(Object controller,String handler)throws Exception{

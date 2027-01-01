@@ -118,6 +118,8 @@
     request.setAttribute("billvisit", billvisit);
     int bFlag = 0;
     AdjustBillViewModel adjust = (AdjustBillViewModel) request.getAttribute("adjust");
+    request.setAttribute("billTransactions", adjust.billTransactions());
+    request.setAttribute("billTypeFragment", adjust.billTypeFragment());
     MSPReconcile msp = new MSPReconcile();
     Billingmaster billingmaster = adjust.claim();
     String billingmasterNo = String.valueOf(billingmaster.getBillingmasterNo());

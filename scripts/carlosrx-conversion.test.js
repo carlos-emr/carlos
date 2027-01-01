@@ -117,7 +117,9 @@ test(editor + ' binds instruction examples to the accepted product and draft rev
             }
         }
     };
-    vm.runInNewContext(source.slice(source.indexOf('function rxHistorySelection('), source.indexOf('function displayInstructions(')), state);
+    const modalStart = editor.startsWith('carlosrx') ? source.indexOf('var mb = {') : source.indexOf('var modalBox=');
+    vm.runInNewContext(source.slice(source.indexOf('function rxHistorySelection('), source.indexOf('function updateProperty('))
+        + '\n' + source.slice(modalStart, source.indexOf('function displayInstructions(')), state);
     state.displayMedHistory('7');
     assert.equal(frame.src, editor.startsWith('carlosrx')
         ? '/carlosrx/ViewDisplayMedHistory?randomId=7&draftRevision=original&demographicNo=2'

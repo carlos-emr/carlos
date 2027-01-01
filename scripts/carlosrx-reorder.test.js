@@ -104,18 +104,23 @@ test('profile sort keeps unknown expiry last and sorts prescriptions as text', (
 test('the profile uses the shared active state for colours and still explains imported status', () => {
     assert.match(list, /if \(UniqueMedicationList\.isActive\(drug\)\) \{[^]*?sb.append\("currentDrug /);
     const status = read('WEB-INF/jspf/rx-medication-status.jspf');
-    assert.match(status, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus.Suspended/);
-    assert.match(status, /"NEW"\.equals\(importedStatus\).*WriteScript\.msgRxStatus.New/);
-    assert.match(status, /"CURRENT"\.equals\(importedStatus\).*SearchDrug.msgShowCurrent/);
+    assert.match(status, /rxMedicationStatus eq 'SUSPENDED'[\s\S]*?WriteScript\.msgRxStatus\.Suspended/);
+    assert.match(status, /rxMedicationStatus eq 'NEW'[\s\S]*?WriteScript\.msgRxStatus\.New/);
+    assert.match(status, /rxMedicationStatus eq 'CURRENT'[\s\S]*?SearchDrug\.msgShowCurrent/);
+    const uniqueList = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java'), 'utf8');
+    assert.match(uniqueList, /public static String statusKey\(Drug drug, boolean partial, boolean noteRow\)/);
+    assert.match(uniqueList, /case "SUSPENDED", "NEW", "HISTORICAL", "CURRENT" -> importedStatus;/);
+    assert.match(uniqueList, /uncertainStatus\(drug, partial\)[\s\S]*?"UNCERTAIN"[\s\S]*?!noteRow && !isActive\(drug\)[\s\S]*?"INACTIVE"/);
     for (const profile of [list, read('WEB-INF/jsp/rx/ListDrugs.jsp')]) {
         assert.ok(profile.includes('<%@ include file="/WEB-INF/jspf/rx-medication-status.jspf" %>'));
         assert.match(profile, /String importedStatus = prescriptDrug.getCdsCurrentness\(\)/);
+        assert.match(profile, /pageContext\.setAttribute\("rxMedicationStatus", UniqueMedicationList\.statusKey\(prescriptDrug, partial, noteRow\)\);/);
         assert.match(profile, /type=CHECKBOX\s*<% if \(importedStatus != null && !"CURRENT".equals\(importedStatus\)\) \{ %>disabled/);
         assert.match(profile, /if \(RxPatientData.hasOutsideProvider\(drug\)\) \{\s*sb.append\("external /);
         assert.match(profile, /else if \(drug\.isArchived\(\)\)[^]*?else if \(showExpiry && drug\.isExpired\(\)\)/);
         assert.match(profile, /&& !UniqueMedicationList\.uncertainDuration\(prescriptDrug\)/);
     }
-    assert.match(status, /UniqueMedicationList\.uncertainStatus\(prescriptDrug, partial\)[^]*?WriteScript\.msgUnknown[^]*?SearchDrug\.msgInactive/);
+    assert.match(status, /rxMedicationStatus eq 'UNCERTAIN'[\s\S]*?WriteScript\.msgUnknown[\s\S]*?rxMedicationStatus eq 'INACTIVE'[\s\S]*?SearchDrug\.msgInactive/);
     const print = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
     assert.match(print, /UniqueMedicationList\.uncertainStatus\(drug, partial\).*WriteScript\.msgUnknown/);
 });

@@ -33,18 +33,24 @@ import java.util.Properties;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MspErrorCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCB;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTypeFragmentViewModel;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVisit;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Reads a claim to WorkSafeBC for the page that corrects it.
@@ -61,26 +67,55 @@ public class WcbCorrectionLoader {
     private final ProviderDao providers;
     private final BillingBCDao places;
     private final TeleplanC12Dao refusals;
+    private final BillingStatusTypesDao statusTypes;
+    private final BillTransactionsViewModelAssembler billTransactions;
 
+    @Autowired
     public WcbCorrectionLoader(@Qualifier("billingmasterDAO") BillingmasterDAO claims, ProviderDao providers, BillingBCDao places,
-            TeleplanC12Dao refusals) {
+            TeleplanC12Dao refusals, BillingStatusTypesDao statusTypes, BillTransactionsViewModelAssembler billTransactions) {
         this.claims = claims;
         this.providers = providers;
         this.places = places;
         this.refusals = refusals;
+        this.statusTypes = statusTypes;
+        this.billTransactions = billTransactions;
+    }
+
+    /**
+     * Compatibility constructor for callers that only inspect the correction version.
+     */
+    WcbCorrectionLoader(BillingmasterDAO claims, ProviderDao providers, BillingBCDao places, TeleplanC12Dao refusals) {
+        this(claims, providers, places, refusals, null, null);
     }
 
     /** @return empty if the claim has no report, or more than one */
     public Optional<WcbCorrectionViewModel> find(int claim) {
+        return find(claim, null);
+    }
+
+    /**
+     * Reads a claim to WorkSafeBC together with its billing type drop-down and transaction history.
+     *
+     * @param claim int billingmaster claim number
+     * @param user  LoggedInInfo current signed-in user for transaction history authorization
+     * @return Optional<WcbCorrectionViewModel> empty if the claim has no report, or more than one
+     */
+    public Optional<WcbCorrectionViewModel> find(int claim, LoggedInInfo user) {
         List<Object[]> rows = claims.select_user_bill_report_wcb(claim);
         if (rows.isEmpty()) {
             return Optional.empty();
         }
         TeleplanCorrectionFormWCB shown = new TeleplanCorrectionFormWCB(rows);
         int reportId = ((Number) rows.getFirst()[REPORT]).intValue();
+        BillTransactionsViewModel transactions = (billTransactions == null || user == null)
+                ? BillTransactionsViewModel.unauthorized()
+                : billTransactions.forBillNo(shown.getBillingNo(), user);
+        BillTypeFragmentViewModel billTypeFragment = statusTypes == null
+                ? BillTypeFragmentViewModel.empty(shown.getStatus())
+                : BillTypeFragmentViewModel.from(statusTypes, shown.getStatus(), WcbCorrectionViewModel.STATUS_CHOICES);
         return Optional.of(new WcbCorrectionViewModel(shown, reportId, physicians(),
                 places.findBillingVisits("BC").stream().map(BillingVisit::new).toList(), refusals(claim),
-                LegacyBillingCorrectionVersion.bcWcbCorrection(shown, reportId)));
+                LegacyBillingCorrectionVersion.bcWcbCorrection(shown, reportId), transactions, billTypeFragment));
     }
 
     private List<WcbCorrectionViewModel.Physician> physicians() {

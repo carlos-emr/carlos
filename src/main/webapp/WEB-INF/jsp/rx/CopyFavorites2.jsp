@@ -85,7 +85,7 @@
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
 
             <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: collapse" width="100%">
-                <%@ include file="TopLinks.jsp"%>
+                <jsp:include page="/rx/TopLinksFragment"/>
                 
                 <tr>
                     <td width="100%" valign="top">

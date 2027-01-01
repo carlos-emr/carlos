@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.dxresearch;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.dxresearch.gate.QuickCodeListViewModel;
+import io.github.carlos_emr.carlos.dxresearch.gate.QuickCodeListViewModelAssembler;
 import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -22,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -34,10 +37,13 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private SecurityInfoManager security;
+    private QuickCodeListViewModelAssembler quickCodeLists;
 
     @BeforeEach
     void prepare() {
         security = createAndRegisterMock(SecurityInfoManager.class);
+        quickCodeLists = createAndRegisterMock(QuickCodeListViewModelAssembler.class);
+        when(quickCodeLists.assemble(anyString())).thenReturn(QuickCodeListViewModel.empty());
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         request.setServletPath("/oscarResearch/oscarDxResearch/ViewCurrentCodeList");
         request.setParameter("demographicNo", "42");
@@ -68,7 +74,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     void shouldReturnEmptyOkWithoutForward_whenCodeListDemographicNoIsMissingOrBlank(String address) throws Exception {
         when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), isNull())).thenReturn(true);
         try (PageServletFixture pages = PageServletFixture.with(
-                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security))) {
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists))) {
             for (String method : List.of("GET", "POST")) {
                 MockHttpServletRequest missing = pages.signedIn(method, address);
                 MockHttpServletResponse missingResponse = pages.send(missing);
@@ -98,7 +104,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), eq("42"))).thenReturn(true);
         try (PageServletFixture pages = PageServletFixture.with(
-                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security))) {
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists))) {
             MockHttpServletRequest deniedRequest = pages.signedIn("GET", address);
             deniedRequest.setParameter("demographicNo", "42");
             assertEquals(403, pages.send(deniedRequest).getStatus());
@@ -121,7 +127,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_dxresearch"), eq("r"), eq("42"))).thenReturn(true);
         try (PageServletFixture pages = PageServletFixture.with(
-                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security))) {
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists))) {
             MockHttpServletResponse patientFree = pages.send(pages.signedIn("GET", address));
             assertEquals(200, patientFree.getStatus());
             assertEquals(expectedView, patientFree.getForwardedUrl());
@@ -148,7 +154,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     })
     void shouldDenyAccess_whenDxResearchReadPrivilegeMissing(String address) throws Exception {
         try (PageServletFixture pages = PageServletFixture.with(
-                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security))) {
+                security, ViewDxResearchController.class, () -> new ViewDxResearchController(security, quickCodeLists))) {
             MockHttpServletRequest requestWithPatient = pages.signedIn("GET", address);
             requestWithPatient.setParameter("demographicNo", "42");
             assertEquals(403, pages.send(requestWithPatient).getStatus());

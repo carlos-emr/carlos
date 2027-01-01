@@ -47,9 +47,12 @@ public class MasterRecordWindowController {
     private static final String DEMOGRAPHIC = "_demographic";
 
     private final SecurityInfoManager security;
+    private final FirstNationsModuleViewModelAssembler firstNations;
 
-    public MasterRecordWindowController(SecurityInfoManager security) {
+    public MasterRecordWindowController(SecurityInfoManager security,
+            FirstNationsModuleViewModelAssembler firstNations) {
         this.security = security;
+        this.firstNations = firstNations;
     }
 
     @GetMapping("/demographic/ViewDemographicAudit")
@@ -82,15 +85,18 @@ public class MasterRecordWindowController {
 
     @GetMapping("/demographic/ViewManageFirstNationsModule")
     @RequiresSignIn("checks _demographic for the patient")
-    public String editFirstNations(@RequestParam("demo") String patient, LoggedInInfo user) {
-        requirePatient(user, patient, SecurityInfoManager.WRITE);
+    public String editFirstNations(@RequestParam("demo") String patient, LoggedInInfo user, Model model) {
+        String canonicalPatient = requirePatient(user, patient, SecurityInfoManager.WRITE);
+        model.addAttribute("firstNations", firstNations.forPatient(user, Integer.parseInt(canonicalPatient)));
         return "demographic/manageFirstNationsModule";
     }
 
-    private void requirePatient(LoggedInInfo user, String patient, String right) {
-        if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
+    private String requirePatient(LoggedInInfo user, String patient, String right) {
+        String canonicalPatient = PatientRecordAccess.canonicalizePositiveDemographicNo(patient);
+        if (canonicalPatient == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         PatientRecordAccess.require(security, user, patient, DEMOGRAPHIC, right);
+        return canonicalPatient;
     }
 }

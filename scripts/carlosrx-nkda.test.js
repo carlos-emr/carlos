@@ -9,19 +9,23 @@ const vm = require('node:vm');
 
 const view = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx', name), 'utf8');
 const reaction = view('AddReaction2.jsp');
-const handler = view('../common/rxAllergySubmit.jspf').replace(/<%--[\s\S]*?--%>/g, '');
+const handler = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/rx-allergy-submit.js'), 'utf8');
 
 function editor({type = 0, nonDrug, editing = '', count = 1, conflict = false, consent = true} = {}) {
     const messages = [];
     const form = {
         elements: {type: {value: String(type)}, nonDrug: nonDrug == null ? undefined : {value: nonDrug},
             allergyToArchive: {value: editing}},
-        dataset: {editId: editing, nkdaId: count === 1 ? '77' : '0', nkdaCount: String(count), nkdaConflict: String(conflict)}
+        dataset: {editId: editing, nkdaId: count === 1 ? '77' : '0', nkdaCount: String(count), nkdaConflict: String(conflict),
+            nkdaConflictMessage: 'NKDA conflict', replaceNkdaMessage: 'Replace NKDA?'}
     };
-    const submit = vm.runInNewContext(handler + '\ndoSubmit', {
+    const win = {};
+    vm.runInNewContext(handler, {
+        window: win,
         alert: text => messages.push(text),
         confirm: text => { messages.push(text); return consent; }
     });
+    const submit = win.doSubmit;
     return {form, messages, save: () => submit(form), archiveId: () => form.elements.allergyToArchive.value};
 }
 
@@ -97,6 +101,8 @@ test('both reaction forms confirm a custom drug replacement only after classific
         assert.match(page, /include file="\/WEB-INF\/jsp\/common\/rxAllergySubmit.jspf"/);
         assert.match(page, /onsubmit="return doSubmit\(this\)"/);
         assert.match(page, /data-nkda-id=.*localStatus.nkdaId/);
+        assert.match(page, /data-nkda-conflict-message="\$\{carlos:forHtmlAttribute\(nkdaConflict\)\}"/);
+        assert.match(page, /data-replace-nkda-message="\$\{carlos:forHtmlAttribute\(replaceNkda\)\}"/);
         assert.doesNotMatch(page, /allergyToArchive = nkdaId/);
     }
     const refused = editor({nonDrug: 'off', consent: false});

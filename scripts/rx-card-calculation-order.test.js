@@ -599,7 +599,7 @@ function customStrengthFixture() {
   f.elements.set(name.id, name);
   f.field('set').querySelector = () => f.field('quantity');
   vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
-    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+    jsp.indexOf('function initRxDrugSearch(')), f.context);
   f.field('instructions').value = 'Take 1000 mg BID x 7 days';
   f.context.parseIntr(f.field('instructions'));
   f.reply(f.requests[0], {takeMin: 2, takeMax: 2, duration: '7', calQuantity: '28'});
@@ -718,7 +718,7 @@ test('typing and clearing a custom note title waits for the initial calculation 
     setAttribute: (key, val) => attrs.set(key, val), removeAttribute: key => attrs.delete(key)};
   f.context.reportRefusedRequest = () => { throw new Error('rename was refused'); };
   vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
-    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+    jsp.indexOf('function initRxDrugSearch(')), f.context);
   f.context.updateQty(f.field('quantity'));
   f.context.saveCustomName(element);
   element.value = '';
@@ -795,7 +795,7 @@ test('custom drug names validate locally as they are typed and can be cleared on
   const attrs = new Map();
   const element = {id: 'drugName_11', dataset: {customNote: 'false'}, value: 'Null',
     setAttribute: (name, value) => attrs.set(name, value), removeAttribute: name => attrs.delete(name)};
-  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('), jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('), jsp.indexOf('function initRxDrugSearch(')), f.context);
   assert.equal(f.context.validateCustomName(element), false);
   assert.equal(attrs.get('aria-invalid'), 'true');
   element.value = 'Nulliparous';

@@ -48,11 +48,13 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
@@ -147,8 +149,10 @@ class WcbCorrectionControllerUnitTest extends CarlosUnitTestBase {
         providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class);
         when(rights.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        BillingStatusTypesDao statusTypes = createAndRegisterMock(BillingStatusTypesDao.class);
         pages = PageServletFixture.with(rights, WcbCorrectionController.class, () -> new WcbCorrectionController(
-                new WcbCorrectionLoader(mockBillingmasterDao, providers, places, refusals),
+                new WcbCorrectionLoader(mockBillingmasterDao, providers, places, refusals, statusTypes,
+                        new BillTransactionsViewModelAssembler(rights, mockBillingHistoryDao, providers)),
                 transactional(new WcbCorrectionService(mockBillingDao, mockWcbDao, mockDemographicManager, mockBillingmasterDao)),
                 rights));
     }

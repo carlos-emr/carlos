@@ -71,7 +71,7 @@ test('both workspaces initialise the print page size without rendering the previ
 test('both workspaces load the same clinical checks', () => {
     for (const page of ['rx/SearchDrug3.jsp', 'carlosrx/SearchDrug.jsp']) {
         const source = read(path.join(web, 'WEB-INF/jsp', page));
-        for (const script of ['allergy-alerts', 'rx-interaction-warnings', 'rx-save-checks', 'rx-input-validation', 'rx-sig-card']) {
+        for (const script of ['allergy-alerts', 'rx-interaction-warnings', 'rx-save-checks', 'rx-input-validation', 'rx-sig-card', 'rx-card-runtime']) {
             assert.ok(source.includes('/share/javascript/' + script + '.js"'), page + ' ' + script);
             assert.ok(!fs.existsSync(path.join(web, 'carlosrx/js', script + '.js')), script);
         }
@@ -87,7 +87,7 @@ test('module forms, redirects and asynchronous updates stay in the same workspac
                 assert.ok(source.includes(forward), file);
                 source = source.replace(forward, '');
             }
-            assert.doesNotMatch(source, /\brx\/|\\\/rx\\\/|\/form\/createcustomedpdf|\/share\/javascript\/rx[.-](?!(?:save-checks|interaction-warnings|input-validation|sig-card)\.js")/, file);
+            assert.doesNotMatch(source, /\brx\/|\\\/rx\\\/|\/form\/createcustomedpdf|\/share\/javascript\/rx[.-](?!(?:save-checks|interaction-warnings|input-validation|sig-card|card-runtime|allergy-dialog-messages|allergy-submit)\.js")/, file);
         }
     }
 });

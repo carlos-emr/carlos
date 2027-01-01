@@ -31,7 +31,7 @@ function favoriteEditor() {
         CarlosAjax: {request(url, options) { requests.push({url, ...options}); }},
         reportRefusedRequest: () => notices.push('refused')
     };
-    vm.runInNewContext(page.slice(page.indexOf('let favoriteRefresh'), page.indexOf('var resHidden2')), editor);
+    vm.runInNewContext(page.slice(page.indexOf('let favoriteRefresh'), page.indexOf('function setSearchedDrug(')), editor);
     return {editor, fields, requests, notices, lists, add: () => editor.addFav('42', 'Synthetic drug')};
 }
 
@@ -760,7 +760,7 @@ test('a favourite never copies the previous product after an unacknowledged cust
             dataset: {customNote: 'false'}, defaultValue: 'Previous product', value: 'New product',
             focus() {}, removeAttribute() {}, setAttribute() {}
         };
-        vm.runInNewContext(source.slice(source.indexOf('function addFav('), source.indexOf('var resHidden2')), editor);
+        vm.runInNewContext(source.slice(source.indexOf('function addFav('), source.indexOf('function setSearchedDrug(')), editor);
         // A valid new spelling after a failed request is still unsaved.
         editor.validateCustomName = () => true;
         add();

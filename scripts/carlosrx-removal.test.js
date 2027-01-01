@@ -136,7 +136,9 @@ for (const outcome of ['updated', 'renamed', 'replaced', 'failed', 'timeout']) {
             window: {setTimeout: callback => { tick = callback; }}, Date: {now: () => clock},
             reportRefusedRequest: response => { result = response.status; }
         };
-        vm.runInNewContext(part('rxHistorySelection', 'displayInstructions') + part('waitForCardCalculations', 'iterateStash'), context);
+        vm.runInNewContext(part('rxHistorySelection', 'updateProperty')
+            + '\n' + page.slice(page.indexOf('var mb = {'), page.indexOf('function displayInstructions('))
+            + '\n' + part('waitForCardCalculations', 'iterateStash'), context);
         context.displayMedHistory('7');
         assert.equal(result, undefined);
         assert.equal(waiting, 1);

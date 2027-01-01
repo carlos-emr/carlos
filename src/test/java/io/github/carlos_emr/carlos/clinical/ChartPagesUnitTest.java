@@ -23,6 +23,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController;
 import io.github.carlos_emr.carlos.common.OntarioMdController;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
 import io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationWindowController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationDirectoryController;
@@ -47,6 +49,8 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void prepare() {
         rights = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(DemographicDao.class);
+        createAndRegisterMock(DemographicCustDao.class);
         registerMock(NamedPatientAccess.class, new NamedPatientAccess(rights));
         pages = PageServletFixture.withRegisteredMocks(ChartWindowController.class, EncounterWindowController.class,
                 CalculatorController.class, ConsultationWindowController.class, ConsultationDirectoryController.class,

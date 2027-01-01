@@ -27,6 +27,9 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicCust;
+import io.github.carlos_emr.carlos.commn.model.WaitingList;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,8 +66,34 @@ class DemographicNameUsedLimitJspRegressionTest {
     void shouldLimitNameUsedToTheAlias_onTheAddPage() throws IOException {
         assertThat(read("WEB-INF/jsp/demographic/add.jsp"))
                 .contains("/WEB-INF/jspf/demographic-field-length-limits.jspf");
-        assertThat(read("WEB-INF/jspf/demographic-field-length-limits.jspf"))
-                .contains("data-name-used=\"<%= Demographic.ALIAS_MAX_LENGTH %>\"");
+        String fragment = read("WEB-INF/jspf/demographic-field-length-limits.jspf");
+        assertThat(fragment)
+                .contains("<carlos:script src=\"/js/demographic/field-length-limits.js\"")
+                .contains("data-demographic-code-point-limit-message=\"${demographicCodePointLimitMessage}\"")
+                .contains("data-last-name=\"" + Demographic.LAST_NAME_MAX_LENGTH + "\"")
+                .contains("data-first-name=\"" + Demographic.FIRST_NAME_MAX_LENGTH + "\"")
+                .contains("data-middle-names=\"" + Demographic.MIDDLE_NAMES_MAX_LENGTH + "\"")
+                .contains("data-name-used=\"" + Demographic.ALIAS_MAX_LENGTH + "\"")
+                .contains("data-pronouns=\"" + Demographic.PRONOUN_MAX_LENGTH + "\"")
+                .contains("data-gender=\"" + Demographic.GENDER_MAX_LENGTH + "\"")
+                .contains("data-address=\"" + Demographic.ADDRESS_MAX_LENGTH + "\"")
+                .contains("data-city=\"" + Demographic.CITY_MAX_LENGTH + "\"")
+                .contains("data-year-of-birth=\"" + Demographic.YEAR_OF_BIRTH_MAX_LENGTH + "\"")
+                .contains("data-residential-address=\"" + Demographic.RESIDENTIAL_ADDRESS_MAX_LENGTH + "\"")
+                .contains("data-residential-city=\"" + Demographic.RESIDENTIAL_CITY_MAX_LENGTH + "\"")
+                .contains("data-postal=\"" + Demographic.POSTAL_MAX_LENGTH + "\"")
+                .contains("data-residential-postal=\"" + Demographic.RESIDENTIAL_POSTAL_MAX_LENGTH + "\"")
+                .contains("data-email=\"" + Demographic.EMAIL_MAX_LENGTH + "\"")
+                .contains("data-hin=\"" + Demographic.HIN_MAX_LENGTH + "\"")
+                .contains("data-ver=\"" + Demographic.VER_MAX_LENGTH + "\"")
+                .contains("data-sin=\"" + Demographic.SIN_MAX_LENGTH + "\"")
+                .contains("data-chart-no=\"" + Demographic.CHART_NO_MAX_LENGTH + "\"")
+                .contains("data-r-doctor=\"" + Demographic.REFERRING_DOCTOR_INPUT_MAX_LENGTH + "\"")
+                .contains("data-r-doctor-ohip=\"" + Demographic.REFERRING_DOCTOR_OHIP_INPUT_MAX_LENGTH + "\"")
+                .contains("data-alert=\"" + DemographicCust.ALERT_MAX_LENGTH + "\"")
+                .contains("data-cust3=\"" + DemographicCust.ALERT_MAX_LENGTH + "\"")
+                .contains("data-waiting-list-note=\"" + WaitingList.NOTE_MAX_LENGTH + "\"")
+                .doesNotContain("<%=");
     }
 
     private static String read(String webappPath) throws IOException {

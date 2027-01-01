@@ -134,7 +134,7 @@
     <table border="0" cellpadding="0" cellspacing="0"
            style="border-collapse: collapse" bordercolor="#111111" width="100%"
            id="AutoNumber1" height="100%">
-        <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
+        <jsp:include page="/rx/TopLinksFragment"/><!-- Row One included here-->
         <tr>
             <%@ include file="SideLinksNoEditFavorites2.jsp"%><!-- <td></td>Side Bar File --->
             <fmt:message key="carlosrx.nkdaConflict" var="nkdaConflict"/>
@@ -178,7 +178,9 @@
                                                                data-edit-id="<carlos:encode value='<%= Objects.toString(allergyToArchive, null) %>' context="htmlAttribute"/>"
                                                                data-nkda-id="<carlos:encode value='<%= String.valueOf(localStatus.nkdaId()) %>' context="htmlAttribute"/>"
                                                                data-nkda-count="<carlos:encode value='<%= String.valueOf(localStatus.nkdaCount()) %>' context="htmlAttribute"/>"
-                                                               data-nkda-conflict="<carlos:encode value='<%= String.valueOf(isNKDA && !allergyStatus.canRecordNkda(allergyToArchive)) %>' context="htmlAttribute"/>">
+                                                               data-nkda-conflict="<carlos:encode value='<%= String.valueOf(isNKDA && !allergyStatus.canRecordNkda(allergyToArchive)) %>' context="htmlAttribute"/>"
+                                                               data-nkda-conflict-message="${carlos:forHtmlAttribute(nkdaConflict)}"
+                                                               data-replace-nkda-message="${carlos:forHtmlAttribute(replaceNkda)}">
                             <% for (Allergy linked : reviewEntries) {
                                 if (linked.getDemographicNo() != ownerNo && CarlosRxAllergyStatus.isNkda(linked)) { %>
                                 <p class="caution"><fmt:message key="carlosrx.linkedNkda"/>
@@ -226,8 +228,8 @@
                                     }
                                 }
 
-                                <%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf" %>
                             </script>
+                            <%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf" %>
 
                             <table>
                                 <tr id="addReactionSubheading">

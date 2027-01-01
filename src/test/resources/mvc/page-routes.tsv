@@ -1657,6 +1657,7 @@
 /report/printLabDaySheetAction	GET	io.github.carlos_emr.carlos.report.pageUtil.PrintLabDaySheetController#print	right:_report:r	-
 /rx/GetRxPageSizeInfo	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#loadPageSize	right:_rx:r	-
 /rx/RxReason	GET	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#show	right:_rx:r	view:/WEB-INF/jsp/rx/SelectReason.jsp
+/rx/TopLinksFragment	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showTopLinksFragment	sign-in	view:/WEB-INF/jsp/rx/TopLinks.jsp
 /rx/ViewAddRxComment	POST	io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController#saveNotes	right:_rx:w	-
 /rx/ViewChartDrugProfile	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showTimeLine	right:_rx:r	view:/WEB-INF/jsp/rx/chartDrugProfile.jsp
 /rx/ViewCompleteMedRec	POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#completeReconciliation	right:_measurement:w	-

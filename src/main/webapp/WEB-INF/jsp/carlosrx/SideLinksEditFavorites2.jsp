@@ -80,6 +80,7 @@
                             rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
     boolean rxSidebarComplete = rxSidebarReview != null && rxSidebarReview.complete();
     Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries();
+    pageContext.setAttribute("rxSidebarAllergies", io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.sidebarView(allergies, rxSidebarComplete));
     boolean rxSidebarMayStage = rxSidebarMayReadRx && RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "w") != null;
 %>
 <aside class="PropSheetMenu rx-sidebar">

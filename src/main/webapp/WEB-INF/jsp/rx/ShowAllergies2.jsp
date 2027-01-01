@@ -126,6 +126,7 @@
         <%-- Shows failed dialogue requests and saves in the page, keeping the entered values (#3355, #3488). --%>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/rx-allergy-dialog.js"></script>
         <%@ include file="allergyDialog.jspf" %>
+        <carlos:script src="/share/javascript/rx-allergy-submit.js" defer="defer"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/allergies.css">
         <style type="text/css">
@@ -488,7 +489,7 @@
     <table id="AutoNumber1">
         <tr id="allergiesRowOne">
             <td colspan="2">
-                <jsp:include page="TopLinks.jsp">
+                <jsp:include page="/rx/TopLinksFragment">
                     <jsp:param value="Allergies" name="title"/>
                     <jsp:param value="${ patient.getSurname() }, ${ patient.getFirstName() }" name="patientName"/>
                     <jsp:param value="${ patient.getSex() }" name="sex"/>

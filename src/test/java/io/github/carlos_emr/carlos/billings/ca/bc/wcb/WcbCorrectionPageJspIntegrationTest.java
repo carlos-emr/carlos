@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCB;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
@@ -66,18 +67,20 @@ class WcbCorrectionPageJspIntegrationTest {
         BillingBCDao visits = mock(BillingBCDao.class);
         when(visits.findBillingVisits(anyString())).thenReturn(List.of(new Object[] {"A", "FAKE office"},
                 new Object[] {"H", "FAKE hospital"}));
+        BillingStatusTypesDao statuses = mock(BillingStatusTypesDao.class);
+        BillTransactionsViewModelAssembler transactions = mock(BillTransactionsViewModelAssembler.class);
         server = JspRenderServer.builder(directory).jsp(PAGE)
                 // The payment history has its own data and no part in the correction.
                 .file(PAGES + "billTransactions.jsp", "")
                 // The list of statuses fetches these.
                 .bean(ProviderDao.class, physicians)
                 .bean(BillingBCDao.class, visits)
-                .bean(BillingStatusTypesDao.class, mock(BillingStatusTypesDao.class))
+                .bean(BillingStatusTypesDao.class, statuses)
                 .bean(BillingDetailDao.class, mock(BillingDetailDao.class))
                 .bean(ClinicLocationDao.class, mock(ClinicLocationDao.class))
                 .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
                 .start();
-        pages = new WcbCorrectionLoader(CLAIMS, physicians, visits, REFUSALS);
+        pages = new WcbCorrectionLoader(CLAIMS, physicians, visits, REFUSALS, statuses, transactions);
     }
 
     @AfterAll

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.demographic.PatientHeaderViewModelAssembler;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
@@ -79,16 +80,19 @@ public class HealthTrackerUpdateController {
     private final HealthTrackerSubmissionService submissionService;
     private final OscarAppointmentDao appointmentDao;
     private final EctProgramManager programs;
+    private final PatientHeaderViewModelAssembler patientHeaders;
 
     public HealthTrackerUpdateController(SecurityInfoManager securityInfoManager,
                                FlowSheetCustomizationDao flowSheetCustomizationDao,
                                HealthTrackerSubmissionService submissionService,
-                               OscarAppointmentDao appointmentDao, EctProgramManager programs) {
+                               OscarAppointmentDao appointmentDao, EctProgramManager programs,
+                               PatientHeaderViewModelAssembler patientHeaders) {
         this.securityInfoManager = securityInfoManager;
         this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.submissionService = submissionService;
         this.appointmentDao = appointmentDao;
         this.programs = programs;
+        this.patientHeaders = patientHeaders;
     }
 
     /**
@@ -114,6 +118,7 @@ public class HealthTrackerUpdateController {
                 date.isBlank() ? UtilDateUtilities.getToday("yyyy-MM-dd") : date);
 
         if (result.hasRejections() || !result.failures().isEmpty()) {
+            model.addAttribute("patientHeader", patientHeaders.assemble(String.valueOf(demographicNo)));
             model.addAttribute("testOutput", rejectionReport(messages, result));
             return "encounter/oscarMeasurements/HealthTracker";
         }

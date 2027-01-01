@@ -522,7 +522,7 @@ test('the reopen action returns to this patient\'s prescribing page', () => {
     const window = { location: { href: '' } };
     const context = { jsMsg: recoveryMessages, ctx: '/carlos', window,
         RxPatientContext: { withPatient: (url) => `${url}?demographicNo=7` } };
-    vm.runInNewContext(refusedSave, context);
+    vm.runInNewContext(refusedSave + '\n' + slice('function reopenRxPage(', '<%if (CarlosProperties'), context);
     context.reopenRxPage();
     assert.equal(window.location.href, '/carlos/rx/choosePatient?demographicNo=7');
 });

@@ -243,6 +243,10 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 // the ISO-8859-1 -> UTF-8 re-decode put backslashes and replacement characters into the card,
                 // which a save then persisted into the prescription (#3952).
                 String fieldSetId = "set_" + rand;
+                java.util.List<String> cardWarnings = rx.getPolicyViolations();
+                pageContext.setAttribute("rxRestoredPolicy",
+                        !rx.isCustomNote() && !rx.isUnchangedIssuedRenewal() && cardWarnings != null && !cardWarnings.isEmpty()
+                                ? String.join(" ", cardWarnings) : "");
 %>
 <%-- i18n variable declarations for this prescription card --%>
 <fmt:message key="WriteScript.msgMore" var="i18nMore"/>
@@ -280,7 +284,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <fieldset style="margin-top:2px;" id="<%=fieldSetId%>"
           data-drug-ref-id="<carlos:encode value='<%= String.valueOf(DrugReferenceId) %>' context="htmlAttribute"/>"
           data-unchanged-renewal="<carlos:encode value='<%= Boolean.toString(rx.isUnchangedIssuedRenewal()) %>' context="htmlAttribute"/>"
-          data-calculation-sequence="<%=rx.getCalculationSequence()%>">
+          data-calculation-sequence="<%=rx.getCalculationSequence()%>"
+          data-restored-policy="${carlos:forHtmlAttribute(rxRestoredPolicy)}">
     <a tabindex="-1" href="javascript:void(0);"  style="float:right;margin-left:5px;margin-top:0px;padding-top:0px;" onclick="removePrescribingDrug(this.closest('fieldset'), <%=DrugReferenceId%>);"><img src='${carlos:forHtmlAttribute(ctx)}/images/close.png' border="0"></a>
     <% if (!rx.isCustomNote()) { %>
         <a tabindex="-1" href="javascript:void(0);"  style="float:right;;margin-left:5px;margin-top:0px;padding-top:0px;" title="${i18nAddToFavorites}" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">F</a>
@@ -786,8 +791,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
 
         <script type="text/javascript">
-            document.getElementById('drugName_'+'<%=rand%>').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            <%@ include file="/WEB-INF/jspf/rx-card-policy.jspf" %>
+            {
+                const rxNameEl = document.getElementById('drugName_'+'<%=rand%>');
+                rxNameEl.value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
+                if (typeof restoreRxCardPolicy === 'function') restoreRxCardPolicy(rxNameEl.closest('fieldset'));
+            }
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)

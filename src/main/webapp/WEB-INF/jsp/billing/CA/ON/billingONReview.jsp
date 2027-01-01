@@ -896,7 +896,7 @@
         <form id="dxForm">
             <input type="hidden" name="demographicNo" value="<carlos:encode value='${reviewModel.requestParamEchoes[\"demographic_no\"]}' context='htmlAttribute'/>"/>
             <div class="wrapper" id="dxListing">
-                <jsp:include page="/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp">
+                <jsp:include page="/oscarResearch/oscarDxResearch/ViewQuickCodeList">
                     <jsp:param name="demographicNo" value="${reviewModel.requestParamEchoes['demographic_no']}"/>
                 </jsp:include>
             </div>

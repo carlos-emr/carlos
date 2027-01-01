@@ -1453,7 +1453,7 @@
 
     <table border="0" cellpadding="0" cellspacing="0" <% /*style="border-collapse: collapse"*/%> bordercolor="#111111"
            width="100%" height="100%">
-        <%@ include file="TopLinks.jsp" %><!-- Row One included here-->
+        <jsp:include page="/rx/TopLinksFragment"/><!-- Row One included here-->
         <tr>
             <%@ include file="SideLinksNoEditFavorites.jsp" %><!-- <td></td>Side Bar File --->
             <td width="100%" style="border-left: 2px solid #A9A9A9; " height="100%" valign="top">

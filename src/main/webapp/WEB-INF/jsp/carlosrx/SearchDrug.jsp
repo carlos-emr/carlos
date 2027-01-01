@@ -255,6 +255,10 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js"
                 data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-DTcMyhz75EelAGk9fUk8eLVAcf0JrL8YtNm0KW6t6mVvx6TLGqHRTEzN2cDojjO1"></script>
+        <carlos:script src="/share/javascript/rx-card-runtime.js"
+                       data-rx-action-path="${rxActionPath}"
+                       data-msg-renal-unavailable="${msg_renalUnavailable}"
+                       data-msg-draft-review-required="${msg_rxDraftReviewRequired}"/>
         <script type="text/javascript" src="${ctx}/carlosrx/js/rx-hide-cpp.js"></script>
 
 
@@ -1195,7 +1199,6 @@ function renderRxStage() {
    function hideMedHistory(){
        mb.hide();
    }
-    <%@ include file="/WEB-INF/jspf/rx-card-history.jspf" %>
     var mb = {
         hide() {
             document.getElementById('xmaskframe')?.remove();
@@ -1231,7 +1234,6 @@ function renderRxStage() {
         displayMedHistory(randomId);
     }
 
-    <%@ include file="/WEB-INF/jspf/rx-card-properties.jspf" %>
 
     function updateMoreLess(button) {
         const details = document.getElementById(button.getAttribute('aria-controls'));
@@ -1787,7 +1789,6 @@ function customWarning2(){
     }
 
 }
-    <%@ include file="/WEB-INF/jspf/rx-card-custom-name.jspf" %>
 
 function openSavedPrescriptionPreview(transport) {
     var saved;
@@ -2015,7 +2016,12 @@ function popForm2(scriptId, saveAndPrint){
                     alertNode.textContent = text;
                 }
 
-    <%@ include file="/WEB-INF/jspf/rx-card-search.jspf" %>
+                const drugSearchBox = initRxDrugSearch({
+                    setDrugSearchAlert,
+                    toDrugSearchItem,
+                    searchResultsHandler,
+                    unavailableMessage: msgDrugrefUnavailableContact
+                });
 
                 drugSearchBox.data("ui-autocomplete")._renderItem = function (ul, item) {
                     if (item.noMatch) {
@@ -2119,7 +2125,6 @@ function addFav(randomId, brandName) {
     }
     saveReviewedCard();
 }
-    <%@ include file="/WEB-INF/jspf/rx-card-resources.jspf" %>
 
             function setSearchedDrug(drugId, name) {
 
@@ -2289,7 +2294,6 @@ function removePrescribingDrug(cardId, drugId) {
     });
 }
 
-    <%@ include file="/WEB-INF/jspf/rx-card-calculation.jspf" %>
 
     /**
      * Counts the medications staged on this page.
@@ -2381,16 +2385,12 @@ function removePrescribingDrug(cardId, drugId) {
 <%--	%>--%>
 
 
-    <%@ include file="/WEB-INF/jspf/rx-card-save.jspf" %>
-
     /** Reopens prescribing for this patient: the server drops saved cards and renders current drafts. */
     function reopenRxPage(reviewRequired) {
         // This page can be the result of a chooseDrug POST. Reloading it would stage that drug again.
         if (reviewRequired !== true && !confirmLeavingDraft()) return;
         window.location.href = RxPatientContext.withPatient(ctx + "/carlosrx/prescribe");
     }
-
-    <%@ include file="/WEB-INF/jspf/rx-card-recovery.jspf" %>
 
 <%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
 function checkMedTerm() {

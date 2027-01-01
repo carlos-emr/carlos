@@ -82,6 +82,28 @@ class DrugProfileControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    void shouldAllowSignedInUsers_forTopLinksFragment(boolean prescriptions, boolean doctorName) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(prescriptions);
+        when(rights.hasPrivilege(any(), eq("_newCasemgmt.doctorName"), eq("r"), isNull())).thenReturn(doctorName);
+
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(DrugProfileController.class)) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/rx/TopLinksFragment");
+            request.addParameter("demographicNo", "42");
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/TopLinks.jsp");
+            RxTopLinksViewModel model = (RxTopLinksViewModel) request.getAttribute("rxTopLinks");
+            assertThat(model).isNotNull();
+            assertThat(model.getDemographicNo()).isEqualTo("42");
+            assertThat(model.getChartContext()).isEmpty();
+            assertThat(model.isCanViewMrp()).isEqualTo(doctorName);
+        }
+        verify(rights, never()).isAllowedAccessToPatientRecord(any(), anyInt());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"/rx/ViewCompleteMedRec", "/carlosrx/ViewCompleteMedRec"})
     void shouldRecordTheReconciliation_forTheNamedPatient(String address) throws Exception {
         MockHttpServletResponse response = send("POST", address, "42");

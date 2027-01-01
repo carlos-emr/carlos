@@ -1100,6 +1100,7 @@
 
 
                             if (!handler.getOBXResultStatus(j, k).equals("DNS") && b2 && b3) { // <<--  DNS only needed for MDS messages
+                                pageContext.setAttribute("labResultBlocked", handler.isTestResultBlocked(j, k));
                                 String obrName = handler.getOBRName(j);
                                         if(!obrFlag && !obrName.equals("") && !(obxName.contains(obrName) && obxCount < 2) && !handler.getMsgType().equals("ExcellerisON")){%>
                 <%--  <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>" >
@@ -1139,6 +1140,7 @@
                             + "&demo=" + (demographicID != null ? URLEncoder.encode(demographicID, StandardCharsets.UTF_8) : "")
                             + "&labType=HL7&identifier=" + URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8);
                     String observationHref = isEmbeddedDocumentResult ? embeddedDocumentHref : labValuesUrl;
+                    pageContext.setAttribute("labPdfPreview", null);
                 %>
                 <%
                     if (handler.getMsgType().equals("EPSILON")) {
@@ -1146,6 +1148,14 @@
                         // than the shared row below: a PDF gets the Download PDF link and the preview row, other
                         // binary payloads the "not a PDF" note, and a text ED value its ED.5 text (#3977, #4124).
                         if (handler.getOBXIdentifier(j, k).equals(headers.get(i)) && !obxName.equals("")) {
+                            io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel labPdfPreview =
+                                    io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel.prepare(
+                                            embeddedDocument, embeddedDocumentViewHref, labPdfPreviewSettings,
+                                            labPdfPreviewColspan, labPdfPreviewCount, request);
+                            pageContext.setAttribute("labPdfPreview", labPdfPreview);
+                            if (labPdfPreview.rendersFrame()) {
+                                labPdfPreviewCount++;
+                            }
                 %>
 
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>" class="<%=lineClass%>">
@@ -1176,7 +1186,15 @@
                     </td>
                 </tr>
                 <%@ include file="/WEB-INF/jspf/lab-embedded-pdf-preview.jspf" %>
-                <% } else if (handler.getOBXIdentifier(j, k).equals(headers.get(i)) && obxName.equals("")) { %>
+                <% } else if (handler.getOBXIdentifier(j, k).equals(headers.get(i)) && obxName.equals("")) {
+                    io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel labPdfPreview =
+                            io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel.prepare(
+                                    embeddedDocument, embeddedDocumentViewHref, labPdfPreviewSettings,
+                                    labPdfPreviewColspan, labPdfPreviewCount, request);
+                    pageContext.setAttribute("labPdfPreview", labPdfPreview);
+                    if (labPdfPreview.rendersFrame()) {
+                        labPdfPreviewCount++;
+                    } %>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>" class="NormalRes">
                     <td valign="top" align="left" colspan="8">
                         <% if (isEmbeddedDocumentResult) { %>
@@ -1243,6 +1261,14 @@
 
 
                 } else if (!handler.getMsgType().equals("EPSILON")) {
+                    io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel labPdfPreview =
+                            io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel.prepare(
+                                    embeddedDocument, embeddedDocumentViewHref, labPdfPreviewSettings,
+                                    labPdfPreviewColspan, labPdfPreviewCount, request);
+                    pageContext.setAttribute("labPdfPreview", labPdfPreview);
+                    if (labPdfPreview.rendersFrame()) {
+                        labPdfPreviewCount++;
+                    }
                 %>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>" class="<%=lineClass%>"><%
                     // A PDF or other binary ED row in an unstructured PATHL7 report takes the structured
@@ -1411,6 +1437,7 @@
                 <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")
                         && !handler.getMsgType().equals("MEDITECH")) { // its lines of text stand above, each once
                     if (MessageHandler.displayName(handler, j, k, "unnamed").isEmpty()) {
+                        pageContext.setAttribute("labResultBlocked", handler.isTestResultBlocked(j, k));
                         String result = handler.getOBXResult(j, k);%>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>">
                     <td colspan="7" valign="top" align="left"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/><% if (result != null && !result.isEmpty()) { %><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %><% } %>

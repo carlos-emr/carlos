@@ -429,5 +429,38 @@ class CarlosRxAllergyWriteUnitTest extends CarlosUnitTestBase {
             when(allergies.findActiveAllergies(456)).thenReturn(List.of());
             assertThat(CarlosRxAllergyWrite.summary(user, PATIENT, visible)).containsExactly(nkda);
         }
+
+        @Test
+        void shouldBuildSidebarView_withNormalizedReactionsAndNkdaConflict() {
+            Allergy nkda = nkda(1, PATIENT);
+            Allergy severe = penicillin(2, PATIENT);
+            severe.setSeverityOfReaction("3");
+            severe.setReaction("   ");
+            Allergy nonDrug = allergy(3, PATIENT, 0, "Latex");
+            nonDrug.setNonDrug(true);
+            nonDrug.setSeverityOfReaction("1");
+            nonDrug.setReaction("Rash");
+
+            var view = CarlosRxAllergyWrite.sidebarView(new Allergy[]{nkda, severe, nonDrug}, true);
+
+            assertThat(view.complete()).isTrue();
+            assertThat(view.nkdaConflict()).isTrue();
+            assertThat(view.entries()).containsExactly(
+                    new CarlosRxAllergyWrite.SidebarEntry("No Known Drug Allergies", true, "Unknown", "", false, false),
+                    new CarlosRxAllergyWrite.SidebarEntry("PENICILLIN", false, "Severe", "", true, false),
+                    new CarlosRxAllergyWrite.SidebarEntry("Latex", false, "Mild", "Rash", false, true));
+            assertThat(view.summaryEntries()).extracting(CarlosRxAllergyWrite.SidebarEntry::description)
+                    .containsExactly("PENICILLIN", "Latex");
+        }
+
+        @Test
+        void shouldBuildEmptySidebarView_whenActiveAllergiesAreNull() {
+            var view = CarlosRxAllergyWrite.sidebarView(null, false);
+
+            assertThat(view.complete()).isFalse();
+            assertThat(view.nkdaConflict()).isFalse();
+            assertThat(view.entries()).isEmpty();
+            assertThat(view.summaryEntries()).isEmpty();
+        }
     }
 }

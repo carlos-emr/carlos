@@ -400,7 +400,7 @@
 
 
                             <td colspan="2">
-                                <c:set var="codes" value="${correction.statusChoices}" scope="request"/>
+                                <c:set var="billTypeFragment" value="${correction.billTypeFragment}" scope="request"/>
                                 <!-- includes the Billing Type Drop Down List -->
                                 <jsp:include flush="false" page="billType_frag.jsp">
                                     <jsp:param name="BillType" value="${claim.status}"/>
@@ -518,6 +518,7 @@
                     </table>
                 </td>
                 <td>
+                    <c:set var="billTransactions" value="${correction.billTransactions}" scope="request"/>
                     <jsp:include flush="false" page="billTransactions.jsp">
                         <jsp:param name="billNo" value="${claim.billingNo}"/>
                     </jsp:include>

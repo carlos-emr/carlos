@@ -17,6 +17,8 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingStatusTypes;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTypeFragmentViewModel;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.FeeRows;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
@@ -52,8 +54,10 @@ class AdjustBillJspIntegrationTest {
     @TempDir
     static Path directory;
     private static final DemographicDao PATIENTS = mock(DemographicDao.class);
+    private static final BillingStatusTypesDao STATUSES = mock(BillingStatusTypesDao.class);
     private static final Billingmaster CLAIM = new Billingmaster();
     private static final Billing BILL = new Billing();
+    private static final String[] STATUS_CODES = {"W", "O", "P", "N", "X", "T", "D"};
     private static JspRenderServer server;
 
     @BeforeAll
@@ -73,8 +77,7 @@ class AdjustBillJspIntegrationTest {
         when(claims.getBillingmaster(anyInt())).thenReturn(CLAIM);
         when(claims.getBillingMasterByBillingMasterNo("41")).thenReturn(CLAIM);
         when(claims.getBilling(7)).thenReturn(BILL);
-        BillingStatusTypesDao statuses = mock(BillingStatusTypesDao.class);
-        when(statuses.findAll()).thenReturn(List.of(status('O', "Bill MSP - Not Submitted"), status('R', "Rejected")));
+        when(STATUSES.findAll()).thenReturn(List.of(status('O', "Bill MSP - Not Submitted"), status('R', "Rejected")));
         server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "w")
                 .file("/WEB-INF/jsp/billing/CA/BC/billTransactions.jsp", "")
                 .bean(BillingmasterDAO.class, claims)
@@ -88,7 +91,7 @@ class AdjustBillJspIntegrationTest {
                 .bean(BillRecipientsDao.class, mock(BillRecipientsDao.class))
                 .bean(BillingHistoryDao.class, mock(BillingHistoryDao.class))
                 .bean(BillingNoteDao.class, mock(BillingNoteDao.class))
-                .bean(BillingStatusTypesDao.class, statuses)
+                .bean(BillingStatusTypesDao.class, STATUSES)
                 .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
                 .bean(GstSettingsService.class, mock(GstSettingsService.class))
                 .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
@@ -193,7 +196,9 @@ class AdjustBillJspIntegrationTest {
 
     private static Document adjustBill() throws Exception {
         return server.request(PAGE).parameter("billingmaster_no", "99").render(request -> {
-            request.setAttribute("adjust", new AdjustBillViewModel(CLAIM, BILL, "", ""));
+            request.setAttribute("adjust", new AdjustBillViewModel(CLAIM, BILL, "", "",
+                    BillTransactionsViewModel.unauthorized(),
+                    BillTypeFragmentViewModel.from(STATUSES, CLAIM.getBillingstatus(), STATUS_CODES)));
             request.setAttribute("close", false);
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");

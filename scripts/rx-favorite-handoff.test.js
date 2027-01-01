@@ -60,7 +60,7 @@ function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug', car
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
   vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
-  vm.runInNewContext(slice('function addFav(', 'var resHidden2'), context);
+  vm.runInNewContext(slice('function addFav(', 'function setSearchedDrug('), context);
   context.addFav('42', drugName);
   return { requests, context, suggestion, alerts, card, revision, acknowledgement, scheduled };
 }

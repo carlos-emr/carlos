@@ -52,10 +52,12 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -146,8 +148,10 @@ class AdjustBillControllerUnitTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), eq("1"))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(1))).thenReturn(true);
+        BillingStatusTypesDao statusTypes = createAndRegisterMock(BillingStatusTypesDao.class);
         pages = PageServletFixture.with(rights, AdjustBillController.class, () -> new AdjustBillController(
-                new AdjustBillLoader(mockBillingDao, mockBillingmasterDao, notes, rights),
+                new AdjustBillLoader(mockBillingDao, mockBillingmasterDao, notes, rights, statusTypes,
+                        new BillTransactionsViewModelAssembler(rights, mockBillingHistoryDao, providers)),
                 AdjustBillPages.transactional(new AdjustBillService(mockBillingDao, mockBillingmasterDao, notes, patients,
                         new BcFeeResolver(fees), taxes, rights), transactions)));
     }

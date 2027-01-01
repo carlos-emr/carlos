@@ -2607,6 +2607,7 @@ input[id^='acklabel_']{
                         + "&demo=" + (demographicID != null ? URLEncoder.encode(demographicID, StandardCharsets.UTF_8) : "")
                         + "&labType=HL7&identifier=" + URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8);
                 String observationHref = isEmbeddedDocumentResult ? embeddedDocumentHref : labValuesUrl;
+                pageContext.setAttribute("labPdfPreview", null);
 
                 String loincCode = null;
                 try {
@@ -2624,6 +2625,14 @@ input[id^='acklabel_']{
                     // than the shared row below: a PDF gets the Download PDF link and the preview row, other
                     // binary payloads the "not a PDF" note, and a text ED value its ED.5 text (#3977, #4124).
                     if (handler.getOBXIdentifier(j, k).equals(headers.get(i)) && !obxName.equals("")) {
+                        io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel labPdfPreview =
+                                io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel.prepare(
+                                        embeddedDocument, embeddedDocumentViewHref, labPdfPreviewSettings,
+                                        labPdfPreviewColspan, labPdfPreviewCount, request);
+                        pageContext.setAttribute("labPdfPreview", labPdfPreview);
+                        if (labPdfPreview.rendersFrame()) {
+                            labPdfPreviewCount++;
+                        }
             %>
 
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="<%=lineClass%>">
@@ -2659,7 +2668,15 @@ input[id^='acklabel_']{
                 </td>
             </tr>
             <%@ include file="/WEB-INF/jspf/lab-embedded-pdf-preview.jspf" %>
-            <% } else if (handler.getOBXIdentifier(j, k).equals(headers.get(i)) && obxName.equals("")) { %>
+            <% } else if (handler.getOBXIdentifier(j, k).equals(headers.get(i)) && obxName.equals("")) {
+                io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel labPdfPreview =
+                        io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel.prepare(
+                                embeddedDocument, embeddedDocumentViewHref, labPdfPreviewSettings,
+                                labPdfPreviewColspan, labPdfPreviewCount, request);
+                pageContext.setAttribute("labPdfPreview", labPdfPreview);
+                if (labPdfPreview.rendersFrame()) {
+                    labPdfPreviewCount++;
+                } %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="NormalRes">
                 <td style="vertical-align:top;  text-align:left;" colspan="9">
                     <% if (isEmbeddedDocumentResult) { %>
@@ -2807,6 +2824,14 @@ input[id^='acklabel_']{
 
 
             } else if (!handler.getMsgType().equals("EPSILON")) {
+                io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel labPdfPreview =
+                        io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabEmbeddedPdfPreviewModel.prepare(
+                                embeddedDocument, embeddedDocumentViewHref, labPdfPreviewSettings,
+                                labPdfPreviewColspan, labPdfPreviewCount, request);
+                pageContext.setAttribute("labPdfPreview", labPdfPreview);
+                if (labPdfPreview.rendersFrame()) {
+                    labPdfPreviewCount++;
+                }
                 // A line of text between the measured results of a MEDITECH report has nothing for the other columns.
                 boolean narrativeLine = embeddedDocument == null && handler instanceof MEDITECHHandler && obxName.isEmpty();
 

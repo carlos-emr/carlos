@@ -71,8 +71,13 @@ class LabDisplayJspRegressionTest {
         while (bundles.find()) {
             count++;
             String before = jsp.substring(0, bundles.start()).stripTrailing();
-            assertThat(before).as("%s: the line before setBundle", file)
-                    .endsWith("LocaleUtils.resolveBundleLocale(request) %>\"/>");
+            if (file.endsWith("lab-embedded-pdf-preview.jspf")) {
+                assertThat(before).as("%s: the line before setBundle", file)
+                        .endsWith("<fmt:setLocale value=\"${labPdfPreview.locale}\"/>");
+            } else {
+                assertThat(before).as("%s: the line before setBundle", file)
+                        .endsWith("LocaleUtils.resolveBundleLocale(request) %>\"/>");
+            }
         }
         assertThat(count).as("%s declares the oscarResources bundle", file).isPositive();
     }
@@ -220,12 +225,13 @@ class LabDisplayJspRegressionTest {
 
         // labDisplayAjax.jsp is inserted with innerHTML, where an inline script never runs.
         assertThat(fragment)
-                .contains("src=\"<%= SafeEncode.forHtmlAttribute(embeddedDocumentViewHref) %>\"")
+                .contains("src=\"${carlos:forHtmlAttribute(labPdfPreview.viewHref)}\"")
                 .contains("loading=\"lazy\"")
-                .contains("<details class=\"lab-embedded-pdf\"")
-                .contains("labPdfPreviewSettings.inlinePreviewEnabled()")
-                .contains("EmbeddedLabDocumentLoader.Status.TOO_LARGE")
-                .doesNotContain("<script");
+                .contains("<details class=\"lab-embedded-pdf\"${labPdfPreview.open ? ' open' : ''}>")
+                .contains("${not empty labPdfPreview and labPdfPreview.visible}")
+                .contains("${labPdfPreview.tooLarge}")
+                .doesNotContain("<script")
+                .doesNotMatch("(?s).*<%(?![-@]).*");
     }
 
     @Test
@@ -242,11 +248,16 @@ class LabDisplayJspRegressionTest {
         // Every message is resolved into a variable, never written straight into the page, in
         // either the self-closing or the block (<fmt:param>) form.
         assertThat(fmtMessagesWithoutVar(fragment)).isEmpty();
-        // An over-limit PDF shows a note, not a frame, so it must not use up an expanded slot.
-        int tooLargeBranch = fragment.indexOf("EmbeddedLabDocumentLoader.Status.TOO_LARGE");
-        int frameBranch = fragment.indexOf("<% } else {", tooLargeBranch);
-        assertThat(fragment.indexOf("labPdfPreviewCount++")).isGreaterThan(frameBranch);
-        assertThat(frameBranch).isGreaterThan(tooLargeBranch);
+        // An over-limit PDF shows a note, not a frame, so only rendersFrame() consumes an open slot.
+        for (Path parent : List.of(LAB_DISPLAY_JSP, LAB_DISPLAY_AJAX_JSP)) {
+            String jsp = Files.readString(parent, StandardCharsets.UTF_8);
+            assertThat(occurrences(jsp, "if (labPdfPreview.rendersFrame()) {"))
+                    .as("%s guards all 3 preview branches", parent)
+                    .isEqualTo(3);
+            assertThat(occurrences(jsp, "labPdfPreviewCount++;"))
+                    .as("%s only increments labPdfPreviewCount inside the rendersFrame guard", parent)
+                    .isEqualTo(3);
+        }
     }
 
     @Test

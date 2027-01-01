@@ -18,12 +18,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
@@ -42,10 +44,13 @@ public class DrugProfileController {
 
     private final SecurityInfoManager securityInfoManager;
     private final MedicationReconciliationService reconciliations;
+    private final RxTopLinksViewModelAssembler topLinks;
 
-    DrugProfileController(SecurityInfoManager securityInfoManager, MedicationReconciliationService reconciliations) {
+    DrugProfileController(SecurityInfoManager securityInfoManager, MedicationReconciliationService reconciliations,
+            RxTopLinksViewModelAssembler topLinks) {
         this.securityInfoManager = securityInfoManager;
         this.reconciliations = reconciliations;
+        this.topLinks = topLinks;
     }
 
     /** The list of drugs that the prescribing page loads. */
@@ -132,7 +137,16 @@ public class DrugProfileController {
      */
     @GetOrPostMapping("/rx/ViewTopLinks")
     @RequiresPrivilege("_newCasemgmt.doctorName")
-    public String showTopLinks() {
+    public String showTopLinks(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("rxTopLinks", topLinks.assemble(user, request));
+        return "rx/TopLinks";
+    }
+
+    /** Shared header fragment included by authorized Rx and allergy pages. */
+    @GetOrPostMapping("/rx/TopLinksFragment")
+    @RequiresSignIn("shared prescription header fragment included by authorized rx and allergy pages")
+    public String showTopLinksFragment(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("rxTopLinks", topLinks.assemble(user, request));
         return "rx/TopLinks";
     }
 

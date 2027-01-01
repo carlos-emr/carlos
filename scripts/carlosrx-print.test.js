@@ -198,7 +198,8 @@ test('printed status and both countdowns use the same recorded dates as Timeline
         assert.match(profile, /if \(!?showExpiry\)[^]*?prescriptDrug\.daysToExpire\(\)/);
         const details = read(`WEB-INF/jsp/${module}/DisplayRxRecord.jsp`);
         assert.ok(details.includes('include file="/WEB-INF/jsp/common/rxRecordDetails.jspf"'));
-        assert.match(read('WEB-INF/jsp/common/rxRecordDetails.jspf'), /UniqueMedicationList\.recordedEnd\(drug, partial\)/);
+        assert.match(read('WEB-INF/jsp/common/rxRecordDetails.jspf'), /<carlos:encode value="\$\{rxRecordDetails\.rxEndDate\}" context="html"\/>/);
+        assert.match(fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxRecordDetailsViewModelAssembler.java'), 'utf8'), /UniqueMedicationList\.recordedEnd\(drug, partial\)/);
     }
 });
 
@@ -781,7 +782,7 @@ test('closing a reprint or reopening prescribing respects unsaved parent drafts'
     };
     const reopen = page.indexOf('function reopenRxPage(');
     vm.runInNewContext(page.slice(page.indexOf('function confirmLeavingDraft('), page.indexOf("document.addEventListener('click', confirmDraftNavigation)"))
-        + page.slice(reopen, page.indexOf('/**', reopen)), parent);
+        + page.slice(reopen, page.indexOf('<%if (CarlosProperties', reopen)), parent);
     const state = {parent, canLeavePreview: () => true};
     vm.runInNewContext(fromView('closePrescriptionWindow') + '\n' + fromView('startNewPrescription'), state);
     assert.match(view, /onclick="closePrescriptionWindow\(\)"/);

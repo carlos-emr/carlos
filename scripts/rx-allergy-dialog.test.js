@@ -259,7 +259,7 @@ test('a start date must exist on the calendar, as a year, a year and month, or a
 test('the form warns about an impossible start date but not about an age it already held', () => {
     const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp'), 'utf8');
     const start = source.indexOf('function checkStartDate()');
-    const end = source.indexOf('<%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf"', start);
+    const end = source.indexOf('</script>', start);
     assert.ok(start >= 0 && end > start);
     const script = source.slice(start, end);
     const alerts = [];
@@ -582,11 +582,36 @@ test('the script, allergyDialog.jspf and every locale bundle carry the same mess
     const jspf = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/allergyDialog.jspf'), 'utf8');
     const fetched = [...jspf.matchAll(/<fmt:message key="rx\.allergyDialog\.(\w+)" var="rxAllergy(\w+)"\/>/g)];
     assert.deepEqual(fetched.map(([, key]) => key).sort(), names, 'allergyDialog.jspf fetches a different message set');
+    assert.ok(jspf.includes('<carlos:script src="/share/javascript/rx-allergy-dialog-messages.js"'),
+        'allergyDialog.jspf does not load rx-allergy-dialog-messages.js via <carlos:script>');
+    assert.ok(!jspf.includes('<script'), 'allergyDialog.jspf should not contain an inline <script> tag');
+    assert.ok(!jspf.includes('carlos:forJavaScript'), 'allergyDialog.jspf must not double-encode messages');
     for (const [, key, variable] of fetched) {
         assert.equal(`msg${variable.replace(/^Msg/, '')}`, key, `${key} is read into the wrong variable`);
-        assert.ok(jspf.includes(`${key}: '\${carlos:forJavaScript(rxAllergy${variable})}'`),
-            `${key} is not published JavaScript-encoded under its own name`);
+        const attr = `data-${key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`;
+        assert.ok(jspf.includes(`${attr}="\${rxAllergy${variable}}"`),
+            `${key} is not published as raw EL attribute ${attr}`);
     }
+    const messagesScript = fs.readFileSync(
+        path.join(__dirname, '../src/main/webapp/share/javascript/rx-allergy-dialog-messages.js'), 'utf8');
+    const dataset = {};
+    for (const name of names) {
+        dataset[name] = `msg:${name}`;
+    }
+    const win = {};
+    vm.runInNewContext(messagesScript, {
+        window: win,
+        document: { currentScript: { dataset } },
+    });
+    assert.deepEqual({ ...win.CarlosAllergyDialogMessages }, dataset,
+        'rx-allergy-dialog-messages.js did not copy every message from dataset');
+    const presetWin = { CarlosAllergyDialogMessages: { msgReasonRefused: 'custom' } };
+    vm.runInNewContext(messagesScript, {
+        window: presetWin,
+        document: { currentScript: { dataset } },
+    });
+    assert.equal(presetWin.CarlosAllergyDialogMessages.msgReasonRefused, 'custom',
+        'rx-allergy-dialog-messages.js must preserve pre-set keys');
 
     const english = readBundle('en');
     assert.deepEqual(english, dialogModule.DEFAULT_MESSAGES, 'the built-in English drifted from oscarResources_en.properties');

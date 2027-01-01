@@ -49,12 +49,14 @@ public class DrugRecordController {
     private final SecurityInfoManager securityInfoManager;
     private final DrugDao drugs;
     private final RxSourceVersionValidator versions;
+    private final RxRecordDetailsViewModelAssembler recordDetails;
 
     public DrugRecordController(SecurityInfoManager securityInfoManager, DrugDao drugs,
-            RxSourceVersionValidator versions) {
+            RxSourceVersionValidator versions, RxRecordDetailsViewModelAssembler recordDetails) {
         this.securityInfoManager = securityInfoManager;
         this.drugs = drugs;
         this.versions = versions;
+        this.recordDetails = recordDetails;
     }
 
     @GetMapping("/rx/ViewDisplayRxRecord")
@@ -77,7 +79,9 @@ public class DrugRecordController {
         if (id < 1 || id > Integer.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        model.addAttribute("reviewedDrug", requireDrug(user, (int) id, "r"));
+        Drug drug = requireDrug(user, (int) id, "r");
+        model.addAttribute("reviewedDrug", drug);
+        model.addAttribute("rxRecordDetails", recordDetails.assemble(user, drug));
     }
 
     @GetMapping(value = "/rx/ViewUpdateForm", params = "action!=update")

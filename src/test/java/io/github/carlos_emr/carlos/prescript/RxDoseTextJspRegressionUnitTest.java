@@ -108,10 +108,15 @@ class RxDoseTextJspRegressionUnitTest {
     @DisplayName("should null-coalesce nullable repeat counts on DisplayRxRecord.jsp")
     void shouldNotPrintNullRepeat_inDisplayRxRecord() throws IOException {
         String jsp = page(WEBAPP.resolve("WEB-INF/jsp/common/rxRecordDetails.jspf"));
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxRecordDetailsViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
         assertThat(jsp)
                 .doesNotContain("<td><%= drug.getRepeat() %>")
-                .contains("SafeEncode.forHtmlContent(drug.getRepeat() != null ? String.valueOf(drug.getRepeat()) : null)");
+                .contains("<carlos:encode value=\"${rxRecordDetails.repeats}\" context=\"html\"/>");
+        assertThat(assembler)
+                .contains("drug.getRepeat() != null ? String.valueOf(drug.getRepeat()) : \"\"");
     }
 
     @Test

@@ -23,7 +23,7 @@ function slice(startMarker, endMarker) {
     return jsp.slice(start, end);
 }
 
-const helpers = slice('function removeDrugFromReRxList(', '    function addLuCode(');
+const helpers = slice('function removeDrugFromReRxList(', '    /**\n     * Counts the medications staged on this page.');
 
 function card(id, drugRefId, revision = 'draft-' + id) {
     return {

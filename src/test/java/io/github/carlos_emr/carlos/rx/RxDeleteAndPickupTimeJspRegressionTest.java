@@ -58,10 +58,15 @@ class RxDeleteAndPickupTimeJspRegressionTest {
     @DisplayName("should show a midnight pick-up on the drug record as the date alone, by the same rule")
     void shouldShowMidnightPickupAsDateOnly_onDrugRecord() throws IOException {
         String source = Files.readString(RX_RECORD_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxRecordDetailsViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(source).contains("SimpleDateFormat dateOnlyFormatter = new SimpleDateFormat(\"yyyy-MM-dd\");");
-        assertThat(source).contains("(StaticScriptBean.hasPickupTime(drug.getPickUpDateTime()) ? dateTimeFormatter : dateOnlyFormatter)"
-                + ".format(drug.getPickUpDateTime())");
+        assertThat(source).contains("<carlos:encode value=\"${rxRecordDetails.pickupDateTime}\" context=\"html\"/>");
+        assertThat(assembler).contains("SimpleDateFormat dateOnlyFormatter = new SimpleDateFormat(\"yyyy-MM-dd\");");
+        assertThat(assembler).containsSubsequence(
+                "(StaticScriptBean.hasPickupTime(drug.getPickUpDateTime()) ? dateTimeFormatter : dateOnlyFormatter)",
+                ".format(drug.getPickUpDateTime())");
     }
 
     @ParameterizedTest

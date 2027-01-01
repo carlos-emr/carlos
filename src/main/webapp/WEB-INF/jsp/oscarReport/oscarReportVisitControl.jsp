@@ -72,7 +72,6 @@
 <c:set var="ctx" value="${pageContext.request.contextPath}"
        scope="request"/>
 
-<%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao" %>
@@ -96,7 +95,7 @@
     int curMonth = (now.get(Calendar.MONTH) + 1);
     int curDay = now.get(Calendar.DAY_OF_MONTH);
     String clinic = "";
-    String clinicview = oscarVariables.getProperty("clinic_view");
+    String clinicview = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("clinic_view");
 
     String visitLocation = clinicLocationDao.searchVisitLocation(clinicview);
     if (visitLocation != null) {

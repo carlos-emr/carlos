@@ -68,6 +68,7 @@
                             rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
     boolean rxSidebarComplete = rxSidebarReview != null && rxSidebarReview.complete();
     Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries();
+    pageContext.setAttribute("rxSidebarAllergies", io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.sidebarView(allergies, rxSidebarComplete));
     String alle = "";
     if (allergies.length > 0) {
         alle = "Red";

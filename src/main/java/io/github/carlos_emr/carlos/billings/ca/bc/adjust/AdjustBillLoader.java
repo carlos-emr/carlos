@@ -35,7 +35,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTypeFragmentViewModel;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -53,17 +57,24 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 @Service
 public class AdjustBillLoader {
 
+    private static final String[] STATUS_CODES = {"W", "O", "P", "N", "X", "T", "D"};
+
     private final BillingDao invoices;
     private final BillingmasterDAO claims;
     private final BillingNoteDao notes;
     private final SecurityInfoManager rights;
+    private final BillingStatusTypesDao statusTypes;
+    private final BillTransactionsViewModelAssembler billTransactions;
 
     public AdjustBillLoader(@Qualifier("billingBCDaoImpl") BillingDao invoices, @Qualifier("billingmasterDAO") BillingmasterDAO claims,
-            BillingNoteDao notes, SecurityInfoManager rights) {
+            BillingNoteDao notes, SecurityInfoManager rights, BillingStatusTypesDao statusTypes,
+            BillTransactionsViewModelAssembler billTransactions) {
         this.invoices = invoices;
         this.claims = claims;
         this.notes = notes;
         this.rights = rights;
+        this.statusTypes = statusTypes;
+        this.billTransactions = billTransactions;
     }
 
     /**
@@ -79,8 +90,15 @@ public class AdjustBillLoader {
         }
         PatientRecordAccess.require(rights, user, String.valueOf(invoice.getDemographicNo()), "_billing", "w");
         Billingmaster claim = claims.findClaim(number);
+        if (claim == null) {
+            return Optional.empty();
+        }
         String claimNumber = Integer.toString(number);
-        return claim == null ? Optional.empty() : Optional.of(new AdjustBillViewModel(claim, invoice,
-                new MSPBillingNote(notes).getNote(claimNumber), new BillingNote(notes, claims).getNote(claimNumber)));
+        BillTransactionsViewModel transactions = billTransactions.forBillMasterNo(claimNumber, user);
+        BillTypeFragmentViewModel billTypeFragment = BillTypeFragmentViewModel.from(
+                statusTypes, claim.getBillingstatus(), STATUS_CODES);
+        return Optional.of(new AdjustBillViewModel(claim, invoice,
+                new MSPBillingNote(notes).getNote(claimNumber), new BillingNote(notes, claims).getNote(claimNumber),
+                transactions, billTypeFragment));
     }
 }

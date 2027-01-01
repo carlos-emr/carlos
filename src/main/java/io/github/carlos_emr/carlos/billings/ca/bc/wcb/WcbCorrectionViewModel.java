@@ -32,6 +32,8 @@ import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionFormWCB;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTypeFragmentViewModel;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVisit;
 
 /**
@@ -43,9 +45,16 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVi
  * @param places            where a service can take place
  * @param refusals          why WorkSafeBC refused the claim
  * @param correctionVersion snapshot of the claim and report shown on the page
+ * @param billTransactions  transaction history view model for {@code billTransactions.jsp}
+ * @param billTypeFragment  status drop-down view model for {@code billType_frag.jsp}
  */
 public record WcbCorrectionViewModel(TeleplanCorrectionFormWCB claim, int report, List<Physician> physicians,
-                                     List<BillingVisit> places, List<String> refusals, String correctionVersion) {
+                                     List<BillingVisit> places, List<String> refusals, String correctionVersion,
+                                     BillTransactionsViewModel billTransactions,
+                                     BillTypeFragmentViewModel billTypeFragment) {
+
+    /** Allowed status codes offered in the billing type drop-down. */
+    static final String[] STATUS_CHOICES = {"O", "P", "N", "B", "X", "T", "C", "D"};
 
     /** A physician who can bill. */
     public record Physician(String number, String lastName, String firstName) {
@@ -74,6 +83,6 @@ public record WcbCorrectionViewModel(TeleplanCorrectionFormWCB claim, int report
 
     /** What the claim can be changed to, for {@code billType_frag.jsp}. */
     public String[] statusChoices() {
-        return new String[] {"O", "P", "N", "B", "X", "T", "C", "D"};
+        return STATUS_CHOICES.clone();
     }
 }

@@ -246,6 +246,10 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                 // (htmlAttribute, javaScriptAttribute, javaScriptBlock). The former hand-escaping of quotes and
                 // the ISO-8859-1 -> UTF-8 re-decode put backslashes and replacement characters into the card,
                 // which a save then persisted into the prescription (#3952).
+                java.util.List<String> cardWarnings = rx.getPolicyViolations();
+                pageContext.setAttribute("rxRestoredPolicy",
+                        !rx.isCustomNote() && !rx.isUnchangedIssuedRenewal() && cardWarnings != null && !cardWarnings.isEmpty()
+                                ? String.join(" ", cardWarnings) : "");
 %>
 <%-- i18n variable declarations for this prescription card --%>
 <fmt:message key="WriteScript.msgMore" var="i18nMore"/>
@@ -283,7 +287,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <fieldset class="rx-card" id="set_${rxRowId}" aria-labelledby="drugName_${rxRowId}"
           data-drug-ref-id="<carlos:encode value='<%= String.valueOf(DrugReferenceId) %>' context="htmlAttribute"/>"
           data-unchanged-renewal="<carlos:encode value='<%= Boolean.toString(rx.isUnchangedIssuedRenewal()) %>' context="htmlAttribute"/>"
-          data-calculation-sequence="<%=rx.getCalculationSequence()%>">
+          data-calculation-sequence="<%=rx.getCalculationSequence()%>"
+          data-restored-policy="${carlos:forHtmlAttribute(rxRestoredPolicy)}">
     <div class="rx-card-heading">
         <label for="drugName_${rxRowId}" title="<carlos:encode value='<%= ATC %>' context="htmlAttribute"/>">${i18nName}</label>
         <input type="hidden" name="atcCode" value="<carlos:encode value='<%= ATCcode %>' context="htmlAttribute"/>" />
@@ -686,8 +691,11 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
 
         <script type="text/javascript">
-            document.getElementById('drugName_'+'${rxRowId}').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            <%@ include file="/WEB-INF/jspf/rx-card-policy.jspf" %>
+            {
+                const rxNameEl = document.getElementById('drugName_'+'${rxRowId}');
+                rxNameEl.value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
+                if (typeof restoreRxCardPolicy === 'function') restoreRxCardPolicy(rxNameEl.closest('fieldset'));
+            }
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)

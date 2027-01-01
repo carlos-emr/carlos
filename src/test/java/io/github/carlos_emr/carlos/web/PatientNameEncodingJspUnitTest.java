@@ -79,7 +79,7 @@ class PatientNameEncodingJspUnitTest {
                 Arguments.of("rx/SelectPharmacy2.jsp", "<%=surname%>, <%=firstName%>",
                         "<carlos:encode value='<%= surname %>'/>, <carlos:encode value='<%= firstName %>'/>"),
                 Arguments.of("common/rxRecordDetails.jspf", "<td><%= demographicDao.getDemographic(",
-                        "<td><%= SafeEncode.forHtmlContent(demographicDao.getDemographic(\"\" + drug.getDemographicId()).getDisplayName()) %>"),
+                        "<td><carlos:encode value=\"${rxRecordDetails.patientName}\" context=\"html\"/></td>"),
                 Arguments.of("rx/Preview2.jsp", "<b><%=doctorName%>", "<b><%= SafeEncode.forHtmlContent(doctorName) %>"),
                 Arguments.of("email/emailCompose.jsp", "${ receiverName }", "${carlos:forHtmlContent(receiverName)}"),
                 Arguments.of("provider/providerpreference.jsp", "value=\"<%=faxNum%>\"",

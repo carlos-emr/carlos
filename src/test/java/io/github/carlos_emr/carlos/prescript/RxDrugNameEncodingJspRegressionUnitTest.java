@@ -63,8 +63,12 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
             String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp", editor, "DisplayRxRecord.jsp"));
             assertThat(jsp).contains("<%@ include file=\"/WEB-INF/jsp/common/rxRecordDetails.jspf\" %>");
             String details = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf"));
+            String assembler = Files.readString(Path.of(
+                    "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxRecordDetailsViewModelAssembler.java"));
             assertThat(details).containsSubsequence("Rx Date:", "Rx End Date:", "Written Date:",
-                    "partialDateDao.getDatePartial(drug.getWrittenDate()", "PartialDate.DRUGS_WRITTENDATE", "Create Date:");
+                    "${rxRecordDetails.writtenDate}", "Create Date:");
+            assertThat(assembler).containsSubsequence("partialDateDao.getDatePartial(",
+                    "drug.getWrittenDate()", "PartialDate.DRUGS_WRITTENDATE");
         }
     }
 
@@ -105,9 +109,10 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= StringUtils.trimToEmpty(drug.getDrugName()) %>",
-                        "<%= SafeEncode.forHtmlContent(StringUtils.trimToEmpty(drug.getDrugName())) %>"),
+                        "<carlos:encode value=\"${rxRecordDetails.drugName}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
-                        "<%= drug.getBrandName()%>", "<%= SafeEncode.forHtmlContent(drug.getBrandName())%>"),
+                        "<%= drug.getBrandName()%>",
+                        "<carlos:encode value=\"${rxRecordDetails.brandName}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getFullOutLine()%>", "<%= SafeEncode.forHtmlContent(drug.getFullOutLine())%>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",

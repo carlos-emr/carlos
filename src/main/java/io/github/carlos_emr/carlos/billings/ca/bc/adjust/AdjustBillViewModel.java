@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.adjust;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTransactionsViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillTypeFragmentViewModel;
 import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
@@ -37,9 +39,13 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
  *
  * @param correspondenceNote the note that goes to MSP
  * @param messageNote        the note of the clinic
+ * @param billTransactions   transaction history view model for {@code billTransactions.jsp}
+ * @param billTypeFragment   status drop-down view model for {@code billType_frag.jsp}
  * @since 2003-03-14
  */
-public record AdjustBillViewModel(Billingmaster claim, Billing invoice, String correspondenceNote, String messageNote) {
+public record AdjustBillViewModel(Billingmaster claim, Billing invoice, String correspondenceNote, String messageNote,
+                                  BillTransactionsViewModel billTransactions,
+                                  BillTypeFragmentViewModel billTypeFragment) {
 
     /** What the save compares with the stored claim, so that nobody overwrites a change that they have not seen. */
     public String version() {

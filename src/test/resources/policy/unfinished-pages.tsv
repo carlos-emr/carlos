@@ -12,7 +12,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 6	4	0	0	0	0	3	1	WEB-INF/jsp/admin/clinicAdmin.jsp
 0	3	0	2	0	0	2	1	WEB-INF/jsp/admin/clinicNbrManage.jsp
 6	1	0	0	0	0	1	1	WEB-INF/jsp/admin/configureEmail.jsp
-2	0	0	0	0	0	0	0	WEB-INF/jsp/admin/dbconnection.jsp
 60	1	5	5	1	0	2	1	WEB-INF/jsp/admin/demographicmergerecord.jsp
 0	0	0	0	0	0	0	1	WEB-INF/jsp/admin/dhdr/consentReport.jsp
 0	0	0	0	0	0	0	1	WEB-INF/jsp/admin/dhdr/settings.jsp
@@ -111,8 +110,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 233	5	4	17	5	0	7	1	WEB-INF/jsp/billing/CA/BC/adjustBill.jsp
 84	1	1	6	0	0	2	1	WEB-INF/jsp/billing/CA/BC/billReceipt.jsp
 149	2	2	10	8	0	5	1	WEB-INF/jsp/billing/CA/BC/billStatus.jsp
-25	1	0	0	0	0	2	0	WEB-INF/jsp/billing/CA/BC/billTransactions.jsp
-6	0	1	1	0	0	0	0	WEB-INF/jsp/billing/CA/BC/billType_frag.jsp
 43	1	2	3	5	0	6	1	WEB-INF/jsp/billing/CA/BC/billingAccountReports.jsp
 15	1	1	2	1	0	3	1	WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp
 8	1	1	1	0	0	1	1	WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp
@@ -293,8 +290,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 24	0	1	1	0	0	0	0	WEB-INF/jsp/carlosrx/TopLinks2.jspf
 24	1	1	0	0	0	5	1	WEB-INF/jsp/carlosrx/ViewPharmacy.jsp
 205	1	2	8	0	0	7	1	WEB-INF/jsp/carlosrx/ViewScript2.jsp
-19	0	0	0	0	0	0	0	WEB-INF/jsp/carlosrx/activeAllergies.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jsp/carlosrx/allergyDialog.jspf
 65	0	0	5	0	0	0	0	WEB-INF/jsp/carlosrx/allergyRecords.jspf
 23	1	2	2	0	0	3	1	WEB-INF/jsp/carlosrx/chartDrugProfile.jsp
 39	1	0	7	0	0	2	1	WEB-INF/jsp/carlosrx/displayMedHistory.jsp
@@ -343,8 +338,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	2	0	0	0	0	0	0	WEB-INF/jsp/common/messages.jsp
 6	0	1	1	1	0	0	1	WEB-INF/jsp/common/omdDiseaseList.jsp
 0	0	0	1	0	0	0	1	WEB-INF/jsp/common/phoneFormError.jsp
-0	0	1	0	0	0	0	0	WEB-INF/jsp/common/rxAllergySubmit.jspf
-81	0	0	1	0	0	0	0	WEB-INF/jsp/common/rxRecordDetails.jspf
 0	0	0	1	0	0	1	1	WEB-INF/jsp/common/uploadRejected.jsp
 4	0	0	0	0	0	0	0	WEB-INF/jsp/common/webAppContextAndSuperMgr.jsp
 15	0	1	8	0	0	2	1	WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp
@@ -389,7 +382,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 229	14	0	0	0	0	0	0	WEB-INF/jsp/demographic/edit-view.jsp
 130	12	0	0	0	0	5	0	WEB-INF/jsp/demographic/edit.jsp
 3	0	0	0	0	0	0	0	WEB-INF/jsp/demographic/footer.jsp
-16	1	0	0	0	0	0	0	WEB-INF/jsp/demographic/manageFirstNationsModule.jsp
 11	2	0	0	0	0	2	0	WEB-INF/jsp/demographic/manageHealthCareTeam.jsp
 17	1	0	0	0	0	0	1	WEB-INF/jsp/demographic/printAddressLabel.jsp
 17	1	0	0	0	0	0	1	WEB-INF/jsp/demographic/printClientLabLabel.jsp
@@ -815,7 +807,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	1	2	0	0	0	1	WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp
 4	0	1	2	0	0	0	1	WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp
 0	0	1	2	0	0	0	1	WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectQuickList.jsp
-19	1	0	0	0	0	0	0	WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp
 43	1	2	1	1	0	9	1	WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp
 31	0	0	0	0	0	1	1	WEB-INF/jsp/pregnancy/form.jsp
 25	0	0	0	0	0	2	1	WEB-INF/jsp/pregnancy/list.jsp
@@ -918,13 +909,10 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 27	1	1	1	1	0	2	0	WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp
 27	1	1	1	1	0	2	0	WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp
 103	1	2	5	1	0	4	1	WEB-INF/jsp/rx/StaticScript2.jsp
-2	1	0	1	0	0	1	0	WEB-INF/jsp/rx/TopLinks.jsp
 19	0	1	2	0	0	0	0	WEB-INF/jsp/rx/TopLinks2.jspf
 23	1	1	0	0	0	4	1	WEB-INF/jsp/rx/ViewPharmacy.jsp
 185	1	4	14	1	0	5	1	WEB-INF/jsp/rx/ViewScript2.jsp
 188	4	11	38	5	0	5	1	WEB-INF/jsp/rx/WriteScript.jsp
-12	0	0	0	0	0	0	0	WEB-INF/jsp/rx/activeAllergies.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jsp/rx/allergyDialog.jspf
 23	1	2	2	0	0	3	1	WEB-INF/jsp/rx/chartDrugProfile.jsp
 37	1	0	10	6	0	1	1	WEB-INF/jsp/rx/displayMedHistory.jsp
 340	3	6	60	8	0	0	0	WEB-INF/jsp/rx/prescribe.jsp
@@ -944,7 +932,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 5	2	2	7	0	0	0	1	WEB-INF/jsp/scratch/index.jsp
 4	2	2	1	0	0	3	1	WEB-INF/jsp/scratch/version.jsp
 56	0	1	3	0	0	4	1	WEB-INF/jsp/share/CalendarPopup.jsp
-30	1	0	0	0	0	0	0	WEB-INF/jsp/share/templates/patient.jspf
 0	0	1	0	0	0	4	1	WEB-INF/jsp/signature_pad/tabletSignature.jsp
 2	0	0	0	0	0	1	1	WEB-INF/jsp/smart/consent.jsp
 2	0	0	0	0	0	1	1	WEB-INF/jsp/smart/denied.jsp
@@ -979,23 +966,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 4	1	0	1	9	0	0	0	WEB-INF/jsp/web/inboxhub/InboxhubTopbar.jsp
 3	0	2	0	0	0	0	0	WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp
 13	25	0	0	0	0	0	0	WEB-INF/jspf/administration-menu-gate.jspf
-23	0	0	0	0	0	0	0	WEB-INF/jspf/demographic-field-length-limits.jspf
-2	0	0	1	0	0	0	0	WEB-INF/jspf/lab-blocked-marker.jspf
-11	0	0	0	0	0	0	0	WEB-INF/jspf/lab-embedded-pdf-preview.jspf
-2	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-calculation.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-custom-name.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-history.jspf
-4	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-policy.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-properties.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-recovery.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-resources.jspf
-4	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-save.jspf
-0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-search.jspf
-12	0	0	0	0	0	0	0	WEB-INF/jspf/rx-medication-status.jspf
-4	0	0	0	0	0	0	0	WEB-INF/jspf/rx-script-entered-date.jspf
-9	0	0	1	0	0	0	0	WEB-INF/jspf/rx-timeline-graphs.jspf
-23	0	0	0	0	0	0	0	WEB-INF/jspf/rx-timeline-omissions.jspf
-26	0	0	0	0	0	0	0	WEB-INF/jspf/rx-timeline-products.jspf
 3	0	0	0	0	0	0	0	WEB-INF/tags/cdsSourceFields.tag
 0	0	1	0	1	0	0	0	carlosrx/close.html
 0	0	0	0	1	0	0	0	carlosrx/error.html

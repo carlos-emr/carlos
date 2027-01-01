@@ -310,16 +310,18 @@ class RxPatientLinkJspRegressionUnitTest {
         String fragment = read("rx/activeAllergies.jspf");
         assertThat(read("rx/AddReaction2.jsp")).contains("Allergy[] reviewEntries = allergies;",
                 "CarlosRxAllergyStatus.from(reviewEntries)", "java.util.Arrays.stream(allergies)");
-        assertThat(fragment).contains("CarlosRxAllergyWrite.summary(allergies)", "for (Allergy entry : sidebarAllergies)",
-                "<carlos:encode value='<%= entry.getDescription() %>' context=\"html\"/>",
-                "<carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context=\"html\"/>",
-                "<carlos:encode value='<%= entry.getReaction()", "entry.getReaction() %>' context=\"html\"/>",
-                "None recorded", "AllergyAlerts.isNoKnownDrugAllergies(entry)");
+        assertThat(fragment).contains("items=\"${rxSidebarAllergies.summaryEntries}\"",
+                "<carlos:encode value=\"${entry.description}\" context=\"html\"/>",
+                "<carlos:encode value=\"${entry.severity}\" context=\"html\"/>",
+                "entry.reaction", "<carlos:encode value=\"${entry.reaction}\" context=\"html\"/>",
+                "None recorded", "not entry.nkda");
         for (String name : new String[] {"rx/SideLinksEditFavorites2.jsp", "rx/SideLinksNoEditFavorites.jsp",
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             String jsp = read(name);
             assertThat(jsp).as(name).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
-            assertThat(jsp).contains("CarlosRxAllergyWrite.forSidebar(", "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
+            assertThat(jsp).contains("CarlosRxAllergyWrite.forSidebar(",
+                    "CarlosRxAllergyWrite.sidebarView(allergies, rxSidebarComplete)",
+                    "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
             String[] favoriteText = name.equals("rx/SideLinksEditFavorites2.jsp")
                     ? new String[] {"favorite.name() != null && favorite.name().length() > 13 ? favorite.name().substring(0, 10) + \"...\" : favorite.name()"}
                     : new String[] {"favorites[j].getFavoriteName()", "favorites[j].getFavoriteName().substring(0, 10) + \"...\""};
@@ -338,15 +340,16 @@ class RxPatientLinkJspRegressionUnitTest {
     @Test
     void shouldWarnWithoutOfferingAnAmendment_whenLinkedAllergiesCannotBeReviewed() throws IOException {
         for (String module : new String[]{"rx", "carlosrx"}) {
-            assertThat(read(module + "/activeAllergies.jspf")).contains("if (!rxSidebarComplete)",
-                    "WriteScript.allergyCheck.failed", "if (rxSidebarComplete && ");
+            assertThat(read(module + "/activeAllergies.jspf")).contains("${not rxSidebarAllergies.complete}",
+                    "WriteScript.allergyCheck.failed", "rxSidebarAllergies.complete and empty ");
             String form = read(module + "/AddReaction2.jsp");
             assertThat(form).containsSubsequence("if (!rxSidebarComplete)", "WriteScript.allergyCheck.failed",
                     "} else {", "Allergy[] reviewEntries", "id=\"RxAddAllergyForm\"", "</form>", "<% } %>");
             for (String name : new String[]{"SideLinksEditFavorites2.jsp", "SideLinksNoEditFavorites.jsp",
                     "SideLinksNoEditFavorites2.jsp"}) {
                 assertThat(read(module + "/" + name)).contains("CarlosRxAllergyWrite.forSidebar(",
-                        "rxSidebarReview.complete()", "rxSidebarReview.entries()");
+                        "rxSidebarReview.complete()", "rxSidebarReview.entries()",
+                        "CarlosRxAllergyWrite.sidebarView(allergies, rxSidebarComplete)");
             }
         }
     }
@@ -386,8 +389,8 @@ class RxPatientLinkJspRegressionUnitTest {
         }
         assertThat(read("rx/SearchDrug3.jsp"))
                 .contains("window.location.href = RxPatientContext.withPatient(ctx + \"/rx/choosePatient\");")
-                .contains("<%@ include file=\"/WEB-INF/jspf/rx-card-save.jspf\" %>");
-        assertThat(read("../jspf/rx-card-save.jspf")).contains("onFailure: reportRefusedSave");
+                .contains("<carlos:script src=\"/share/javascript/rx-card-runtime.js\"");
+        assertThat(read("../../share/javascript/rx-card-runtime.js")).contains("onFailure: reportRefusedSave");
     }
 
     @Test

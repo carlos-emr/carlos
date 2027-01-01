@@ -2,14 +2,17 @@
     Copyright (c) 2026 CARLOS Contributors.
     SPDX-License-Identifier: AGPL-3.0-or-later
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<% pageContext.setAttribute("scriptEnteredDate", drug.getScriptEnteredDate()); %>
 <strong>
     <fmt:message key="carlosrx.entered"/>
-    <% if (drug.getScriptEnteredDate() == null) { %>
-        <fmt:message key="WriteScript.msgUnknown"/>
-    <% } else { %>
-        <fmt:formatDate value="${scriptEnteredDate}" pattern="yyyy-MM-dd"/>
-    <% } %>
+    <c:choose>
+        <c:when test="${empty scriptEnteredDate}">
+            <fmt:message key="WriteScript.msgUnknown"/>
+        </c:when>
+        <c:otherwise>
+            <fmt:formatDate value="${scriptEnteredDate}" pattern="yyyy-MM-dd"/>
+        </c:otherwise>
+    </c:choose>
 </strong>

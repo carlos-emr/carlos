@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.demographic.PatientHeaderViewModelAssembler;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
@@ -104,7 +105,7 @@ class HealthTrackerUpdateControllerUnitTest {
         ectProgram.when(() -> EctProgram.programFor(programs, PROVIDER)).thenReturn("10");
         pages = PageServletFixture.with(securityInfoManager, HealthTrackerUpdateController.class,
                 () -> new HealthTrackerUpdateController(securityInfoManager, flowSheetCustomizationDao,
-                        submissionService, appointmentDao, programs));
+                        submissionService, appointmentDao, programs, mock(PatientHeaderViewModelAssembler.class)));
         request = pages.signedIn("POST", "/encounter/oscarMeasurements/HealthTrackerUpdate");
         request.addParameter("demographic_no", "111");
         grantPrivilege(true);

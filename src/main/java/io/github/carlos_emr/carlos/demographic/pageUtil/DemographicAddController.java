@@ -69,12 +69,14 @@ public class DemographicAddController {
     private final ProgramManager programManager;
     private final ProgramManager2 programManager2;
     private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final FirstNationsModuleViewModelAssembler firstNations;
 
     public DemographicAddController(MasterRecordCountries masterRecordCountries, UserPropertyDAO userPropertyDAO, ProviderDao providerDao,
             PatientConsentManager patientConsentManager, DemographicDao demographicDao,
             WaitingListNameDao waitingListNameDao, EFormDao eFormDao, ProgramDao programDao,
             ProgramManager programManager, ProgramManager2 programManager2,
-            ProfessionalSpecialistDao professionalSpecialistDao) {
+            ProfessionalSpecialistDao professionalSpecialistDao,
+            FirstNationsModuleViewModelAssembler firstNations) {
         this.masterRecordCountries = masterRecordCountries;
         this.userPropertyDAO = userPropertyDAO;
         this.providerDao = providerDao;
@@ -86,6 +88,7 @@ public class DemographicAddController {
         this.programManager = programManager;
         this.programManager2 = programManager2;
         this.professionalSpecialistDao = professionalSpecialistDao;
+        this.firstNations = firstNations;
     }
 
     /** Opens the form. Several pages post to it with the appointment that is being booked. */
@@ -102,6 +105,9 @@ public class DemographicAddController {
         model.addAttribute("privateConsentEnabled", "true".equals(settings.getProperty("privateConsentEnabled")));
         if (settings.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
             model.addAttribute("consentTypes", consentTypes());
+        }
+        if ("true".equals(settings.getProperty("FIRST_NATIONS_MODULE", "false"))) {
+            model.addAttribute("firstNations", firstNations.forNewPatient(user));
         }
         addToday(model);
         addDefaults(model, user.getLoggedInProviderNo(), settings);

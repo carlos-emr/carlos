@@ -122,6 +122,7 @@
         <%-- Shows failed dialogue requests and saves in the page, keeping the entered values (#3355, #3488). --%>
         <script type="text/javascript" src="<%= request.getContextPath() %>/carlosrx/js/rx-allergy-dialog.js"></script>
         <%@ include file="allergyDialog.jspf" %>
+        <carlos:script src="/share/javascript/rx-allergy-submit.js" defer="defer"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/allergies.css">
         <style type="text/css">

@@ -62,6 +62,8 @@ class DrugRecordControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager rights;
     private DrugDao drugs;
     private RxSourceVersionValidator versions;
+    private RxRecordDetailsViewModelAssembler recordDetails;
+    private RxRecordDetailsViewModel detailsView;
     private Drug drug;
     private MockHttpServletRequest shown;
 
@@ -70,6 +72,8 @@ class DrugRecordControllerUnitTest extends CarlosUnitTestBase {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         drugs = createAndRegisterMock(DrugDao.class);
         versions = createAndRegisterMock(RxSourceVersionValidator.class);
+        recordDetails = createAndRegisterMock(RxRecordDetailsViewModelAssembler.class);
+        detailsView = RxRecordDetailsViewModel.builder().build();
         when(rights.hasPrivilege(any(), eq("_rx"), anyString(), (String) any())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_rx"), anyString(), anyInt())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
@@ -78,6 +82,7 @@ class DrugRecordControllerUnitTest extends CarlosUnitTestBase {
         drug.setDemographicId(42);
         drug.setDrugForm("Tablet");
         when(drugs.find(77)).thenReturn(drug);
+        when(recordDetails.assemble(any(), eq(drug))).thenReturn(detailsView);
     }
 
     /** Sends a request, which stays in {@link #shown} with what the page got. */
@@ -109,6 +114,7 @@ class DrugRecordControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getForwardedUrl()).isEqualTo(page);
         assertThat(shown.getAttribute("reviewedDrug")).isSameAs(drug);
+        assertThat(shown.getAttribute("rxRecordDetails")).isSameAs(detailsView);
         verify(rights).isAllowedAccessToPatientRecord(any(), eq(42));
     }
 
@@ -135,6 +141,7 @@ class DrugRecordControllerUnitTest extends CarlosUnitTestBase {
         assertThat(send("GET", address, Map.of("id", "77", "demographicNo", "123")).getStatus()).isEqualTo(403);
         assertThat(shown.getAttribute("drugForm")).isNull();
         assertThat(shown.getAttribute("reviewedDrug")).isNull();
+        assertThat(shown.getAttribute("rxRecordDetails")).isNull();
     }
 
     @ParameterizedTest

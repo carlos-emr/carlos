@@ -269,6 +269,7 @@
                 // colour (the page's scripts find them by id) but get no href.
                 boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());
                 String importedStatus = prescriptDrug.getCdsCurrentness();
+                pageContext.setAttribute("rxMedicationStatus", UniqueMedicationList.statusKey(prescriptDrug, partial, noteRow));
         %>
         <tr>
 

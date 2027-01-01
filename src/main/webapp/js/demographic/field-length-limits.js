@@ -3,15 +3,15 @@ const fieldLengthLimitsData = document.currentScript.dataset;
 
 function applyDemographicFieldLengthLimits() {
     var fieldLengthLimits = {
-        last_name: Number(fieldLengthLimitsData.last_name),
-        first_name: Number(fieldLengthLimitsData.first_name),
+        last_name: Number(fieldLengthLimitsData.lastName || fieldLengthLimitsData.last_name),
+        first_name: Number(fieldLengthLimitsData.firstName || fieldLengthLimitsData.first_name),
         middleNames: Number(fieldLengthLimitsData.middleNames),
         nameUsed: Number(fieldLengthLimitsData.nameUsed),
         pronouns: Number(fieldLengthLimitsData.pronouns),
         gender: Number(fieldLengthLimitsData.gender),
         address: Number(fieldLengthLimitsData.address),
         city: Number(fieldLengthLimitsData.city),
-        year_of_birth: Number(fieldLengthLimitsData.year_of_birth),
+        year_of_birth: Number(fieldLengthLimitsData.yearOfBirth || fieldLengthLimitsData.year_of_birth),
         residentialAddress: Number(fieldLengthLimitsData.residentialAddress),
         residentialCity: Number(fieldLengthLimitsData.residentialCity),
         postal: Number(fieldLengthLimitsData.postal),
@@ -22,13 +22,13 @@ function applyDemographicFieldLengthLimits() {
         hin: Number(fieldLengthLimitsData.hin),
         ver: Number(fieldLengthLimitsData.ver),
         sin: Number(fieldLengthLimitsData.sin),
-        chart_no: Number(fieldLengthLimitsData.chart_no),
-        r_doctor: Number(fieldLengthLimitsData.r_doctor),
-        r_doctor_ohip: Number(fieldLengthLimitsData.r_doctor_ohip),
+        chart_no: Number(fieldLengthLimitsData.chartNo || fieldLengthLimitsData.chart_no),
+        r_doctor: Number(fieldLengthLimitsData.rDoctor || fieldLengthLimitsData.r_doctor),
+        r_doctor_ohip: Number(fieldLengthLimitsData.rDoctorOhip || fieldLengthLimitsData.r_doctor_ohip),
         // Full class names: add-form-clinical.jsp imports a different WaitingList class.
         alert: Number(fieldLengthLimitsData.alert),
         cust3: Number(fieldLengthLimitsData.cust3),
-        waiting_list_note: Number(fieldLengthLimitsData.waiting_list_note)
+        waiting_list_note: Number(fieldLengthLimitsData.waitingListNote || fieldLengthLimitsData.waiting_list_note)
     };
     // Fields checked in Unicode code points, as the server counts them, not in UTF-16 units.
     var codePointFields = {

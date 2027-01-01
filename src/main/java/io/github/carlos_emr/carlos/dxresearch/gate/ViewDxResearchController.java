@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -48,14 +49,18 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 public final class ViewDxResearchController {
 
     private final SecurityInfoManager securityInfoManager;
+    private final QuickCodeListViewModelAssembler quickCodeLists;
 
     /**
      * Creates the dxresearch read-only view gate controller.
      *
      * @param securityInfoManager SecurityInfoManager used to enforce patient-level {@code _dxresearch r} access
+     * @param quickCodeLists      QuickCodeListViewModelAssembler used to populate {@code quickCodeList.jsp}
      */
-    public ViewDxResearchController(SecurityInfoManager securityInfoManager) {
+    public ViewDxResearchController(SecurityInfoManager securityInfoManager,
+                                    QuickCodeListViewModelAssembler quickCodeLists) {
         this.securityInfoManager = securityInfoManager;
+        this.quickCodeLists = quickCodeLists;
     }
 
     /**
@@ -97,11 +102,16 @@ public final class ViewDxResearchController {
      *
      * @param request HttpServletRequest current servlet request
      * @param response HttpServletResponse current servlet response, declared so a {@code null} return marks the response handled
+     * @param model Model Spring MVC model populated with {@code page} for {@code quickCodeList.jsp}
      * @return String logical view name for {@code quickCodeList.jsp}, or {@code null} when {@code demographicNo} is missing or blank
      */
     @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewQuickCodeList")
-    public String viewQuickCodeList(HttpServletRequest request, HttpServletResponse response) {
-        return showCodeList(request, "oscarResearch/oscarDxResearch/quickCodeList");
+    public String viewQuickCodeList(HttpServletRequest request, HttpServletResponse response, Model model) {
+        String view = showCodeList(request, "oscarResearch/oscarDxResearch/quickCodeList");
+        if (view != null) {
+            model.addAttribute("page", quickCodeLists.assemble(request.getParameter("demographicNo")));
+        }
+        return view;
     }
 
     private String showCodeList(HttpServletRequest request, String view) {

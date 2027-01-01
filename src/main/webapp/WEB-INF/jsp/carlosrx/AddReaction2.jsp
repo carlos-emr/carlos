@@ -182,7 +182,9 @@
                                                                data-edit-id="<carlos:encode value='<%= Objects.toString(allergyToArchive, null) %>' context="htmlAttribute"/>"
                                                                data-nkda-id="<%= localStatus.nkdaId() %>"
                                                                data-nkda-count="<%= localStatus.nkdaCount() %>"
-                                                               data-nkda-conflict="<%= isNKDA && !allergyStatus.canRecordNkda(allergyToArchive) %>">
+                                                               data-nkda-conflict="<%= isNKDA && !allergyStatus.canRecordNkda(allergyToArchive) %>"
+                                                               data-nkda-conflict-message="${carlos:forHtmlAttribute(nkdaConflict)}"
+                                                               data-replace-nkda-message="${carlos:forHtmlAttribute(replaceNkda)}">
                             <% for (Allergy linked : reviewEntries) {
                                 if (linked.getDemographicNo() != ownerNo && CarlosRxAllergyStatus.isNkda(linked)) { %>
                                 <p class="caution"><fmt:message key="carlosrx.linkedNkda"/>
@@ -229,8 +231,8 @@
                                     }
                                 }
 
-                                <%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf" %>
                             </script>
+                            <%@ include file="/WEB-INF/jsp/common/rxAllergySubmit.jspf" %>
 
                             <table role="presentation">
                                 <tr id="addReactionSubheading">

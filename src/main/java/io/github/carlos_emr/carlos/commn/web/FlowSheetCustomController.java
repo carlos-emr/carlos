@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationPersister
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.ScopeLevel;
+import io.github.carlos_emr.carlos.demographic.PatientHeaderViewModelAssembler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
@@ -86,12 +87,15 @@ public class FlowSheetCustomController {
     private final FlowSheetCustomizationPersister changes;
     private final FlowSheetCustomizationService scopes;
     private final SecurityInfoManager securityInfoManager;
+    private final PatientHeaderViewModelAssembler patientHeaders;
 
     public FlowSheetCustomController(FlowSheetCustomizationPersister changes, FlowSheetCustomizationService scopes,
-                                     SecurityInfoManager securityInfoManager) {
+                                     SecurityInfoManager securityInfoManager,
+                                     PatientHeaderViewModelAssembler patientHeaders) {
         this.changes = changes;
         this.scopes = scopes;
         this.securityInfoManager = securityInfoManager;
+        this.patientHeaders = patientHeaders;
     }
 
     /**
@@ -108,11 +112,11 @@ public class FlowSheetCustomController {
         Map<String, String> fields = fields(request);
         String measurement = form.measurement();
         if (StringUtils.isBlank(measurement)) {
-            return refused(model, "Measurement is required to save a flowsheet customization.");
+            return refused(model, "Measurement is required to save a flowsheet customization.", form.patient());
         }
         // An item whose type the clinic does not have can be neither shown nor entered.
         if (new EctMeasurementTypeBeanHandler().getMeasurementType(measurement) == null) {
-            return refused(model, messages.text("flowsheet.chooseMeasurement"));
+            return refused(model, messages.text("flowsheet.chooseMeasurement"), form.patient());
         }
         List<String> measurements = flowsheet(target).getMeasurementList();
         if (count != null && count != 0 && (count < 0 || count >= measurements.size())) {
@@ -122,11 +126,11 @@ public class FlowSheetCustomController {
 
         List<Recommendation> rules = FlowsheetRuleParser.monthRanges(fields, measurement);
         if (!areValid(rules, List.of(), measurement)) {
-            return refused(model, "Invalid rule definition.");
+            return refused(model, "Invalid rule definition.", form.patient());
         }
         FlowSheetItem item = item(measurement, fields);
         item.setRecommendations(rules);
-        return answer(changes.add(target, measurement, xml(item), after), "Cannot add measurement: blocked at", form, model);
+        return answer(changes.add(target, measurement, xml(item), after), "Cannot add measurement: blocked at", form, model, form.patient());
     }
 
     /** Reads the settings from the request itself, because the fields of the rules and targets are numbered. */
@@ -141,7 +145,7 @@ public class FlowSheetCustomController {
         List<Recommendation> rules = FlowsheetRuleParser.recommendations(fields);
         List<TargetColour> targets = FlowsheetRuleParser.targets(fields);
         if (!areValid(rules, targets, item.getItemName())) {
-            return refused(model, "Invalid rule definition.");
+            return refused(model, "Invalid rule definition.", form.patient());
         }
         item.setTargetColour(targets);
         item.setRecommendations(rules);
@@ -154,21 +158,24 @@ public class FlowSheetCustomController {
         Target target = authorizedTarget(form, user);
         flowsheet(target);
         requireMeasurement(form);
-        return answer(changes.hide(target, form.measurement()), "Cannot hide measurement: blocked at", form, model);
+        Integer authorizedPatient = target.level() == ScopeLevel.PATIENT ? form.patient() : null;
+        return answer(changes.hide(target, form.measurement()), "Cannot hide measurement: blocked at", form, model, authorizedPatient);
     }
 
     @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomRestoreMeasurement")
     public String restoreMeasurement(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user, Model model) {
         Target target = authorizedTarget(form, user);
         requireMeasurement(form);
-        return answer(changes.restore(target, form.measurement()), "Cannot restore measurement: blocked at", form, model);
+        Integer authorizedPatient = target.level() == ScopeLevel.PATIENT ? form.patient() : null;
+        return answer(changes.restore(target, form.measurement()), "Cannot restore measurement: blocked at", form, model, authorizedPatient);
     }
 
     @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomRevertMeasurement")
     public String revertMeasurement(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user, Model model) {
         Target target = authorizedTarget(form, user);
         requireMeasurement(form);
-        return answer(changes.revert(target, form.measurement()), "Cannot revert measurement: blocked at", form, model);
+        Integer authorizedPatient = target.level() == ScopeLevel.PATIENT ? form.patient() : null;
+        return answer(changes.revert(target, form.measurement()), "Cannot revert measurement: blocked at", form, model, authorizedPatient);
     }
 
     /** @param id the change to take back, as the list of changes names it */
@@ -176,7 +183,7 @@ public class FlowSheetCustomController {
     public String removeChange(@ModelAttribute FlowSheetChangeForm form, @RequestParam int id, LoggedInInfo user, Model model) {
         requireNamedPatient(form, user);
         Target target = authorizedTarget(form, user);
-        return answer(changes.takeBack(target, id), "Cannot remove customization: created at", form, model);
+        return answer(changes.takeBack(target, id), "Cannot remove customization: created at", form, model, form.patient());
     }
 
     /**
@@ -184,9 +191,12 @@ public class FlowSheetCustomController {
      * sees it. Links open {@code ViewEditFlowsheet}, which belongs to the chart and asks for the right to that.
      */
     @GetMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor")
-    public String showEditor(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user) {
+    public String showEditor(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user, Model model) {
         requireNamedPatient(form, user);
         authorizedTarget(form, user);
+        if (form.patient() != null) {
+            model.addAttribute("patientHeader", patientHeaders.assemble(form.patient().toString()));
+        }
         return EDITOR;
     }
 
@@ -256,12 +266,15 @@ public class FlowSheetCustomController {
         }
     }
 
-    private static String answer(CascadeCheckResult result, String refusal, FlowSheetChangeForm form, Model model) {
-        return result.isBlocked() ? refused(model, refusal + " " + result.getBlockingLevel() + " level") : editor(form);
+    private String answer(CascadeCheckResult result, String refusal, FlowSheetChangeForm form, Model model, Integer authorizedPatient) {
+        return result.isBlocked() ? refused(model, refusal + " " + result.getBlockingLevel() + " level", authorizedPatient) : editor(form);
     }
 
     /** The editor reads the flowsheet and the patient from the request, which is the one that was refused. */
-    private static String refused(Model model, String message) {
+    private String refused(Model model, String message, Integer authorizedPatient) {
+        if (authorizedPatient != null) {
+            model.addAttribute("patientHeader", patientHeaders.assemble(authorizedPatient.toString()));
+        }
         model.addAttribute("errorMessage", message);
         return EDITOR;
     }

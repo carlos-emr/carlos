@@ -79,7 +79,7 @@ public class WcbCorrectionController {
         if (!rights.hasPrivilege(user, "_billing", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        Optional<WcbCorrectionViewModel> page = pages.find(claim);
+        Optional<WcbCorrectionViewModel> page = pages.find(claim, user);
         if (page.isEmpty()) {
             return refuse(HttpStatus.CONFLICT, "noForm", request, response);
         }

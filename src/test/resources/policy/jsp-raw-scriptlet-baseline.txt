@@ -58,7 +58,6 @@
 43	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp
 79	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billStatus.jsp
-10	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billTransactions.jsp
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAccountReports.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp
@@ -133,7 +132,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/TopLinks2.jspf
 3	0	src/main/webapp/WEB-INF/jsp/carlosrx/ViewPharmacy.jsp
 50	0	src/main/webapp/WEB-INF/jsp/carlosrx/ViewScript2.jsp
-1	0	src/main/webapp/WEB-INF/jsp/carlosrx/activeAllergies.jspf
 17	0	src/main/webapp/WEB-INF/jsp/carlosrx/allergyRecords.jspf
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/chartDrugProfile.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/displayMedHistory.jsp
@@ -167,7 +165,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/uploadimage.jsp
 21	0	src/main/webapp/WEB-INF/jsp/casemgmt/viewNotes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/common/omdDiseaseList.jsp
-8	0	src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf
 1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp
 0	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp
 0	3	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp
@@ -195,7 +192,6 @@
 300	2	src/main/webapp/WEB-INF/jsp/demographic/edit-form-personal.jsp
 30	4	src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp
 51	0	src/main/webapp/WEB-INF/jsp/demographic/edit.jsp
-2	0	src/main/webapp/WEB-INF/jsp/demographic/manageFirstNationsModule.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/printAddressLabel.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/printClientLabLabel.jsp
 3	0	src/main/webapp/WEB-INF/jsp/demographic/printDemoChartLabel.jsp
@@ -475,7 +471,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp
 10	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
-3	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp
 8	0	src/main/webapp/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp
 8	0	src/main/webapp/WEB-INF/jsp/pregnancy/form.jsp
 2	0	src/main/webapp/WEB-INF/jsp/pregnancy/list.jsp
@@ -545,7 +540,6 @@
 5	0	src/main/webapp/WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp
 3	1	src/main/webapp/WEB-INF/jsp/rx/StaticScript2.jsp
-1	0	src/main/webapp/WEB-INF/jsp/rx/TopLinks.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/ViewPharmacy.jsp
 55	0	src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp
 39	0	src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp
@@ -560,7 +554,6 @@
 7	0	src/main/webapp/WEB-INF/jsp/schedule/scheduletemplatesetting.jsp
 1	0	src/main/webapp/WEB-INF/jsp/scratch/index.jsp
 20	3	src/main/webapp/WEB-INF/jsp/share/CalendarPopup.jsp
-1	0	src/main/webapp/WEB-INF/jsp/share/templates/patient.jspf
 9	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp
 9	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerAttachmentsPanel.jspf
 41	2	src/main/webapp/WEB-INF/jsp/tickler/ticklerDemoMain.jsp
@@ -571,7 +564,4 @@
 1	0	src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
 13	0	src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf
-23	0	src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf
-5	0	src/main/webapp/WEB-INF/jspf/lab-embedded-pdf-preview.jspf
-1	0	src/main/webapp/WEB-INF/jspf/rx-card-calculation.jspf
 8	0	src/main/webapp/js/checkPassword.js.jsp

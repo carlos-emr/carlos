@@ -195,7 +195,7 @@
 
     <table id="AutoNumber1">
 
-        <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
+        <jsp:include page="/rx/TopLinksFragment"/><!-- Row One included here-->
         <tr>
             <td style="width:25%;vertical-align:top;"> <!-- left column -->
 
