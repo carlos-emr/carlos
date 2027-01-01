@@ -419,6 +419,7 @@ class OriginalWritersMariaDbIntegrationTest {
         var request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
         var response = new MockHttpServletResponse();
         request.getSession().setAttribute("user", PROVIDER);
+        request.setParameter("demographic_no", Integer.toString(patient));
         request.setParameter("saveandbill", "FAKE");
         request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.WCB_REPORT_ADD, Integer.toString(patient)));

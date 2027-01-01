@@ -111,6 +111,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "97001");
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
+        request.setParameter("demographic_no", "42");
         request.setParameter(FormSubmissionGuard.PARAMETER,
                 FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_REPORT_ADD, "42"));
         response = new MockHttpServletResponse();
@@ -208,6 +209,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSaveAndReplay_whenPatientAndReportAreTheLargestPositiveIntegers() throws Exception {
         String patient = Integer.toString(Integer.MAX_VALUE);
+        request.setParameter("demographic_no", patient);
         request.setMethod("POST");
         request.setParameter("saveAndClose", "FAKE");
         request.setParameter(FormSubmissionGuard.PARAMETER,
@@ -241,11 +243,43 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("saveAndClose", "FAKE");
         assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        if (patient == null) request.removeParameter("demographic_no");
+        else request.setParameter("demographic_no", patient);
         WCBAction22Action repeat = postedForm();
         repeat.setDemographic_no(patient);
         assertThat(repeat.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"42", "43"})
+    void shouldRejectRepeatedPatients_beforeClaimAndOnReplay(String second) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveandbill", "FAKE");
+        request.addParameter("demographic_no", second);
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(billingmasterDao);
+
+        response = new MockHttpServletResponse();
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("demographic_no", "42");
+        assertThat(postedForm().execute()).isEqualTo("newbill");
+        request.addParameter("demographic_no", second);
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+        org.mockito.Mockito.verifyNoMoreInteractions(billingmasterDao);
+    }
+
+    @Test
+    void shouldRejectThePost_whenBoundAndForwardedPatientsDisagree() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("demographic_no", "43");
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(billingmasterDao);
     }
 
     @Test
@@ -306,9 +340,11 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseMissingTokenOrDifferentPatient_beforeSaving() throws Exception {
         request.setMethod("POST");
         var other = postedForm();
+        request.setParameter("demographic_no", "43");
         other.setDemographic_no("43");
         assertThat(other.execute()).isEqualTo("submissionRefused");
         assertThat(response.getStatus()).isEqualTo(409);
+        request.setParameter("demographic_no", "42");
         request.removeParameter(FormSubmissionGuard.PARAMETER);
         assertThat(postedForm().execute()).isEqualTo("submissionRefused");
         verifyNoInteractions(billingmasterDao);

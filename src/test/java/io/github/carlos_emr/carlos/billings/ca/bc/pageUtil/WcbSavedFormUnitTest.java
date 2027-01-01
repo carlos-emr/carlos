@@ -97,6 +97,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "97001");
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
+        request.setParameter("demographic_no", "42");
         request.setParameter(FormSubmissionGuard.PARAMETER,
                 FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_REPORT_ADD, "42"));
         response = new MockHttpServletResponse();

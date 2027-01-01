@@ -229,6 +229,10 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseAReport_whenItsIdDoesNotBelongToThePatient() {
         prepareRequest("7");
+        var other = new WCB();
+        other.setId(7);
+        other.setDemographic_no(43);
+        when(billingmasterDao.getWCBForm("7")).thenReturn(other);
         org.assertj.core.api.Assertions.assertThatThrownBy(new ViewWCB2Action()::execute).isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("WCBForm")).isNull();
     }

@@ -453,6 +453,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             request.setSession(previousPost.getSession());
             request.setParameter(FormSubmissionGuard.PARAMETER, previousPost.getParameter(FormSubmissionGuard.PARAMETER));
         }
+        request.setParameter("demographic_no", "985560");
         request.setParameter(operation, "true");
         var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);

@@ -123,14 +123,19 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
-        // The guard trims bindings. Only accept the canonical patient number rendered by the form.
-        int patient = BillingCreateBilling2Action.positiveId(demographic_no);
-        if (patient == 0) {
+        // The guard, the Struts-bound report and the billing forward must see the same patient.
+        String[] patients = request.getParameterValues("demographic_no");
+        if (patients == null || patients.length != 1) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        int patient = BillingCreateBilling2Action.positiveId(patients[0]);
+        if (patient == 0 || !patients[0].equals(demographic_no)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         var attempt = FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
-                FormSubmissionGuard.Scope.WCB_REPORT_ADD, demographic_no, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+                FormSubmissionGuard.Scope.WCB_REPORT_ADD, patients[0], FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", patient)) {
                 throw new SecurityException("missing required sec object (_billing)");
