@@ -100,6 +100,7 @@ public class PapReport implements PreventionReport {
             }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
             hpv = removeFutureItems(hpv, asofDate);
+            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
@@ -111,8 +112,8 @@ public class PapReport implements PreventionReport {
                 prd.numMonths = "------";
                 prd.color = "grey";
                 inList++;
-            } else if (PreventionReportUtil.hasUncertainRefusal(prevs, noFutureItems, asofDate)) {
-                PreventionReportUtil.showRefusal(prd, noFutureItems, asofDate);
+            } else if (uncertain != null) {
+                prd = uncertain;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -209,7 +210,7 @@ public class PapReport implements PreventionReport {
             }
             // Surface newer HPV history for review without assuming a result, a screening
             // interval or bonus eligibility. Those decisions await clinical sign-off (#7517).
-            if (prd.rank != 5) {
+            if (prd.rank != 5 && uncertain == null && !"Refused".equals(prd.state)) {
                 showLatestHpv(prd, noFutureItems, hpv);
             }
             letterProcessing(prd, "PAPF", asofDate);

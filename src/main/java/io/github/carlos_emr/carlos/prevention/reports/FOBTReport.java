@@ -104,6 +104,7 @@ public class FOBTReport implements PreventionReport {
             }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
 
+            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
@@ -117,8 +118,8 @@ public class FOBTReport implements PreventionReport {
                 prd.numMonths = "------";
                 prd.color = "grey";
                 inList++;
-            } else if (PreventionReportUtil.hasUncertainRefusal(prevs, noFutureItems, asofDate)) {
-                PreventionReportUtil.showRefusal(prd, noFutureItems, asofDate);
+            } else if (uncertain != null) {
+                prd = uncertain;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
