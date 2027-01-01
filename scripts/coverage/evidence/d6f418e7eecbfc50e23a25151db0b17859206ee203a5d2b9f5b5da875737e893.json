@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "comparisonSha256": "578f27b6551c13d5432a30295896ba4cd80d5d6a7224f6aba5e7e76d17e6e875",
+  "baselineCommit": "2edcf0a745e2422c3a36f2521b12cdc7f13bc84a",
+  "baselineSourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "baselineReportSha256": "645f25d8d5be1ab68de4904a50051820caeb31e9bcc5c02f63943458aac03d1b",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 run after #7978 on Ubuntu 26.04. Consultation picker, access, preview, persistence, eChart preferences, rendered JSPs and Spring lifecycle. 387 passed, zero failures, errors or skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "executableLines": 466,
+      "lines": 93.34763948497854,
+      "instructions": 95.03012048192771,
+      "branches": 82.3529411764706,
+      "sourceBlob": "264472a26bd67572b53e557c669c8182f78f213f"
+    }
+  }
+}
