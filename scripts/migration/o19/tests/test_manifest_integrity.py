@@ -1404,6 +1404,35 @@ class TestOverlayRulingsReachTheManifest(unittest.TestCase):
 
 
 @unittest.skipUnless(OVERRIDES.is_file(), "overlay not in this checkout")
+class TestStaticConsentOverlay(unittest.TestCase):
+    def test_consent_can_be_located_without_executing_the_overlay(self):
+        # The pinned CLI locates Consent by literal table name, then reads
+        # only that table's expressions with ast.literal_eval.
+        module = ast.parse(OVERRIDES.read_text(encoding="utf-8"))
+        assignments = [node for node in module.body if isinstance(node, ast.Assign)
+                       and any(isinstance(t, ast.Name) and t.id == "VALUE_EXPRS" for t in node.targets)]
+        self.assertEqual(len(assignments), 1)
+        self.assertEqual(len(assignments[0].targets), 1)
+        expressions = assignments[0].value
+        self.assertIsInstance(expressions, ast.Dict)
+        for table in expressions.values:
+            self.assertIsInstance(table, ast.Dict)
+        for mapping in ast.walk(expressions):
+            if isinstance(mapping, ast.Dict):
+                for key in mapping.keys:
+                    self.assertIsInstance(key, ast.Constant, "Use literal keys without ** unpacking")
+                    self.assertIsInstance(key.value, str)
+                names = [key.value for key in mapping.keys]
+                self.assertEqual(len(names), len(set(names)), "Duplicate overlay key")
+
+        tables = [key.value for key in expressions.keys]
+        self.assertIn("Consent", tables)
+        consent = ast.literal_eval(expressions.values[tables.index("Consent")])
+        self.assertIn("optout", consent)
+        self.assertIn("Consent__live", consent["deleted"])
+
+
+@unittest.skipUnless(OVERRIDES.is_file(), "overlay not in this checkout")
 class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
     """One live Consent row per patient and consent type (#3845).
 
@@ -1416,20 +1445,6 @@ class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.exprs = load_overrides().VALUE_EXPRS.get("Consent", {})
-
-    def test_consent_can_be_located_without_executing_the_overlay(self):
-        # carlos-ctl rejects computed keys or dictionary unpacking anywhere
-        # in VALUE_EXPRS because they could replace the Consent ruling.
-        module = ast.parse(OVERRIDES.read_text(encoding="utf-8"))
-        expressions, = [node.value for node in module.body if isinstance(node, ast.Assign)
-                        and any(isinstance(t, ast.Name) and t.id == "VALUE_EXPRS" for t in node.targets)]
-        self.assertIsInstance(expressions, ast.Dict)
-        for key in expressions.keys:
-            self.assertIsInstance(key, ast.Constant)
-            self.assertIsInstance(key.value, str)
-        for value in expressions.values:
-            self.assertIsInstance(value, ast.Dict)
-        self.assertCountEqual([key.value for key in expressions.keys], load_overrides().VALUE_EXPRS.keys())
 
     def test_a_null_optout_is_stored_as_an_opt_out(self):
         self.assertEqual(self.exprs.get("optout"), "COALESCE(s.`optout`, 1)")
