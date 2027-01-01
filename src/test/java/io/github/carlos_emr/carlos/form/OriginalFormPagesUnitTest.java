@@ -110,7 +110,8 @@ class OriginalFormPagesUnitTest {
     @Test
     void shouldHoldNoNameOfAStyle_inTheWordsOfAPage() throws IOException {
         var pages = pages();
-        assertThat(pages).hasSizeGreaterThan(100);
+        // Seven Mental Health pages moved to the installed package in #7966.
+        assertThat(pages).as("original form JSPs remaining after the package migration").hasSize(99);
         for (var page : pages.entrySet()) {
             assertThat(page.getValue().replaceAll("(?s)<%.*?%>", "").replaceAll("(?s)<(script|style)\\b.*?</\\1>", "").replaceAll("<[^>]*>", " "))
                     .as(page.getKey()).doesNotContain("card-body", "bg-body-tertiary");
