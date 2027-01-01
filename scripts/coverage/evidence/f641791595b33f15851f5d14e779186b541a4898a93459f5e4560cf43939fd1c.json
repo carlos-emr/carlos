@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
-  "sourceTree": "ef115feb6e7947e765f0f8d34fad34d78df44c66",
-  "comparisonSha256": "af20a62611eb5bb2d011607eaa9b3ad00cd8e8926e52bcf24024bc0934279e8c",
-  "baselineCommit": "e23cf0d2f3cc3b16069b420524673944049e81a1",
-  "baselineSourceTree": "ef115feb6e7947e765f0f8d34fad34d78df44c66",
-  "baselineReportSha256": "dc0e94a0441c6aa59c6426f05908dcb024ed07e4d5181d2bb91f44cdcf5f1147",
+  "sourceTree": "5049a28ee69571a243ef2d2e8ff853aa9132b935",
+  "comparisonSha256": "c0336a6dff05c02c3e97475ea587081dc6a746583309e508be8b2f3a3db20ab5",
+  "baselineCommit": "756def13035b5626057a38444646b0f50316509a",
+  "baselineSourceTree": "5049a28ee69571a243ef2d2e8ff853aa9132b935",
+  "baselineReportSha256": "7acb6a7f48e4e76bba4298024ea224511c76da6363ebf7238f5ebaa51fcac025",
   "baselineLane": "Issue #8008. Ubuntu 26.04, JDK 25, JaCoCo 0.8.16, BC billing and guard suites plus Teleplan and original form writers on MariaDB 11.8.8. Accumulated matching bytecode counters with temporary OpenSAML exclusion. Measurements against currentMain for source freshness only. Higher prior thresholds retained.",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
@@ -25,9 +25,9 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
       "lines": 100.0,
       "instructions": 100.0,
-      "branches": 97.22222222222223,
-      "executableLines": 56,
-      "sourceBlob": "e60ebaeb6c448ab1c42d91d9acccb8f2eba8ed8d"
+      "branches": 96.875,
+      "executableLines": 59,
+      "sourceBlob": "aacb778229bd5ba477fd463ca0d6a7498647caee"
     },
     "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
       "lines": 100.0,
