@@ -19,16 +19,20 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import java.util.List;
 
 /** A site with no engine records or installed forms. Exercise the real guard and insert together. */
 public final class OriginalFormFixture {
     private OriginalFormFixture() { }
 
     public static OriginalFormTable writableTables() {
-        return new OriginalFormTable(mock(RecordDirectory.class), mock(FormCatalog.class));
+        var records = mock(RecordDirectory.class);
+        lenient().when(records.sources()).thenReturn(List.of());
+        return new OriginalFormTable(records, mock(FormCatalog.class));
     }
 }

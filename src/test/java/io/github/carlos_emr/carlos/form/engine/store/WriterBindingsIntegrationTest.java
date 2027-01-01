@@ -25,21 +25,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.FrmRecordHelp;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.form.engine.catalog.InstalledForms;
 import io.github.carlos_emr.carlos.form.engine.catalog.SampleGeneration;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import javax.sql.DataSource;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -167,6 +174,36 @@ class WriterBindingsIntegrationTest {
         });
         assertThatThrownBy(this::saveShared).isInstanceOf(StoreRefusal.class).hasMessageContaining("Reconcile original");
         assertThat(database.one("SELECT COUNT(*) FROM native_form_revision WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
+    }
+
+    @Test
+    void shouldRollBackTheJdbcInsert_whenTheGuardedSaveFailsAfterTheInsert() {
+        database.script(TABLES);
+        database.grant(INVENTORY);
+        assertThat(activate().problem()).isNull();
+        var proxy = new ProxyFactory(originalWriter());
+        proxy.addAdvice(new TransactionInterceptor(database.manager, new AnnotationTransactionAttributeSource()));
+        // Fail after the generated ID is visible, before the guard's transaction can commit.
+        proxy.addAdvice((MethodInterceptor) invocation -> {
+            assertThat((int) invocation.proceed()).isPositive();
+            assertThat(database.persistence.rows("SELECT ID FROM formFakeShapes", List.of())).hasSize(1);
+            throw new SQLException("FAKE late failure");
+        });
+        var original = (OriginalFormTable) proxy.getProxy();
+        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(database.dataSource());
+            beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(original);
+            var fields = new Properties();
+            fields.setProperty("demographic_no", Integer.toString(OTHER_PATIENT));
+            fields.setProperty("edge_sum", "1");
+            fields.setProperty("area", "1");
+            fields.setProperty("remark", "FAKE");
+            assertThatThrownBy(() -> new FrmRecordHelp().saveFormRecord(fields,
+                    "SELECT * FROM formFakeShapes WHERE demographic_no=? AND ID=0", OTHER_PATIENT))
+                    .isInstanceOf(SQLException.class).hasMessage("FAKE late failure");
+        }
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("0");
+        saveShared();
     }
 
     @Test

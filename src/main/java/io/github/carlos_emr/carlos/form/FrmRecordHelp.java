@@ -196,20 +196,22 @@ public class FrmRecordHelp {
      * @return the auto-generated ID of the inserted record
      * @throws SQLException if a database access error occurs
      */
+    public synchronized int saveFormRecord(Properties props, String sql, Object... params) throws SQLException {
+        return SpringUtils.getBean(OriginalFormTable.class).writeRecord(originals -> insertRecord(originals, props, sql, params));
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public synchronized int saveFormRecord(Properties props, String sql, Object... params) throws SQLException {
-
+    private int insertRecord(OriginalFormTable originals, Properties props, String sql, Object[] params) throws SQLException {
         try (Connection connection = LegacyJdbcQuery.getConnection()) {
             LegacyJdbcQuery.TrustedSql saveSql = LegacyJdbcQuery.trustedSelectSql(sql);
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
-                SpringUtils.getBean(OriginalFormTable.class).requireWritable(rs.getMetaData().getTableName(1), () -> {
-                    rs.moveToInsertRow();
-                    updateResultSet(props, rs, true);
-                    rs.insertRow();
-                });
+                originals.requireWritable(rs.getMetaData().getTableName(1));
+                rs.moveToInsertRow();
+                updateResultSet(props, rs, true);
+                rs.insertRow();
                 insertedId = getLastInsertedId(connection);
                 String saveAsXml = CarlosProperties.getInstance().getProperty("save_as_xml", "false");
 
