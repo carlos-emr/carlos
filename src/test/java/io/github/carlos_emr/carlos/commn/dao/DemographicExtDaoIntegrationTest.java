@@ -33,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.hibernate.Hibernate;
+import org.hibernate.proxy.HibernateProxy;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -183,6 +185,32 @@ public class DemographicExtDaoIntegrationTest extends CarlosTestBase {
             DemographicExt found = demographicExtDao.getDemographicExt(saved.getId());
             assertThat(found.getValue()).isEqualTo("fr");
         }
+
+        @Test
+        @Tag("read")
+        void shouldCompareWithUninitializedProxy_withoutInitializingIt() {
+            DemographicExt saved = createExt(DEMO_1, "ethnicity", "Canadian");
+            DemographicExt other = createExt(DEMO_1, "language", "en");
+            entityManager.flush();
+            int expectedHash = saved.hashCode();
+            Integer savedId = saved.getId();
+            Integer otherId = other.getId();
+            entityManager.clear();
+
+            DemographicExt copy = new DemographicExt();
+            copy.setId(savedId);
+            DemographicExt different = new DemographicExt();
+            different.setId(otherId);
+            DemographicExt proxy = entityManager.getReference(DemographicExt.class, savedId);
+
+            assertThat(proxy).isInstanceOf(HibernateProxy.class);
+            assertThat(Hibernate.isInitialized(proxy)).isFalse();
+            assertThat(copy.equals(proxy)).isTrue();
+            assertThat(different.equals(proxy)).isFalse();
+            assertThat(Hibernate.isInitialized(proxy)).isFalse();
+            // Hibernate initializes a proxy receiver on overridden hashCode() when equals() is overridden.
+            assertThat(proxy.hashCode()).isEqualTo(expectedHash);
+        }
     }
 
     @Nested
@@ -264,6 +292,26 @@ public class DemographicExtDaoIntegrationTest extends CarlosTestBase {
             DemographicExt found = demographicExtDao.getDemographicExt(DEMO_1, "test_key");
             assertThat(found).isNotNull();
             assertThat(found.getValue()).isEqualTo("test_value");
+        }
+
+        @Test
+        @Tag("update")
+        void shouldSaveDemographicExt_byUpdatingExistingRowInPlace() {
+            demographicExtDao.saveDemographicExt(DEMO_1, "test_key", "first");
+            entityManager.flush();
+            Integer firstId = demographicExtDao.getDemographicExt(DEMO_1, "test_key").getId();
+            entityManager.clear();
+
+            demographicExtDao.saveDemographicExt(DEMO_1, "test_key", "second");
+            entityManager.flush();
+            entityManager.clear();
+
+            List<DemographicExt> matching = demographicExtDao.getDemographicExtByDemographicNo(DEMO_1).stream()
+                    .filter(ext -> "test_key".equals(ext.getKey()))
+                    .toList();
+            assertThat(matching).hasSize(1);
+            assertThat(matching.getFirst().getId()).isEqualTo(firstId);
+            assertThat(matching.getFirst().getValue()).isEqualTo("second");
         }
     }
     @Test

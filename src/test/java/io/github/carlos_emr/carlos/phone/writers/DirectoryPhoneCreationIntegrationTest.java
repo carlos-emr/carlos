@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -146,7 +147,8 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
             req.setParameter("phone", TYPED);
             var form = new SiteForm(null, name, name.substring(0, 10), "#aabbcc", 1, TYPED, null, null, null, null, null,
                     null, null);
-            assertThat(newController(SitesManageController.class).save(form, req, new ExtendedModelMap()))
+            assertThat(newController(SitesManageController.class).save(
+                    form, PageRequests.noProblems(), PageRequests.messages(), req, new ExtendedModelMap()))
                     .isEqualTo("redirect:/admin/ManageSites");
         }
     }

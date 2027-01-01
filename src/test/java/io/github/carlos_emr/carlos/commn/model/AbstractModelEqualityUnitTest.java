@@ -6,6 +6,11 @@ package io.github.carlos_emr.carlos.commn.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,6 +57,33 @@ class AbstractModelEqualityUnitTest {
         assertThat(properties.contains(consent)).isTrue();
         assertThat(properties.contains(reloaded)).isTrue();
         assertThat(properties.add(reloaded)).isFalse();
+    }
+
+    @Test
+    void shouldPreserveEqualityAndSetMembership_afterSerializationRoundTrip() throws IOException, ClassNotFoundException {
+        DemographicExt original = new DemographicExt("999998", 70001, "informedConsent", "YES");
+        original.setId(41);
+        Set<DemographicExt> properties = new HashSet<>();
+        properties.add(original);
+
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(buffer)) {
+            out.writeObject(original);
+        }
+        DemographicExt deserialized;
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(buffer.toByteArray()))) {
+            deserialized = (DemographicExt) in.readObject();
+        }
+
+        assertThat(deserialized.getId()).isEqualTo(41);
+        assertThat(deserialized.getDemographicNo()).isEqualTo(70001);
+        assertThat(deserialized.getProviderNo()).isEqualTo("999998");
+        assertThat(deserialized.getKey()).isEqualTo("informedConsent");
+        assertThat(deserialized.getValue()).isEqualTo("YES");
+        assertThat(deserialized).isEqualTo(original);
+        assertThat(original).isEqualTo(deserialized);
+        assertThat(deserialized.hashCode()).isEqualTo(original.hashCode());
+        assertThat(properties.contains(deserialized)).isTrue();
     }
 
     /** Minimal entity with a fixed identifier. */

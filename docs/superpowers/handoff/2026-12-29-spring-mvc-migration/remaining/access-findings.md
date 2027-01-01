@@ -12,7 +12,7 @@ Contents: 1. Open points by module. 2. What looks too tight on the release. 3. F
 
 ## 1. Open points by module
 
-Decisions that wait for the owner: DEF-030, 031, 065, 087, 105, 108, 139, 140, 174, 175, 204, 205, 235, 236, 254, 276, 300, 301. DEF-066 to 069, 072 and 208 name the state before the release repaired them (#7945, #7946, #7949 are merged): compare first.
+Decisions that wait for the owner: DEF-030, 031, 065, 087, 105, 108, 139, 140, 174, 175, 204, 205, 235, 236, 254, 276, 300, 301. DEF-066 to 069, 072 and 208 name the state before the release repaired them (#7945, #7946, #7949 are merged): compare first. Verified on `d48b731ea`: DEF-066 (role `_lab:r` part), DEF-067 (same-patient check + POST save), DEF-068, DEF-069, DEF-073, DEF-081, DEF-089, DEF-090, DEF-092, DEF-177 (role `_demographic:r` part), DEF-208, and retired `PatientListByAppt` / `RptDownloadCSVServlet` are already repaired or absent; DEF-072 remains open.
 
 
 ### Administration and schedule: access and audit, not repaired
@@ -55,22 +55,22 @@ Access stays by role (decision of the owner); no check for a single patient was 
 
 Line numbers: the converted branch. The owner decided: access stays by role as on the release, no new checks for a single patient of our own. Where #7945 makes such a check, take its code over as it is.
 
-Still to take over from #7945 (head `03db43009da`):
-- requisition window: `c4cf2aac79f`, `1e6a29a38d5`, `3eb3a092858` (here `RequisitionLinkController`, `lab/LinkReq.jsp`): DEF-067. Not compared with this line yet;
-- older inbox: `1e9ff13370b` (`DmsInboxManageController`): DEF-066; the base filters the reports with `LabPatientAccess.visibleResults` already;
-- eForms: `b0371ff95b4`, `2f7428b47b0`, test `af3343619ba` (attachments, signature stamp, PDF of an eForm): DEF-072;
-- e-mail: contained in `documents-email.patch` (DEF-068, 069).
+Status of #7945 items (head `03db43009da`), verified on `d48b731ea`:
+- requisition window: `c4cf2aac79f`, `1e6a29a38d5`, `3eb3a092858` (DEF-067) — **mix-up + POST repaired on `d48b731ea`** (`RequisitionLinkService.java:173-183` checks positive identity, report existence, and matching patient; `RequisitionLinkController.java:67` uses `POST /lab/SaveRequisitionLink`; no new per-patient user lock added under the access-by-role rule);
+- older inbox: `1e9ff13370b` (DEF-066) — **role check repaired on `d48b731ea`** (`DmsInboxManageController` retired; `DocumentInboxLoader.java:234` checks `_lab` `"r"`; no new per-patient `visibleResults` filter added under the access-by-role rule);
+- eForms: `b0371ff95b4`, `2f7428b47b0`, test `af3343619ba` (attachments, signature stamp, PDF of an eForm): DEF-072 — **still open** (owner decision / §3.9+: download/attachment helper vs browser renderer differ in author access);
+- e-mail: DEF-068 and DEF-069 — **already repaired on `d48b731ea`** (`EmailManager.java:418-421` filters via `PatientRecordAccess.unlockedPatients`; `EmailComposeManager.java:142,148-150` checks `_email` READ and `isAllowedAccessToPatientRecord`, and `EmailComposeController.java:171-178,231-235` serves `/email/ViewSentEmail` view-only for read-only users without the encrypted message, stored password, or password-revealing clue).
 
-Open, by reading the code:
-- DEF-070 `lab/CA/BC/searchreports.jsp:170-190`: names of patients whose record is closed.
-- DEF-071 three lists of a patient's eForms (`efmpatientformlist.jsp:75`, `…listdeleted.jsp:64`, `…listsingle.jsp:172`) do not ask for the lock of the chart.
-- DEF-073 `ViewDocumentBrowserReadController:88` asks `_edoc` only; its sister `ViewDocumentReport` asks for the patient.
-- DEF-074 `function=provider` in `documentReport.jsp` and `documentBrowser.jsp` lists private documents of any provider.
-- DEF-087 (owner) any kind of file can be uploaded as an eForm picture (`ImageUploadController:116,320`). DEF-105 (owner) the export of an eForm asks `_eform` r only.
-- DEF-088 `FaxController#cancelStagedEFormFax` asks `_fax` r only.
-- DEF-089 `FrmFormController:347` writes a typed clinical value to the debug log. DEF-090 `EmailManager:694` logs an unreadable date as it was sent.
-- DEF-091 `IncomingDocUtil:1354,1375,1387,1398` show a path of the server in the message. DEF-092 `form/formselect.jsp:75-79,107-109` writes names of forms without an encoder.
-- Servlets `PatientListByAppt` and `RptDownloadCSVServlet` (module demographic) ask nothing about the patient.
+Open and verified rows, by reading the code:
+- DEF-070 `lab/CA/BC/searchreports.jsp:170-190`: names of patients whose record is closed (owner-deferred per-patient lock; `later-patient-locks.md`).
+- DEF-071 three lists of a patient's eForms (`efmpatientformlist.jsp:75`, `…listdeleted.jsp:64`, `…listsingle.jsp:172`) do not ask for the lock of the chart (owner-deferred per-patient lock; `later-patient-locks.md`).
+- DEF-073 **already repaired on `d48b731ea`**: `DocumentBrowserController.java:102` checks `rights.isAllowedAccessToPatientRecord(user, demographicNo)` for `function=demographic` (returns 403 on denial).
+- DEF-074 `function=provider` in `documentReport.jsp` and `documentBrowser.jsp` lists private documents of any provider (open; §3.9 / owner decision).
+- DEF-087 (owner-deferred) any kind of file can be uploaded as an eForm picture (`ImageUploadController:116,320`). DEF-105 (owner-deferred) the export of an eForm asks `_eform` r only.
+- DEF-088 `FaxController#cancelStagedEFormFax` asks `_fax` r only (open; §3.9+ cleanup — preview token already protects staged cleanup).
+- DEF-089 **done (Wave 2B; verified on `d48b731ea`)**: clinical value debug log dropped in `FrmFormController` (no public issue filed). DEF-090 **already repaired on `d48b731ea`**: `EmailManager.java:719` logs fixed text without echoing the caller's date.
+- DEF-091 `IncomingDocUtil:1354,1375,1387,1398` show a path of the server in the message (open; §3.9). DEF-092 **already repaired on `d48b731ea`**: `form/formselect.jsp:75,77,109,111` encodes form names with `${carlos:forHtmlAttribute}` / `${carlos:forHtmlContent}`.
+- Servlets `PatientListByAppt` and `RptDownloadCSVServlet` (module demographic): **retired / absent on `d48b731ea`** (no matches in `src/main/` or `src/test/resources/mvc/page-routes.tsv`).
 
 ### eForms: findings about access
 
@@ -84,12 +84,12 @@ All of them are the same on `release/2026.08`. Nothing was changed; the owner de
 - **DEF-254** Starting the automatic upload or download of claim files (`/mcedt/autoUpload`, `/mcedt/kaiautodl`) needs only the right to READ `_admin.billing`, although the start copies files into the outbox. Each step after it that sends,
   stores or deletes asks for the right to write. `AutomaticUploadController#start`, `AutomaticDownloadController#start`. Proposal: ask for write; this makes the right narrower.
 - Ending one's own ONE ID link needs only the right to READ `_oneid.use`. `OneIdAccountController`. Left as it was.
-- **DEF-276** The filter against forged requests reads the form before `LoginFilter` asks whether the account is still active. Nothing is changed or shown before the answer. Belongs to the Spring Security step.
+- **DEF-276** The filter against forged requests reads the form before `LoginFilter` asks whether the account is still active. Nothing is changed or shown before the answer. Belongs to the Spring Security step (§3.10; owner-deferred).
 
 ### Prescriptions and messenger: access and audit
 
 - Repaired on this line with the redirect after Archive and the like: `POST /messenger/ReDisplayMessages` and `POST /messenger/DeleteMessage` with `boxType=3` and `demographic_no` answered with the list of the messages of that patient. Both asked only for the role (`_msg`, `_demographic` read), not for the chart as `/messenger/DisplayMessages` does.
-  They now lead to `/messenger/DisplayMessages`, whose check is the one it always had. **The release has the gap as well** (`MsgReDisplayMessages2Action`, and the handler of the delete button); it needs the same repair there.
+  They now lead to `/messenger/DisplayMessages`, whose check is the one it always had. On `d48b731ea`, DEF-177's role check is enforced in `MessageListController.java:132,141` (`requireRightToListPatient` at `:215-220` checks `_demographic` READ for `boxType=3`; `archiveOpened` also checks `requireOwnMessage`; no new per-patient lock added under the access-by-role rule). **The release has the gap as well** (`MsgReDisplayMessages2Action`, and the handler of the delete button); it needs the same repair there.
 
 ### Sign-in: commits of develop to compare
 
@@ -138,16 +138,16 @@ Not looked at: the rights inside the plain servlets of `/servlet/…` (another a
 
 ## 4. Pages that do not ask for the single patient
 
-### Pages that do not ask for the single patient (not repaired now, owner 31 December)
+### Pages that do not ask for the single patient (not repaired now, owner 31 December; rows marked repaired below are already closed on `d48b731ea`)
 
 | DEF | What | Where | Proof | Weight | Release | Then |
 |---|---|---|---|---|---|---|
-| DEF-034 | The page "patient sets" adds a patient to a set and shows the sets of a patient without asking for the right to this patient; the window that adds from the record does the same. The page also stores with GET. | `demographic/demographicCohort.jsp:119-134,150-154`; `demographic/addDemoToPatientSet.jsp:47-66`; `ViewDemographicCohortController:35`, `ViewAddDemoToPatientSetController:35` | line: only the general right is declared, and the DAO asks nothing | high | yes | **repair**: ask for the patient before the first read, POST for the save (test exists for the POST part) |
-| DEF-068 | The search for sent e-mails shows subject, name and address for every patient, closed records included. | `ManageEmailsController:194-223`, `EmailManager:382-395,689-704` | test: a patient with a closed record in the result | high | yes | **repair**: leave out the rows of patients the user may not open (`_demographic` and the lock of the chart) |
-| DEF-070 | The search page of the PathNet reports (BC) shows the names of patients whose record is closed. | `ViewLabBcSearchReportsController:33`, `lab/CA/BC/searchreports.jsp:170-190` | test; the list for linking (`index.jsp:147-155`) leaves them out | high | yes | **repair**: the same check for each row |
-| DEF-071 | The three lists of the eForms of a patient ignore the lock of the chart; one of them takes the number of a form and asks nothing about the patient. | `ViewEFormPageController`; `eform/efmpatientformlist.jsp:75`, `…listdeleted.jsp:64`, `…listsingle.jsp:172` | test; opening, deleting and restoring a form ask | high | yes | **repair**: `PatientRecordAccess.require` in the controller for the three addresses |
-| DEF-073 | The document browser lists the documents of any patient without asking for this patient. | `ViewDocumentBrowserReadController:88` (only `_edoc`); its sister `ViewDocumentReport` asks | code read; open box in #6873 | high | yes | **repair**: the check of the sister |
-| DEF-208 | The history of addresses and phone numbers of a patient is shown without asking whether the user may open this patient; closed records too. | `DemographicLookupController#history` (`/demographic/PhoneAndAddressHistory`, before `/demographicSupport`): general `_demographic` r only | read; no check in `AddressPhoneHistoryLoader` either | high | yes | **repair**: `PatientRecordAccess.require` for the patient; test with a closed record |
+| DEF-034 | The page "patient sets" adds a patient to a set and shows the sets of a patient without asking for the right to this patient; the window that adds from the record does the same. The page also stores with GET. | `demographic/demographicCohort.jsp:119-134,150-154`; `demographic/addDemoToPatientSet.jsp:47-66`; `ViewDemographicCohortController:35`, `ViewAddDemoToPatientSetController:35` | line: only the general right is declared, and the DAO asks nothing | high | yes | **owner-deferred (per-patient lock) / §3.9 (GET->POST)**: ask for the patient before the first read, POST for the save (test exists for the POST part) |
+| DEF-068 | The search for sent e-mails shows subject, name and address for every patient, closed records included. | `ManageEmailsController:194-223`, `EmailManager:382-395,689-704` | test: a patient with a closed record in the result | high | yes | **already repaired on `d48b731ea`**: `EmailManager.java:418-421` filters results via `PatientRecordAccess.unlockedPatients` |
+| DEF-070 | The search page of the PathNet reports (BC) shows the names of patients whose record is closed. | `ViewLabBcSearchReportsController:33`, `lab/CA/BC/searchreports.jsp:170-190` | test; the list for linking (`index.jsp:147-155`) leaves them out | high | yes | **owner-deferred (per-patient lock)**: the same check for each row |
+| DEF-071 | The three lists of the eForms of a patient ignore the lock of the chart; one of them takes the number of a form and asks nothing about the patient. | `ViewEFormPageController`; `eform/efmpatientformlist.jsp:75`, `…listdeleted.jsp:64`, `…listsingle.jsp:172` | test; opening, deleting and restoring a form ask | high | yes | **owner-deferred (per-patient lock)**: `PatientRecordAccess.require` in the controller for the three addresses |
+| DEF-073 | The document browser lists the documents of any patient without asking for this patient. | `ViewDocumentBrowserReadController:88` (only `_edoc`); its sister `ViewDocumentReport` asks | code read; open box in #6873 | high | yes | **already repaired on `d48b731ea`**: `DocumentBrowserController.java:102` enforces `isAllowedAccessToPatientRecord` for `function=demographic` |
+| DEF-208 | The history of addresses and phone numbers of a patient is shown without asking whether the user may open this patient; closed records too. | `DemographicLookupController#history` (`/demographic/PhoneAndAddressHistory`, before `/demographicSupport`): general `_demographic` r only | read; no check in `AddressPhoneHistoryLoader` either | high | yes | **already repaired on `d48b731ea`**: `DemographicLookupController.java:116` calls `PatientRecordAccess.require(..., "_demographic", READ)` |
 
 - servlets-1, servlets-2 (`defects.md`): appointment list, configured report
 - parts about the patient of DEF-066, 067, 069, 072, 177, 178
