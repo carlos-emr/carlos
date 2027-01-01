@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.DateUtils;
 
@@ -77,15 +78,24 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
 
     private String previousTemplateFile;
     private BillingONCHeader1Dao billingONCHeader1Dao;
+    private BillingONExtDao billingONExtDao;
+    private ProviderDao providerDao;
+    private ClinicDAO clinicDao;
+    private EFormValueDao eFormValueDao;
 
     @BeforeEach
     void registerPrinterDependencies() {
         billingONCHeader1Dao = mock(BillingONCHeader1Dao.class);
-        registerMock(BillingONCHeader1Dao.class, billingONCHeader1Dao);
-        registerMock(BillingONExtDao.class, mock(BillingONExtDao.class));
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
-        registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+        billingONExtDao = mock(BillingONExtDao.class);
+        providerDao = mock(ProviderDao.class);
+        clinicDao = mock(ClinicDAO.class);
+        eFormValueDao = mock(EFormValueDao.class);
         previousTemplateFile = CarlosProperties.getInstance().getProperty(TEMPLATE_PROPERTY);
+    }
+
+    private PdfRecordPrinter printer(ByteArrayOutputStream out, BillingOnInvoiceTotalsService totals) {
+        return new PdfRecordPrinter(out, billingONCHeader1Dao, billingONExtDao, providerDao, clinicDao,
+                totals, eFormValueDao);
     }
 
     @AfterEach
@@ -129,9 +139,9 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
         refund.setBillingNo(42);
         refund.setTotal_refund(new BigDecimal("20.00"));
         when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(payment, refund));
-        registerMock(BillingOnInvoiceTotalsService.class, new BillingOnInvoiceTotalsService(billingONCHeader1Dao, paymentDao));
+        var totals = new BillingOnInvoiceTotalsService(billingONCHeader1Dao, paymentDao);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new PdfRecordPrinter(out).printBillingInvoice(42, Locale.CANADA);
+        printer(out, totals).printBillingInvoice(42, Locale.CANADA);
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(out.toByteArray())) {
             assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("Balance Due: 60.00");
         }
@@ -152,11 +162,10 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
         var totals = mock(BillingOnInvoiceTotalsService.class);
         when(totals.calculateBalanceOwing(42)).thenReturn(null);
-        registerMock(BillingOnInvoiceTotalsService.class, totals);
 
         String dateBefore = DateUtils.formatDate(new Date(), Locale.CANADA);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new PdfRecordPrinter(out).printBillingInvoice(42, Locale.CANADA);
+        printer(out, totals).printBillingInvoice(42, Locale.CANADA);
         String dateAfter = DateUtils.formatDate(new Date(), Locale.CANADA);
 
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(out.toByteArray())) {
@@ -247,7 +256,7 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, tempDir.resolve("missing.jrxml").toString());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-        new PdfRecordPrinter(out).printBillingInvoice(1, Locale.CANADA);
+        printer(out, mock(BillingOnInvoiceTotalsService.class)).printBillingInvoice(1, Locale.CANADA);
 
         assertThat(out.toByteArray()).isEmpty();
         verifyNoInteractions(billingONCHeader1Dao);
@@ -267,7 +276,7 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
         assertThat(Files.size(template)).isLessThan(originalSize);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-        new PdfRecordPrinter(out).printBillingInvoice(1, Locale.CANADA);
+        printer(out, mock(BillingOnInvoiceTotalsService.class)).printBillingInvoice(1, Locale.CANADA);
 
         assertThat(out.toByteArray()).isEmpty();
         verifyNoInteractions(billingONCHeader1Dao);

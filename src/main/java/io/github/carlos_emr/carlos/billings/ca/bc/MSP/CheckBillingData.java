@@ -35,7 +35,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.util.LegacyReadResult;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 
 import java.sql.ResultSet;
@@ -43,6 +42,24 @@ import java.sql.SQLException;
 import java.util.List;
 
 public class CheckBillingData {
+
+    private final BillingServiceDao billingServiceDao;
+
+    /**
+     * Creates a validator that uses the standard BC service locations when checking P40.
+     */
+    public CheckBillingData() {
+        this(null);
+    }
+
+    /**
+     * Creates a validator backed by the supplied billing service DAO.
+     *
+     * @param billingServiceDao BillingServiceDao used to load clinic visit types for P40 validation
+     */
+    public CheckBillingData(BillingServiceDao billingServiceDao) {
+        this.billingServiceDao = billingServiceDao;
+    }
 
     // check batchHeader VS1
     public String checkVS1(String recordCode, String dataCentreNum,
@@ -214,8 +231,10 @@ public class CheckBillingData {
     public String checkSrvLocation(String m) {
         String ret = "C02:P40 Service Location CD Wrong! ";
         String pattern = "ROCHIEPDSZ";
-        List<String> rows = LegacyReadResult.listOrNull(() -> SpringUtils.getBean(BillingServiceDao.class).findVisitTypes());
-        if (rows != null) pattern = String.join("", rows);
+        if (billingServiceDao != null) {
+            List<String> rows = LegacyReadResult.listOrNull(billingServiceDao::findVisitTypes);
+            if (rows != null) pattern = String.join("", rows);
+        }
         if (m != null && m.matches("[" + pattern + "]")) {
             ret = "";
         }

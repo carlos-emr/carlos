@@ -28,7 +28,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -49,15 +48,16 @@ import static org.mockito.Mockito.when;
 @DisplayName("BC billing note literal text")
 @Tag("unit")
 @Tag("billing")
-class BillingNoteUnitTest extends CarlosUnitTestBase {
+class BillingNoteUnitTest {
     private BillingNoteDao noteDao;
+    private BillingmasterDAO masterDao;
     private BillingNote notes;
 
     @BeforeEach
     void setUp() {
         noteDao = mock(BillingNoteDao.class);
-        registerMock(BillingNoteDao.class, noteDao);
-        notes = new BillingNote();
+        masterDao = mock(BillingmasterDAO.class);
+        notes = new BillingNote(noteDao, masterDao);
     }
 
     @ParameterizedTest
@@ -112,8 +112,6 @@ class BillingNoteUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldCopyLiteralNoteToEachClaim_whenInvoiceHasMultipleClaims() {
-        BillingmasterDAO masterDao = mock(BillingmasterDAO.class);
-        registerMock(BillingmasterDAO.class, masterDao);
         Billingmaster first = mock(Billingmaster.class);
         Billingmaster second = mock(Billingmaster.class);
         when(first.getBillingmasterNo()).thenReturn(101);

@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPremiumDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.RaHeaderDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.BillingONPremium;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -159,6 +160,11 @@ class PractitionerPremiumServiceIntegrationTest {
         @Bean
         RefusingPremiums premiums() {
             return new RefusingPremiums();
+        }
+
+        @Bean
+        RaHeaderDao raHeaderDao() {
+            return mock(RaHeaderDao.class);
         }
 
         @Bean

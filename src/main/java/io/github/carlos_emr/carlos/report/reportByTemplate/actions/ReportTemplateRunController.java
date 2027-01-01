@@ -80,9 +80,11 @@ public class ReportTemplateRunController {
     private static final String UNAVAILABLE = "oscarReport/reportByTemplate/resultUnavailable";
 
     private final ReportTemplatesDao templates;
+    private final ReportFactory reportFactory;
 
-    public ReportTemplateRunController(ReportTemplatesDao templates) {
+    public ReportTemplateRunController(ReportTemplatesDao templates, ReportFactory reportFactory) {
         this.templates = templates;
+        this.reportFactory = reportFactory;
     }
 
     /**
@@ -106,7 +108,7 @@ public class ReportTemplateRunController {
             return UNAVAILABLE;
         }
         model.addAttribute("templateid", String.valueOf(template.getId()));
-        Reporter reporter = ReportFactory.getReporter(template.getType());
+        Reporter reporter = reportFactory.createReporter(template.getType());
         if (reporter == null) {
             model.addAttribute("errormsg", "Unsupported report template type.");
             return CONFIGURATION;

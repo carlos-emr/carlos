@@ -61,7 +61,6 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,6 +89,12 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Autowired
     private MeasurementMapDao measurementMapDao;
+
+    @Autowired
+    private PropertyDao propertyDao;
+
+    @Autowired
+    private MeasurementGroupStyleDao measurementGroupStyleDao;
 
     private java.util.function.LongSupplier currentTimeMillis = System::currentTimeMillis;
     private TransactionOperations syncSnapshot;
@@ -798,7 +803,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
         String dsHTML = null;
 
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         Property p = propertyDao.checkByName(propKey);
 
         if (p != null) {
@@ -811,7 +815,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Override
     public boolean isProperty(String prop) {
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         Property props = propertyDao.checkByName(prop);
         if (props != null) {
             return true;
@@ -822,8 +825,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     public String findGroupId(String groupName) {
         String id = null;
-        MeasurementGroupStyleDao measurementGroupStyleDao = (MeasurementGroupStyleDao) SpringUtils
-                .getBean(MeasurementGroupStyleDao.class);
         List<MeasurementGroupStyle> results = measurementGroupStyleDao.findByGroupName(groupName);
 
         if (results.size() > 0) {
@@ -838,7 +839,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     @Transactional
     public void addMeasurementGroupDS(String groupName, String dsHTML) {
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         String id = findGroupId(groupName);
         boolean propertyExists = isProperty("mgroup.ds.html." + id);
         if (propertyExists) {
@@ -856,7 +856,6 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     @Transactional
     public void removeMeasurementGroupDS(String propKey) {
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         // Every row of the key goes: property.name is not unique, and two overlapping first saves of a group's
         // decision support can leave two rows. Removing only the row checkByName reads left the other behind, so
         // the group still showed decision support after Remove (#6738). A remove that overlaps another finds

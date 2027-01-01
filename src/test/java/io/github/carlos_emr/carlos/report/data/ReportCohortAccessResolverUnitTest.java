@@ -492,6 +492,7 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         try (var ctx = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
             FixedJasperReportDao dao = mock(FixedJasperReportDao.class);
             ctx.getBeanFactory().registerSingleton("fixedJasperReportDao", dao);
+            ctx.getBeanFactory().registerSingleton("securityInfoManager", securityInfoManager);
             ctx.register(FixedDaySheetReportService.class);
             ctx.refresh();
             assertThat(ctx.getBean(FixedDaySheetReportService.class)).isNotNull();
@@ -705,11 +706,11 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         return demographic;
     }
 
-    private static FixedDaySheetReportService createDaySheetService(
+    private FixedDaySheetReportService createDaySheetService(
             FixedJasperReportDao dao, ReportCohortAccessResolver resolver) throws Exception {
         var ctor = FixedDaySheetReportService.class.getDeclaredConstructor(
-                FixedJasperReportDao.class, ReportCohortAccessResolver.class);
+                FixedJasperReportDao.class, SecurityInfoManager.class, ReportCohortAccessResolver.class);
         ctor.setAccessible(true);
-        return ctor.newInstance(dao, resolver);
+        return ctor.newInstance(dao, securityInfoManager, resolver);
     }
 }

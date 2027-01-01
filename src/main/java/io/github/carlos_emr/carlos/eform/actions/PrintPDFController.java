@@ -30,9 +30,11 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtil;
 import io.github.carlos_emr.carlos.eform.util.GrowthGraphUnavailableException;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -60,9 +62,14 @@ public class PrintPDFController {
     private static final String GRAPH = "graph";
 
     private final SecurityInfoManager security;
+    private final DemographicManager demographicManager;
+    private final MeasurementDao measurementDao;
 
-    public PrintPDFController(SecurityInfoManager security) {
+    public PrintPDFController(SecurityInfoManager security, DemographicManager demographicManager,
+                              MeasurementDao measurementDao) {
         this.security = security;
+        this.demographicManager = demographicManager;
+        this.measurementDao = measurementDao;
     }
 
     @GetOrPostMapping({"/eform/efmPrintPDF", "/eform/efmPrintPDF.do"})
@@ -87,7 +94,7 @@ public class PrintPDFController {
         }
         Properties plotted;
         try {
-            plotted = EFormPrintPDFUtil.getFrmRourkeGraph(user, posted);
+            plotted = EFormPrintPDFUtil.getFrmRourkeGraph(user, posted, demographicManager, measurementDao);
         } catch (GrowthGraphUnavailableException unavailable) {
             EFormNotice.describe(request, response, unavailable.getStatus(), EFormPrintPDFUtil.NOTICE_TITLE_KEY,
                     unavailable.getMessageKey(), null, unavailable.getAdviceKey());

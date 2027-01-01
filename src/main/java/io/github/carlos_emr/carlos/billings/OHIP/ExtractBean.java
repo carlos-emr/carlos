@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -58,7 +57,8 @@ public class ExtractBean extends Object implements Serializable {
 
     private static final long serialVersionUID = 1L;
     private static Logger logger = MiscUtils.getLogger();
-    private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
+    private final transient BillingDao billingDao;
+    private final transient BillingDetailDao billingDetailDao;
 
     private String apptDate;
     private String batchCount = "";
@@ -138,7 +138,15 @@ public class ExtractBean extends Object implements Serializable {
     private java.sql.Date visitDate;
     private String visitType;
 
-    public ExtractBean() {
+    /**
+     * Creates a new OHIP extract bean backed by the supplied billing DAOs.
+     *
+     * @param billingDao BillingDao used to query and update invoice headers
+     * @param billingDetailDao BillingDetailDao used to read invoice line items
+     */
+    public ExtractBean(BillingDao billingDao, BillingDetailDao billingDetailDao) {
+        this.billingDao = billingDao;
+        this.billingDetailDao = billingDetailDao;
         formatter = new SimpleDateFormat("yyyyMMdd"); //yyyyMMddHmm");
         today = new java.util.Date();
         output = formatter.format(today);
@@ -390,10 +398,7 @@ public class ExtractBean extends Object implements Serializable {
             // start here
             value = batchHeader;
 
-            BillingDao dao = SpringUtils.getBean(BillingDao.class);
-            BillingDetailDao detDao = SpringUtils.getBean(BillingDetailDao.class);
-
-            for (Billing b : dao.findByProviderStatusAndDates(providerNo, Arrays.asList(new String[]{"O", "W"}), dateRange)) {
+            for (Billing b : billingDao.findByProviderStatusAndDates(providerNo, Arrays.asList(new String[]{"O", "W"}), dateRange)) {
                 patientCount++;
                 invNo = "" + b.getId();
                 inPatient = "" + b.getClinicNo();
@@ -410,7 +415,7 @@ public class ExtractBean extends Object implements Serializable {
 
                 // build billing detail
                 invCount = 0;
-                for (BillingDetail bd : detDao.findByBillingNoAndStatus(ConversionUtils.fromIntString(invNo), specCode)) {
+                for (BillingDetail bd : billingDetailDao.findByBillingNoAndStatus(ConversionUtils.fromIntString(invNo), specCode)) {
                     recordCount++;
                     count = 0;
                     serviceCode = bd.getServiceCode();

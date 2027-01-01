@@ -27,9 +27,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -59,16 +58,10 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("fast")
 @DisplayName("OHIP ExtractBean.writeFile output containment")
-class ExtractBeanWriteFileUnitTest extends CarlosUnitTestBase {
+class ExtractBeanWriteFileUnitTest {
 
     @TempDir
     Path homeDir;
-
-    @BeforeEach
-    void registerBeans() {
-        // new ExtractBean() runs `billingDao = SpringUtils.getBean(BillingDao.class)` at construction.
-        registerMock(BillingDao.class, mock(BillingDao.class));
-    }
 
     private static void setOhipFilename(ExtractBean bean, String value) throws Exception {
         Field f = ExtractBean.class.getDeclaredField("ohipFilename");
@@ -84,7 +77,7 @@ class ExtractBeanWriteFileUnitTest extends CarlosUnitTestBase {
             propsMock.when(CarlosProperties::getInstance).thenReturn(props);
             when(props.getProperty("HOME_DIR")).thenReturn(homeDir.toString());
 
-            ExtractBean bean = new ExtractBean();
+            ExtractBean bean = new ExtractBean(mock(BillingDao.class), mock(BillingDetailDao.class));
             setOhipFilename(bean, "claim12345.txt");
 
             bean.writeFile("HELLO-CLAIM");
@@ -103,7 +96,7 @@ class ExtractBeanWriteFileUnitTest extends CarlosUnitTestBase {
             propsMock.when(CarlosProperties::getInstance).thenReturn(props);
             when(props.getProperty("HOME_DIR")).thenReturn(homeDir.toString());
 
-            ExtractBean bean = new ExtractBean();
+            ExtractBean bean = new ExtractBean(mock(BillingDao.class), mock(BillingDetailDao.class));
             setOhipFilename(bean, "../escaped-claim.txt");
 
             bean.writeFile("SHOULD-NOT-ESCAPE");

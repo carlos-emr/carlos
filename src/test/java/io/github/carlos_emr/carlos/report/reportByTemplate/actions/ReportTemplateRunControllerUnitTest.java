@@ -56,7 +56,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -75,7 +74,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -184,7 +182,8 @@ class ReportTemplateRunControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final ReportTemplatesDao templates = mock(ReportTemplatesDao.class);
-    private final ReportTemplateRunController controller = new ReportTemplateRunController(templates);
+    private final ReportFactory reportFactory = mock(ReportFactory.class);
+    private final ReportTemplateRunController controller = new ReportTemplateRunController(templates, reportFactory);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpSession session = new MockHttpSession();
 
@@ -276,7 +275,6 @@ class ReportTemplateRunControllerUnitTest {
 
         private final Reporter reporter = mock(Reporter.class);
         private final ReportTemplates stored = new ReportTemplates();
-        private MockedStatic<ReportFactory> reporters;
 
         @BeforeEach
         void setUp() {
@@ -284,15 +282,9 @@ class ReportTemplateRunControllerUnitTest {
             stored.setActive(1);
             stored.setType("sql");
             when(templates.find(42)).thenReturn(stored);
-            reporters = mockStatic(ReportFactory.class);
-            reporters.when(() -> ReportFactory.getReporter("sql")).thenReturn(reporter);
+            when(reportFactory.createReporter("sql")).thenReturn(reporter);
             request = request("POST", BASE + "GenerateReportAction");
             request.setParameter("templateId", "42");
-        }
-
-        @AfterEach
-        void tearDown() {
-            reporters.close();
         }
 
         /** What a reporter leaves on the request. */
@@ -325,7 +317,7 @@ class ReportTemplateRunControllerUnitTest {
         void shouldDispatchTheStoredType_whateverTheRequestNames() throws Exception {
             request.setParameter("type", "thirdAppt");
             Reporter named = mock(Reporter.class);
-            reporters.when(() -> ReportFactory.getReporter("thirdAppt")).thenReturn(named);
+            when(reportFactory.createReporter("thirdAppt")).thenReturn(named);
             when(reporter.generateReport(any())).thenReturn(true);
 
             assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "resultReport.jsp");

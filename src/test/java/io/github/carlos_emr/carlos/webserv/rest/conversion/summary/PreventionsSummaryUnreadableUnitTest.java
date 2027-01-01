@@ -177,7 +177,6 @@ class PreventionsSummaryUnreadableUnitTest {
             when(config.getPreventions()).thenReturn(new ArrayList<>(List.of(configured("Flu"), configured("PAP"))));
             when(config.display(eq(user), any(), eq("7"), anyInt())).thenReturn(true);
 
-            spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(mock(PreventionDS.class));
             display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
             data.when(() -> PreventionData.getPrevention(user, PATIENT)).thenReturn(decisionSupport);
             data.when(() -> PreventionData.getPreventionData(user, "Flu", PATIENT))
@@ -191,7 +190,8 @@ class PreventionsSummaryUnreadableUnitTest {
                         .thenReturn(new ArrayList<Map<String, Object>>());
             }
 
-            return new PreventionsSummary(manager, new PreventionDateService(mock(PartialDateDao.class)))
+            return new PreventionsSummary(manager, new PreventionDateService(mock(PartialDateDao.class)),
+                    mock(PreventionDS.class))
                     .getSummary(user, PATIENT, "preventions");
         }
     }

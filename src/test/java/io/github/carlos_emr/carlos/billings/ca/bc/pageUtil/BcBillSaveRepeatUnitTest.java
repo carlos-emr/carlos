@@ -243,7 +243,7 @@ class BcBillSaveRepeatUnitTest extends CarlosUnitTestBase {
         bean.setMva_claim_code("");
         bean.setIcbc_claim_no("");
         bean.setBillItem(new ArrayList<>());
-        BillingBillingManager manager = new BillingBillingManager();
+        BillingBillingManager manager = new BillingBillingManager(mock(GstSettingsService.class), mock(BillingServiceDao.class));
         for (int i = 0; i < lineCount; i++) {
             bean.getBillItem().add(manager.new BillingItem("0010" + i, "FAKE visit", "50.00", "50", 1));
         }

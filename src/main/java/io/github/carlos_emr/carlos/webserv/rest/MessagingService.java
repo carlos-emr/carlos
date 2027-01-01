@@ -53,7 +53,8 @@ public class MessagingService extends AbstractServiceImpl {
     @Autowired
     private MessagingManager messagingManager;
 
-    private MessagingConverter messagingConverter = new MessagingConverter();
+    @Autowired
+    private MessagingConverter messagingConverter;
 
 
     @GetMapping(value = "/unread", produces = MediaType.APPLICATION_JSON_VALUE)

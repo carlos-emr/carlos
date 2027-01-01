@@ -106,7 +106,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldAddNoTimeWarning_whenNoServiceCodeNeedsATime() {
         BillingCreateBillingController action = newController(BillingCreateBillingController.class);
         ArrayList<BillingItem> items = new ArrayList<>();
-        items.add(new BillingBillingManager().new BillingItem("00100", "1"));
+        items.add(new BillingBillingManager(mock(GstSettingsService.class), mock(BillingServiceDao.class)).new BillingItem("00100", "1"));
         List<String> errors = new ArrayList<>();
 
         assertThatCode(() -> action.validateServiceCodeTimes(List.of(), new CreateBillingForm(), PageRequests.messages(), items, errors))

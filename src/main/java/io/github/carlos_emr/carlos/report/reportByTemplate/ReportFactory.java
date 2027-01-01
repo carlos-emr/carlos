@@ -27,11 +27,21 @@
 
 
 package io.github.carlos_emr.carlos.report.reportByTemplate;
+
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 
 /**
- * @author rjonasz
+ * Creates per-execution {@link Reporter} instances wired with Spring-managed collaborators.
  */
+@Service
 public class ReportFactory {
 
     public static final String SQL_TYPE = "sql";
@@ -40,27 +50,59 @@ public class ReportFactory {
     public static final String INR = "inr";
     public static final String CONTINUITY = "continuity";
 
+    private final ReportManager reportManager;
+    private final ReportTemplatesDao reportTemplatesDao;
+    private final BillingONCHeader1Dao billingDao;
+    private final OscarAppointmentDao appointmentDao;
+    private final DxresearchDAO dxresearchDao;
+    private final ScheduleTemplateDao scheduleTemplateDao;
+
     /**
-     * Creates a new instance of ReportFactory
+     * Creates a new factory with the collaborators required by built-in report-by-template reporters.
+     *
+     * @param reportManager ReportManager used by reporters to load template metadata
+     * @param reportTemplatesDao ReportTemplatesDao used by {@link SQLReporter} to validate active templates
+     * @param billingDao BillingONCHeader1Dao used by {@link DepressionContinuityReporter}
+     * @param appointmentDao OscarAppointmentDao used by appointment-based reporters
+     * @param dxresearchDao DxresearchDAO used by {@link INRReporter}
+     * @param scheduleTemplateDao ScheduleTemplateDao used by schedule-based reporters
      */
-    public ReportFactory() {
+    @Autowired
+    public ReportFactory(ReportManager reportManager,
+                         ReportTemplatesDao reportTemplatesDao,
+                         BillingONCHeader1Dao billingDao,
+                         OscarAppointmentDao appointmentDao,
+                         DxresearchDAO dxresearchDao,
+                         ScheduleTemplateDao scheduleTemplateDao) {
+        this.reportManager = reportManager;
+        this.reportTemplatesDao = reportTemplatesDao;
+        this.billingDao = billingDao;
+        this.appointmentDao = appointmentDao;
+        this.dxresearchDao = dxresearchDao;
+        this.scheduleTemplateDao = scheduleTemplateDao;
     }
 
+    /**
+     * Builds a fresh reporter instance for the given stored template type.
+     *
+     * @param type String stored report template type, or blank/null for SQL reports
+     * @return Reporter new reporter instance, or {@code null} when the type is unsupported
+     */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static Reporter getReporter(String type) {
-
+    public Reporter createReporter(String type) {
         if (type == null || type.equals("") || type.equalsIgnoreCase(SQL_TYPE)) {
-            return new SQLReporter();
+            return new SQLReporter(reportManager, reportTemplatesDao);
         } else if (type.equalsIgnoreCase(UnusedMinutes)) {
-            return new UnusedMinutesReporter();
+            return new UnusedMinutesReporter(reportManager, scheduleTemplateDao, appointmentDao);
         } else if (type.equalsIgnoreCase(ThirdAppt)) {
-            return new ThirdApptTimeReporter();
+            return new ThirdApptTimeReporter(reportManager, scheduleTemplateDao, appointmentDao);
         } else if (type.equalsIgnoreCase(INR)) {
-            return new INRReporter();
+            return new INRReporter(reportManager, dxresearchDao);
         } else if (type.equalsIgnoreCase(CONTINUITY)) {
-            return new DepressionContinuityReporter();
-        } else
+            return new DepressionContinuityReporter(reportManager, billingDao, appointmentDao);
+        } else {
             return null;
+        }
     }
 }

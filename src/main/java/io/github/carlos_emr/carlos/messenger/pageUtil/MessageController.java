@@ -73,13 +73,15 @@ public class MessageController {
     private final MessengerDemographicManager patientLinks;
     private final DemographicManager patients;
     private final MsgSessionBeanResolver sessionBeans;
+    private final MsgAttachmentAccess attachmentAccess;
 
     public MessageController(MessagingManager messages, MessengerDemographicManager patientLinks,
-            DemographicManager patients, MsgSessionBeanResolver sessionBeans) {
+            DemographicManager patients, MsgSessionBeanResolver sessionBeans, MsgAttachmentAccess attachmentAccess) {
         this.messages = messages;
         this.patientLinks = patientLinks;
         this.patients = patients;
         this.sessionBeans = sessionBeans;
+        this.attachmentAccess = attachmentAccess;
     }
 
     @GetMapping(value = VIEW_ADDRESS, params = "!linkMsgDemo")
@@ -89,7 +91,7 @@ public class MessageController {
         if (form.messageID() == null || form.messageID() <= 0) {
             return "redirect:/messenger/DisplayMessages";
         }
-        if (MsgAttachmentAccess.find(user, form.messageID()) != null) {
+        if (attachmentAccess.find(user, form.messageID()) != null) {
             showOwn(form, user, model);
         } else {
             showInChart(form, user, model);
@@ -114,7 +116,7 @@ public class MessageController {
     }
 
     private void showInChart(MessageViewForm form, LoggedInInfo user, Model model) {
-        MessageTbl message = MsgAttachmentAccess.find(user, form.messageID(), form.chartPatient());
+        MessageTbl message = attachmentAccess.find(user, form.messageID(), form.chartPatient());
         if (message == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -147,7 +149,7 @@ public class MessageController {
         if (demographicNo <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        if (MsgAttachmentAccess.find(user, messageID) == null) {
+        if (attachmentAccess.find(user, messageID) == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         patientLinks.attachDemographicToMessage(user, messageID, demographicNo);
@@ -217,10 +219,10 @@ public class MessageController {
     private MessageTbl prepareAnswer(MessageAnswerForm form, HttpServletRequest request, LoggedInInfo user,
             Model model) {
         int messageId = form.messageNo() == null ? 0 : form.messageNo();
-        MessageTbl message = MsgAttachmentAccess.find(user, messageId);
+        MessageTbl message = attachmentAccess.find(user, messageId);
         String patientNo = form.demographic_no();
         if (message == null) {
-            message = MsgAttachmentAccess.find(user, messageId, form.chartPatientNo());
+            message = attachmentAccess.find(user, messageId, form.chartPatientNo());
             if (message == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
@@ -263,7 +265,7 @@ public class MessageController {
     public String showByPosition(@RequestParam(name = "demographic_no", required = false) String demographicNo,
             @RequestParam(defaultValue = "date") String orderBy, @RequestParam(defaultValue = "0") int messagePosition,
             LoggedInInfo user) {
-        Integer messageId = MsgAttachmentAccess.canReadChart(user, demographicNo)
+        Integer messageId = attachmentAccess.canReadChart(user, demographicNo)
                 ? new MsgDisplayMessagesBean().findInDemographicInbox(orderBy, demographicNo, Math.max(0, messagePosition))
                 : null;
         if (messageId == null) {

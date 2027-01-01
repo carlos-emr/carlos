@@ -47,6 +47,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
@@ -80,13 +81,15 @@ public class TeleplanSendController {
     private final BillActivityDao billActivityDao;
     private final TeleplanScopeResolver scopes;
     private final TeleplanAccountService account;
+    private final TeleplanResponseLogDao responseLogDao;
 
     public TeleplanSendController(TeleplanBatchSendService batches, BillActivityDao billActivityDao,
-            TeleplanScopeResolver scopes, TeleplanAccountService account) {
+            TeleplanScopeResolver scopes, TeleplanAccountService account, TeleplanResponseLogDao responseLogDao) {
         this.batches = batches;
         this.billActivityDao = billActivityDao;
         this.scopes = scopes;
         this.account = account;
+        this.responseLogDao = responseLogDao;
     }
 
     /**
@@ -198,7 +201,7 @@ public class TeleplanSendController {
             try {
                 TeleplanAccountService.LogOn stored = account.logOn();
                 // Each request, the log on and the upload, is cancelled after TeleplanAPI.SEND_EXCHANGE_DEADLINE.
-                teleplan = new TeleplanService().getTeleplanAPIForSend(stored.userName(), stored.password());
+                teleplan = new TeleplanService(responseLogDao).getTeleplanAPIForSend(stored.userName(), stored.password());
             } catch (Exception e) {
                 // The login sends no claims, so nothing of the batch reached Teleplan.
                 loginFailure.set(e);

@@ -48,7 +48,9 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(service, "caseManagementManager", manager);
         ReflectionTestUtils.setField(service, "caseManagementNoteDao", mock(CaseManagementNoteDAO.class));
         ReflectionTestUtils.setField(service, "billingONCHeader1Dao", mock(BillingONCHeader1Dao.class));
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        var providerDao = mock(ProviderDao.class);
+        ReflectionTestUtils.setField(service, "providerDao", providerDao);
+        registerMock(ProviderDao.class, providerDao);
 
         var criteria = new NoteSelectionCriteria();
         criteria.setDemographicId(101);

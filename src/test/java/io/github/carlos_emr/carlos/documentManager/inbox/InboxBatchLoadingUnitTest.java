@@ -334,6 +334,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         InboxResultsDao inboxResultsDao = createAndRegisterMock(InboxResultsDao.class);
         InboxManagerImpl manager = new InboxManagerImpl();
         ReflectionTestUtils.setField(manager, "reportAccess", access);
+        ReflectionTestUtils.setField(manager, "inboxResultsDao", inboxResultsDao);
 
         LoggedInInfo info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");

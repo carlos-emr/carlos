@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
@@ -505,13 +504,6 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
     }
 
     private SystemPreferencesDao resolveSystemPreferencesDao() {
-        if (systemPreferencesDao != null) {
-            return systemPreferencesDao;
-        }
-        try {
-            return SpringUtils.getBean(SystemPreferencesDao.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return systemPreferencesDao;
     }
 }

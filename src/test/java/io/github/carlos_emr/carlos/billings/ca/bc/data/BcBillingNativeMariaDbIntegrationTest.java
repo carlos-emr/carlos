@@ -728,12 +728,17 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var writerProperties = CarlosProperties.getInstance();
         Object previous = writerProperties.setProperty("dataCenterId", "T9999");
         try {
-            new TeleplanSequenceDAO().saveUpdateSequence(lastSequence);
-            var writer = new TeleplanFileWriter();
-            writer.setDemographicManager(patients);
-            writer.setBillingmasterDAO(dao);
+            var propertyDao = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class);
+            new TeleplanSequenceDAO(propertyDao).saveUpdateSequence(lastSequence);
+            var writer = new TeleplanFileWriter(
+                    dao,
+                    patients,
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(BillingDao.class),
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao.class),
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(BillingServiceDao.class),
+                    propertyDao);
             var batch = writer.getSubmission(null, false, new ProviderData[]{provider}, "T9999");
-            batch.commitLog();
+            batch.commitLog(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao.class));
             entityManager.flush();
             entityManager.clear();
             jdbc.update("UPDATE billingmaster SET billingstatus='B' WHERE billingmaster_no=?", MASTER);

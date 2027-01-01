@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonReader;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -264,14 +263,7 @@ public class OneIdProfileConfigService {
     }
 
     private PlatformTransactionManager resolveTransactionManager() {
-        if (transactionManager != null) {
-            return transactionManager;
-        }
-        try {
-            return SpringUtils.getBean(PlatformTransactionManager.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return transactionManager;
     }
 
     private <T> T runInTransactionIfAvailable(Supplier<T> work) {

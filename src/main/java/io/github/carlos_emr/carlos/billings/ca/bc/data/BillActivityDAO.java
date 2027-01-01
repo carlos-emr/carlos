@@ -48,10 +48,19 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  */
 public class BillActivityDAO {
 
-    private BillActivityDao dao = SpringUtils.getBean(BillActivityDao.class);
-
+    private final BillActivityDao dao;
 
     public BillActivityDAO() {
+        this(SpringUtils.getBean(BillActivityDao.class));
+    }
+
+    /**
+     * Creates a new instance backed by the supplied DAO.
+     *
+     * @param dao BillActivityDao used to read and persist batch activity records
+     */
+    public BillActivityDAO(BillActivityDao dao) {
+        this.dao = dao;
     }
 
     public String getMonthCode() {

@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NewAppointmentTo1;
 
 /**
@@ -48,7 +47,16 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.NewAppointmentTo1;
  */
 public class NewAppointmentConverter extends AbstractConverter<Appointment, NewAppointmentTo1> {
 
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+    private final DemographicDao demographicDao;
+
+    /**
+     * Creates a converter backed by the given demographic DAO.
+     *
+     * @param demographicDao DemographicDao demographic lookup DAO
+     */
+    public NewAppointmentConverter(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
 
     @Override
     public Appointment getAsDomainObject(LoggedInInfo loggedInInfo, NewAppointmentTo1 t) throws ConversionException {

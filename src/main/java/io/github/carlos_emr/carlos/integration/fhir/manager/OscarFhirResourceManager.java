@@ -35,6 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
+import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.integration.fhir.model.Patient;
 import org.hl7.fhir.dstu3.model.Identifier;
@@ -92,7 +93,8 @@ public class OscarFhirResourceManager {
                     if (immunizations == null) {
                         immunizations = new ArrayList<Immunization<Prevention>>();
                     }
-                    Immunization<Prevention> immunization = new Immunization<Prevention>(prevention, configurationManager);
+                    Immunization<Prevention> immunization = new Immunization<Prevention>(
+                            prevention, configurationManager, lookupCvcImmunizationDao());
                     immunizations.add(immunization);
                 }
             }
@@ -118,10 +120,21 @@ public class OscarFhirResourceManager {
             // precision and lot/route/dose/site extensions are already present here.
             requireExactImmunizationDate(prevention);
             LogAction.addLogSynchronous(configurationManager.getLoggedInInfo(), "OscarFhirResourceManager.getImmunizationsByDemographicNo", "Retrieved Immunization list for FHIR transport ");
-            immunization = new Immunization<Prevention>(prevention, configurationManager);
+            immunization = new Immunization<Prevention>(
+                    prevention, configurationManager, lookupCvcImmunizationDao());
         }
 
         return immunization;
+    }
+
+    private static CVCImmunizationDao lookupCvcImmunizationDao() {
+        try {
+            return SpringUtils.getBean(CVCImmunizationDao.class);
+        } catch (RuntimeException unavailable) {
+            MiscUtils.getLogger().warn("Unable to get CVCImmunizationDao from Spring context: {}",
+                    unavailable.getClass().getSimpleName());
+            return null;
+        }
     }
 
     private static void requireStructuredProjectionSupported(int demographicNo, String category) {

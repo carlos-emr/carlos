@@ -61,6 +61,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -79,7 +80,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Browser-backed eForm PDF renderer driven entirely from the JVM.
@@ -111,6 +111,26 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    private final EFormDataDao eFormDataDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the Spring-managed browser PDF service with its required data and authorization collaborators.
+     *
+     * @param eFormDataDao EFormDataDao used to load saved eForm rows prior to rendering
+     * @param securityInfoManager SecurityInfoManager used to authorize eForm and measurement reads
+     */
+    @Autowired
+    public EFormBrowserPdfService(EFormDataDao eFormDataDao, SecurityInfoManager securityInfoManager) {
+        this.eFormDataDao = eFormDataDao;
+        this.securityInfoManager = securityInfoManager;
+    }
+
+    /** Package-private constructor for helper/test callers that only invoke driver or gate utilities. */
+    EFormBrowserPdfService() {
+        this(null, null);
+    }
 
     /** URI scheme constant reused by the scheme gates and default-port logic (SonarCloud S1192). */
     private static final String SCHEME_HTTPS = "https";
@@ -1122,16 +1142,19 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             Runnable waitingForSlot)
             throws PDFGenerationException {
         Objects.requireNonNull(reads);
-        EFormData eFormData = reads.run(() -> SpringUtils.getBean(EFormDataDao.class).find(fdid));
+        EFormDataDao resolvedEFormDataDao = Objects.requireNonNull(
+                eFormDataDao, "EFormBrowserPdfService requires EFormDataDao");
+        SecurityInfoManager resolvedSecurityInfoManager = Objects.requireNonNull(
+                securityInfoManager, "EFormBrowserPdfService requires SecurityInfoManager");
+        EFormData eFormData = reads.run(() -> resolvedEFormDataDao.find(fdid));
         if (eFormData == null) {
             throw new PDFGenerationException(
                     "EForm PDF generation failed because the eForm was not found.");
         }
         String demographicId = eFormData.getDemographicId() == null
                 ? null : String.valueOf(eFormData.getDemographicId());
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         if (loggedInInfo == null
-                || !reads.run(() -> securityInfoManager.hasPrivilege(
+                || !reads.run(() -> resolvedSecurityInfoManager.hasPrivilege(
                         loggedInInfo, "_eform", SecurityInfoManager.READ, demographicId))) {
             throw new SecurityException("missing required sec object (_eform)");
         }
@@ -1140,7 +1163,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         // the render browser carries no identity, so any data-access decision must be made by the
         // initiator and travel with the render. Measurement history reached through an eForm is still
         // measurement data — the route the renderer's adapter replaces enforces _measurement.
-        boolean measurementsPermitted = reads.run(() -> securityInfoManager.hasPrivilege(
+        boolean measurementsPermitted = reads.run(() -> resolvedSecurityInfoManager.hasPrivilege(
                 loggedInInfo, "_measurement", SecurityInfoManager.READ, demographicId));
         return renderSavedEformPdfAuthorized(
                 fdid, providerId, approval, measurementsPermitted, waitingForSlot);

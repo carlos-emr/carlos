@@ -585,7 +585,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("WCBid", "77");
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("123");
-        BillingBillingManager.BillingItem item = new BillingBillingManager()
+        BillingBillingManager.BillingItem item = new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 2);
         bean.getBillItem().add(item);
         stageBill(bean);
@@ -657,7 +657,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "100");
         BillingSessionBean windowA = populatedBillingSessionBean("0");
         windowA.setPatientNo("22");
-        windowA.getBillItem().add(new BillingBillingManager()
+        windowA.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(windowA);
         String windowAKey = request.getParameter(BcBillStaging.KEY_PARAMETER);
@@ -719,7 +719,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.getSession().setAttribute("user", "100");
         BillingSessionBean otherWindow = populatedBillingSessionBean("0");
-        otherWindow.getBillItem().add(new BillingBillingManager()
+        otherWindow.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(otherWindow);
         // A review that names no bill: its token is bound to no bill either.
@@ -748,7 +748,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("0");
         bean.setPaymentType("bad");
-        bean.getBillItem().add(new BillingBillingManager()
+        bean.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(bean);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -778,7 +778,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("0");
         bean.setWcbId("bad");
-        bean.getBillItem().add(new BillingBillingManager()
+        bean.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(bean);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -808,7 +808,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("dispPrice+00100", "not-a-price");
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("123");
-        bean.getBillItem().add(new BillingBillingManager()
+        bean.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(bean);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -840,7 +840,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("dispPrice+00102", "not-a-price");
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("123");
-        BillingBillingManager manager = new BillingBillingManager();
+        BillingBillingManager manager = new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class));
         bean.getBillItem().add(manager.new BillingItem("00100", "Office visit", "100.00", "100", 1));
         bean.getBillItem().add(manager.new BillingItem("00101", "Follow-up", "50.00", "50", 1));
         bean.getBillItem().add(manager.new BillingItem("00102", "Procedure", "75.00", "75", 1));
@@ -870,7 +870,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("dispPrice+00100", priceOverride);
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("123");
-        bean.getBillItem().add(new BillingBillingManager()
+        bean.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(bean);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -898,7 +898,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("123");
-        bean.getBillItem().add(new BillingBillingManager()
+        bean.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         bean.setReferType1(type1);
         bean.setReferral1(number1);
@@ -926,7 +926,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("dispPrice+00100", " ");
         request.getSession().setAttribute("user", "100");
         BillingSessionBean bean = populatedBillingSessionBean("123");
-        bean.getBillItem().add(new BillingBillingManager()
+        bean.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                 .new BillingItem("00100", "Office visit", "100.00", "100", 1));
         stageBill(bean);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -1264,7 +1264,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.setContextPath("/carlos");
         request.getSession().setAttribute("user", "100");
         for (int i = 0; i < lines; i++) {
-            bean.getBillItem().add(new BillingBillingManager()
+            bean.getBillItem().add(new BillingBillingManager(gstSettingsService, mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class))
                     .new BillingItem("0010" + i, "Office visit", "100.00", "100", 1));
         }
         stageBill(bean);

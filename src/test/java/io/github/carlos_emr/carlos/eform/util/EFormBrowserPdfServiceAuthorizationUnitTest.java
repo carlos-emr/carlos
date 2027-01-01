@@ -48,7 +48,7 @@ class EFormBrowserPdfServiceAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
 
         assertThatThrownBy(() ->
-                new EFormBrowserPdfService().renderSavedEformPdf(loggedInInfo, 77))
+                new EFormBrowserPdfService(dao, security).renderSavedEformPdf(loggedInInfo, 77))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         verify(security).hasPrivilege(
@@ -66,7 +66,7 @@ class EFormBrowserPdfServiceAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
 
         assertThatThrownBy(() ->
-                new EFormBrowserPdfService().renderSavedEformPdf(loggedInInfo, 77))
+                new EFormBrowserPdfService(dao, security).renderSavedEformPdf(loggedInInfo, 77))
                 .isInstanceOf(PDFGenerationException.class);
         // A missing record must never reach a privilege check with a null demographic, which some
         // privilege implementations read as "unscoped" and allow.
@@ -98,7 +98,7 @@ class EFormBrowserPdfServiceAuthorizationUnitTest extends CarlosUnitTestBase {
         // Rendering itself needs a browser, so it fails downstream — but only AFTER the provider has
         // been read from the authenticated caller, which is the binding under test.
         assertThatThrownBy(() ->
-                new EFormBrowserPdfService().renderSavedEformPdf(loggedInInfo, 77))
+                new EFormBrowserPdfService(dao, security).renderSavedEformPdf(loggedInInfo, 77))
                 .isNotInstanceOf(SecurityException.class);
         verify(loggedInInfo).getLoggedInProviderNo();
     }

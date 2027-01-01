@@ -44,10 +44,13 @@ import java.util.Date;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Repository
 public class BillingONRepoDaoImpl extends AbstractDaoImpl<BillingONRepo> implements BillingONRepoDao {
+
+    @Autowired
+    private ProviderDao providerDao;
 
     public BillingONRepoDaoImpl() {
         super(BillingONRepo.class);
@@ -100,7 +103,6 @@ public class BillingONRepoDaoImpl extends AbstractDaoImpl<BillingONRepo> impleme
             MiscUtils.getLogger().warn("Invalid Date or Time", e);
         }
 
-        ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
         Provider provider = providerDao.getProvider(bCh1.getProviderNo());
 
         StringBuilder content = new StringBuilder();

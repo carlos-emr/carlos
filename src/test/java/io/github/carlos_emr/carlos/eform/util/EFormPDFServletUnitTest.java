@@ -339,8 +339,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         LoggedInInfo actor = new LoggedInInfo();
         Demographic patient = new Demographic();
         patient.setBirthDay(new GregorianCalendar(2024, Calendar.JANUARY, 15));
-        when(createAndRegisterMock(DemographicManager.class).getDemographic(actor, Integer.valueOf(123)))
-                .thenReturn(patient);
+        DemographicManager demographicManager = createAndRegisterMock(DemographicManager.class);
+        when(demographicManager.getDemographic(actor, Integer.valueOf(123))).thenReturn(patient);
         MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
         Measurement height = new Measurement();
         height.setDateObserved(new GregorianCalendar(2027, Calendar.JANUARY, 15).getTime());
@@ -364,7 +364,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("__cfgGraphicFile", chart + "Graphic7", chart + "Graphic8");
         Properties fields = new Properties();
         request.getParameterMap().forEach((name, values) -> fields.setProperty(name, values[0]));
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, fields);
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, fields, demographicManager, measurements);
         graph.forEach((key, value) -> request.setAttribute((String) key, value));
         MockHttpServletResponse response = new MockHttpServletResponse();
 

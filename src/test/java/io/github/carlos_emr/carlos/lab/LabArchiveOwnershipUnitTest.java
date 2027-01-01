@@ -23,7 +23,19 @@
 package io.github.carlos_emr.carlos.lab;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.CmlLabImportService;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.lab.service.PathNetLabImportService;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
@@ -61,7 +73,19 @@ class LabArchiveOwnershipUnitTest {
     void shouldPreserveExistingFile_whenArchiveOpenIsDeniedForPathNet() throws Exception {
         assertPreserved(checks -> checks.when(() -> FileUploadCheck.storeIfNew(anyString(), any(), anyString(), any()))
                 .thenThrow(new IllegalStateException("synthetic database failure")), "exception",
-                () -> new PathNetLabImportService().receive("999998", upload()));
+                () -> new PathNetLabImportService(
+                        mock(Hl7MessageDao.class),
+                        mock(Hl7MshDao.class),
+                        mock(Hl7PidDao.class),
+                        mock(Hl7OrcDao.class),
+                        mock(Hl7ObrDao.class),
+                        mock(Hl7ObxDao.class),
+                        mock(Hl7LinkDao.class),
+                        mock(PatientLabRoutingDao.class),
+                        mock(ProviderLabRoutingDao.class),
+                        mock(ProviderDao.class),
+                        mock(DemographicDao.class),
+                        mock(MrpRoutingService.class)).receive("999998", upload()));
     }
 
     private void assertPreserved(Consumer<MockedStatic<FileUploadCheck>> database, String answer, Callable<String> received)

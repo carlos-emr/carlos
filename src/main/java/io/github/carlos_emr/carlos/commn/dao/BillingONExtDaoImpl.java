@@ -42,7 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -70,6 +70,9 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
      */
     private static final String INVOICE_ROWS_LAST =
             " order by case when ext.paymentId is null or ext.paymentId = 0 then 1 else 0 end, ext.id";
+
+    @Autowired
+    private BillingPaymentTypeDao billingPaymentTypeDao;
 
     public BillingONExtDaoImpl() {
         super(BillingONExt.class);
@@ -110,10 +113,9 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
 
     @Override
     public String getPayMethodDesc(BillingONExt bExt) {
-        BillingPaymentTypeDao payMethod = SpringUtils.getBean(BillingPaymentTypeDao.class);
         BillingPaymentType payMethodDesc;
         try {
-            payMethodDesc = payMethod.find(Integer.parseInt(bExt.getValue()));
+            payMethodDesc = billingPaymentTypeDao.find(Integer.parseInt(bExt.getValue()));
         } catch (NumberFormatException _) {
             var logger = MiscUtils.getLogger();
             if (logger.isWarnEnabled()) {

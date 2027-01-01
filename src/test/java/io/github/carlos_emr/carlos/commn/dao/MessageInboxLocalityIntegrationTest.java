@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentAccess;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesBean;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
@@ -65,9 +66,19 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
     @Autowired
     private MessageListDao recipients;
     @Autowired
+    private MessageTblDao messageTblDao;
+    @Autowired
+    private MsgDemoMapDao msgDemoMapDao;
+    @Autowired
     private OscarCommLocationsDao locations;
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    private MsgAttachmentAccess attachmentAccess() {
+        return new MsgAttachmentAccess(messageTblDao, locations, recipients, msgDemoMapDao, securityInfoManager);
+    }
     private int sequence;
 
     @BeforeEach
@@ -159,9 +170,9 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
         assertThat(recipients.searchAndReturnTotal(PROVIDER, status)).isEqualTo(1);
         assertThat(recipients.findByProviderAndStatus(PROVIDER, status)).extracting(MessageList::getId)
                 .containsExactly(local.getId());
-        assertThat(MsgAttachmentAccess.find(login(), (int) local.getMessage())).isNotNull()
+        assertThat(attachmentAccess().find(login(), (int) local.getMessage())).isNotNull()
                 .extracting(MessageTbl::getId).isEqualTo((int) local.getMessage());
-        assertThat(MsgAttachmentAccess.find(login(), (int) remote.getMessage())).isNull();
+        assertThat(attachmentAccess().find(login(), (int) remote.getMessage())).isNull();
         // Raw participant lookups still return every recipient for existing reply/mutation callers.
         assertThat(recipients.findByProviderNoAndMessageNo(PROVIDER, remote.getMessage()))
                 .extracting(MessageList::getId).containsExactly(remote.getId());
@@ -177,7 +188,7 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
         sent.setSentByLocation(FIRST_LOCAL);
         entityManager.flush();
 
-        assertThat(MsgAttachmentAccess.find(login(), sent.getId())).isNotNull()
+        assertThat(attachmentAccess().find(login(), sent.getId())).isNotNull()
                 .extracting(MessageTbl::getId).isEqualTo(sent.getId());
         assertThat(recipients.search(PROVIDER, null, 0, 10)).isEmpty();
         assertThat(recipients.find(remoteRecipient.getId()).getStatus()).isEqualTo(MessageList.STATUS_NEW);

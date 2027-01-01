@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentTo1;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.BeanUtils;
@@ -53,16 +52,32 @@ public class AppointmentConverter extends AbstractConverter<Appointment, Appoint
     private boolean includeDemographic;
     private boolean includeProvider;
 
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    private ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    private final DemographicDao demographicDao;
+    private final ProviderDao providerDao;
 
     public AppointmentConverter() {
-
+        this(false, false, null, null);
     }
 
     public AppointmentConverter(boolean includeDemographic, boolean includeProvider) {
+        this(includeDemographic, includeProvider, null, null);
+    }
+
+    /**
+     * Creates an appointment converter with explicit DAOs when embedded demographic or provider
+     * snapshots are requested.
+     *
+     * @param includeDemographic boolean whether to include embedded demographic snapshot
+     * @param includeProvider boolean whether to include embedded provider snapshot
+     * @param demographicDao DemographicDao demographic DAO used when {@code includeDemographic} is true
+     * @param providerDao ProviderDao provider DAO used when {@code includeProvider} is true
+     */
+    public AppointmentConverter(boolean includeDemographic, boolean includeProvider,
+                                DemographicDao demographicDao, ProviderDao providerDao) {
         this.includeDemographic = includeDemographic;
         this.includeProvider = includeProvider;
+        this.demographicDao = demographicDao;
+        this.providerDao = providerDao;
     }
 
     @Override

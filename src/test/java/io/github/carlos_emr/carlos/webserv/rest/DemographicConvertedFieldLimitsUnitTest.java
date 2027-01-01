@@ -132,6 +132,7 @@ class DemographicConvertedFieldLimitsUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "updateRecords", records);
         injectDependency(service, "waitingListService", waitingLists);
         injectDependency(service, "updateExtras", mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
+        injectDependency(service, "phoneOriginalDao", mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class));
         when(records.findForUpdate(4255)).thenReturn(new Demographic());
         when(records.findFreshForUpdate(4255)).thenReturn(new Demographic());
         return service;

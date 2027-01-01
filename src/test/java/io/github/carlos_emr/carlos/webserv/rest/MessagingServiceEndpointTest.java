@@ -77,21 +77,28 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
         }
     }
 
+    private MessagingService service;
+
     @Override
     protected Object getServiceBean() {
-        MessagingService service = new MessagingService();
+        service = new MessagingService();
         injectDependency(service, "messagingManager", mockMessagingManager);
         return service;
     }
 
     @BeforeEach
     void setUpProvider() {
-        registerMock(io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao.class,
-                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao.class));
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class,
-                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+        var msgDemoMapDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao.class);
+        var demographicDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         var messages = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MessageTblDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao.class, msgDemoMapDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class, demographicDao);
         registerMock(io.github.carlos_emr.carlos.commn.dao.MessageTblDao.class, messages);
+        var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.MessagingConverter();
+        injectDependency(converter, "msgDemoMapDao", msgDemoMapDao);
+        injectDependency(converter, "demographicDao", demographicDao);
+        injectDependency(converter, "messageTblDao", messages);
+        injectDependency(service, "messagingConverter", converter);
         var message = new io.github.carlos_emr.carlos.commn.model.MessageTbl();
         message.setId(17);
         message.setDate(java.sql.Date.valueOf("2026-01-02"));

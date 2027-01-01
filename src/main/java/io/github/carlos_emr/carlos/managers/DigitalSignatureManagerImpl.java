@@ -54,10 +54,32 @@ import java.util.Objects;
 public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
 
     private final DigitalSignatureDao digitalSignatureDao;
+    private final io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao;
+    private final SecurityInfoManager securityInfoManager;
 
-    @Autowired
+    /**
+     * Creates a manager instance for callers that only exercise encryption and persistence.
+     *
+     * @param digitalSignatureDao DigitalSignatureDao signature persistence DAO
+     */
     public DigitalSignatureManagerImpl(DigitalSignatureDao digitalSignatureDao) {
+        this(digitalSignatureDao, null, null);
+    }
+
+    /**
+     * Creates the digital signature manager with its clinic-preference and authorization dependencies.
+     *
+     * @param digitalSignatureDao DigitalSignatureDao signature persistence DAO
+     * @param systemPreferencesDao SystemPreferencesDao clinic preference DAO
+     * @param securityInfoManager SecurityInfoManager privilege checker
+     */
+    @Autowired
+    public DigitalSignatureManagerImpl(DigitalSignatureDao digitalSignatureDao,
+                                       io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao,
+                                       SecurityInfoManager securityInfoManager) {
         this.digitalSignatureDao = digitalSignatureDao;
+        this.systemPreferencesDao = systemPreferencesDao;
+        this.securityInfoManager = securityInfoManager;
     }
 
 
@@ -210,9 +232,7 @@ public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
     }
 
     private boolean isDigitalSignaturesEnabled() {
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        return prefs != null && prefs.isReadBooleanPreference(
+        return systemPreferencesDao != null && systemPreferencesDao.isReadBooleanPreference(
                 io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures);
     }
 
@@ -224,7 +244,7 @@ public class DigitalSignatureManagerImpl implements DigitalSignatureManager {
         try {
             if (!isDigitalSignaturesEnabled()
                     || demographicNo == null || capture.patient() != demographicNo || capture.module() != moduleType
-                    || !capture.writable(loggedInInfo, io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))) {
+                    || securityInfoManager == null || !capture.writable(loggedInInfo, securityInfoManager)) {
                 return null;
             }
             byte[] image = capture.take();

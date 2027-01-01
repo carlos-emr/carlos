@@ -74,6 +74,7 @@ public class PrescriptionSignatureStampService {
     private final PrescriptionManager prescriptionManager;
     private final io.github.carlos_emr.carlos.commn.dao.PrescriptionDao prescriptionDao;
     private final SecurityInfoManager securityInfoManager;
+    private final io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao;
 
     /**
      * @param digitalSignatureManager stores the stamp image and yields the signature id that is
@@ -81,18 +82,21 @@ public class PrescriptionSignatureStampService {
      * @param prescriptionManager     performs the signature link on the persisted prescription
      * @param prescriptionDao         reads the persisted prescription so the stamp can be bound to
      *                                the prescriber who actually wrote it, not to the caller
-     * @param securityInfoManager      authorizes the caller against the persisted prescription's own
-     *                                 patient; the calling pages only hold a global {@code _rx}
-     *                                 check, which says nothing about this chart
+     * @param securityInfoManager     authorizes the caller against the persisted prescription's own
+     *                                patient; the calling pages only hold a global {@code _rx}
+     *                                check, which says nothing about this chart
+     * @param systemPreferencesDao    checks whether clinic-wide digital signatures are enabled
      */
     public PrescriptionSignatureStampService(DigitalSignatureManager digitalSignatureManager,
                                              PrescriptionManager prescriptionManager,
                                              io.github.carlos_emr.carlos.commn.dao.PrescriptionDao prescriptionDao,
-                                             SecurityInfoManager securityInfoManager) {
+                                             SecurityInfoManager securityInfoManager,
+                                             io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao systemPreferencesDao) {
         this.digitalSignatureManager = digitalSignatureManager;
         this.prescriptionManager = prescriptionManager;
         this.prescriptionDao = prescriptionDao;
         this.securityInfoManager = securityInfoManager;
+        this.systemPreferencesDao = systemPreferencesDao;
     }
 
     /**
@@ -208,9 +212,7 @@ public class PrescriptionSignatureStampService {
         }
 
         try {
-            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-            if (prefs == null || !prefs.isReadBooleanPreference(
+            if (systemPreferencesDao == null || !systemPreferencesDao.isReadBooleanPreference(
                     io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
                 MiscUtils.getLogger().debug("Rx stamp not applied: clinic digital signatures unavailable");
                 return null;

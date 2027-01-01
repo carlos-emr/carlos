@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,14 +44,12 @@ import static org.mockito.Mockito.when;
 @DisplayName("BillingBillingManager")
 @Tag("unit")
 @Tag("billing")
-class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
+class BillingBillingManagerUnitTest {
 
     @Test
     void shouldThrowHelpfulException_whenServicePercentageIsMalformed() {
         BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
         GstSettingsService gstSettingsService = mock(GstSettingsService.class);
-        registerMock(BillingServiceDao.class, billingServiceDao);
-        registerMock(GstSettingsService.class, gstSettingsService);
         when(gstSettingsService.getCurrentPercent()).thenReturn(BigDecimal.ZERO);
 
         BillingService service = new BillingService();
@@ -63,7 +60,7 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
         service.setPercentage("not-a-percent");
         when(billingServiceDao.findByServiceCode("00100")).thenReturn(List.of(service));
 
-        BillingBillingManager manager = new BillingBillingManager();
+        BillingBillingManager manager = new BillingBillingManager(gstSettingsService, billingServiceDao);
         BillingBillingManager.BillingItem item = manager.new BillingItem("00100", "1");
 
         assertThatThrownBy(() -> item.fill("msp", LocalDate.of(2026, 12, 1)))
@@ -79,11 +76,9 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"12,50", "12.5.0"})
     void shouldNameTheServiceCode_whenItsListPriceIsNotAnAmount(String price) {
         BillingServiceDao feeList = mock(BillingServiceDao.class);
-        registerMock(BillingServiceDao.class, feeList);
-        registerMock(GstSettingsService.class, mock(GstSettingsService.class));
         BillingService mistyped = service("AFAKE1", "FAKE private service", price);
         when(feeList.findByServiceCode("AFAKE1")).thenReturn(List.of(mistyped));
-        BillingBillingManager manager = new BillingBillingManager();
+        BillingBillingManager manager = new BillingBillingManager(mock(GstSettingsService.class), feeList);
         manager.setBillTtype("Pri");
 
         assertThatThrownBy(() -> manager.getDups2(LocalDate.of(2026, 12, 1), "FAKE1", "", "", "1", "", ""))

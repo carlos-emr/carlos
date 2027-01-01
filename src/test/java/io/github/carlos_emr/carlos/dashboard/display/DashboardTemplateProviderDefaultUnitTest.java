@@ -183,6 +183,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         registerMock(DashboardManager.class, manager);
         var providerDao = mock(ProviderDao.class);
         when(providerDao.providerExists(provider)).thenReturn(exists);
+        ReflectionTestUtils.setField(manager, "providerDao", providerDao);
         registerMock(ProviderDao.class, providerDao);
         when(providers.getProvider(actor, provider)).thenReturn(exists ? heading : null);
         PageRequests.open(request, new MockHttpServletResponse());

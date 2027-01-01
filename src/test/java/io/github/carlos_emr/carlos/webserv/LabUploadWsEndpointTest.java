@@ -93,7 +93,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
     @BeforeEach
     void setUpMocks() {
         transactions = new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager();
-        registerMock(org.springframework.transaction.PlatformTransactionManager.class, transactions);
+        ws.setTransactionManager(transactions);
         carlosPropertiesMock = mockStatic(CarlosProperties.class);
         fileUploadCheckMock = mockStatic(FileUploadCheck.class);
         handlerClassFactoryMock = mockStatic(HandlerClassFactory.class);

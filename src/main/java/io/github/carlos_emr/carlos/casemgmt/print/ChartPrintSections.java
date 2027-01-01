@@ -6,7 +6,6 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Font;
@@ -15,6 +14,7 @@ import org.openpdf.text.pdf.PdfWriter;
 
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
+import java.util.function.Supplier;
 
 /** Clinical labels and layout shared by the whole-chart and selected-section PDF printers. */
 public final class ChartPrintSections {
@@ -22,12 +22,24 @@ public final class ChartPrintSections {
     private final PdfWriter writer;
     private final Font font;
     private final SimpleDateFormat formatter;
+    private final Supplier<CdsTemporalReadService> temporalDates;
 
-    public ChartPrintSections(Document document, PdfWriter writer, Font font, SimpleDateFormat formatter) {
+    /**
+     * Creates a shared layout helper bound to an open PDF document.
+     *
+     * @param document      Document target OpenPDF document
+     * @param writer        PdfWriter writer attached to {@code document}
+     * @param font          Font body font for rendered text
+     * @param formatter     SimpleDateFormat date formatter for medication dates
+     * @param temporalDates Supplier providing {@link CdsTemporalReadService} lazily when medications exist
+     */
+    public ChartPrintSections(Document document, PdfWriter writer, Font font, SimpleDateFormat formatter,
+                              Supplier<CdsTemporalReadService> temporalDates) {
         this.document = document;
         this.writer = writer;
         this.font = font;
         this.formatter = formatter;
+        this.temporalDates = temporalDates;
     }
 
     /** Allow a heading and the start of its first row to fit, even when the row spans pages. */
@@ -54,7 +66,7 @@ public final class ChartPrintSections {
             document.add(PdfFonts.paragraph("No current medications", font));
             return;
         }
-        var dates = SpringUtils.getBean(CdsTemporalReadService.class);
+        var dates = temporalDates.get();
         for (var drug : current) {
             String start = dates.display(drug.getRxDate(), PartialDate.DRUGS, drug.getDrugId(),
                     PartialDate.DRUGS_STARTDATE, formatter);

@@ -38,16 +38,20 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.JsonNode;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.TicklerDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerTextSuggest;
+import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.TicklerConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.TicklerTextSuggestConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
@@ -81,6 +85,24 @@ public class TicklerWebService extends AbstractServiceImpl {
 
     @Autowired
     private ProgramManager2 programManager;
+
+    @Autowired
+    private UserPropertyDAO userPropertyDAO;
+
+    @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
+    private DemographicDao demographicDao;
+
+    @Autowired
+    private TicklerDocsDao ticklerDocsDao;
+
+    @Autowired
+    private ProgramDao programDao;
+
+    @Autowired
+    private TicklerAttachmentService ticklerAttachmentService;
 
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -119,8 +141,7 @@ public class TicklerWebService extends AbstractServiceImpl {
         //basically if overdueOnly='property', I check Persona for what to return, this
         //avoids cliend needing to know their preferences and passing them back.
         if (json.has("overdueOnly") && "property".equals(json.get("overdueOnly").asText())) {
-            UserPropertyDAO propDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-            String strVal = propDao.getStringValue(getCurrentProvider().getProviderNo(), "dashboard.expiredTicklersOnly");
+            String strVal = userPropertyDAO.getStringValue(getCurrentProvider().getProviderNo(), "dashboard.expiredTicklersOnly");
             if (strVal != null && "true".equalsIgnoreCase(strVal)) {
                 cf.setEndDate(new Date());
             }
@@ -140,7 +161,7 @@ public class TicklerWebService extends AbstractServiceImpl {
         TicklerResponse result = new TicklerResponse();
         result.setTotal(page.total());
 
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newTicklerConverter();
         result.getContent().addAll(converter.getAllAsTransferObjects(getLoggedInInfo(), ticklers));
 
 
@@ -165,7 +186,7 @@ public class TicklerWebService extends AbstractServiceImpl {
 
         TicklerResponse result = new TicklerResponse();
         result.setTotal(ticklers.size());
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newTicklerConverter();
         result.getContent().addAll(converter.getAllAsTransferObjects(getLoggedInInfo(), ticklers));
 
 
@@ -257,7 +278,7 @@ public class TicklerWebService extends AbstractServiceImpl {
         result.setTotal(permitted.total());
         List<Tickler> ticklers = permitted.rows();
 
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = newTicklerConverter();
         converter.setIncludeLinks(includeLinks);
         converter.setIncludeComments(includeComments);
         converter.setIncludeUpdates(includeUpdates);
@@ -266,6 +287,11 @@ public class TicklerWebService extends AbstractServiceImpl {
         result.getContent().addAll(converter.getAllAsTransferObjects(getLoggedInInfo(), ticklers));
 
         return result;
+    }
+
+    private TicklerConverter newTicklerConverter() {
+        return new TicklerConverter(providerDao, demographicDao, ticklerDocsDao,
+                programDao, ticklerAttachmentService, securityInfoManager);
     }
 
     @PostMapping(value = "/complete",

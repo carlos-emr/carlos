@@ -83,7 +83,8 @@ class ManageTeleplanControllerUnitTest {
     private final DemographicManager patients = mock(DemographicManager.class);
     private final BcFeeScheduleService schedule = mock(BcFeeScheduleService.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, ManageTeleplanController.class,
-            () -> new ManageTeleplanController(account, patients, schedule, billingCodes));
+            () -> new ManageTeleplanController(account, patients, schedule, billingCodes,
+                    mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao.class)));
 
     /** What Teleplan answers, whichever client asks it. */
     private final TeleplanAPI teleplan = mock(TeleplanAPI.class);

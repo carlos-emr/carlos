@@ -28,7 +28,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -56,7 +55,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -74,9 +72,9 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
     private final MessengerDemographicManager patientLinks = mock(MessengerDemographicManager.class);
     private final DemographicManager patients = mock(DemographicManager.class);
     private final MsgSessionBeanResolver sessionBeans = mock(MsgSessionBeanResolver.class);
-    private final MessageController controller = new MessageController(messages, patientLinks, patients, sessionBeans);
+    private final MsgAttachmentAccess access = mock(MsgAttachmentAccess.class);
+    private final MessageController controller = new MessageController(messages, patientLinks, patients, sessionBeans, access);
     private final MessageTbl message = new MessageTbl();
-    private MockedStatic<MsgAttachmentAccess> access;
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
@@ -89,24 +87,22 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
         message.setSentBy("FAKE sender");
         message.setDate(new Date());
         message.setTime(new Date());
-        access = mockStatic(MsgAttachmentAccess.class);
         pages = PageServletFixture.with(rights, MessageController.class, () -> controller);
     }
 
     @AfterEach
     void tearDown() {
         pages.close();
-        access.close();
     }
 
     private void letTheUserOpenTheMessage() {
-        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(message);
+        when(access.find(any(), eq(100))).thenReturn(message);
         when(messages.getInboxMessage(any(), eq(100))).thenReturn(MsgDisplayMessage.of(message));
     }
 
     /** Neither sent nor received by the user, but linked to patient 42 whose chart is open to the user. */
     private void letTheChartOfPatient42ShowTheMessage() {
-        access.when(() -> MsgAttachmentAccess.find(any(), eq(100), eq("42"))).thenReturn(message);
+        when(access.find(any(), eq(100), eq("42"))).thenReturn(message);
         Demographic patient = mock(Demographic.class);
         when(patient.getFormattedName()).thenReturn("FAKE-Doe, Pat");
         when(patients.getDemographic(any(), eq(42))).thenReturn(patient);
@@ -413,7 +409,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldKeepToThePatientOfTheChart_forSomebodyWhoIsNoParticipant() throws Exception {
-            access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(null);
+            when(access.find(any(), eq(100))).thenReturn(null);
             letTheChartOfPatient42ShowTheMessage();
 
             assertThat(open(REPLY, "chartPatientNo", "42", "demographic_no", "7").getForwardedUrl()).isEqualTo(PAGE);
@@ -426,7 +422,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {REPLY, REPLY_ALL, FORWARD})
         void shouldAnswerNotFound_whenTheUserMayNotReadTheMessage(String address) throws Exception {
-            access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(null);
+            when(access.find(any(), eq(100))).thenReturn(null);
 
             assertThat(open(address).getStatus()).isEqualTo(404);
             assertThat(send("GET", address).getStatus()).as("no message is named").isEqualTo(404);
@@ -513,7 +509,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
         @CsvSource({"!date, 1, !date, 1", "subject, -5, subject, 0", ",, date, 0"})
         void shouldOpenTheMessageAtThisPlace_ofTheListOfThePatient(String order, String position, String askedOrder,
                 int askedPosition) throws Exception {
-            access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
+            when(access.canReadChart(any(), eq("42"))).thenReturn(true);
             String[] parameters = order == null ? new String[] {"demographic_no", "42"}
                     : new String[] {"demographic_no", "42", "orderBy", order, "messagePosition", position};
 
@@ -525,7 +521,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldAnswerNotFound_whenTheListEndsBeforeThisPlace() throws Exception {
-            access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
+            when(access.canReadChart(any(), eq("42"))).thenReturn(true);
 
             assertThat(open(null, "demographic_no", "42", "messagePosition", "7").getStatus()).isEqualTo(404);
         }

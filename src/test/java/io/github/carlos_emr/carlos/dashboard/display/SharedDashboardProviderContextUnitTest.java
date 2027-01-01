@@ -66,6 +66,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         providerDao = mock(ProviderDao.class);
         when(providerDao.providerExists(SELECTED_PROVIDER)).thenReturn(true);
         when(providerDao.providerExists(LOGIN_PROVIDER)).thenReturn(true);
+        ReflectionTestUtils.setField(manager, "providerDao", providerDao);
         providers = mock(ProviderManager2.class);
         heading = mock(Provider.class);
         when(providers.getProvider(eq(actor), anyString())).thenReturn(heading);
@@ -191,7 +192,13 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
             m.invoke(handler, connProvider, stmtValidator,
                     (java.util.function.Supplier<Properties>) () -> props,
                     (java.util.function.Supplier<ReportCohortAccessResolver>) () -> ReportCohortAccessResolver.withSecurityManager(security));
+            handler.setSecurityInfoManager(security);
             registerMock(ExportQueryHandler.class, handler);
+            @SuppressWarnings("unchecked")
+            org.springframework.beans.factory.ObjectProvider<ExportQueryHandler> exportProvider =
+                    mock(org.springframework.beans.factory.ObjectProvider.class);
+            when(exportProvider.getObject()).thenReturn(handler);
+            ReflectionTestUtils.setField(manager, "exportQueryHandlerProvider", exportProvider);
 
             var request = exportRequest(drilldown);
             assertEquals("Row\nincluded\n", export(request).getContentAsString());

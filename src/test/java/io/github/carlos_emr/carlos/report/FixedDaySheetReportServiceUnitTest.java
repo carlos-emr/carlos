@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.report;
 
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
@@ -24,7 +25,7 @@ class FixedDaySheetReportServiceUnitTest {
             var reports = mock(FixedJasperReportDao.class);
             when(reports.daySheet(java.time.LocalDate.parse("2025-01-01"))).thenReturn(java.util.List.of());
             var response = new MockHttpServletResponse();
-            new FixedDaySheetReportService(reports).writePdf(response, "2025-01-01", FixedDaySheetReportService.Style.LAB);
+            new FixedDaySheetReportService(reports, mock(SecurityInfoManager.class)).writePdf(response, "2025-01-01", FixedDaySheetReportService.Style.LAB);
             assertThat(response.getStatus()).isEqualTo(204);
             assertThat(response.getContentType()).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -39,7 +40,7 @@ class FixedDaySheetReportServiceUnitTest {
             var reports = mock(FixedJasperReportDao.class);
             when(reports.daySheet(any())).thenThrow(new IllegalStateException("synthetic query failure"));
             var response = new MockHttpServletResponse();
-            var service = new FixedDaySheetReportService(reports);
+            var service = new FixedDaySheetReportService(reports, mock(SecurityInfoManager.class));
             assertThatThrownBy(() -> service.writePdf(response, "2025-01-01", FixedDaySheetReportService.Style.LAB))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(response.getContentType()).isNull();
@@ -65,7 +66,7 @@ class FixedDaySheetReportServiceUnitTest {
             jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             var reports = mock(FixedJasperReportDao.class);
             var response = new MockHttpServletResponse();
-            new FixedDaySheetReportService(reports).writePdf(response, null, FixedDaySheetReportService.Style.LAB);
+            new FixedDaySheetReportService(reports, mock(SecurityInfoManager.class)).writePdf(response, null, FixedDaySheetReportService.Style.LAB);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store, no-cache, must-revalidate");
             assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
             assertThat(connection.isClosed()).isTrue();
@@ -88,7 +89,7 @@ class FixedDaySheetReportServiceUnitTest {
             System.setProperty("user.home", directory.toString());
             var reports = mock(FixedJasperReportDao.class);
             var response = new MockHttpServletResponse();
-            assertThatThrownBy(() -> new FixedDaySheetReportService(reports).writePdf(response, date, FixedDaySheetReportService.Style.LAB))
+            assertThatThrownBy(() -> new FixedDaySheetReportService(reports, mock(SecurityInfoManager.class)).writePdf(response, date, FixedDaySheetReportService.Style.LAB))
                     .isInstanceOf(FixedDaySheetReportService.InvalidDateException.class);
             verifyNoInteractions(reports);
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -104,7 +105,7 @@ class FixedDaySheetReportServiceUnitTest {
             java.nio.file.Files.createDirectory(directory.resolve("Addresslabel.xml"));
             var reports = mock(FixedJasperReportDao.class);
             var response = new MockHttpServletResponse();
-            assertThatThrownBy(() -> new FixedDaySheetReportService(reports).writePdf(response, "2025-01-01", FixedDaySheetReportService.Style.LAB))
+            assertThatThrownBy(() -> new FixedDaySheetReportService(reports, mock(SecurityInfoManager.class)).writePdf(response, "2025-01-01", FixedDaySheetReportService.Style.LAB))
                     .isInstanceOf(SecurityException.class);
             verifyNoInteractions(reports);
             assertThat(response.getContentAsByteArray()).isEmpty();

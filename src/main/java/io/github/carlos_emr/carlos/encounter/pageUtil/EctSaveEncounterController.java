@@ -35,6 +35,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillStaging;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
+import io.github.carlos_emr.carlos.commn.dao.EChartDao;
+import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.commn.model.EncounterWindow;
@@ -127,12 +129,17 @@ public class EctSaveEncounterController {
     private final SecurityInfoManager securityInfoManager;
     private final EChartRevisionPersister revisions;
     private final EncounterLayoutPersister layouts;
+    private final EChartDao eChartDao;
+    private final EncounterWindowDao encounterWindowDao;
 
     public EctSaveEncounterController(SecurityInfoManager securityInfoManager, EChartRevisionPersister revisions,
-                            EncounterLayoutPersister layouts) {
+                            EncounterLayoutPersister layouts, EChartDao eChartDao,
+                            EncounterWindowDao encounterWindowDao) {
         this.securityInfoManager = securityInfoManager;
         this.revisions = revisions;
         this.layouts = layouts;
+        this.eChartDao = eChartDao;
+        this.encounterWindowDao = encounterWindowDao;
     }
 
     /**
@@ -375,8 +382,8 @@ public class EctSaveEncounterController {
      * Re-renders the editor for the revision this request wrote: the patient's own header, and the
      * saved text with its revision id for the next save's currency check.
      */
-    private static void showSavedRevision(HttpServletRequest request, LoggedInInfo loggedInInfo, EctSessionBean entry,
-                                          EChart saved, boolean split) {
+    private void showSavedRevision(HttpServletRequest request, LoggedInInfo loggedInInfo, EctSessionBean entry,
+                                   EChart saved, boolean split) {
         entry.setUpEncounterPage(loggedInInfo);
         entry.socialHistory = saved.getSocialHistory();
         entry.familyHistory = saved.getFamilyHistory();
@@ -467,8 +474,8 @@ public class EctSaveEncounterController {
      * @param savedRevision the bean holds the revision that a save just wrote:
      *                      the visit continues, so no new visit header is added to the text
      */
-    private static void setEncounterAttributes(HttpServletRequest request, EctSessionBean bean, LoggedInInfo loggedInInfo,
-                                       boolean split, boolean savedRevision) {
+    private void setEncounterAttributes(HttpServletRequest request, EctSessionBean bean, LoggedInInfo loggedInInfo,
+                                        boolean split, boolean savedRevision) {
         CarlosProperties oscarProps = CarlosProperties.getInstance();
 
         // Patient age as integer string
@@ -492,7 +499,7 @@ public class EctSaveEncounterController {
         }
 
         // Window sizes (individual values for EL access)
-        Properties windowSizes = EctWindowSizes.getWindowSizes(bean.providerNo);
+        Properties windowSizes = EctWindowSizes.getWindowSizes(encounterWindowDao, bean.providerNo);
         request.setAttribute("rowOneSize", windowSizes.getProperty("rowOneSize"));
         request.setAttribute("rowTwoSize", windowSizes.getProperty("rowTwoSize"));
         request.setAttribute("rowThreeSize", windowSizes.getProperty("rowThreeSize"));
@@ -502,7 +509,7 @@ public class EctSaveEncounterController {
         request.setAttribute("province", oscarProps.getProperty("billregion", "").trim().toUpperCase());
 
         // Split chart data
-        Vector splitChart = new EctSplitChart().getSplitCharts(bean.demographicNo);
+        Vector splitChart = new EctSplitChart(eChartDao).getSplitCharts(bean.demographicNo);
         request.setAttribute("splitChart", splitChart);
         request.setAttribute("hasSplitChart", splitChart != null && !splitChart.isEmpty());
 

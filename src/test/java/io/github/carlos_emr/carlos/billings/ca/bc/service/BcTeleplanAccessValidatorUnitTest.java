@@ -81,14 +81,14 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRequireBillingWriteAndAnIdentifiedProvider_whenGeneratingFromTheArchive() {
-        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, null, "11111", providerDataDao))
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, null, "11111", providerDataDao, siteDao, providerDao))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao))
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao, siteDao, providerDao))
                 .isInstanceOf(SecurityException.class);
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "%", providerDataDao))
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "%", providerDataDao, siteDao, providerDao))
                 .isInstanceOf(SecurityException.class);
-        BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao);
+        BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao, siteDao, providerDao);
     }
 
     @Test
@@ -130,7 +130,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should list a provider's own HTML report when the shared MSP file is outside scope")
     void shouldDecideEachListedFileIndependently_whenTheMspFileIsShared() {
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                security, login, providerDataDao, siteDao, providerDao);
         BillActivity ownBatch = batch("HA0001.001", "HA11111_001.htm", "11111", "100001");
         BillActivity otherBatch = batch("HA0001.001", "HA22222_001.htm", "22222", "200002");
         // The generator records the whole group on every row that references the shared claim file.
@@ -166,7 +167,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should bind downloads to report type and reject shared multi-provider files outside scope")
     void shouldEnforceReportTypeAndMultiProviderScope_whenValidatingDownload() {
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                security, login, providerDataDao, siteDao, providerDao);
 
         BillActivity ownBatch = batch("HA0001.001", "HA11111_001.htm", "11111", "100001");
         BillActivity otherBatch = batch("HA0001.001", "HA22222_001.htm", "22222", "200002");

@@ -44,6 +44,12 @@ import org.springframework.stereotype.Service;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -59,11 +65,43 @@ public class BillingInvoicePdfService {
 
     private static final byte[] PDF = "%PDF".getBytes(StandardCharsets.US_ASCII);
 
+    private final BillingONCHeader1Dao billingONCHeader1Dao;
+    private final BillingONExtDao billingONExtDao;
+    private final ProviderDao providerDao;
+    private final ClinicDAO clinicDao;
+    private final BillingOnInvoiceTotalsService billingOnInvoiceTotalsService;
+    private final EFormValueDao eFormValueDao;
+
+    /**
+     * Creates a billing invoice PDF service with the dependencies needed by {@link PdfRecordPrinter}.
+     *
+     * @param billingONCHeader1Dao BillingONCHeader1Dao invoice header DAO
+     * @param billingONExtDao BillingONExtDao invoice extension DAO
+     * @param providerDao ProviderDao provider DAO
+     * @param clinicDao ClinicDAO clinic DAO
+     * @param billingOnInvoiceTotalsService BillingOnInvoiceTotalsService invoice totals service
+     * @param eFormValueDao EFormValueDao eForm value DAO
+     */
+    public BillingInvoicePdfService(BillingONCHeader1Dao billingONCHeader1Dao,
+                                    BillingONExtDao billingONExtDao,
+                                    ProviderDao providerDao,
+                                    ClinicDAO clinicDao,
+                                    BillingOnInvoiceTotalsService billingOnInvoiceTotalsService,
+                                    EFormValueDao eFormValueDao) {
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
+        this.billingONExtDao = billingONExtDao;
+        this.providerDao = providerDao;
+        this.clinicDao = clinicDao;
+        this.billingOnInvoiceTotalsService = billingOnInvoiceTotalsService;
+        this.eFormValueDao = eFormValueDao;
+    }
+
     /** @throws IllegalStateException if the invoice cannot be printed */
     public byte[] invoice(int number, Locale locale) {
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
         // The printer logs a failure of the template and returns, with nothing or something else than a PDF written.
-        new PdfRecordPrinter(pdf).printBillingInvoice(number, locale);
+        new PdfRecordPrinter(pdf, billingONCHeader1Dao, billingONExtDao, providerDao, clinicDao,
+                billingOnInvoiceTotalsService, eFormValueDao).printBillingInvoice(number, locale);
         return checked(pdf);
     }
 

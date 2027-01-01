@@ -95,6 +95,9 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private final io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager mockPrograms =
+            org.mockito.Mockito.mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+
     @Override
     protected Object getServiceBean() {
         RecordUxService service = new RecordUxService();
@@ -102,15 +105,15 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "consultationManager", mockConsultationManager);
         injectDependency(service, "encounterTemplateDao", mockEncounterTemplateDao);
         injectDependency(service, "preferenceManager", mockPreferenceManager);
+        injectDependency(service, "caseManagementManager", mockPrograms);
         service.setCdsLegacyProjectionService(mockCdsProjection);
         return service;
     }
 
     /** Grants the independent patient-scoped module and record boundaries required to print. */
     private void grantPrintRead() {
-        var programs = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        registerMock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, programs);
-        when(programs.isClientInProgramDomain(any(), anyString())).thenReturn(true);
+        registerMock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, mockPrograms);
+        when(mockPrograms.isClientInProgramDomain(any(), anyString())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), eq("r"), anyInt())).thenReturn(true);

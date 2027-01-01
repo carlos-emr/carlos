@@ -34,7 +34,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -54,7 +53,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -76,21 +74,20 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     private final MessagingManager messages = mock(MessagingManager.class);
     private final MessengerDemographicManager patientLinks = mock(MessengerDemographicManager.class);
     private final MsgSessionBeanResolver sessionBeans = mock(MsgSessionBeanResolver.class);
-    private final MessageListController controller = new MessageListController(messages, patientLinks, sessionBeans, rights);
-    private MockedStatic<MsgAttachmentAccess> access;
+    private final MsgAttachmentAccess access = mock(MsgAttachmentAccess.class);
+    private final MessageListController controller = new MessageListController(
+            messages, patientLinks, sessionBeans, rights, access);
     private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
         when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
-        access = mockStatic(MsgAttachmentAccess.class);
         pages = PageServletFixture.with(rights, MessageListController.class, () -> controller);
     }
 
     @AfterEach
     void tearDown() {
         pages.close();
-        access.close();
     }
 
     private MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
@@ -197,7 +194,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"ArchiveMessages, 0", "MarkMessagesRead, 0", "MarkMessagesUnread, 0", "ReDisplayMessages, 2", "DeleteMessage, 0"})
     void shouldReturnToTheOpenMailbox_afterAChange(String address, String box) throws Exception {
-        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+        when(access.find(any(), eq(100))).thenReturn(new MessageTbl());
 
         assertThat(send("POST", "/messenger/" + address, "messageNo", "100", "boxType", box, "orderby", "!subject",
                 "searchString", "FAKE & words", "scheduleNav", "1", "demographic_no", "42").getRedirectedUrl())
@@ -209,7 +206,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"42, ?boxType=3&demographic_no=42", "'', ''"})
     void shouldReturnToTheListOfThePatient_ifThePatientIsNamed(String patient, String expected) throws Exception {
-        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+        when(access.find(any(), eq(100))).thenReturn(new MessageTbl());
 
         assertThat(send("POST", "/messenger/DeleteMessage", "messageNo", "100", "boxType", "3", "demographic_no", patient)
                 .getRedirectedUrl()).isEqualTo(MAILBOX_ADDRESS + expected);
@@ -234,7 +231,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldArchiveTheOpenedMessage_whenItIsTheUsersOwn() throws Exception {
-        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+        when(access.find(any(), eq(100))).thenReturn(new MessageTbl());
 
         assertThat(send("POST", "/messenger/DeleteMessage", "messageNo", "100").getRedirectedUrl())
                 .isEqualTo(MAILBOX_ADDRESS);
@@ -255,7 +252,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"ArchiveMessages", "DeleteMessage"})
     void shouldResolveTheUserBeforeTheChange_forEachWrite(String address) throws Exception {
-        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+        when(access.find(any(), eq(100))).thenReturn(new MessageTbl());
         when(sessionBeans.resolve(any(), any())).thenThrow(new SecurityException("FAKE no provider record"));
 
         assertThat(send("POST", "/messenger/" + address, "messageNo", "100").getStatus()).isEqualTo(403);
@@ -265,7 +262,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowTheMessagesOfAPatient_whenTheChartMayBeRead() throws Exception {
-        access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
+        when(access.canReadChart(any(), eq("42"))).thenReturn(true);
 
         assertThat(send("GET", "/messenger/DisplayDemographicMessages", "demographic_no", "42", "orderby", "date",
                 "boxType", "3").getForwardedUrl()).isEqualTo(PATIENT_LIST);
@@ -276,7 +273,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"", "0", "-42", "+42", "042", "42 ", "42\r\nFAKE", "FAKE", "99999999999", "43"})
     void shouldAnswerNotFound_withoutAReadablePatient(String patient) throws Exception {
-        access.when(() -> MsgAttachmentAccess.canReadChart(any(), any()))
+        when(access.canReadChart(any(), any()))
                 .thenAnswer(call -> !"43".equals(call.getArgument(1)));
 
         assertThat(send("GET", "/messenger/DisplayDemographicMessages", "demographic_no", patient).getStatus()).isEqualTo(404);
@@ -302,14 +299,14 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
             "ReDisplayMessages, false, 404"})
     void shouldLeadToTheListOfAPatient_onlyForARoleThatMayReadPatients(String address, boolean readsPatients, int status)
             throws Exception {
-        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+        when(access.find(any(), eq(100))).thenReturn(new MessageTbl());
         when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(readsPatients);
 
         MockHttpServletResponse response = send("POST", "/messenger/" + address, "messageNo", "100", "boxType", "3",
                 "demographic_no", "42");
 
         assertThat(response.getStatus()).isEqualTo(status);
-        access.verify(() -> MsgAttachmentAccess.canReadChart(any(), any()), never());
+        verify(access, never()).canReadChart(any(), any());
         if (!readsPatients) {
             verifyNoInteractions(messages, sessionBeans);
         }
@@ -330,8 +327,8 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldUnlinkTheTickedMessages_fromThePatient() throws Exception {
-        access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
-        access.when(() -> MsgAttachmentAccess.find(any(), anyInt())).thenReturn(new MessageTbl());
+        when(access.canReadChart(any(), eq("42"))).thenReturn(true);
+        when(access.find(any(), anyInt())).thenReturn(new MessageTbl());
 
         assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "demographic_no", "42", "messageNo", "100",
                 "messageNo", "200").getRedirectedUrl()).isEqualTo(PATIENT_ADDRESS);
@@ -343,7 +340,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLeadToTheMessagesOfThePatient_whenNothingIsTickedToUnlink() throws Exception {
-        access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
+        when(access.canReadChart(any(), eq("42"))).thenReturn(true);
 
         assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "demographic_no", "42").getRedirectedUrl())
                 .isEqualTo(PATIENT_ADDRESS);

@@ -55,7 +55,6 @@ import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -246,7 +245,6 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     @Override
     public String getCustomPreventionItems() {
         String itemsToRemove = "";
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         Property p = propertyDao.checkByName(HIDE_PREVENTION_ITEM);
         if (p != null && p.getValue() != null) {
             itemsToRemove = p.getValue();

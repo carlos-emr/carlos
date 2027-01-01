@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Authorization and provider/site scoping validator for BC Teleplan batch generation, listing,
@@ -198,8 +197,8 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
-     * Enforces generation privileges for {@code TeleplanFileController}, resolving
-     * optional {@link SiteDao} and {@link ProviderDao} beans from Spring when required.
+     * Enforces generation privileges for {@code TeleplanFileController} without site or duplicate-OHIP DAOs
+     * (fails closed when either DAO is required).
      *
      * @param security SecurityInfoManager the privilege lookup service
      * @param login LoggedInInfo the authenticated user
@@ -226,8 +225,8 @@ public final class BcTeleplanAccessValidator {
      * @param login LoggedInInfo the authenticated user
      * @param providersParam String the submitted {@code providers} request parameter
      * @param providerDataDao ProviderDataDao used to resolve provider/site scope
-     * @param siteDao SiteDao optional active-site DAO (resolved lazily from Spring when {@code null})
-     * @param providerDao ProviderDao optional provider DAO for duplicate OHIP checks (resolved lazily when {@code null})
+     * @param siteDao SiteDao active-site DAO (fails closed when {@code null} and site privacy applies)
+     * @param providerDao ProviderDao provider DAO for duplicate OHIP checks (fails closed when {@code null})
      * @throws SecurityException when privileges or provider/site scope are insufficient
      */
     public static void requireGeneratePrivilege(SecurityInfoManager security, LoggedInInfo login,
@@ -284,8 +283,8 @@ public final class BcTeleplanAccessValidator {
      * @param security SecurityInfoManager the privilege lookup service
      * @param login LoggedInInfo the authenticated user
      * @param providerDataDao ProviderDataDao used to resolve provider/site/team records
-     * @param siteDao SiteDao optional active-site DAO (resolved lazily from Spring when {@code null})
-     * @param providerDao ProviderDao optional provider DAO for duplicate OHIP checks (resolved lazily when {@code null})
+     * @param siteDao SiteDao active-site DAO (fails closed when {@code null} and site privacy applies)
+     * @param providerDao ProviderDao provider DAO for duplicate OHIP checks (fails closed when {@code null})
      * @return Scope the practitioner numbers whose claims the caller may commit
      * @since 2026-12-07
      */
@@ -303,8 +302,8 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
-     * Resolves the caller's read scope for listing and downloading BC Teleplan batches, resolving
-     * optional {@link SiteDao} and {@link ProviderDao} beans from Spring when required.
+     * Resolves the caller's read scope for listing and downloading BC Teleplan batches without site or
+     * duplicate-OHIP DAOs (fails closed when either DAO is required).
      *
      * @param security SecurityInfoManager the privilege lookup service
      * @param login LoggedInInfo the authenticated user
@@ -323,8 +322,8 @@ public final class BcTeleplanAccessValidator {
      * @param security SecurityInfoManager the privilege lookup service
      * @param login LoggedInInfo the authenticated user
      * @param providerDataDao ProviderDataDao used to resolve provider/site/team records
-     * @param siteDao SiteDao optional active-site DAO (resolved lazily from Spring when {@code null})
-     * @param providerDao ProviderDao optional provider DAO for duplicate OHIP checks (resolved lazily when {@code null})
+     * @param siteDao SiteDao active-site DAO (fails closed when {@code null} and site privacy applies)
+     * @param providerDao ProviderDao provider DAO for duplicate OHIP checks (fails closed when {@code null})
      * @return Scope the resolved provider and practitioner-number scope
      */
     public static Scope resolveReadScope(SecurityInfoManager security, LoggedInInfo login,
@@ -381,8 +380,7 @@ public final class BcTeleplanAccessValidator {
             }
 
             if (restriction.siteAccessPrivacy() && !allowedProviders.isEmpty()) {
-                SiteDao resolvedSiteDao = siteDao != null ? siteDao : SpringUtils.getBean(SiteDao.class);
-                resolvedProviders = filterByActiveSites(resolvedSiteDao, self, allowedProviders);
+                resolvedProviders = filterByActiveSites(siteDao, self, allowedProviders);
             }
         }
 
@@ -522,13 +520,12 @@ public final class BcTeleplanAccessValidator {
         if (candidateOhipNos.isEmpty()) {
             return candidateOhipNos;
         }
-        ProviderDao resolvedProviderDao = providerDao != null ? providerDao : SpringUtils.getBean(ProviderDao.class);
-        if (resolvedProviderDao == null) {
+        if (providerDao == null) {
             return Set.of();
         }
         Set<String> unambiguous = new HashSet<>();
         for (String ohipNo : candidateOhipNos) {
-            List<Provider> holders = resolvedProviderDao.getBillableProvidersByOHIPNo(ohipNo);
+            List<Provider> holders = providerDao.getBillableProvidersByOHIPNo(ohipNo);
             if (holders == null) {
                 continue;
             }

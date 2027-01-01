@@ -154,6 +154,8 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
 
         programs = mock(ProgramManager.class);
         admissions = mock(AdmissionManager.class);
+        target.setProgramManager(programs);
+        target.setOscarAppointmentDao(mock(OscarAppointmentDao.class));
         when(programs.getProgramProvider("999998", "8")).thenReturn(membership(801L, "Stored doctor"));
         // Leave other Spring lookups real so cache class initialization keeps the
         // real DAO references when a readback test installs scoped cache mocks.
@@ -162,9 +164,7 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         configuration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
         configuration.when(CarlosProperties::getInstance).thenReturn(properties);
         beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
-        beans.when(() -> SpringUtils.getBean(ProgramManager.class)).thenReturn(programs);
         beans.when(() -> SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
-        beans.when(() -> SpringUtils.getBean(OscarAppointmentDao.class)).thenReturn(mock(OscarAppointmentDao.class));
     }
 
     @AfterEach

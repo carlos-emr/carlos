@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Computes the date of the third next available appointment across selected providers starting
@@ -61,16 +60,29 @@ public class ThirdApptTimeReporter implements Reporter {
     private static final int SECONDS_PER_MINUTE = 60;
     private static final int THIRD_APPOINTMENT_TARGET = 3;
 
+    private final ReportManager reportManager;
+    private final ScheduleTemplateDao scheduleTemplateDao;
+    private final OscarAppointmentDao appointmentDao;
+
     /**
-     * Creates a new instance of ThirdApptTimeReporter
+     * Creates a new instance of ThirdApptTimeReporter.
+     *
+     * @param reportManager ReportManager used to load template metadata
+     * @param scheduleTemplateDao ScheduleTemplateDao used to load provider schedules
+     * @param appointmentDao OscarAppointmentDao used to load booked appointments
      */
-    public ThirdApptTimeReporter() {
+    public ThirdApptTimeReporter(ReportManager reportManager,
+                                 ScheduleTemplateDao scheduleTemplateDao,
+                                 OscarAppointmentDao appointmentDao) {
+        this.reportManager = reportManager;
+        this.scheduleTemplateDao = scheduleTemplateDao;
+        this.appointmentDao = appointmentDao;
     }
 
     @Override
     public boolean generateReport(HttpServletRequest request) {
         String templateId = request.getParameter("templateId");
-        ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
+        ReportObject curReport = reportManager.getReportTemplateNoParam(templateId);
         String dateFrom = request.getParameter("date_from");
 
         String[] schedSymbols = typedList(request.getParameter("scheduleSymbols:list"));
@@ -105,9 +117,7 @@ public class ThirdApptTimeReporter implements Reporter {
         Date thirdDate = null;
 
         try {
-            ScheduleTemplateDao dao = SpringUtils.getBean(ScheduleTemplateDao.class);
-            OscarAppointmentDao apptDao = SpringUtils.getBean(OscarAppointmentDao.class);
-            List<Object[]> res = dao.findSchedules(startDate, Arrays.asList(providers));
+            List<Object[]> res = scheduleTemplateDao.findSchedules(startDate, Arrays.asList(providers));
 
             int numAppts = 0;
             for (int i = 0; i < res.size() && numAppts < THIRD_APPOINTMENT_TARGET; i++) {
@@ -131,7 +141,7 @@ public class ThirdApptTimeReporter implements Reporter {
                         : (st.getId() != null ? st.getId().getProviderNo() : null);
                 List<Appointment> appts = scheduleProviderNo == null
                         ? Collections.emptyList()
-                        : apptDao.findByProviderAndDayandNotStatus(scheduleProviderNo, sd.getDate(), "C");
+                        : appointmentDao.findByProviderAndDayandNotStatus(scheduleProviderNo, sd.getDate(), "C");
                 List<Appointment> sortedAppts = new java.util.ArrayList<>(appts == null ? List.of() : appts);
                 sortedAppts.sort(Comparator.comparing(Appointment::getStartTime,
                         Comparator.nullsLast(Comparator.naturalOrder())));

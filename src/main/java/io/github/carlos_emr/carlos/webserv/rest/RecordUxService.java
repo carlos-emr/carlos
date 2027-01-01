@@ -62,7 +62,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.EncounterTemplateConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.summary.Summary;
 import io.github.carlos_emr.carlos.webserv.rest.to.EncounterTemplateResponse;
@@ -104,6 +103,12 @@ public class RecordUxService extends AbstractServiceImpl {
 
     @Autowired
     private PreferenceManager preferenceManager;
+
+    @Autowired
+    private Map<String, Summary> summaries;
+
+    @Autowired
+    private CaseManagementManager caseManagementManager;
 
     private CdsLegacyProjectionService cdsLegacyProjectionService;
 
@@ -395,7 +400,7 @@ public class RecordUxService extends AbstractServiceImpl {
         }
         SummaryTo1 summary = null;
 
-        Summary summaryInterface = (Summary) SpringUtils.getBean(MY_MAP.get(summaryCode));
+        Summary summaryInterface = summaries.get(MY_MAP.get(summaryCode));
         summary = summaryInterface.getSummary(loggedInInfo, demographicNo, summaryCode);
 
         logger.debug("Record summary prepared");
@@ -634,9 +639,8 @@ public class RecordUxService extends AbstractServiceImpl {
         if (!securityInfoManager.isAllowedAccessToPatientRecord(login, demographicNo)) {
             throw new RestForbiddenException("Patient record access denied");
         }
-        CaseManagementManager manager = SpringUtils.getBean(CaseManagementManager.class);
         String provider = login.getLoggedInProviderNo();
-        if (!manager.isClientInProgramDomain(provider, demographicNo.toString())) {
+        if (!caseManagementManager.isClientInProgramDomain(provider, demographicNo.toString())) {
             throw new RestForbiddenException("Patient program domain access denied");
         }
     }

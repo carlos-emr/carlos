@@ -59,7 +59,7 @@ import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,6 +91,9 @@ public class DashboardManagerImpl implements DashboardManager {
 
     @Autowired
     ClinicDAO clinicDAO;
+
+    @Autowired
+    private ObjectProvider<ExportQueryHandler> exportQueryHandlerProvider;
 
     private static final String REQUESTED_PROVIDER_ATTRIBUTE =
             DashboardManagerImpl.class.getName() + ".requestedProviderNo.";
@@ -612,7 +615,7 @@ public class DashboardManagerImpl implements DashboardManager {
             templateXML.setProviderNo(providerNo);
         }
 
-        ExportQueryHandler exportQueryHandler = SpringUtils.getBean(ExportQueryHandler.class);
+        ExportQueryHandler exportQueryHandler = exportQueryHandlerProvider.getObject();
         exportQueryHandler.setLoggedInInfo(loggedInInfo);
         exportQueryHandler.setParameters(templateXML.getDrilldownParameters(metricLabel));
         exportQueryHandler.setColumns(templateXML.getDrilldownExportColumns());
@@ -853,10 +856,7 @@ public class DashboardManagerImpl implements DashboardManager {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null)) {
                 throw new SecurityException("missing required sec object (_dashboardChgUser)");
             }
-            ProviderDao resolvedProviderDao = this.providerDao != null
-                    ? this.providerDao
-                    : SpringUtils.getBean(ProviderDao.class);
-            if (!resolvedProviderDao.providerExists(provider)) {
+            if (!this.providerDao.providerExists(provider)) {
                 throw new IllegalArgumentException("Unknown dashboard providerNo");
             }
             if (!ReportCohortAccessResolver.withSecurityManager(securityInfoManager)

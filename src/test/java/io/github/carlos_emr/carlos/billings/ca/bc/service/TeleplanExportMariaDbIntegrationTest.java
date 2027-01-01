@@ -86,7 +86,9 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         previousLog = jdbc.queryForObject("SELECT COALESCE(MAX(log_no),0) FROM log_teleplantx", Integer.class);
         sequences = jdbc.queryForList("SELECT id, value FROM property WHERE name='teleplan_sequence'");
         clearSeededTableCaches();
-        new io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO().saveUpdateSequence(400);
+        new io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO(
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class))
+                .saveUpdateSequence(400);
         clearSeededTableCaches();
         CarlosProperties properties=CarlosProperties.getInstance();
         previousHome=properties.getProperty("HOME_DIR"); previousCenter=properties.getProperty("dataCenterId");
@@ -139,7 +141,13 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 BcTeleplanAccessValidator.requireContributors(scope, submission.getCoveredPractitioners());
                 if (submission.getNumClaims() == 0) throw new IllegalStateException("No eligible claims");
                 return submission.prepareBatch(++batchNumber == 1 ? FIRST : SECOND, "K",
-                        String.valueOf(batchNumber), "BC60");
+                        String.valueOf(batchNumber), "BC60",
+                        new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission.BatchDaos(
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao.class),
+                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class)));
             });
             return 1;
         });
@@ -599,15 +607,18 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     private io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission build(boolean preview) {
-        var writer=new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter();
-        writer.setBillingmasterDAO(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class));
         var patients = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var patient=new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setFirstName("FAKE"); patient.setLastName("Worker"); patient.setSex("M"); patient.setHin("9012372173");
         when(patients.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(patient);
-        writer.setDemographicManager(patients);
+        var writer = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter(
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class),
+                patients,
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class));
         var provider = mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
         when(provider.getOhip_no()).thenReturn("91234");
         return writer.getSubmission(null,preview,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");

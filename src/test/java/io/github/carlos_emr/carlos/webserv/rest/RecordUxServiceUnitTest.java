@@ -177,7 +177,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         Summary summaryBean = mock(Summary.class);
         when(summaryBean.getSummary(eq(loggedInInfo), eq(DEMOGRAPHIC_NO), eq(SummaryTo1.FAMILYHISTORY_CODE)))
                 .thenReturn(expected);
-        springUtilsMock.when(() -> SpringUtils.getBean(anyString())).thenReturn(summaryBean);
+        injectDependency(service, "summaries", java.util.Map.of("issueNoteSummary", summaryBean));
 
         SummaryTo1 result = service.getFullSummmary(DEMOGRAPHIC_NO, SummaryTo1.FAMILYHISTORY_CODE);
 
@@ -195,7 +195,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         Summary summaryBean = mock(Summary.class);
         when(summaryBean.getSummary(loggedInInfo, DEMOGRAPHIC_NO, SummaryTo1.FAMILYHISTORY_CODE))
                 .thenReturn(expected);
-        springUtilsMock.when(() -> SpringUtils.getBean(anyString())).thenReturn(summaryBean);
+        injectDependency(service, "summaries", java.util.Map.of("issueNoteSummary", summaryBean));
         try (var logs = LogCapture.forLogger(RecordUxService.class)) {
             assertThat(service.getSummary(DEMOGRAPHIC_NO, "right")).isEmpty();
             assertThat(service.getFullSummmary(DEMOGRAPHIC_NO, SummaryTo1.FAMILYHISTORY_CODE)).isSameAs(expected);
@@ -564,6 +564,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
 
     private void grantPrintRead() {
         printManager = createAndRegisterMock(CaseManagementManager.class);
+        injectDependency(service, "caseManagementManager", printManager);
         lenient().when(printManager.isClientInProgramDomain(any(), eq(DEMOGRAPHIC_NO.toString()))).thenReturn(true);
         for (String module : new String[]{"_demographic", "_eChart", "_casemgmt.notes"}) {
             when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, module, "r", DEMOGRAPHIC_NO)).thenReturn(true);

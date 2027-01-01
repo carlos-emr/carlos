@@ -2,7 +2,11 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.MdsMSHDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -28,7 +32,9 @@ class LabAssignmentReviewServiceUnitTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private final LabAssignmentReviewService review = new LabAssignmentReviewService(routes, measurements,
-            security, mock(Hl7PidDao.class), mock(Hl7LinkDao.class));
+            security, mock(Hl7PidDao.class), mock(Hl7LinkDao.class),
+            mock(Hl7TextMessageDao.class), mock(MdsMSHDao.class),
+            mock(LabPatientPhysicianInfoDao.class), mock(Hl7MessageDao.class));
     private String revision;
 
     @BeforeEach

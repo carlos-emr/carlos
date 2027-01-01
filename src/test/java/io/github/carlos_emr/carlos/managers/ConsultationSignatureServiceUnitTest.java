@@ -28,8 +28,6 @@ import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -86,7 +84,6 @@ class ConsultationSignatureServiceUnitTest {
 
     @Mock
     private SystemPreferencesDao systemPreferencesDao;
-    private MockedStatic<SpringUtils> springUtilsMock;
     private ConsultationSignatureService service;
     private boolean hadEformImagesDir;
     private Object originalEformImagesDir;
@@ -98,17 +95,15 @@ class ConsultationSignatureServiceUnitTest {
         originalEformImagesDir = props.get("EFORM_IMAGES_DIR");
         props.setProperty("EFORM_IMAGES_DIR", tempDir.toString());
 
-        springUtilsMock = org.mockito.Mockito.mockStatic(SpringUtils.class);
-        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(systemPreferencesDao);
         when(systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
-        service = new ConsultationSignatureService(digitalSignatureManager, securityInfoManager, consultationRequestDao);
+        service = new ConsultationSignatureService(digitalSignatureManager, securityInfoManager,
+                consultationRequestDao, systemPreferencesDao);
     }
 
     @AfterEach
     void tearDown() {
-        if (springUtilsMock != null) { springUtilsMock.close(); }
         CarlosProperties props = CarlosProperties.getInstance();
         if (hadEformImagesDir) {
             props.put("EFORM_IMAGES_DIR", originalEformImagesDir);

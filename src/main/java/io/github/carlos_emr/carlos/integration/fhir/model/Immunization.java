@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.integration.fhir.interfaces.ImmunizationInterface;
 import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirConfigurationManager;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
@@ -103,13 +102,28 @@ public class Immunization<T extends AbstractModel<Integer> & ImmunizationInterfa
     private static final Logger logger = MiscUtils.getLogger();
     private static final Pattern measurementValuePattern = Pattern.compile("^([0-9])*(\\.)*([0-9])*");
     private boolean isHistorical;
+    private CVCImmunizationDao cvcImmDao;
 
     public Immunization(T from) {
         super(new org.hl7.fhir.dstu3.model.Immunization(), from);
     }
 
     public Immunization(T from, OscarFhirConfigurationManager configurationManager) {
-        super(new org.hl7.fhir.dstu3.model.Immunization(), from, configurationManager);
+        this(from, configurationManager, null);
+    }
+
+    /**
+     * Builds an immunization resource with an optional {@link CVCImmunizationDao} for resolving
+     * missing SNOMED display names without container lookup.
+     *
+     * @param from T source immunization model
+     * @param configurationManager OscarFhirConfigurationManager FHIR configuration
+     * @param cvcImmDao CVCImmunizationDao optional CVC lookup DAO
+     */
+    public Immunization(T from, OscarFhirConfigurationManager configurationManager, CVCImmunizationDao cvcImmDao) {
+        super(configurationManager);
+        this.cvcImmDao = cvcImmDao;
+        setResource(new org.hl7.fhir.dstu3.model.Immunization(), from);
     }
 
     @SuppressWarnings("unchecked")
@@ -237,13 +251,7 @@ public class Immunization<T extends AbstractModel<Integer> & ImmunizationInterfa
      * SNOMED is a fixed (static) system in Oscar.
      */
     private void setVaccineCode(org.hl7.fhir.dstu3.model.Immunization immunization) {
-        CVCImmunizationDao cvcImmDao = null;
-        try {
-            cvcImmDao = SpringUtils.getBean(CVCImmunizationDao.class);
-        } catch (Exception e) {
-            // Log the exception but continue - this allows tests to run without Spring context
-            logger.warn("Unable to get CVCImmunizationDao from Spring context: " + e.getMessage());
-        }
+        CVCImmunizationDao cvcImmDao = this.cvcImmDao;
 
         if (!StringUtils.isEmpty(getOscarResource().getVaccineCode2())) {
             immunization.getVaccineCode().addCoding()

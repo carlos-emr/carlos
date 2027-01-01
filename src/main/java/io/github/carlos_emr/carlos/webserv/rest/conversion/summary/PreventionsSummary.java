@@ -39,7 +39,6 @@ import java.util.ResourceBundle;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
 import org.springframework.stereotype.Component;
@@ -61,10 +60,20 @@ public class PreventionsSummary implements Summary {
 
     private final PreventionManager preventionManager;
     private final PreventionDateService dateService;
+    private final PreventionDS preventionDS;
 
-    public PreventionsSummary(PreventionManager preventionManager, PreventionDateService dateService) {
+    /**
+     * Creates the preventions summary provider with its required collaborators.
+     *
+     * @param preventionManager PreventionManager prevention lookup manager
+     * @param dateService PreventionDateService prevention date precision service
+     * @param preventionDS PreventionDS prevention decision-support evaluator
+     */
+    public PreventionsSummary(PreventionManager preventionManager, PreventionDateService dateService,
+                              PreventionDS preventionDS) {
         this.preventionManager = preventionManager;
         this.dateService = dateService;
+        this.preventionDS = preventionDS;
     }
 
     public SummaryTo1 getSummary(LoggedInInfo loggedInInfo, Integer demographicNo, String summaryCode) {
@@ -126,10 +135,8 @@ public class PreventionsSummary implements Summary {
 
         io.github.carlos_emr.carlos.prevention.Prevention p = PreventionData.getPrevention(loggedInInfo, demographicNo);
 
-        PreventionDS pf = SpringUtils.getBean(PreventionDS.class);
-
         try {
-            pf.getMessages(p);
+            preventionDS.getMessages(p);
         } catch (Exception dsException) {
             throw new PreventionSourceUnavailableException(dsException);
         }

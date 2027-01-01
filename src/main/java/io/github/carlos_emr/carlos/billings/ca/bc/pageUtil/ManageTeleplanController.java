@@ -54,6 +54,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MspErrorCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanCodesManager;
@@ -119,13 +120,15 @@ public class ManageTeleplanController {
     private final DemographicManager patients;
     private final BcFeeScheduleService schedule;
     private final BcBillingCodeService codes;
+    private final TeleplanResponseLogDao responseLogDao;
 
     public ManageTeleplanController(TeleplanAccountService account, DemographicManager patients,
-            BcFeeScheduleService schedule, BcBillingCodeService codes) {
+            BcFeeScheduleService schedule, BcBillingCodeService codes, TeleplanResponseLogDao responseLogDao) {
         this.account = account;
         this.patients = patients;
         this.schedule = schedule;
         this.codes = codes;
+        this.responseLogDao = responseLogDao;
     }
 
     @GetMapping(value = "/billing/CA/BC/ManageTeleplan", params = "!method")
@@ -174,7 +177,7 @@ public class ManageTeleplanController {
             return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordsDiffer"), model);
         }
         LogOn stored = account.logOn();
-        TeleplanAPI teleplan = new TeleplanAPI();
+        TeleplanAPI teleplan = new TeleplanAPI(responseLogDao);
         String refusal = logOnToChangePassword(teleplan, stored, locale);
         if (refusal != null) {
             return failed(refusal, model);
@@ -198,7 +201,7 @@ public class ManageTeleplanController {
         if (dataCenter.length() != 5) {
             return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.dataCenterNotSet"), model);
         }
-        TeleplanService service = new TeleplanService();
+        TeleplanService service = new TeleplanService(responseLogDao);
         TeleplanAPI teleplan = logOn(service, locale, model);
         if (teleplan == null) {
             return page(model);
@@ -311,7 +314,7 @@ public class ManageTeleplanController {
     @PostMapping("/billing/CA/BC/ManageTeleplanFetchRemittance")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     public String fetchRemittance(Locale locale, Model model) {
-        TeleplanAPI teleplan = logOn(new TeleplanService(), locale, model);
+        TeleplanAPI teleplan = logOn(new TeleplanService(responseLogDao), locale, model);
         if (teleplan == null) {
             return page(model);
         }
@@ -332,7 +335,7 @@ public class ManageTeleplanController {
         if (patient == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        TeleplanAPI teleplan = logOn(new TeleplanService(), locale, model);
+        TeleplanAPI teleplan = logOn(new TeleplanService(responseLogDao), locale, model);
         if (teleplan != null) {
             askForEligibility(teleplan, patient, model);
         }
@@ -416,7 +419,7 @@ public class ManageTeleplanController {
 
     /** @return the list that Teleplan sent, or {@code null} when it sent none; the page then says why */
     private File download(String list, Locale locale, Model model) {
-        TeleplanAPI teleplan = logOn(new TeleplanService(), locale, model);
+        TeleplanAPI teleplan = logOn(new TeleplanService(responseLogDao), locale, model);
         if (teleplan == null) {
             return null;
         }

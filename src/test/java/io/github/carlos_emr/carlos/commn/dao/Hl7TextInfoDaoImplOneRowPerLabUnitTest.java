@@ -72,7 +72,7 @@ class Hl7TextInfoDaoImplOneRowPerLabUnitTest extends CarlosUnitTestBase {
             "unmatched,true,receivedCreated", "unmatched,false,receivedCreated"})
     @DisplayName("should group the Any provider query by lab before its outer ordering")
     void shouldGroupByLab_inEveryQueryShape(String shape, boolean mixLabsAndDocs, String dateSearchType) {
-        SystemPreferencesDao preferences = createAndRegisterMock(SystemPreferencesDao.class);
+        SystemPreferencesDao preferences = mock(SystemPreferencesDao.class);
         when(preferences.findPreferenceByName(any(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.class)))
                 .thenReturn("receivedCreated".equals(dateSearchType)
                         ? new SystemPreferences("inboxDateSearchType", dateSearchType) : null);
@@ -82,6 +82,7 @@ class Hl7TextInfoDaoImplOneRowPerLabUnitTest extends CarlosUnitTestBase {
         when(query.getResultList()).thenReturn(List.of());
         Hl7TextInfoDaoImpl dao = new Hl7TextInfoDaoImpl();
         injectDependency(dao, "entityManager", entityManager);
+        injectDependency(dao, "systemPreferencesDao", preferences);
         String demographicNo = "patient".equals(shape) ? "101" : "unmatched".equals(shape) ? "0" : null;
         String lastName = "nameSearch".equals(shape) ? "Fixture" : "";
 

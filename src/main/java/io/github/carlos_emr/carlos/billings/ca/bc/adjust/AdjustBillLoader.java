@@ -34,6 +34,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -54,12 +55,14 @@ public class AdjustBillLoader {
 
     private final BillingDao invoices;
     private final BillingmasterDAO claims;
+    private final BillingNoteDao notes;
     private final SecurityInfoManager rights;
 
     public AdjustBillLoader(@Qualifier("billingBCDaoImpl") BillingDao invoices, @Qualifier("billingmasterDAO") BillingmasterDAO claims,
-            SecurityInfoManager rights) {
+            BillingNoteDao notes, SecurityInfoManager rights) {
         this.invoices = invoices;
         this.claims = claims;
+        this.notes = notes;
         this.rights = rights;
     }
 
@@ -78,6 +81,6 @@ public class AdjustBillLoader {
         Billingmaster claim = claims.findClaim(number);
         String claimNumber = Integer.toString(number);
         return claim == null ? Optional.empty() : Optional.of(new AdjustBillViewModel(claim, invoice,
-                new MSPBillingNote().getNote(claimNumber), new BillingNote().getNote(claimNumber)));
+                new MSPBillingNote(notes).getNote(claimNumber), new BillingNote(notes, claims).getNote(claimNumber)));
     }
 }

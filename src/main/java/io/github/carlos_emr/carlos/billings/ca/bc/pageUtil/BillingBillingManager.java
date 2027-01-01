@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -47,12 +46,20 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 
 public class BillingBillingManager implements Serializable {
+    private final transient BillingServiceDao billingServiceDao;
     private String billTtype;
-    private String gstPercent = readCurrentGstPercent();
+    private String gstPercent;
 
-    private static String readCurrentGstPercent() {
-        BigDecimal v = SpringUtils.getBean(GstSettingsService.class).getCurrentPercent();
-        return v == null ? "" : v.toPlainString();
+    /**
+     * Creates a BC billing manager backed by the supplied tax settings and fee schedule DAO.
+     *
+     * @param gstSettingsService GstSettingsService used to read the current GST percentage
+     * @param billingServiceDao BillingServiceDao used to look up BC billing service fees
+     */
+    public BillingBillingManager(GstSettingsService gstSettingsService, BillingServiceDao billingServiceDao) {
+        this.billingServiceDao = billingServiceDao;
+        BigDecimal v = gstSettingsService == null ? null : gstSettingsService.getCurrentPercent();
+        this.gstPercent = v == null ? "" : v.toPlainString();
     }
 
     /**
@@ -212,7 +219,7 @@ public class BillingBillingManager implements Serializable {
         // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
         @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
         private BillingService describe(String billType, LocalDate day) {
-            BillingService bs = new BcFeeResolver(SpringUtils.getBean(BillingServiceDao.class))
+            BillingService bs = new BcFeeResolver(billingServiceDao)
                     .feeOfBill(service_code, "pri".equalsIgnoreCase(billType), day).orElse(null);
             if (bs != null) {
                 this.description = bs.getDescription();

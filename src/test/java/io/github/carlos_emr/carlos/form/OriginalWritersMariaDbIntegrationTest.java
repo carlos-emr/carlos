@@ -339,13 +339,19 @@ class OriginalWritersMariaDbIntegrationTest {
                     var draft = new FormRourke2017();
                     draft.setDemographicNo(patient);
                     draft.setProviderNo(PROVIDER);
-                    yield transactional(entity(new Rourke2017Dao())).appendRevision(draft, posted("formId", "0")) > 0;
+                    var dao = entity(new Rourke2017Dao());
+                    ReflectionTestUtils.setField(dao, "formBooleanValueDao", SpringUtils.getBean(FormBooleanValueDao.class));
+                    ReflectionTestUtils.setField(dao, "originalFormTable", SpringUtils.getBean(OriginalFormTable.class));
+                    yield transactional(dao).appendRevision(draft, posted("formId", "0")) > 0;
                 }
                 case ROURKE_2020 -> {
                     var draft = new FormRourke2020();
                     draft.setDemographicNo(patient);
                     draft.setProviderNo(PROVIDER);
-                    yield transactional(entity(new Rourke2020Dao())).appendRevision(draft, posted("formId", "0")) > 0;
+                    var dao = entity(new Rourke2020Dao());
+                    ReflectionTestUtils.setField(dao, "formBooleanValueDao", SpringUtils.getBean(FormBooleanValueDao.class));
+                    ReflectionTestUtils.setField(dao, "originalFormTable", SpringUtils.getBean(OriginalFormTable.class));
+                    yield transactional(dao).appendRevision(draft, posted("formId", "0")) > 0;
                 }
                 case BPMH -> {
                     var history = new FormBPMH();

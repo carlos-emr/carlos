@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.model.EFormReportTool;
 import io.github.carlos_emr.carlos.managers.EFormReportToolManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormReportToolTo1;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.beans.BeanUtils;
@@ -47,18 +46,29 @@ public class EFormReportToolConverter extends AbstractConverter<EFormReportTool,
     private boolean eFormName = false;
     private boolean numRecordsInTable = false;
 
-    private EFormDao eformDao = SpringUtils.getBean(EFormDao.class);
-    private EFormReportToolManager eformReportToolManager = SpringUtils.getBean(EFormReportToolManager.class);
+    private final EFormDao eformDao;
+    private final EFormReportToolManager eformReportToolManager;
 
     private SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy-MM-dd");
 
     public EFormReportToolConverter() {
-
+        this(false, false, null, null);
     }
 
-    public EFormReportToolConverter(boolean eFormName, boolean numRecordsInTable) {
+    /**
+     * Creates a converter with explicit dependencies for optional name and record-count lookups.
+     *
+     * @param eFormName boolean whether to load eForm display names
+     * @param numRecordsInTable boolean whether to count rows in each report table
+     * @param eformDao EFormDao eForm DAO used when {@code eFormName} is true
+     * @param eformReportToolManager EFormReportToolManager manager used when {@code numRecordsInTable} is true
+     */
+    public EFormReportToolConverter(boolean eFormName, boolean numRecordsInTable,
+                                    EFormDao eformDao, EFormReportToolManager eformReportToolManager) {
         this.eFormName = eFormName;
         this.numRecordsInTable = numRecordsInTable;
+        this.eformDao = eformDao;
+        this.eformReportToolManager = eformReportToolManager;
     }
 
     @Override

@@ -42,6 +42,7 @@ import org.springframework.stereotype.Component;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.ISO36612;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
@@ -75,10 +76,12 @@ public class RxFaxContentLoader {
 
     private final ProviderDao providers;
     private final DemographicManager patients;
+    private final SiteDao sites;
 
-    public RxFaxContentLoader(ProviderDao providers, DemographicManager patients) {
+    public RxFaxContentLoader(ProviderDao providers, DemographicManager patients, SiteDao sites) {
         this.providers = providers;
         this.patients = patients;
+        this.sites = sites;
     }
 
     /**
@@ -179,11 +182,11 @@ public class RxFaxContentLoader {
      *
      * @param block the satellite clinic that the page sent. Only one that this prescriber can choose counts
      */
-    private static PrintedPrescription.Clinic clinic(String prescriberNo, String block, Locale locale) {
+    private PrintedPrescription.Clinic clinic(String prescriberNo, String block, Locale locale) {
         RxProviderData.Provider clinic = prescriberNo == null ? null : new RxProviderData().getProvider(prescriberNo);
         if (RxSatelliteClinicAddress.clinicPart(block) != null) {
             // The offered block and not that of the request: it is composed with each value encoded once.
-            String offered = RxSatelliteClinicAddress.offeredBlock(RxSatelliteClinicAddress.blocksFor(prescriberNo,
+            String offered = RxSatelliteClinicAddress.offeredBlock(RxSatelliteClinicAddress.blocksFor(sites, prescriberNo,
                     SafeEncode.forHtml(LocaleUtils.getMessage(locale, TELEPHONE_LABEL)),
                     SafeEncode.forHtml(LocaleUtils.getMessage(locale, "RxPreview.msgFax"))), block);
             if (offered != null) {

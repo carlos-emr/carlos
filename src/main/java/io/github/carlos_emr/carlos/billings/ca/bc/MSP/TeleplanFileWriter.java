@@ -42,11 +42,12 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
@@ -79,13 +80,31 @@ public class TeleplanFileWriter {
 
     private BillingmasterDAO billingmasterDAO = null;
     private DemographicManager demographicManager = null;
+    private final BillingDao billingDao;
+    private final BillingNoteDao billingNoteDao;
+    private final PropertyDao propertyDao;
 
-    public CheckBillingData checkData = new CheckBillingData();
+    public CheckBillingData checkData;
 
     /**
-     * Creates a new instance of TeleplanFileWriter
+     * Creates a new instance of TeleplanFileWriter backed by the supplied collaborators.
+     *
+     * @param billingmasterDAO BillingmasterDAO used to read and lock claims
+     * @param demographicManager DemographicManager used to read patient records for WCB claims
+     * @param billingDao BillingDao used to query eligible invoices for previews
+     * @param billingNoteDao BillingNoteDao used to read or lock N01 correspondence notes
+     * @param billingServiceDao BillingServiceDao used to validate P40 service locations
+     * @param propertyDao PropertyDao used to read the last Teleplan sequence number
      */
-    public TeleplanFileWriter() {
+    public TeleplanFileWriter(BillingmasterDAO billingmasterDAO, DemographicManager demographicManager,
+            BillingDao billingDao, BillingNoteDao billingNoteDao, BillingServiceDao billingServiceDao,
+            PropertyDao propertyDao) {
+        this.billingmasterDAO = billingmasterDAO;
+        this.demographicManager = demographicManager;
+        this.billingDao = billingDao;
+        this.billingNoteDao = billingNoteDao;
+        this.propertyDao = propertyDao;
+        this.checkData = new CheckBillingData(billingServiceDao);
         mspFileStr = new StringBuilder();
         mspHtmlStr = new StringBuilder();
         sequenceNum = getLastSequenceNumber();
@@ -93,12 +112,6 @@ public class TeleplanFileWriter {
         billingmasterToBeMarkedAsBilled = new ArrayList();
         bigTotal = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
         logList = new ArrayList();
-    }
-
-    public TeleplanFileWriter(BillingmasterDAO billingmasterDAO, DemographicManager demographicManager) {
-        this();
-        this.billingmasterDAO = billingmasterDAO;
-        this.demographicManager = demographicManager;
     }
 
     /** True when the next complete invoice was left open for a later batch. */
@@ -135,7 +148,7 @@ public class TeleplanFileWriter {
     }
 
     private int getLastSequenceNumber() {
-        TeleplanSequenceDAO seqDAO = new TeleplanSequenceDAO();
+        TeleplanSequenceDAO seqDAO = new TeleplanSequenceDAO(propertyDao);
         return seqDAO.getLastSequenceNumber();
     }
 
@@ -209,7 +222,7 @@ public class TeleplanFileWriter {
             appendToHTML(HtmlTeleplanHelper.htmlNewProviderSection(providerBillingNumber, new Date()));
             log.debug("For Provider  :" + providerBillingNumber);
             List<Billing> invoices = testRun
-                    ? SpringUtils.getBean(BillingDao.class).findByProviderStatusForTeleplanFileWriter(providerBillingNumber)
+                    ? billingDao.findByProviderStatusForTeleplanFileWriter(providerBillingNumber)
                     : billingmasterDAO.lockTeleplanInvoices(providerBillingNumber, MAX_RECORDS);
             int providerClaimsCount = 0;
             BigDecimal providerTotals = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
@@ -431,9 +444,8 @@ public class TeleplanFileWriter {
     }
 
     private String getNoteRecord(Billingmaster bm, String seqNo, boolean preview) {
-        var notes = SpringUtils.getBean(BillingNoteDao.class);
-        var note = preview ? notes.findSingleNote(bm.getBillingmasterNo(), 1)
-                : notes.lockSingleNote(bm.getBillingmasterNo(), 1);
+        var note = preview ? billingNoteDao.findSingleNote(bm.getBillingmasterNo(), 1)
+                : billingNoteDao.lockSingleNote(bm.getBillingmasterNo(), 1);
         return MSPBillingNote.getN01(bm.getDatacenter(), seqNo, bm.getPayeeNo(), bm.getPractitionerNo(),
                 "A", note == null ? "" : note.getNote());
     }

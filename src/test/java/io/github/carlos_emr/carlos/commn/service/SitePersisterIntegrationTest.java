@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.commn.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -48,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.RSchedule;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManagerFactory;
 
 /**
@@ -64,7 +62,6 @@ class SitePersisterIntegrationTest {
 
     @Autowired private SitePersister persister;
     @Autowired private InterruptedSites sites;
-    @Autowired private ProviderSiteDao providerSites;
     @Autowired private JdbcTemplate jdbc;
 
     private int stored;
@@ -87,13 +84,8 @@ class SitePersisterIntegrationTest {
         stored = jdbc.queryForObject("SELECT site_id FROM site", Integer.class);
     }
 
-    /** The DAO of the sites still fetches two other ones itself. */
     private boolean rename(int siteId) {
-        try (var beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(ProviderSiteDao.class)).thenReturn(providerSites);
-            beans.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(mock(ProviderDao.class));
-            return persister.change(siteId, site -> site.setName("FAKE North renamed"), new MockHttpServletRequest());
-        }
+        return persister.change(siteId, site -> site.setName("FAKE North renamed"), new MockHttpServletRequest());
     }
 
     private void assertSite(String name, String city) {
@@ -218,6 +210,11 @@ class SitePersisterIntegrationTest {
         @Bean
         ProviderSiteDao providerSiteDao() {
             return new ProviderSiteDaoImpl();
+        }
+
+        @Bean
+        ProviderDao providerDao() {
+            return mock(ProviderDao.class);
         }
 
         @Bean

@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceReso
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -99,6 +98,7 @@ public class ChartSpaceNoteSearchLoader {
     private final NoteService noteService;
     private final EmailComposeManager emailComposeManager;
     private final EchartDisplayPreferenceResolver displayPreferences;
+    private final SystemPreferencesDao systemPreferencesDao;
     private final Cache<ChartKey, List<Searchable>> charts;
 
     // Compare the actual dimensions, including nulls. No delimiter parsing or substring eviction.
@@ -107,16 +107,20 @@ public class ChartSpaceNoteSearchLoader {
 
     @Autowired
     public ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager,
-                                      EchartDisplayPreferenceResolver displayPreferences) {
-        this(noteService, emailComposeManager, displayPreferences, Duration.ofSeconds(CACHE_SECONDS));
+                                      EchartDisplayPreferenceResolver displayPreferences,
+                                      SystemPreferencesDao systemPreferencesDao) {
+        this(noteService, emailComposeManager, displayPreferences, systemPreferencesDao,
+                Duration.ofSeconds(CACHE_SECONDS));
     }
 
     /** Test seam: {@code keep} replaces the cache lifetime. */
     ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager,
-                               EchartDisplayPreferenceResolver displayPreferences, Duration keep) {
+                               EchartDisplayPreferenceResolver displayPreferences,
+                               SystemPreferencesDao systemPreferencesDao, Duration keep) {
         this.noteService = noteService;
         this.emailComposeManager = emailComposeManager;
         this.displayPreferences = displayPreferences;
+        this.systemPreferencesDao = systemPreferencesDao;
         this.charts = Caffeine.newBuilder().expireAfterWrite(keep)
                 .maximumWeight(CACHE_CHARACTERS)
                 .weigher((ChartKey key, List<Searchable> notes) -> weight(notes))
@@ -203,14 +207,8 @@ public class ChartSpaceNoteSearchLoader {
         boolean formatted = displayPreferences.isNoteFormattingShown(loggedIn.getLoggedInProviderNo());
         // Everything that decides which notes are offered, and how their text reads, is in the key,
         // including the clinic's group-notes toggle (DefaultNoteService.getGroupNoteIds).
-        SystemPreferencesDao prefs = null;
-        try {
-            prefs = SpringUtils.getBean(SystemPreferencesDao.class);
-        } catch (RuntimeException ignored) {
-            // Test contexts without SpringUtils default group notes off.
-        }
-        boolean groupNotesEnabled = prefs != null
-                && prefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        boolean groupNotesEnabled = systemPreferencesDao != null
+                && systemPreferencesDao.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
         ChartKey key = new ChartKey(loggedIn.getLoggedInProviderNo(), patient, userRole, userName, program,
                 mayReadEmail, formatted, groupNotesEnabled);
         List<Searchable> notes = charts.get(key,

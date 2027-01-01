@@ -6,9 +6,9 @@ import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,11 +38,10 @@ class AnnotatedDocumentAuthorizationUnitTest {
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(first, second));
         when(security.hasPrivilege(eq(info), eq("_edoc"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(info, 10)).thenReturn(true);
-        try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class);
-             MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            beans.when(() -> SpringUtils.getBean(CtlDocumentDao.class)).thenReturn(links);
+        try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             AnnotatedDocumentPersister persister = mock(AnnotatedDocumentPersister.class);
-            AnnotatedDocumentService service = new AnnotatedDocumentService(security, composer, persister, "/unused");
+            AnnotatedDocumentService service = new AnnotatedDocumentService(
+                    security, composer, persister, links, mock(NioFileManager.class), "/unused");
             assertThatThrownBy(() -> service.save(info, 42, List.of(), "unused"))
                     .isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions();

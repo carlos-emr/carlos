@@ -68,7 +68,6 @@ import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
@@ -76,6 +75,7 @@ import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -146,10 +146,21 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     private List<?> queryResultList;
     private LoggedInInfo loggedInInfo;
 
+    private SecurityInfoManager securityInfoManager;
     private ConnectionProvider connectionProvider = new ReportingConnectionService()::openConnection;
     private StatementValidator statementValidator = QueryByExampleSqlValidator::validateTemplateStatement;
     private Supplier<Properties> propertiesSupplier = CarlosProperties::getInstance;
     private Supplier<ReportCohortAccessResolver> cohortAccessSupplier = ReportCohortAccessResolver::fromSpring;
+
+    /**
+     * Injects the security manager used to determine whether the caller has restricted patient access.
+     *
+     * @param securityInfoManager SecurityInfoManager Spring-managed security manager
+     */
+    @Autowired
+    public void setSecurityInfoManager(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /** Test seam for wiring an in-memory JDBC connection, validator, properties, and cohort resolver. */
     void configureExecutionSeams(ConnectionProvider connectionProvider,
@@ -328,10 +339,12 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
      * {@code _demographic} read, a site or team privacy scope, or a patient lockout.
      */
     private boolean isPatientRestricted(ReportCohortAccessResolver resolver) {
-        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-        return !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+        if (securityInfoManager == null) {
+            return true;
+        }
+        return !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
                 || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()
-                || !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
+                || !PatientReadAccess.deniedPatients(securityInfoManager, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
     }
 
     private static Integer parseDemographicId(Object value) {

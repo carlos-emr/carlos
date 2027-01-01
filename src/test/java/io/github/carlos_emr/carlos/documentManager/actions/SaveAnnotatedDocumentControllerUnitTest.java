@@ -32,6 +32,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -71,6 +72,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
     private AnnotatedDocumentService service;
     private AnnotatedDocumentPersister persister;
     private CtlDocumentDao links;
+    private NioFileManager nioFileManager;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -80,6 +82,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
         service = mock(AnnotatedDocumentService.class);
         persister = mock(AnnotatedDocumentPersister.class);
         links = mock(CtlDocumentDao.class);
+        nioFileManager = mock(NioFileManager.class);
         Document stored = new Document();
         stored.setDocumentNo(42);
         stored.setRestrictToProgram(false);
@@ -92,7 +95,8 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private SaveAnnotatedDocumentController action() {
-        return new SaveAnnotatedDocumentController(securityInfoManager, links, new DocumentAnnotationParser(), persister) {
+        return new SaveAnnotatedDocumentController(
+                securityInfoManager, links, new DocumentAnnotationParser(), persister, nioFileManager) {
             @Override
             AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
                 return service;
@@ -211,6 +215,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
         // refused a document write has already been attempted.
         verifyNoInteractions(service);
         verifyNoInteractions(persister);
+        verifyNoInteractions(nioFileManager);
         verifyNoInteractions(securityInfoManager);
     }
 }

@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -38,15 +37,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class FixedDaySheetReportService {
     private final FixedJasperReportDao reports;
+    private final SecurityInfoManager securityInfoManager;
     private final ReportCohortAccessResolver cohortAccessResolver;
 
     @Autowired
-    public FixedDaySheetReportService(FixedJasperReportDao reports) {
-        this(reports, null);
+    public FixedDaySheetReportService(FixedJasperReportDao reports, SecurityInfoManager securityInfoManager) {
+        this(reports, securityInfoManager, null);
     }
 
-    FixedDaySheetReportService(FixedJasperReportDao reports, ReportCohortAccessResolver cohortAccessResolver) {
+    FixedDaySheetReportService(FixedJasperReportDao reports, SecurityInfoManager securityInfoManager,
+                               ReportCohortAccessResolver cohortAccessResolver) {
         this.reports = reports;
+        this.securityInfoManager = securityInfoManager;
         this.cohortAccessResolver = cohortAccessResolver;
     }
 
@@ -154,9 +156,8 @@ public class FixedDaySheetReportService {
         if (accessResolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
             return true;
         }
-        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-        return !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
-                || !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
+        return !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                || !PatientReadAccess.deniedPatients(securityInfoManager, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
     }
 
     private List<FixedJasperReportDao.DaySheetRow> filterDaySheetRows(

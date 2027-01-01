@@ -35,8 +35,8 @@ import java.util.ArrayList;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
 
@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
  */
 public class OBR extends Node {
     Logger _logger = MiscUtils.getLogger();
-    private static Hl7ObrDao dao = SpringUtils.getBean(Hl7ObrDao.class);
 
     private ArrayList<OBX> obxs;
     private ArrayList<NTE> note;
@@ -97,7 +96,7 @@ public class OBR extends Node {
     }
 
     //////
-    public int ToDatabase(int parent) throws SQLException {
+    public int ToDatabase(int parent, Hl7ObrDao dao, Hl7ObxDao obxDao) throws SQLException {
         _logger.debug("result_status :" + this.get("result_status", ""));
 
         Hl7Obr h = new Hl7Obr();
@@ -154,7 +153,7 @@ public class OBR extends Node {
         int size = this.obxs.size();
         _logger.debug("OBX size:" + size);
         for (int i = 0; i < size; ++i) {
-            (obxs.get(i)).ToDatabase(lastInsert);
+            (obxs.get(i)).ToDatabase(lastInsert, obxDao);
         }
         return 0;
     }

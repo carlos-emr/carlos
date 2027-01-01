@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -69,6 +68,9 @@ public class InboxManagerImpl implements InboxManager {
 
     @Autowired
     private InboxReportAccessService reportAccess;
+
+    @Autowired
+    private InboxResultsDao inboxResultsDao;
 
     @Override
     public int countUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
@@ -124,7 +126,6 @@ public class InboxManagerImpl implements InboxManager {
         if (searchProviderNo == null) {
             searchProviderNo = providerNo;
         }
-        InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean(InboxResultsDao.class);
         String patientFirstName = query.getPatientFirstName();
         String patientLastName = query.getPatientLastName();
         String patientHealthNumber = query.getPatientHIN();

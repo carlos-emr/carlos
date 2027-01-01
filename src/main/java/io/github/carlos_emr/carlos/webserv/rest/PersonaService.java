@@ -56,7 +56,6 @@ import io.github.carlos_emr.carlos.managers.PreferenceManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ProgramProviderConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.SecobjprivilegeConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.SecuserroleConverter;
@@ -107,6 +106,15 @@ public class PersonaService extends AbstractServiceImpl {
 
     @Autowired
     private DashboardManager dashboardManager;
+
+    @Autowired
+    private UserPropertyDAO userPropertyDAO;
+
+    @Autowired
+    private PhoneOriginalDao phoneOriginalDao;
+
+    @Autowired
+    private ProgramProviderConverter programProviderConverter;
 
 
     /*
@@ -190,7 +198,7 @@ public class PersonaService extends AbstractServiceImpl {
 
         /* program domain, current program */
         List<ProgramProvider> ppList = programManager2.getProgramDomain(getLoggedInInfo(), provider.getProviderNo());
-        ProgramProviderConverter ppConverter = new ProgramProviderConverter();
+        ProgramProviderConverter ppConverter = programProviderConverter;
         List<ProgramProviderTo1> programDomain = new ArrayList<ProgramProviderTo1>();
 
         for (ProgramProvider pp : ppList) {
@@ -335,8 +343,7 @@ public class PersonaService extends AbstractServiceImpl {
     public PatientListConfigTo1 getMyPatientListConfig() {
         Provider provider = getCurrentProvider();
         PatientListConfigTo1 patientListConfigTo1 = new PatientListConfigTo1();
-        UserPropertyDAO propDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-        String numberOfApptsToShow = propDao.getStringValue(provider.getProviderNo(), "patientListConfig.numberOfApptsToShow");
+        String numberOfApptsToShow = userPropertyDAO.getStringValue(provider.getProviderNo(), "patientListConfig.numberOfApptsToShow");
         if (numberOfApptsToShow != null) {
             try {
                 patientListConfigTo1.setNumberOfApptstoShow(Integer.parseInt(numberOfApptsToShow));
@@ -345,7 +352,7 @@ public class PersonaService extends AbstractServiceImpl {
             }
         }
 
-        String showReason = propDao.getStringValue(provider.getProviderNo(), "patientListConfig.showReason");
+        String showReason = userPropertyDAO.getStringValue(provider.getProviderNo(), "patientListConfig.showReason");
         if (showReason != null) {
             try {
                 patientListConfigTo1.setShowReason(Boolean.parseBoolean(showReason));
@@ -371,11 +378,10 @@ public class PersonaService extends AbstractServiceImpl {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        UserPropertyDAO propDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         Integer numberOfApptsToShow = patientListConfigTo1.getNumberOfApptstoShow();
 
         if (numberOfApptsToShow != null && numberOfApptsToShow > 0) {
-            UserProperty prop = propDao.getProp(provider.getProviderNo(), "patientListConfig.numberOfApptsToShow");
+            UserProperty prop = userPropertyDAO.getProp(provider.getProviderNo(), "patientListConfig.numberOfApptsToShow");
             if (prop != null) {
                 prop.setValue(String.valueOf(numberOfApptsToShow));
             } else {
@@ -384,11 +390,11 @@ public class PersonaService extends AbstractServiceImpl {
                 prop.setProviderNo(provider.getProviderNo());
                 prop.setValue(String.valueOf(numberOfApptsToShow));
             }
-            propDao.saveProp(prop);
+            userPropertyDAO.saveProp(prop);
         }
 
         boolean showReason = patientListConfigTo1.isShowReason();
-        UserProperty prop = propDao.getProp(provider.getProviderNo(), "patientListConfig.showReason");
+        UserProperty prop = userPropertyDAO.getProp(provider.getProviderNo(), "patientListConfig.showReason");
         if (prop != null) {
             prop.setValue(Boolean.toString(showReason));
         } else {
@@ -397,7 +403,7 @@ public class PersonaService extends AbstractServiceImpl {
             prop.setProviderNo(provider.getProviderNo());
             prop.setValue(Boolean.toString(showReason));
         }
-        propDao.saveProp(prop);
+        userPropertyDAO.saveProp(prop);
 
 
         return patientListConfigTo1;
@@ -426,8 +432,7 @@ public class PersonaService extends AbstractServiceImpl {
         DashboardPreferences prefs = new DashboardPreferences();
 
         //this needs to be more structured after the alpha. Create a manager a way to load with defaults
-        UserPropertyDAO propDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-        String strVal = propDao.getStringValue(provider.getProviderNo(), "dashboard.expiredTicklersOnly");
+        String strVal = userPropertyDAO.getStringValue(provider.getProviderNo(), "dashboard.expiredTicklersOnly");
         if (strVal == null) {
             prefs.setExpiredTicklersOnly(true);
         } else if (strVal != null && "true".equalsIgnoreCase(strVal)) {
@@ -450,23 +455,21 @@ public class PersonaService extends AbstractServiceImpl {
             throw new RuntimeException("Access Denied");
         }
 
-        UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
-        UserProperty up = userPropertyDao.getProp(provider.getProviderNo(), json.get("key") != null ? json.get("key").asText() : null);
+        UserProperty up = userPropertyDAO.getProp(provider.getProviderNo(), json.get("key") != null ? json.get("key").asText() : null);
         if (up != null) {
             String value = json.hasNonNull("value") ? json.get("value").asText() : null;
             if (io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", up.getName())) {
                 var input = MachinePhoneInput.read("property", up.getName(), up.storedValue(), value);
                 if (input.changed()) {
                     up.setValue(input.normalized());
-                    userPropertyDao.merge(up);
+                    userPropertyDAO.merge(up);
                     var originals = new java.util.ArrayList<PhoneOriginalRow>();
                     input.archive(originals, up.getId(), up.storedValue(), false);
-                    if (!originals.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class)
-                            .save(originals, up.getId().toString());
+                    if (!originals.isEmpty()) phoneOriginalDao.save(originals, up.getId().toString());
                 }
             } else {
                 up.setValue(value);
-                userPropertyDao.merge(up);
+                userPropertyDAO.merge(up);
             }
             return RestResponse.successResponse(null);
         }
@@ -492,8 +495,7 @@ public class PersonaService extends AbstractServiceImpl {
 
         if (value != null) {
 
-            UserPropertyDAO propDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-            UserProperty prop = propDao.getProp(provider.getProviderNo(), "dashboard.expiredTicklersOnly");
+            UserProperty prop = userPropertyDAO.getProp(provider.getProviderNo(), "dashboard.expiredTicklersOnly");
             if (prop != null) {
                 prop.setValue(String.valueOf(value));
             } else {
@@ -503,7 +505,7 @@ public class PersonaService extends AbstractServiceImpl {
                 prop.setValue(String.valueOf(value));
             }
 
-            propDao.saveProp(prop);
+            userPropertyDAO.saveProp(prop);
 
             return RestResponse.successResponse(null);
         }

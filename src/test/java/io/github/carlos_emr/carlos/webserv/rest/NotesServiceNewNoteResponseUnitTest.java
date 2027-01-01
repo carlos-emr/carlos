@@ -109,6 +109,8 @@ class NotesServiceNewNoteResponseUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         inject("securityInfoManager", security);
+        inject("caseManagementNoteLinkDao", links);
+        inject("caseManagementIssueNotesDao", mock(CaseManagementIssueNotesDao.class));
     }
 
     @Test

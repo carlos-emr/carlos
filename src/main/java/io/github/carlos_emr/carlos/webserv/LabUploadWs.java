@@ -58,8 +58,10 @@ import java.sql.SQLException;
 import java.text.ParseException;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicBoolean;
+import jakarta.jws.WebMethod;
+import java.util.Objects;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -85,6 +87,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class LabUploadWs extends AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();
+
+    private PlatformTransactionManager transactionManager;
+
+    /** Keeps the framework's public no-argument endpoint lifecycle while injecting transactions. */
+    @Autowired
+    @WebMethod(exclude = true)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = Objects.requireNonNull(transactionManager);
+    }
 
     public String uploadCLS(
             @WebParam(name = "file_name") String fileName,
@@ -303,7 +314,7 @@ public class LabUploadWs extends AbstractWs {
             FileUploadCheck.discardUnreferenced(saved, documentDir);
             return null;
         }
-        TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        TransactionTemplate transaction = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         AtomicBoolean parseRan = new AtomicBoolean();

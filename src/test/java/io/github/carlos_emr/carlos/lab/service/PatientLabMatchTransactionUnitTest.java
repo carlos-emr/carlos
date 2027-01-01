@@ -44,8 +44,21 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
     private MockedConstruction<CommonLabResultData> versions;
     private MockedConstruction<ProviderLabRouting> routers;
     private ProviderLabRoutingDao routes;
+    private io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao messages;
     private boolean failPatient;
     private boolean failSecondRoute;
+
+    @org.junit.jupiter.api.BeforeAll
+    static void warmUpPool() throws java.sql.SQLException {
+        var warmup = new CarlosDataSource();
+        warmup.setDriverClassName("org.h2.Driver");
+        warmup.setUrl("jdbc:h2:mem:patient-mrp-warmup-" + java.util.UUID.randomUUID());
+        try (var ignored = warmup.getConnection()) {
+            // Warm H2 driver and Hikari pool initialization once outside the 1s per-test deadline.
+        } finally {
+            warmup.close();
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -57,11 +70,11 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
         transactions = new DataSourceTransactionManager(dataSource);
         jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("create table changes(kind varchar(20), report int)");
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var patientRoutes = createAndRegisterMock(PatientLabRoutingDao.class);
+        messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         when(messages.find(anyInt())).thenReturn(new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage());
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
         routes = createAndRegisterMock(ProviderLabRoutingDao.class);
         var demographics = mock(DemographicDao.class);
         var patient = new Demographic();
@@ -73,8 +86,22 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
         when(providers.getProvider("101")).thenReturn(provider);
         var rules = mock(ProviderLinkingRulesService.class);
         when(rules.isEnabled()).thenReturn(true);
+        var measurements = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
+        var review = new LabAssignmentReviewService(
+                patientRoutes,
+                measurements,
+                security,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao.class),
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao.class),
+                messages,
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class));
         service = new MrpRoutingService(rules, demographics, providers, mock(HrmProviderRoutingService.class),
-                transactions);
+                transactions, routes, patientRoutes,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                measurements, messages, mock(Hl7TextInfoDao.class),
+                review, mock(io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService.class));
         versions = mockConstruction(CommonLabResultData.class, (mock, context) ->
                 when(mock.getMatchingLabsForMutation("555", "HL7")).thenReturn("556,555,556"));
         matching = mockStatic(CommonLabResultData.class);
@@ -100,15 +127,17 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws java.sql.SQLException {
-        routers.close();
-        matching.close();
-        versions.close();
-        try {
-            // Let Hikari close the last connection and dispose of the in-memory database.
-            // SHUTDOWN invalidates a borrowed connection and races eviction against pool shutdown.
-            jdbc.execute("SET DB_CLOSE_DELAY 0");
-        } finally {
-            dataSource.close();
+        if (routers != null) routers.close();
+        if (matching != null) matching.close();
+        if (versions != null) versions.close();
+        if (dataSource != null) {
+            try {
+                // Let Hikari close the last connection and dispose of the in-memory database.
+                // SHUTDOWN invalidates a borrowed connection and races eviction against pool shutdown.
+                if (jdbc != null) jdbc.execute("SET DB_CLOSE_DELAY 0");
+            } finally {
+                dataSource.close();
+            }
         }
     }
 
@@ -190,8 +219,7 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectUnknownReport_beforePatientWrite() {
-        when(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class).find(555)).thenReturn(null);
+        when(messages.find(555)).thenReturn(null);
         assertThatThrownBy(() -> service.matchPatientLab("555", "HL7", 42, "actor"))
                 .isInstanceOf(IllegalArgumentException.class);
         matching.verifyNoInteractions();

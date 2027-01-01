@@ -109,6 +109,7 @@ class PersonaServiceUnitTest extends CarlosUnitTestBase {
         };
 
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(service, "userPropertyDAO", mockUserPropertyDao);
         registerMock(UserPropertyDAO.class, mockUserPropertyDao);
     }
 

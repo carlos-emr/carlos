@@ -57,8 +57,8 @@ import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.CarlosProperties;
@@ -116,6 +116,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     private AppointmentArchiveDao appointmentArchiveDao;
     private DxDao dxDao;
+    private ProgramManager programManager;
+    @Autowired
+    @Qualifier("allergyDao")
+    private AllergyDao allergyDao;
+    @Autowired
+    @Qualifier("drugDao")
+    private DrugDao drugDao;
+    @Autowired
+    private MsgDemoMapDao msgDemoMapDao;
+    @Autowired
+    private MessageTblDao messageTblDao;
+    @Autowired
+    private OscarAppointmentDao oscarAppointmentDao;
 
     private SecurityInfoManager securityInfoManager;
 
@@ -155,8 +168,52 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public void setProgramManager(ProgramManager programManager) {
-        // Preserve the applicationContext.xml property. Saves resolve the current program manager
-        // through SpringUtils only when programs are enabled.
+        this.programManager = programManager;
+    }
+
+    /**
+     * Sets the allergy DAO used to load patient allergies.
+     *
+     * @param allergyDao AllergyDao allergy persistence access
+     */
+    public void setAllergyDao(AllergyDao allergyDao) {
+        this.allergyDao = allergyDao;
+    }
+
+    /**
+     * Sets the drug DAO used to load patient prescriptions.
+     *
+     * @param drugDao DrugDao drug persistence access
+     */
+    public void setDrugDao(DrugDao drugDao) {
+        this.drugDao = drugDao;
+    }
+
+    /**
+     * Sets the message-demographic link DAO.
+     *
+     * @param msgDemoMapDao MsgDemoMapDao message link persistence access
+     */
+    public void setMsgDemoMapDao(MsgDemoMapDao msgDemoMapDao) {
+        this.msgDemoMapDao = msgDemoMapDao;
+    }
+
+    /**
+     * Sets the message table DAO.
+     *
+     * @param messageTblDao MessageTblDao message persistence access
+     */
+    public void setMessageTblDao(MessageTblDao messageTblDao) {
+        this.messageTblDao = messageTblDao;
+    }
+
+    /**
+     * Sets the appointment DAO used when creating and locking note appointments.
+     *
+     * @param oscarAppointmentDao OscarAppointmentDao appointment persistence access
+     */
+    public void setOscarAppointmentDao(OscarAppointmentDao oscarAppointmentDao) {
+        this.oscarAppointmentDao = oscarAppointmentDao;
     }
 
     // retrieve list of providers who have edited specific note
@@ -655,14 +712,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public List<Allergy> getAllergies(String demographic_no) {
-        AllergyDao allergyDao = (AllergyDao) SpringUtils.getBean(AllergyDao.class);
         return allergyDao.findAllergies(Integer.parseInt(demographic_no));
     }
 
     @Override
     public List<Drug> getPrescriptions(String demographic_no, boolean all) {
-        DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-
         if (all) {
             return (drugDao.findByDemographicIdOrderByPosition(Integer.valueOf(demographic_no), null));
         }
@@ -671,8 +725,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public List<Drug> getCurrentPrescriptions(int demographic_no) {
-        DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-
         return (drugDao.findByDemographicIdOrderByPosition(Integer.valueOf(demographic_no), false));
     }
 
@@ -690,11 +742,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public List<LabelValueBean> getMsgBeans(Integer demographicNo) {
-        MsgDemoMapDao mdmd = SpringUtils.getBean(MsgDemoMapDao.class);
-        List<MsgDemoMap> mdms = mdmd.findByDemographicNo(demographicNo);
+        List<MsgDemoMap> mdms = msgDemoMapDao.findByDemographicNo(demographicNo);
 
-        MessageTblDao mtd = SpringUtils.getBean(MessageTblDao.class);
-        List<MessageTbl> items = mtd.findByMaps(mdms);
+        List<MessageTbl> items = messageTblDao.findByMaps(mdms);
 
         Iterator<MessageTbl> iter = items.iterator();
         ArrayList<LabelValueBean> al = new ArrayList<LabelValueBean>();
@@ -2216,8 +2266,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             note.setReporter_caisi_role(previous == null ? "0" : previous.getReporter_caisi_role());
             note.setReporter_program_team(previous == null ? "0" : previous.getReporter_program_team());
         } else if (isPositiveProgram(originatingProgram)) {
-            ProgramManager programs = SpringUtils.getBean(ProgramManager.class);
-            note.setReporter_caisi_role(writerRoleForChart(programs, note.getProviderNo(),
+            note.setReporter_caisi_role(writerRoleForChart(programManager, note.getProviderNo(),
                     note.getProgram_no(), originatingProgram).getId().toString());
         } else {
             throw new SecurityException("Select a program before saving a note");
@@ -2762,7 +2811,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (StringUtils.isNotBlank(appointmentNo) && !"0".equals(appointmentNo)) {
             int id = Integer.parseInt(appointmentNo);
             if (id <= 0) throw new IllegalArgumentException("Invalid appointment");
-            Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(id);
+            Appointment appointment = oscarAppointmentDao.find(id);
             if (appointment == null || appointment.getDemographicNo() != Integer.parseInt(demographicNo)) {
                 throw new IllegalArgumentException("Invalid appointment");
             }
@@ -2904,12 +2953,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         CaseManagementNote note = submitted.copyForRevision();
         note.setId(submitted.getId());
         boolean usePrograms = CarlosProperties.getInstance().isProgramsEnabled();
-        ProgramManager programManager = usePrograms ? SpringUtils.getBean(ProgramManager.class) : null;
+        ProgramManager activeProgramManager = usePrograms ? programManager : null;
         CaseManagementNote retained = previousRevision(note);
         List<Integer> capturedDrafts = captureDraftsForSave(submitted, origin.program(), origin.openedDraftId());
 
-        OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-        Appointment appointment = lockAppointment(note, appointmentDao);
+        Appointment appointment = lockAppointment(note, oscarAppointmentDao);
 
         Long oldNoteId = note.getId();
         if (removedIssue != null) {
@@ -2919,7 +2967,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         boolean newNote = note.getCreate_date() == null;
         if (newNote) note.setCreate_date(context.now());
-        String roleName = applyWriterRole(note, retained, origin, usePrograms, programManager);
+        String roleName = applyWriterRole(note, retained, origin, usePrograms, activeProgramManager);
         note.setReporter_program_team(retained == null ? "0" : retained.getReporter_program_team());
 
         /* save all issue changes for demographic after appointment ownership is checked */
@@ -2941,7 +2989,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             appointmentArchiveDao.archiveAppointment(appointment);
             if (appointmentStatus != null) appointment.setStatus(appointmentStatus);
             appointment.setLastUpdateUser(note.getProviderNo());
-            appointmentDao.merge(appointment);
+            oscarAppointmentDao.merge(appointment);
         }
 
         // A shared note keeps its original program. Draft cleanup belongs to the chart

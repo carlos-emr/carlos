@@ -37,7 +37,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obx;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
 
@@ -49,7 +48,6 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Node;
  */
 public class OBX extends Node {
     private static Logger logger = MiscUtils.getLogger();
-    private static Hl7ObxDao dao = SpringUtils.getBean(Hl7ObxDao.class);
     private ArrayList<NTE> note;
     private boolean update = false;
 
@@ -71,7 +69,7 @@ public class OBX extends Node {
         return null;
     }
 
-    public int ToDatabase(int parent) throws SQLException {
+    public int ToDatabase(int parent, Hl7ObxDao dao) throws SQLException {
         List<Hl7Obx> results = new ArrayList<Hl7Obx>();
         if (update) {
             results = dao.findByObrId(parent);

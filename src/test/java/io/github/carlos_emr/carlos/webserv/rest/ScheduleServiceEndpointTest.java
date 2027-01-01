@@ -103,6 +103,8 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
         injectDependency(service, "appointmentSearchDao", mockAppointmentSearchDao);
         injectDependency(service, "billingONCHeader1Dao", mockBillingONCHeader1Dao);
+        injectDependency(service, "demographicDao", mock(DemographicDao.class));
+        injectDependency(service, "providerDao", mock(ProviderDao.class));
         return service;
     }
 

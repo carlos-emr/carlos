@@ -138,9 +138,11 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         }
     }
 
+    private DemographicService service;
+
     @Override
     protected Object getServiceBean() {
-        DemographicService service = new DemographicService(new CdsLegacyProjectionService(mockProjectionRecords), updateRecords);
+        service = new DemographicService(new CdsLegacyProjectionService(mockProjectionRecords), updateRecords);
         injectDependency(service, "demographicManager", mockDemographicManager);
         injectDependency(service, "contactDao", mockContactDao);
         injectDependency(service, "allergyManager", mockAllergyManager);
@@ -156,6 +158,8 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "secUserRoleDao", mockSecUserRoleDao);
         injectDependency(service, "specialistDao", mockSpecialistDao);
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(service, "updateExtras", org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
+        injectDependency(service, "phoneOriginalDao", org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class));
         return service;
     }
 
@@ -289,6 +293,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             dto.setCellPhone("416-555-0102 (mom)*");
             dto.setPhoneComment("Existing");
             var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+            injectDependency(service, "phoneOriginalDao", archive);
             org.mockito.Mockito.doAnswer(inv -> {
                 Demographic patient = inv.getArgument(1);
                 patient.setDemographicNo(71);
@@ -535,6 +540,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldStoreAMarkedRestNumberAndItsPreference_togetherThroughTheUpdateCommand() {
         var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        injectDependency(service, "phoneOriginalDao", archive);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("u"), eq(42)))
                 .thenReturn(true);
         var data = new DemographicTo1();

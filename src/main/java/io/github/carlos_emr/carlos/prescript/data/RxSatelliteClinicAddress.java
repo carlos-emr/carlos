@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * The satellite-clinic address block a prescriber can put at the head of a printed or faxed
@@ -125,14 +124,15 @@ public final class RxSatelliteClinicAddress {
      * otherwise the {@code clinicSatellite*} properties. Empty when neither is configured, in which
      * case the page shows no satellite selector and no {@code scAddress} is legitimate.
      *
+     * @param siteDao SiteDao the site DAO used when multisites is enabled
      * @param providerNo the logged-in provider the page lists satellite clinics for
      * @param encodedTelLabel the localized, HTML-encoded telephone label the page used
      * @param encodedFaxLabel the localized, HTML-encoded fax label the page used
+     * @return List<String> the HTML satellite clinic blocks offered to the provider
      */
-    public static List<String> blocksFor(String providerNo, String encodedTelLabel, String encodedFaxLabel) {
+    public static List<String> blocksFor(SiteDao siteDao, String providerNo, String encodedTelLabel, String encodedFaxLabel) {
         List<String> blocks = new ArrayList<>();
         if (IsPropertiesOn.isMultisitesEnable()) {
-            SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
             List<Site> sites = siteDao == null || providerNo == null ? List.of() : siteDao.getActiveSitesByProviderNo(providerNo);
             for (Site s : sites) {
                 blocks.add(html("", s.getName(), s.getAddress(), s.getCity(), s.getProvince(), s.getPostal(),

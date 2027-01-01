@@ -135,6 +135,8 @@ class CaseManagementAppointmentArchiveIntegrationTest extends CaseManagementNote
             ReflectionTestUtils.setField(target, "hashAuditDao", hashes);
             ReflectionTestUtils.setField(target, "eChartDao", mock(EChartDao.class));
             ReflectionTestUtils.setField(target, "appointmentArchiveDao", archives);
+            target.setOscarAppointmentDao(appointments);
+            target.setProgramManager(mock(ProgramManager.class));
             doNothing().when(target).saveAndUpdateCaseIssues(anyList());
             target.setCaseManagementTmpSaveDao(mock(CaseManagementTmpSaveDao.class));
             doReturn("doctor").when(target).getRoleName(any(), any());
@@ -151,9 +153,7 @@ class CaseManagementAppointmentArchiveIntegrationTest extends CaseManagementNote
             note.setSigned(true);
             note.setAppointmentNo(appointmentId);
             try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
-                beans.when(() -> SpringUtils.getBean(ProgramManager.class)).thenReturn(mock(ProgramManager.class));
                 beans.when(() -> SpringUtils.getBean(AdmissionManager.class)).thenReturn(mock(AdmissionManager.class));
-                beans.when(() -> SpringUtils.getBean(OscarAppointmentDao.class)).thenReturn(appointments);
                 var save = (org.assertj.core.api.ThrowableAssert.ThrowingCallable) () -> service.saveCaseManagementNote(
                         mock(LoggedInInfo.class), note, List.of(), null, null, verify, Locale.ENGLISH,
                         new Date(), "Doctor", "999998", "192.0.2.1", "");

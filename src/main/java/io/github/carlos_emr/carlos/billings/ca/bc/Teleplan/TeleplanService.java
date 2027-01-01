@@ -36,6 +36,7 @@ import java.io.FileWriter;
 import java.util.OptionalInt;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.io.IOException;
 
@@ -45,15 +46,20 @@ import java.io.IOException;
 public class TeleplanService {
     static Logger log = MiscUtils.getLogger();
 
+    private final TeleplanResponseLogDao responseLogDao;
+
     /**
-     * Creates a new instance of TeleplanService
+     * Creates a new instance of TeleplanService backed by the supplied response log DAO.
+     *
+     * @param responseLogDao TeleplanResponseLogDao used to record Teleplan broker replies
      */
-    public TeleplanService() {
+    public TeleplanService(TeleplanResponseLogDao responseLogDao) {
+        this.responseLogDao = responseLogDao;
     }
 
 
     public TeleplanAPI getTeleplanAPI(String username, String password) throws TeleplanLogOnException {
-        return loggedIn(new TeleplanAPI(), username, password);
+        return loggedIn(new TeleplanAPI(responseLogDao), username, password);
     }
 
     /**
@@ -62,7 +68,7 @@ public class TeleplanService {
      * when its record is taken as over and Send again is offered.
      */
     public TeleplanAPI getTeleplanAPIForSend(String username, String password) throws TeleplanLogOnException {
-        return loggedIn(new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE), username, password);
+        return loggedIn(new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE, responseLogDao), username, password);
     }
 
     private static TeleplanAPI loggedIn(TeleplanAPI tAPI, String username, String password)

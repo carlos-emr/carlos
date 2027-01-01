@@ -121,6 +121,7 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
         UserPropertyDAO preferences = mock(UserPropertyDAO.class);
         when(preferences.getStringValue("101", "favourite_eform_group")).thenReturn(stored);
         registerMock(UserPropertyDAO.class, preferences);
+        ReflectionTestUtils.setField(service, "userPropertyDAO", preferences);
 
         assertThat(service.getFavouriteFormGroups()).isNull();
 

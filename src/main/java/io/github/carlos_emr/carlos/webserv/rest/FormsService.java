@@ -58,7 +58,6 @@ import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.EFormConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.EncounterFormConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
@@ -102,6 +101,9 @@ public class FormsService extends AbstractServiceImpl {
 
     private final FormsManager formsManager;
     private final FormHistory formHistory;
+
+    @Autowired
+    private UserPropertyDAO userPropertyDAO;
 
     @Autowired
     private AppDefinitionDao appDefinitionDao;
@@ -264,8 +266,7 @@ public class FormsService extends AbstractServiceImpl {
     @GetMapping(value = "/getFavouriteFormGroup", produces = MediaType.APPLICATION_JSON_VALUE)
     public SummaryTo1 getFavouriteFormGroups() {
         requireRead(SECOBJ_EFORM);
-        UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-        String groupName = userPropertyDao.getStringValue(getLoggedInInfo().getLoggedInProviderNo(), "favourite_eform_group");
+        String groupName = userPropertyDAO.getStringValue(getLoggedInInfo().getLoggedInProviderNo(), "favourite_eform_group");
         logger.debug("favourite eform group name " + groupName);
         // "None" on the page with the preferences is stored as an empty text.
         if (StringUtils.isBlank(groupName)) {

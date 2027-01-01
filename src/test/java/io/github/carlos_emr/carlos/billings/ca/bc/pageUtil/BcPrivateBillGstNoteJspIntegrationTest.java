@@ -55,6 +55,8 @@ class BcPrivateBillGstNoteJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static BillingServiceDao services;
+    private static GstSettingsService gst;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -70,9 +72,9 @@ class BcPrivateBillGstNoteJspIntegrationTest {
         taxable.setDescription("FAKE taxable service");
         taxable.setValue("80.00");
         taxable.setGstFlag(true);
-        BillingServiceDao services = mock(BillingServiceDao.class);
+        services = mock(BillingServiceDao.class);
         when(services.findByServiceCode("AFAKE1")).thenReturn(List.of(taxable));
-        GstSettingsService gst = mock(GstSettingsService.class);
+        gst = mock(GstSettingsService.class);
         when(gst.getCurrentPercent()).thenReturn(new BigDecimal("5"));
         ClinicDAO clinics = mock(ClinicDAO.class);
         Clinic clinic = new Clinic();
@@ -135,14 +137,14 @@ class BcPrivateBillGstNoteJspIntegrationTest {
             bill.setBillingType(billingType);
             ArrayList<BillingBillingManager.BillingItem> lines = taxableLine(billingType);
             bill.setBillItem(lines);
-            bill.setGrandtotal(new BillingBillingManager().getGrandTotal(lines));
+            bill.setGrandtotal(new BillingBillingManager(gst, services).getGrandTotal(lines));
             BcBillStaging.open(request, bill);
             request.setAttribute("billingSessionBean", bill);
         }).assertOk().document();
     }
 
     private static ArrayList<BillingBillingManager.BillingItem> taxableLine(String billingType) {
-        BillingBillingManager manager = new BillingBillingManager();
+        BillingBillingManager manager = new BillingBillingManager(gst, services);
         manager.setBillTtype(billingType);
         ArrayList<BillingBillingManager.BillingItem> lines =
                 manager.getDups2(LocalDate.of(2026, 12, 1), "AFAKE1", "", "", "1", "", "");

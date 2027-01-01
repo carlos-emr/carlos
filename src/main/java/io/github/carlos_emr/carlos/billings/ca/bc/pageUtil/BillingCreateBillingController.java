@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.ServiceCodeAssociationService;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -94,6 +95,7 @@ public class BillingCreateBillingController {
     private final BillingServiceDao billingServiceDao;
     private final BillingmasterDAO billingmasterDAO;
     private final ServiceCodeAssociationService associations;
+    private final GstSettingsService gstSettingsService;
 
     /**
      * Per-request state shared across the validation helpers for a single Continue submission.
@@ -106,10 +108,12 @@ public class BillingCreateBillingController {
     }
 
     public BillingCreateBillingController(BillingServiceDao billingServiceDao,
-            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, ServiceCodeAssociationService associations) {
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, ServiceCodeAssociationService associations,
+            GstSettingsService gstSettingsService) {
         this.billingServiceDao = billingServiceDao;
         this.billingmasterDAO = billingmasterDAO;
         this.associations = associations;
+        this.gstSettingsService = gstSettingsService;
     }
 
     /**
@@ -132,7 +136,7 @@ public class BillingCreateBillingController {
             throws IOException, ServletException {
         ValidationContext context = new ValidationContext();
         List<String> errors = new ArrayList<>();
-        BillingBillingManager bmanager = new BillingBillingManager();
+        BillingBillingManager bmanager = new BillingBillingManager(gstSettingsService, billingServiceDao);
 
         bmanager.setBillTtype(form.getXml_billtype());
 

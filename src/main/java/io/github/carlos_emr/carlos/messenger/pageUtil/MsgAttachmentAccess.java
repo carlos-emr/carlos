@@ -21,13 +21,15 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -38,8 +40,35 @@ import io.github.carlos_emr.carlos.messenger.util.LocalMessageRecipients;
  *
  * @since 2026-10-24
  */
-public final class MsgAttachmentAccess {
-    private MsgAttachmentAccess() { }
+@Service
+public class MsgAttachmentAccess {
+    private final MessageTblDao messageTblDao;
+    private final OscarCommLocationsDao oscarCommLocationsDao;
+    private final MessageListDao messageListDao;
+    private final MsgDemoMapDao msgDemoMapDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates a new message attachment access checker backed by injected messaging and security collaborators.
+     *
+     * @param messageTblDao MessageTblDao used to load messages
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve local clinic locations
+     * @param messageListDao MessageListDao used to check recipient membership
+     * @param msgDemoMapDao MsgDemoMapDao used to verify patient-message links
+     * @param securityInfoManager SecurityInfoManager used to authorize chart-based reads
+     */
+    @Autowired
+    public MsgAttachmentAccess(MessageTblDao messageTblDao,
+                               OscarCommLocationsDao oscarCommLocationsDao,
+                               MessageListDao messageListDao,
+                               MsgDemoMapDao msgDemoMapDao,
+                               SecurityInfoManager securityInfoManager) {
+        this.messageTblDao = messageTblDao;
+        this.oscarCommLocationsDao = oscarCommLocationsDao;
+        this.messageListDao = messageListDao;
+        this.msgDemoMapDao = msgDemoMapDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Returns the authorized message, or null without disclosing whether it exists.
@@ -50,15 +79,14 @@ public final class MsgAttachmentAccess {
      * @return MessageTbl the message when the provider is its local sender or recipient,
      *         or null for an invalid identity, missing message, or denied access
      */
-    public static MessageTbl find(LoggedInInfo login, int messageId) {
+    public MessageTbl find(LoggedInInfo login, int messageId) {
         if (login == null || login.getLoggedInProviderNo() == null || messageId <= 0) return null;
         String provider = login.getLoggedInProviderNo();
-        MessageTbl message = SpringUtils.getBean(MessageTblDao.class).find(messageId);
+        MessageTbl message = messageTblDao.find(messageId);
         if (message == null) return null;
-        java.util.Set<Integer> localLocations = LocalMessageRecipients.locationIds(
-                SpringUtils.getBean(OscarCommLocationsDao.class));
+        java.util.Set<Integer> localLocations = LocalMessageRecipients.locationIds(oscarCommLocationsDao);
         if (localLocations.contains(message.getSentByLocation()) && provider.equals(message.getSentByNo())) return message;
-        boolean recipient = SpringUtils.getBean(MessageListDao.class)
+        boolean recipient = messageListDao
                 .findByProviderNoAndMessageNo(provider, (long) messageId).stream()
                 .anyMatch(item -> LocalMessageRecipients.includes(item, localLocations));
         return recipient ? message : null;
@@ -75,26 +103,25 @@ public final class MsgAttachmentAccess {
      * @param chartPatientNo String the explicitly selected patient, or null for mailbox-only access
      * @return MessageTbl the authorized message, or null when neither boundary permits access
      */
-    public static MessageTbl find(LoggedInInfo login, int messageId, String chartPatientNo) {
+    public MessageTbl find(LoggedInInfo login, int messageId, String chartPatientNo) {
         MessageTbl local = find(login, messageId);
         if (local != null) return local;
         int patient = ConversionUtils.fromIntString(chartPatientNo);
         if (login == null || login.getLoggedInProviderNo() == null || messageId <= 0 || patient <= 0) return null;
         if (!canReadChart(login, chartPatientNo)) return null;
-        boolean linked = SpringUtils.getBean(MsgDemoMapDao.class).findByMessageId(messageId).stream()
+        boolean linked = msgDemoMapDao.findByMessageId(messageId).stream()
                 .anyMatch(item -> Integer.valueOf(patient).equals(item.getDemographic_no()));
-        return linked ? SpringUtils.getBean(MessageTblDao.class).find(messageId) : null;
+        return linked ? messageTblDao.find(messageId) : null;
     }
 
     /** Checks the patient-specific boundary before a shared chart message list reveals metadata. */
-    static boolean canReadChart(LoggedInInfo login, String chartPatientNo) {
+    boolean canReadChart(LoggedInInfo login, String chartPatientNo) {
         int patient = ConversionUtils.fromIntString(chartPatientNo);
         if (login == null || login.getLoggedInProviderNo() == null || patient <= 0) return false;
         String canonicalPatient = Integer.toString(patient);
-        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
         try {
-            PatientRecordAccess.require(security, login, canonicalPatient, "_msg", "r");
-            PatientRecordAccess.require(security, login, canonicalPatient, "_demographic", "r");
+            PatientRecordAccess.require(securityInfoManager, login, canonicalPatient, "_msg", "r");
+            PatientRecordAccess.require(securityInfoManager, login, canonicalPatient, "_demographic", "r");
         } catch (SecurityException denied) {
             return false;
         }

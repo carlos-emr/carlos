@@ -207,8 +207,11 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
     /** A visit at 10:15 with provider 999998, whose sender said nothing of its length. */
     private NewAppointmentTo1 newVisit() {
         DemographicDao demographics = Mockito.mock(DemographicDao.class);
+        ProviderDao providers = Mockito.mock(ProviderDao.class);
         registerMock(DemographicDao.class, demographics);
-        registerMock(ProviderDao.class, Mockito.mock(ProviderDao.class));
+        registerMock(ProviderDao.class, providers);
+        injectDependency(service, "demographicDao", demographics);
+        injectDependency(service, "providerDao", providers);
         lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", "42")).thenReturn(true);
         lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
         var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();

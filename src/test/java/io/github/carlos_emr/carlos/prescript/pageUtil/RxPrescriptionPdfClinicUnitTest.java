@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
@@ -192,7 +193,7 @@ class RxPrescriptionPdfClinicUnitTest extends CarlosUnitTestBase {
         try (PageServletFixture pages = PageServletFixture.with(security, RxPrescriptionPdfController.class,
                 () -> new RxPrescriptionPdfController(security, prescriptions,
                         new RxSignatureResolver(security, mock(DigitalSignatureManager.class)),
-                        new RxFaxContentLoader(mock(ProviderDao.class), mock(DemographicManager.class)),
+                        new RxFaxContentLoader(mock(ProviderDao.class), mock(DemographicManager.class), mock(SiteDao.class)),
                         new RxPrescriptionPdfComposer(mock(RxPharmacyService.class)), mock(RxPrescriptionFaxService.class)))) {
             pages.send(request, response);
         }

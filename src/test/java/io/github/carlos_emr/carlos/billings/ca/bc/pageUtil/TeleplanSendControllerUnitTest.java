@@ -115,7 +115,8 @@ class TeleplanSendControllerUnitTest {
     private final ProviderDao providers = mock(ProviderDao.class);
     private final TeleplanAccountService account = mock(TeleplanAccountService.class);
     private final TeleplanSendController controller = new TeleplanSendController(
-            batches, activities, new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers), account);
+            batches, activities, new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers), account,
+            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao.class));
     private final LoggedInInfo user = new LoggedInInfo();
     private final Model model = new ExtendedModelMap();
 

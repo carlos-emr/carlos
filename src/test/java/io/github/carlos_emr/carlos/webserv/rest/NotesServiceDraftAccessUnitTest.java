@@ -276,8 +276,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         registerMock(ProgramManager.class, programService);
         registerMock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class,
                 mock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class));
-        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
+        var issueNotes = mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class, issueNotes);
+        injectDependency(service, "caseManagementIssueNotesDao", issueNotes);
 
         var envelope = issueNote(501);
         envelope.getGroupNoteExt().setTreatment("Follow-up");
@@ -319,8 +320,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
             rows.add(row);
         }
         when(manager.getExtByNote(501L)).thenReturn(rows);
-        registerMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class,
-                mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class));
+        var noteLinks = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
+        registerMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class, noteLinks);
+        injectDependency(service, "caseManagementNoteLinkDao", noteLinks);
 
         NoteExtTo1 extensions = service.getGroupNoteExt(501L);
         NoteExtTo1 item = service.getIssueNote(501).getGroupNoteExt();
@@ -339,8 +341,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         registerMock(ProgramManager.class, mock(ProgramManager.class));
         registerMock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class,
                 mock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class));
-        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
+        var issueNotes = mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class, issueNotes);
+        injectDependency(service, "caseManagementIssueNotesDao", issueNotes);
         when(manager.saveNote(any(), any(), eq("999998"), anyString(), isNull(), isNull())).thenAnswer(call -> {
             call.getArgument(1, CaseManagementNote.class).setId(502L);
             return "";

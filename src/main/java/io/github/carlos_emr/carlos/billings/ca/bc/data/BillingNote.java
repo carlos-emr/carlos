@@ -41,7 +41,6 @@ import java.util.List;
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -62,16 +61,23 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  */
 public class BillingNote {
 
+    private final BillingNoteDao billingNoteDao;
+    private final BillingmasterDAO billingmasterDao;
+
     /**
-     * Creates a new instance of BillingNote
+     * Creates a new instance of BillingNote backed by the supplied DAOs.
+     *
+     * @param billingNoteDao BillingNoteDao used to read and persist billing notes
+     * @param billingmasterDao BillingmasterDAO used to resolve claims from an invoice number
      */
-    public BillingNote() {
+    public BillingNote(BillingNoteDao billingNoteDao, BillingmasterDAO billingmasterDao) {
+        this.billingNoteDao = billingNoteDao;
+        this.billingmasterDao = billingmasterDao;
     }
 
     //
     public boolean hasNote(String billingmaster_no) {
-        BillingNoteDao dao = SpringUtils.getBean(BillingNoteDao.class);
-        return !dao.findNotes(ConversionUtils.fromIntString(billingmaster_no), 2).isEmpty();
+        return !billingNoteDao.findNotes(ConversionUtils.fromIntString(billingmaster_no), 2).isEmpty();
     }
 
     public void addNote(String billingmaster_no, String provider_no, String note) {
@@ -85,13 +91,11 @@ public class BillingNote {
         n.setNote(note);
         n.setNoteType(BillingNotes.DEFAULT_NOTE_TYPE);
 
-        BillingNoteDao dao = SpringUtils.getBean(BillingNoteDao.class);
-        dao.persist(n);
+        billingNoteDao.persist(n);
     }
 
     public void addNoteFromBillingNo(String billingNo, String provider, String note) {
-        BillingmasterDAO dao = SpringUtils.getBean(BillingmasterDAO.class);
-        List<Billingmaster> bmdao = dao.getBillingmasterByBillingNo(Integer.parseInt(billingNo));
+        List<Billingmaster> bmdao = billingmasterDao.getBillingmasterByBillingNo(Integer.parseInt(billingNo));
         for (Billingmaster bm : bmdao) {
             if (bm != null) {
                 addNote(String.valueOf(bm.getBillingmasterNo()), provider, Misc.removeNewLine(note));
@@ -104,15 +108,13 @@ public class BillingNote {
      * @return Returns a Note Class
      */
     public Note getFullNote(String billingmaster_no) {
-        BillingNoteDao dao = SpringUtils.getBean(BillingNoteDao.class);
-        BillingNotes notes = dao.findSingleNote(ConversionUtils.fromIntString(billingmaster_no), BillingNotes.DEFAULT_NOTE_TYPE);
+        BillingNotes notes = billingNoteDao.findSingleNote(ConversionUtils.fromIntString(billingmaster_no), BillingNotes.DEFAULT_NOTE_TYPE);
         Note result = (notes != null) ? new Note(notes) : new Note();
         return result;
     }
 
     public String getNote(String billingmaster_no) {
-        BillingNoteDao dao = SpringUtils.getBean(BillingNoteDao.class);
-        BillingNotes notes = dao.findSingleNote(ConversionUtils.fromIntString(billingmaster_no), BillingNotes.DEFAULT_NOTE_TYPE);
+        BillingNotes notes = billingNoteDao.findSingleNote(ConversionUtils.fromIntString(billingmaster_no), BillingNotes.DEFAULT_NOTE_TYPE);
         if (notes == null) return "";
         return notes.getNote();
     }

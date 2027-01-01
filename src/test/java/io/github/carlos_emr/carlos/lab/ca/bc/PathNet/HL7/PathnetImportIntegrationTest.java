@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PIDContainer;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -58,7 +59,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 @Tag("lab")
 class PathnetImportIntegrationTest extends CarlosTestBase {
+    @Autowired private Hl7MessageDao hl7Messages;
+    @Autowired private Hl7MshDao hl7Mshs;
     @Autowired private Hl7PidDao pids;
+    @Autowired private Hl7OrcDao hl7Orcs;
     @Autowired private Hl7ObrDao obrs;
     @Autowired private Hl7ObxDao obxs;
     @Autowired private Hl7LinkDao links;
@@ -66,6 +70,7 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     @Autowired private PatientLabRoutingDao routing;
     @Autowired private ProviderLabRoutingDao providerRouting;
     @Autowired private ProviderDao providers;
+    @Autowired private MrpRoutingService mrpRouting;
     @PersistenceContext private EntityManager em;
     private Object previousPatientRoutingDao;
 
@@ -115,7 +120,8 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         obr[0] = "OBR"; obr[1] = "1"; obr[3] = filler; obr[4] = "GLU^Glucose";
         for (int field : new int[]{6, 7, 14, 22}) obr[field] = "20261023090000";
         obr[24] = "CH"; obr[25] = "F"; obr[16] = orderedBy; obr[28] = copiedTo;
-        Message message = new Message("now");
+        Message message = new Message("now", hl7Messages, hl7Mshs, pids, hl7Orcs, obrs, obxs, links,
+                routing, providerRouting, providers, demographics, mrpRouting);
         message.Parse("MSH|^~\\&|FAKE|PATHNET|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3\n"
                 + "PID|1|" + phn + "|||O'BRIEN^NAME||" + dob + "|F\n"
                 + "NTE|1|L|First patient comment. O'Brien \\F\\. \n"

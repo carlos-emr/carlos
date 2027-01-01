@@ -36,17 +36,23 @@ import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.Query;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import org.hibernate.Session;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
+
+    @Autowired
+    private FormBooleanValueDao formBooleanValueDao;
+
+    @Autowired
+    private OriginalFormTable originalFormTable;
 
     public Rourke2020Dao() {
         super(FormRourke2020.class);
@@ -87,7 +93,6 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
         if (form == null) return null;
 
         // set boolean fields from FormBooleanValues
-        FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);
         form.setBooleanValueMap(formBooleanValueDao.findRourkeChoices(form));
 
         return form;
@@ -97,7 +102,7 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
     @Transactional(rollbackFor = Exception.class)
     public int appendRevision(FormRourke2020 draft, Properties posted) {
         int sourceId = LegacyRourkeRevision.lockSource(entityManager, draft, posted.getProperty("formId"));
-        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2020.FORM_TABLE);
+        originalFormTable.requireWritable(FormRourke2020.FORM_TABLE);
         FormRourke2020 source = sourceId == 0 ? null : find(sourceId);
         draft.preserveBooleanValues(posted, id -> id == sourceId ? source : null,
                 FormRourke2020Constants.BOOLEAN_FIELD_NAMES, FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
@@ -115,7 +120,6 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
             value.getId().setFormId(form.getId());
             value.getId().setFormName(FormRourke2020.FORM_TABLE);
         }
-        FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);
         // A flush every 25 rows alone is not JDBC batching. Scope the batch size to
         // this save and restore it because the session is shared with other DAOs.
         Session session = entityManager.unwrap(Session.class);

@@ -38,6 +38,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormReportToolDao;
 import io.github.carlos_emr.carlos.commn.model.PreventionReport;
 import io.github.carlos_emr.carlos.commn.dao.PreventionReportDao;
@@ -92,6 +93,9 @@ public class ReportingService extends AbstractServiceImpl {
 
     @Autowired
     EFormReportToolManager eformReportToolManager;
+
+    @Autowired
+    private EFormDao eformDao;
 
     @Autowired
     PreventionReportDao preventionReportDao;
@@ -229,7 +233,7 @@ public class ReportingService extends AbstractServiceImpl {
 
         List<EFormReportTool> results = eformReportToolManager.findAll(getLoggedInInfo(), 0, EFormReportToolDao.MAX_LIST_RETURN_SIZE);
 
-        EFormReportToolConverter converter = new EFormReportToolConverter(true, true);
+        EFormReportToolConverter converter = new EFormReportToolConverter(true, true, eformDao, eformReportToolManager);
 
         AbstractSearchResponse<EFormReportToolTo1> response = new AbstractSearchResponse<EFormReportToolTo1>();
 

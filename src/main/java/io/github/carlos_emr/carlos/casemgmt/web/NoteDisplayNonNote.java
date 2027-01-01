@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
@@ -66,7 +65,13 @@ public class NoteDisplayNonNote implements NoteDisplay {
         return null;
     }
 
-    public NoteDisplayNonNote(Map<String, ? extends Object> eform) {
+    /**
+     * Builds an eForm timeline entry using the supplied provider repository.
+     *
+     * @param eform       Map eForm summary fields
+     * @param providerDao ProviderDao provider lookup
+     */
+    public NoteDisplayNonNote(Map<String, ? extends Object> eform, ProviderDao providerDao) {
         try {
             date = (formatter.parse((String) eform.get("formDate") + " " + (String) eform.get("formTime")));
         } catch (ParseException e) {
@@ -74,7 +79,7 @@ public class NoteDisplayNonNote implements NoteDisplay {
         }
 
         note = eform.get("formName") + " : " + eform.get("formSubject");
-        Provider provider = SpringUtils.getBean(ProviderDao.class).getProvider((String) eform.get("providerNo"));
+        Provider provider = providerDao.getProvider((String) eform.get("providerNo"));
         if (provider != null) {
             providerName = provider.getFormattedName();
             providerNo = provider.getProviderNo();
@@ -98,13 +103,21 @@ public class NoteDisplayNonNote implements NoteDisplay {
         isEncounterForm = true;
     }
 
-    public NoteDisplayNonNote(BillingONCHeader1 h1) {
-        this(h1, SpringUtils.getBean(BillingONCHeader1Dao.class).findActiveItems(h1.getId()),
-                invoiceProvider(h1.getProviderNo()), invoiceProvider(h1.getCreator()));
+    /**
+     * Builds an invoice timeline entry by loading its active items and providers from the supplied DAOs.
+     *
+     * @param h1          BillingONCHeader1 invoice header
+     * @param billingDao  BillingONCHeader1Dao invoice-item lookup
+     * @param providerDao ProviderDao biller and creator lookup
+     */
+    public NoteDisplayNonNote(BillingONCHeader1 h1, BillingONCHeader1Dao billingDao, ProviderDao providerDao) {
+        this(h1, billingDao.findActiveItems(h1.getId()),
+                invoiceProvider(providerDao, h1.getProviderNo()),
+                invoiceProvider(providerDao, h1.getCreator()));
     }
 
-    private static Provider invoiceProvider(String number) {
-        return number == null || number.isEmpty() ? null : SpringUtils.getBean(ProviderDao.class).getProvider(number);
+    private static Provider invoiceProvider(ProviderDao providerDao, String number) {
+        return number == null || number.isEmpty() ? null : providerDao.getProvider(number);
     }
 
     /** Builds an invoice from the selected page without further database reads. */

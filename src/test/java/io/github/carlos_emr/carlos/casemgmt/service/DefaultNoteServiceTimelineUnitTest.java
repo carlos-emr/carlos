@@ -133,6 +133,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(service, "caseManagementManager", manager);
         ReflectionTestUtils.setField(service, "billingONCHeader1Dao", billing);
         ReflectionTestUtils.setField(service, "cmeIssueNotesDao", issues);
+        ReflectionTestUtils.setField(service, "providerDao", providers);
         registerMock(ProviderDao.class, providers);
         registerMock(CaseManagementIssueNotesDao.class, issues);
         registerMock(BillingONCHeader1Dao.class, billing);
@@ -435,13 +436,13 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(invoice, "billingTime", null);
         when(providers.getProvider("42")).thenReturn(author);
 
-        var single = new NoteDisplayNonNote(invoice);
+        var single = new NoteDisplayNonNote(invoice, billing, providers);
         var prepared = new NoteDisplayNonNote(invoice, List.of(), null, author);
         assertThat(prepared.getNote()).isEqualTo(single.getNote()).isEqualTo(" billed by Lee, Sam for Not Set");
         assertThat(prepared.getObservationDate()).isEqualTo(invoice.getBillingDate());
         assertThat(prepared.getProviderNo()).isEqualTo(single.getProviderNo()).isEqualTo("42");
 
-        var unassigned = new NoteDisplayNonNote(header(8, "", null));
+        var unassigned = new NoteDisplayNonNote(header(8, "", null), billing, providers);
         assertThat(unassigned.getNote()).isEqualTo(" billed by Not Set");
         assertThat(unassigned.getProviderNo()).isEmpty();
         verify(providers).getProvider("gone");
@@ -478,6 +479,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         metadata.clear();
         local.setDemographic_no("707");
         var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        ReflectionTestUtils.setField(service, "systemPreferencesDao", sysPrefs);
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
@@ -500,6 +502,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     /** Links notes of patient 707 to the chart under test and switches the clinic's group notes on. */
     private void shareIntoTheChart(int... noteIds) {
         var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        ReflectionTestUtils.setField(service, "systemPreferencesDao", sysPrefs);
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var links = new ArrayList<GroupNoteLink>();
         for (int noteId : noteIds) {
@@ -643,6 +646,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSkipAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
         var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        ReflectionTestUtils.setField(service, "systemPreferencesDao", sysPrefs);
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
@@ -712,6 +716,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldBoundGroupQueriesBeforePaginationWhenLinksSpanMultipleBatches() {
         var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        ReflectionTestUtils.setField(service, "systemPreferencesDao", sysPrefs);
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var links = new ArrayList<GroupNoteLink>();
         for (int id = 1; id <= 501; id++) {

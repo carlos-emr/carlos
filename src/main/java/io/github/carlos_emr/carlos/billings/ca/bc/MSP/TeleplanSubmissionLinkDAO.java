@@ -34,14 +34,18 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanSubmissionLink;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public class TeleplanSubmissionLinkDAO {
 
-    private TeleplanSubmissionLinkDao dao = SpringUtils.getBean(TeleplanSubmissionLinkDao.class);
+    private final TeleplanSubmissionLinkDao dao;
 
-
-    public TeleplanSubmissionLinkDAO() {
+    /**
+     * Creates a new Teleplan submission link helper backed by the supplied DAO.
+     *
+     * @param dao TeleplanSubmissionLinkDao used to persist activity-to-claim links
+     */
+    public TeleplanSubmissionLinkDAO(TeleplanSubmissionLinkDao dao) {
+        this.dao = dao;
     }
 
     public void save(int billActId, List billingMasterList) {

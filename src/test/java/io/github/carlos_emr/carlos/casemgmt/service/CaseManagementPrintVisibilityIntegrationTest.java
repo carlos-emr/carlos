@@ -434,6 +434,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             @Override protected LoggedInInfo getLoggedInInfo() { return login; }
         };
         ReflectionTestUtils.setField(rest, "securityInfoManager", readGrants());
+        ReflectionTestUtils.setField(rest, "caseManagementManager", manager);
         // These ordinary-note fixtures have no CDS source representation.
         ReflectionTestUtils.setField(rest, "cdsLegacyProjectionService", new io.github.carlos_emr.carlos.demographic.cdsimport
                 .service.CdsLegacyProjectionService(mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));

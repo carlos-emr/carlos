@@ -64,8 +64,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
@@ -96,6 +94,10 @@ public class MessagingManagerImpl implements MessagingManager {
     private MessageDeliveryService messageDeliveryService;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    @Autowired
+    private UserPropertyDAO userPropertyDao;
+    @Autowired
+    private ProviderDataDao providerDataDao;
 
     /**
      * PREFERRED METHOD
@@ -361,7 +363,6 @@ public class MessagingManagerImpl implements MessagingManager {
         String subject = "";
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.LAB_RECALL_MSG_SUBJECT);
         if (prop == null) {
             // A subject saved by Lab Recall Settings before #4720 is under the old name.
@@ -383,7 +384,6 @@ public class MessagingManagerImpl implements MessagingManager {
         String delegate = "";
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.LAB_RECALL_DELEGATE);
 
         if (prop != null) {
@@ -396,8 +396,7 @@ public class MessagingManagerImpl implements MessagingManager {
     public String getDelegateName(String delegate) {
 
         String delegateName = "";
-        ProviderDataDao dao = SpringUtils.getBean(ProviderDataDao.class);
-        ProviderData pd = dao.findByProviderNo(delegate);
+        ProviderData pd = providerDataDao.findByProviderNo(delegate);
         // The lab recall delegate is a saved preference and can name a provider record that has
         // since been removed; opening Lab Recall then failed with HTTP 500 (#6934, BUG-D14-07).
         if (pd == null) {

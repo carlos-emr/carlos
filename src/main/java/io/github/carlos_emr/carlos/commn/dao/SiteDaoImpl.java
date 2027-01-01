@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.config.DaoCacheSupport;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -76,6 +75,8 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
     private static final String GROUPS_BY_PROV_PREFIX = "groupsByProv:";
 
     private CacheManager cacheManager;
+    private ProviderSiteDao providerSiteDao;
+    private ProviderDao providerDao;
 
     /**
      * Creates a new instance of SiteDaoImpl
@@ -87,6 +88,16 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
     @Autowired(required = false)
     public void setCacheManager(CacheManager cacheManager) {
         this.cacheManager = cacheManager;
+    }
+
+    @Autowired
+    public void setProviderSiteDao(ProviderSiteDao providerSiteDao) {
+        this.providerSiteDao = providerSiteDao;
+    }
+
+    @Autowired
+    public void setProviderDao(ProviderDao providerDao) {
+        this.providerDao = providerDao;
     }
 
     @Caching(evict = {
@@ -135,8 +146,6 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         }
 
         Set<Provider> providers = new HashSet<Provider>();
-        ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
         List<ProviderSite> psList = providerSiteDao.findBySiteId(s.getSiteId());
         for (ProviderSite ps : psList) {
             Provider p = providerDao.getProvider(ps.getId().getProviderNo());

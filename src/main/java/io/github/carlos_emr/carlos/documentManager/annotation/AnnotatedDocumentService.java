@@ -31,8 +31,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -102,12 +102,16 @@ public class AnnotatedDocumentService {
     private final SecurityInfoManager securityInfoManager;
     private final AnnotatedDocumentComposer composer;
     private final AnnotatedDocumentPersister persister;
+    private final CtlDocumentDao ctlDocumentDao;
+    private final NioFileManager nioFileManager;
     private final String webappRoot;
 
     /**
      * @param securityInfoManager SecurityInfoManager privilege and patient-access evaluator
      * @param composer AnnotatedDocumentComposer PDFBox annotation composer
      * @param persister AnnotatedDocumentPersister Spring-managed transactional filing boundary
+     * @param ctlDocumentDao CtlDocumentDao document-to-patient link DAO
+     * @param nioFileManager NioFileManager hardened temporary-file staging manager
      * @param webappRoot absolute path of the exploded web application, used to locate the
      *                   bundled DejaVu font. Supplied by the caller because this class is
      *                   deliberately free of any servlet dependency.
@@ -115,10 +119,14 @@ public class AnnotatedDocumentService {
     public AnnotatedDocumentService(SecurityInfoManager securityInfoManager,
                                     AnnotatedDocumentComposer composer,
                                     AnnotatedDocumentPersister persister,
+                                    CtlDocumentDao ctlDocumentDao,
+                                    NioFileManager nioFileManager,
                                     String webappRoot) {
         this.securityInfoManager = securityInfoManager;
         this.composer = composer;
         this.persister = persister;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.nioFileManager = nioFileManager;
         this.webappRoot = webappRoot;
     }
 
@@ -149,8 +157,7 @@ public class AnnotatedDocumentService {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
-        DocumentPatientLink.requireAccess(loggedInInfo, sourceDocNo, securityInfoManager,
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class));
+        DocumentPatientLink.requireAccess(loggedInInfo, sourceDocNo, securityInfoManager, ctlDocumentDao);
         EDoc source = EDocUtil.getDoc(String.valueOf(sourceDocNo));
         if (source == null || StringUtils.isBlank(source.getFileName())) {
             throw new IllegalArgumentException("The document could not be found.");
@@ -355,7 +362,7 @@ public class AnnotatedDocumentService {
      * world-readable copy of a clinical PDF for the length of the composition.
      */
     private Path createPrivateWorkingCopy(Path source) throws IOException {
-        Path copy = nioFileManager().createTempFileFrom("carlos-annotate-src.pdf", source);
+        Path copy = nioFileManager.createTempFileFrom("carlos-annotate-src.pdf", source);
         try {
             Files.setPosixFilePermissions(copy, PosixFilePermissions.fromString("rw-------"));
         } catch (UnsupportedOperationException notPosix) {
@@ -363,10 +370,6 @@ public class AnnotatedDocumentService {
             logger.debug("Filesystem does not support POSIX permissions on the staging copy");
         }
         return copy;
-    }
-
-    private NioFileManager nioFileManager() {
-        return SpringUtils.getBean(NioFileManager.class);
     }
 
     // IMPROPER_UNICODE: case-insensitive comparison of the stored content type against "application/pdf", an ASCII protocol/domain

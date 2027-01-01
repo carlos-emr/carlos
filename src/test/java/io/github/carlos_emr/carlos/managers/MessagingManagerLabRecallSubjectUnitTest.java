@@ -71,6 +71,7 @@ class MessagingManagerLabRecallSubjectUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, properties);
         manager = new MessagingManagerImpl();
         injectDependency(manager, "securityInfoManager", security);
+        injectDependency(manager, "userPropertyDao", properties);
         when(login.getLoggedInProviderNo()).thenReturn(OWNER);
     }
 

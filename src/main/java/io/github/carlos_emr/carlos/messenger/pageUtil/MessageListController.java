@@ -69,13 +69,15 @@ public class MessageListController {
     private final MessengerDemographicManager patientLinks;
     private final MsgSessionBeanResolver sessionBeans;
     private final SecurityInfoManager rights;
+    private final MsgAttachmentAccess attachmentAccess;
 
     public MessageListController(MessagingManager messages, MessengerDemographicManager patientLinks,
-            MsgSessionBeanResolver sessionBeans, SecurityInfoManager rights) {
+            MsgSessionBeanResolver sessionBeans, SecurityInfoManager rights, MsgAttachmentAccess attachmentAccess) {
         this.messages = messages;
         this.patientLinks = patientLinks;
         this.sessionBeans = sessionBeans;
         this.rights = rights;
+        this.attachmentAccess = attachmentAccess;
     }
 
     @GetOrPostMapping(value = "/messenger/DisplayMessages", params = {"!btnDelete", "!btnRead", "!btnUnread"})
@@ -203,7 +205,7 @@ public class MessageListController {
     }
 
     /** The patient who is checked here is the one whose messages the page lists. */
-    private static void requireListedChart(HttpServletRequest request, LoggedInInfo user) {
+    private void requireListedChart(HttpServletRequest request, LoggedInInfo user) {
         if (PATIENT_BOX.equals(request.getParameter("boxType"))) {
             requireChart(user, request.getParameter("demographic_no"));
         }
@@ -217,15 +219,15 @@ public class MessageListController {
         }
     }
 
-    private static void requireOwnMessage(LoggedInInfo user, Integer messageNo) {
-        if (messageNo == null || MsgAttachmentAccess.find(user, messageNo) == null) {
+    private void requireOwnMessage(LoggedInInfo user, Integer messageNo) {
+        if (messageNo == null || attachmentAccess.find(user, messageNo) == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }
 
-    private static void requireChart(LoggedInInfo user, String demographicNo) {
+    private void requireChart(LoggedInInfo user, String demographicNo) {
         if (demographicNo == null || !PATIENT_NUMBER.matcher(demographicNo).matches()
-                || !MsgAttachmentAccess.canReadChart(user, demographicNo)) {
+                || !attachmentAccess.canReadChart(user, demographicNo)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }

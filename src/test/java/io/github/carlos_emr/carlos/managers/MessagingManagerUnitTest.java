@@ -767,6 +767,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldReturnEmptyDelegateName_whenDelegateRecordIsGone() {
             ProviderDataDao providers = mock(ProviderDataDao.class);
             registerMock(ProviderDataDao.class, providers);
+            injectDependency(manager, "providerDataDao", providers);
             when(providers.findByProviderNo("999103")).thenReturn(null);
 
             assertThat(manager.getDelegateName("999103")).isEmpty();
@@ -777,6 +778,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldNameTheDelegateLastNameFirst_whenTheRecordExists() {
             ProviderDataDao providers = mock(ProviderDataDao.class);
             registerMock(ProviderDataDao.class, providers);
+            injectDependency(manager, "providerDataDao", providers);
             ProviderData delegate = new ProviderData();
             delegate.setLastName("FAKE-DELEGATE");
             delegate.setFirstName("Sam");

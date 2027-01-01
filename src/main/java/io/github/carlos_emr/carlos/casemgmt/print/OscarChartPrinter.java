@@ -81,6 +81,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
 
 /**
@@ -175,7 +176,8 @@ public class OscarChartPrinter implements java.io.Closeable {
         bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         font = new Font(bf, FONTSIZE, Font.NORMAL);
         boldFont = new Font(bf, FONTSIZE, Font.BOLD);
-        sections = new ChartPrintSections(document, writer, font, formatter);
+        sections = new ChartPrintSections(document, writer, font, formatter,
+                () -> SpringUtils.getBean(CdsTemporalReadService.class));
     }
 
 

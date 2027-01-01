@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotation
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParser;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -85,20 +86,22 @@ public class SaveAnnotatedDocumentController {
     private final transient CtlDocumentDao ctlDocumentDao;
     private final transient DocumentAnnotationParser parser;
     private final transient AnnotatedDocumentPersister persister;
+    private final transient NioFileManager nioFileManager;
     private final transient ObjectMapper objectMapper = new ObjectMapper();
 
     public SaveAnnotatedDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao,
-            DocumentAnnotationParser parser, AnnotatedDocumentPersister persister) {
+            DocumentAnnotationParser parser, AnnotatedDocumentPersister persister, NioFileManager nioFileManager) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
         this.parser = parser;
         this.persister = persister;
+        this.nioFileManager = nioFileManager;
     }
 
     /** Built per request from the servlet context, so that it can locate the bundled font. */
     AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
         return new AnnotatedDocumentService(securityInfoManager, new AnnotatedDocumentComposer(), persister,
-                request.getServletContext().getRealPath("/"));
+                ctlDocumentDao, nioFileManager, request.getServletContext().getRealPath("/"));
     }
 
     @PostMapping("/documentManager/SaveAnnotatedDocument")

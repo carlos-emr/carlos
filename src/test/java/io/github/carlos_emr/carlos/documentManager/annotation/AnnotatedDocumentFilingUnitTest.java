@@ -22,9 +22,11 @@
  */
 package io.github.carlos_emr.carlos.documentManager.annotation;
 
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -65,7 +67,7 @@ class AnnotatedDocumentFilingUnitTest extends CarlosUnitTestBase {
         proxy.addAdvice(new TransactionInterceptor(tx, new AnnotationTransactionAttributeSource()));
         AnnotatedDocumentPersister persister = (AnnotatedDocumentPersister) proxy.getProxy();
         return new AnnotatedDocumentService(mock(SecurityInfoManager.class), new AnnotatedDocumentComposer(),
-                persister, null);
+                persister, mock(CtlDocumentDao.class), mock(NioFileManager.class), null);
     }
 
     @Test

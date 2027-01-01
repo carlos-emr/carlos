@@ -147,7 +147,7 @@ class AdjustBillControllerUnitTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), eq("1"))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(1))).thenReturn(true);
         pages = PageServletFixture.with(rights, AdjustBillController.class, () -> new AdjustBillController(
-                new AdjustBillLoader(mockBillingDao, mockBillingmasterDao, rights),
+                new AdjustBillLoader(mockBillingDao, mockBillingmasterDao, notes, rights),
                 AdjustBillPages.transactional(new AdjustBillService(mockBillingDao, mockBillingmasterDao, notes, patients,
                         new BcFeeResolver(fees), taxes, rights), transactions)));
     }

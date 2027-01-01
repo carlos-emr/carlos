@@ -265,7 +265,7 @@ class TicklerLazyFetchMigrationUnitTest extends CarlosUnitTestBase {
         when(demographicDao.getDemographicById(123)).thenReturn(demographic);
         when(providerDao.getProvidersByIds(List.of("101"))).thenReturn(List.of(provider));
 
-        TicklerConverter converter = new TicklerConverter();
+        TicklerConverter converter = new TicklerConverter(providerDao, demographicDao, null, null, null, null);
         converter.setIncludeComments(true);
         converter.setIncludeUpdates(true);
 

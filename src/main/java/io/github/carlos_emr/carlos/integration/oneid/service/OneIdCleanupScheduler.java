@@ -216,11 +216,23 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
     }
 
     private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setSmartGrantRevocation(
             org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
         this.smartRevocationProvider = provider;
+    }
+
+    /**
+     * Sets the transaction manager used for cleanup batches when no {@link ApplicationContext}
+     * lookup is used.
+     *
+     * @param transactionManager PlatformTransactionManager transaction manager to use
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTransactionManager(org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
     }
 
     private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
@@ -430,20 +442,15 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
     }
 
     private <T> T runInTransactionIfAvailable(java.util.function.Supplier<T> work) {
-        org.springframework.transaction.PlatformTransactionManager txManager = null;
-        ApplicationContext ctx = applicationContextRef.get();
-        if (ctx != null) {
-            try {
-                txManager = ctx.getBean(org.springframework.transaction.PlatformTransactionManager.class);
-            } catch (org.springframework.beans.BeansException ignored) {
-                txManager = null;
-            }
-        } else if (io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() != null) {
-            try {
-                txManager = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                        org.springframework.transaction.PlatformTransactionManager.class);
-            } catch (org.springframework.beans.BeansException ignored) {
-                txManager = null;
+        org.springframework.transaction.PlatformTransactionManager txManager = this.transactionManager;
+        if (txManager == null) {
+            ApplicationContext ctx = applicationContextRef.get();
+            if (ctx != null) {
+                try {
+                    txManager = ctx.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+                } catch (org.springframework.beans.BeansException ignored) {
+                    txManager = null;
+                }
             }
         }
         if (txManager == null) {

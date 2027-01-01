@@ -54,8 +54,12 @@
 
     <!-- Step 2: OAuth consent resource and its account verification dependencies -->
     <bean id="oauthAuthorizeResource"
-          class="io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource"
-          autowire="constructor"/>
+          class="io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource">
+        <constructor-arg ref="oscarOAuthDataProvider"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="securityManager"/>
+    </bean>
 
     <!-- Step 3: Access token resource -->
     <bean id="oauthAccessTokenEndpoint"
@@ -132,7 +136,11 @@
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.ScheduleService" autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.DemographicMergeService" autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.MessagingService" autowire="byName"/>
-                <bean class="io.github.carlos_emr.carlos.webserv.rest.InboxService" autowire="constructor"/>
+                <bean class="io.github.carlos_emr.carlos.webserv.rest.InboxService">
+                    <constructor-arg ref="inboxManagerImpl"/>
+                    <constructor-arg ref="inboxReportAccessService"/>
+                    <constructor-arg ref="providerLabRoutingDao"/>
+                </bean>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.TicklerWebService" autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.RxWebService" autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.RxLookupService" autowire="byName"/>
@@ -223,7 +231,11 @@
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.ScheduleService"  autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.DemographicMergeService"  autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.MessagingService"  autowire="byName"/>
-                <bean class="io.github.carlos_emr.carlos.webserv.rest.InboxService" autowire="constructor"/>
+                <bean class="io.github.carlos_emr.carlos.webserv.rest.InboxService">
+                    <constructor-arg ref="inboxManagerImpl"/>
+                    <constructor-arg ref="inboxReportAccessService"/>
+                    <constructor-arg ref="providerLabRoutingDao"/>
+                </bean>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.TicklerWebService"  autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.RxWebService"  autowire="byName"/>
                 <bean class="io.github.carlos_emr.carlos.webserv.rest.RxLookupService"  autowire="byName"/>

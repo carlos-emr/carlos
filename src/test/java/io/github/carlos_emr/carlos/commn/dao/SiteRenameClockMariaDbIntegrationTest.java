@@ -9,7 +9,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
@@ -41,7 +40,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 
 /** Site rename and sync over real pooled clinic-zone connections on a separately zoned server (#6001).
  * @since 2026-11-17
@@ -203,14 +201,10 @@ class SiteRenameClockMariaDbIntegrationTest {
         }
 
         void rename() {
-            try (var spring = mockStatic(SpringUtils.class)) {
-                spring.when(() -> SpringUtils.getBean(ProviderSiteDao.class)).thenReturn(context.getBean(ProviderSiteDao.class));
-                spring.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(mock(ProviderDao.class));
-                transactions.executeWithoutResult(status -> {
-                    Site changed = em.find(Site.class, site); em.detach(changed);
-                    changed.setName(renamedName); sites.save(changed);
-                });
-            }
+            transactions.executeWithoutResult(status -> {
+                Site changed = em.find(Site.class, site); em.detach(changed);
+                changed.setName(renamedName); sites.save(changed);
+            });
         }
 
         Date readRenameTime() {
@@ -242,6 +236,7 @@ class SiteRenameClockMariaDbIntegrationTest {
         @Bean PlatformTransactionManager transactions(EntityManagerFactory factory) { return new JpaTransactionManager(factory); }
         @Bean SiteDao siteDao() { return new SiteDaoImpl(); }
         @Bean ProviderSiteDao providerSites() { return new ProviderSiteDaoImpl(); }
+        @Bean ProviderDao providerDao() { return mock(ProviderDao.class); }
         @Bean OscarAppointmentDao appointments() { return new OscarAppointmentDaoImpl(); }
     }
 }

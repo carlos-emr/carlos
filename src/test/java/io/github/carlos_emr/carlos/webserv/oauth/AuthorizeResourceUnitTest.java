@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.Date;
 import java.util.Map;
@@ -973,24 +972,20 @@ class AuthorizeResourceUnitTest {
         var accounts = mock(SecurityDao.class);
         when(accounts.find(Integer.valueOf(42))).thenReturn(account);
         when(accounts.find(42)).thenReturn(account);
-        var resource = resource(request, new MockHttpServletResponse(), provider, activeProviderDao(), accounts);
         var verifier = mock(SecurityManager.class);
         when(verifier.matchesPassword("fixture", account.getPassword())).thenReturn(scenario.equals("verified"));
-        try (var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
-            if (scenario.equals("unavailable")) {
-                spring.when(() -> SpringUtils.getBean(SecurityManager.class)).thenThrow(new IllegalStateException());
-            } else {
-                spring.when(() -> SpringUtils.getBean(SecurityManager.class)).thenReturn(verifier);
-            }
-            ResponseEntity<String> result = resource.approve("request-token", "nonce-123", "allow");
-            if (scenario.equals("verified")) {
-                assertThat(result.getStatusCode().value()).isEqualTo(200);
-                verify(provider).finalizeAuthorization(token, "999");
-            } else {
-                assertThat(result.getStatusCode().value()).isEqualTo(403);
-                assertThat(result.getBody()).isEqualTo("local_credential_proof_required");
-                verify(provider, never()).finalizeAuthorization(token, "999");
-            }
+        var resource = new AuthorizeResource(provider, activeProviderDao(), accounts,
+                scenario.equals("unavailable") ? null : verifier);
+        ReflectionTestUtils.setField(resource, "request", request);
+        ReflectionTestUtils.setField(resource, "response", new MockHttpServletResponse());
+        ResponseEntity<String> result = resource.approve("request-token", "nonce-123", "allow");
+        if (scenario.equals("verified")) {
+            assertThat(result.getStatusCode().value()).isEqualTo(200);
+            verify(provider).finalizeAuthorization(token, "999");
+        } else {
+            assertThat(result.getStatusCode().value()).isEqualTo(403);
+            assertThat(result.getBody()).isEqualTo("local_credential_proof_required");
+            verify(provider, never()).finalizeAuthorization(token, "999");
         }
     }
 

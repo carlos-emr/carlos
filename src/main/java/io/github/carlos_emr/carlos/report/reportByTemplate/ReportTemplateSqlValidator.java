@@ -131,8 +131,8 @@ public final class ReportTemplateSqlValidator {
     }
 
     /** A blank or {@code sql} type is run by SQLReporter (see ReportFactory). */
-    // FindSecBugs IMPROPER_UNICODE: the same case-insensitive match of the report type keyword that ReportFactory.getReporter uses to pick SQLReporter, so the two cannot disagree; not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "mirrors ReportFactory.getReporter's case-insensitive report type match; not a security or authorization decision")
+    // FindSecBugs IMPROPER_UNICODE: the same case-insensitive match of the report type keyword that ReportFactory.createReporter uses to pick SQLReporter, so the two cannot disagree; not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "mirrors ReportFactory.createReporter's case-insensitive report type match; not a security or authorization decision")
     private static boolean runsAsSql(XmlElement report) {
         String type = report.getChildTextTrim("type");
         return type == null || type.isEmpty() || ReportFactory.SQL_TYPE.equalsIgnoreCase(type);

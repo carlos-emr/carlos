@@ -72,8 +72,8 @@ import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
@@ -174,6 +174,9 @@ public class DemographicService extends AbstractServiceImpl {
 
     @Autowired
     private DemographicExtDao updateExtras;
+
+    @Autowired
+    private PhoneOriginalDao phoneOriginalDao;
 
     @Autowired
     private ContactDao contactDao;
@@ -695,7 +698,7 @@ public class DemographicService extends AbstractServiceImpl {
         validateFieldLengths(demographic);
         try {
             demographicManager.createDemographic(loggedInInfo, demographic, data.getAdmissionProgramId());
-            phones.record();
+            phones.record(phoneOriginalDao);
         } catch (RuntimeException failure) {
             throw extensionWriteFailure(failure);
         }
@@ -772,7 +775,7 @@ public class DemographicService extends AbstractServiceImpl {
 
         try {
             demographicManager.updateDemographic(loggedInInfo, demographic);
-            phones.record();
+            phones.record(phoneOriginalDao);
         } catch (RuntimeException failure) {
             throw extensionWriteFailure(failure);
         }
@@ -820,8 +823,7 @@ public class DemographicService extends AbstractServiceImpl {
     /** Resolve omitted identifiers under the row lock before related records are changed. */
     private RestPatientPhones applyIdentifierWritePolicy(LoggedInInfo info, DemographicTo1 data, Demographic demographic) {
         var profile = io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.current();
-        DemographicDao records = updateRecords != null ? updateRecords
-                : SpringUtils.getBean(DemographicDao.class);
+        DemographicDao records = updateRecords;
         // Hold the existing row while preserving identifiers absent from a minimized response.
         Demographic previous;
         try {
@@ -835,10 +837,8 @@ public class DemographicService extends AbstractServiceImpl {
             throw failure;
         }
         if (previous == null) throw new RestNotFoundException();
-        var dao = updateExtras != null ? updateExtras
-                : io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicExtDao.class);
         var phones = new RestPatientPhones(demographic, info.getLoggedInProviderNo(),
-                dao.getDemographicExtByDemographicNo(data.getDemographicNo()));
+                updateExtras.getDemographicExtByDemographicNo(data.getDemographicNo()));
         phones.apply(previous, data);
         if (profile == io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.PRESERVE_HIDDEN_IDENTIFIERS) {
             if (data.getSin() == null) demographic.setSin(previous.getSin());

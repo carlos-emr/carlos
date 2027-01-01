@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.managers.InboxManager;
 import io.github.carlos_emr.carlos.lab.service.InboxReportAccessService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.InboxResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.InboxTo1;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,17 +64,21 @@ public class InboxService extends AbstractServiceImpl {
 
     private final InboxManager inboxManager;
     private final InboxReportAccessService access;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
 
     /**
-     * Creates the inbox REST service with its query manager and report access service.
+     * Creates the inbox REST service with its query manager, report access service, and routing DAO.
      *
      * @param inboxManager InboxManager manager used to query inbox pages
      * @param access InboxReportAccessService stored-owner access checker for inbox items
+     * @param providerLabRoutingDao ProviderLabRoutingDao lab routing lookup DAO
      */
     @Autowired
-    public InboxService(InboxManager inboxManager, InboxReportAccessService access) {
+    public InboxService(InboxManager inboxManager, InboxReportAccessService access,
+                        ProviderLabRoutingDao providerLabRoutingDao) {
         this.inboxManager = inboxManager;
         this.access = access;
+        this.providerLabRoutingDao = providerLabRoutingDao;
     }
 
     private enum Source { DOCUMENT, LAB, HRM }
@@ -178,9 +181,8 @@ public class InboxService extends AbstractServiceImpl {
         access.requireInbox(loggedInInfo);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
         // Hospital reports have routes of their own; a lab route of that type is a leftover the inbox does not list.
-        return access.countVisible(loggedInInfo, dao.findByProviderNo(providerNo, "N").stream()
+        return access.countVisible(loggedInInfo, providerLabRoutingDao.findByProviderNo(providerNo, "N").stream()
                         .filter(route -> !LabResultData.HRM.equals(route.getLabType())).toList())
                 + inboxManager.countUnsignedHospitalReports(loggedInInfo);
     }

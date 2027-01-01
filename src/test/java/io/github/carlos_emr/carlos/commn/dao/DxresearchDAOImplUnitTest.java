@@ -87,7 +87,7 @@ class DxresearchDAOImplUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUseGregorianIsoDates_whenServerFormatLocaleIsThai() {
         var patients = mock(DemographicDao.class);
-        registerMock(DemographicDao.class, patients);
+        dao.setDemographicDao(patients);
         var patient = mock(io.github.carlos_emr.carlos.commn.model.Demographic.class);
         when(patients.getClientByDemographicNo(4174)).thenReturn(patient);
         when(patient.getProviderNo()).thenReturn("999998");

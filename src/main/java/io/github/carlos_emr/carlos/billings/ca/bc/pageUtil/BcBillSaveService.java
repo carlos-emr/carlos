@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
@@ -74,6 +75,7 @@ public class BcBillSaveService {
     private final AppointmentArchiveDao appointmentArchiveDao;
     private final OscarAppointmentDao appointmentDao;
     private final BillingmasterDAO billingmasterDAO;
+    private final BillingNoteDao billingNoteDao;
     private final TransactionTemplate transaction;
 
     /**
@@ -82,15 +84,18 @@ public class BcBillSaveService {
      * @param appointmentArchiveDao AppointmentArchiveDao used to archive the appointment before status change
      * @param appointmentDao OscarAppointmentDao used to lock and update the linked appointment
      * @param billingmasterDAO BillingmasterDAO used to persist invoice headers and claim lines
+     * @param billingNoteDao BillingNoteDao used to persist correspondence and internal billing notes
      * @param platformTransactionManager PlatformTransactionManager used to execute the single save transaction
      */
     public BcBillSaveService(AppointmentArchiveDao appointmentArchiveDao,
             OscarAppointmentDao appointmentDao,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO,
+            BillingNoteDao billingNoteDao,
             PlatformTransactionManager platformTransactionManager) {
         this.appointmentArchiveDao = appointmentArchiveDao;
         this.appointmentDao = appointmentDao;
         this.billingmasterDAO = billingmasterDAO;
+        this.billingNoteDao = billingNoteDao;
         this.transaction = new TransactionTemplate(platformTransactionManager);
     }
 
@@ -217,11 +222,11 @@ public class BcBillSaveService {
             createBillArchive(billingMasterId);
 
             if (bean.getCorrespondenceCode().equals("N") || bean.getCorrespondenceCode().equals("B")) {
-                MSPBillingNote n = new MSPBillingNote();
+                MSPBillingNote n = new MSPBillingNote(billingNoteDao);
                 n.addNote(billingMasterId, bean.getCreator(), bean.getNotes());
             }
             if (bean.getMessageNotes() != null && !bean.getMessageNotes().trim().equals("")) {
-                BillingNote n = new BillingNote();
+                BillingNote n = new BillingNote(billingNoteDao, billingmasterDAO);
                 n.addNote(billingMasterId, bean.getCreator(), bean.getMessageNotes());
             }
         }

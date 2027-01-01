@@ -87,6 +87,7 @@ class LegacyRourkeRevisionIntegrationTest {
     private JdbcTemplate jdbc;
     private SessionFactory factory;
     private JpaTransactionManager manager;
+    private OriginalFormTable originals;
     private MockedStatic<SpringUtils> spring;
 
     @BeforeEach
@@ -111,14 +112,20 @@ class LegacyRourkeRevisionIntegrationTest {
         jdbc.execute("ALTER TABLE formRourke2020 ADD archived TINYINT DEFAULT 0");
         manager = new JpaTransactionManager(factory);
         spring = mockStatic(SpringUtils.class);
-        var originals = mock(OriginalFormTable.class);
+        originals = mock(OriginalFormTable.class);
         spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
-        register(Rourke2017Dao.class, new Rourke2017Dao());
-        register(Rourke2020Dao.class, new Rourke2020Dao());
-        register(FormBooleanValueDao.class, new FormBooleanValueDao());
+        var booleans = register(FormBooleanValueDao.class, new FormBooleanValueDao());
+        var rourke2017 = new Rourke2017Dao();
+        ReflectionTestUtils.setField(rourke2017, "formBooleanValueDao", booleans);
+        ReflectionTestUtils.setField(rourke2017, "originalFormTable", originals);
+        register(Rourke2017Dao.class, rourke2017);
+        var rourke2020 = new Rourke2020Dao();
+        ReflectionTestUtils.setField(rourke2020, "formBooleanValueDao", booleans);
+        ReflectionTestUtils.setField(rourke2020, "originalFormTable", originals);
+        register(Rourke2020Dao.class, rourke2020);
     }
 
-    private <T> void register(Class<T> type, T target) {
+    private <T> T register(Class<T> type, T target) {
         ReflectionTestUtils.setField(target, "entityManager",
                 SharedEntityManagerCreator.createSharedEntityManager(factory));
         var advice = new TransactionInterceptor();
@@ -129,6 +136,7 @@ class LegacyRourkeRevisionIntegrationTest {
         proxy.addAdvice(advice);
         T bean = type.cast(proxy.getProxy());
         spring.when(() -> SpringUtils.getBean(type)).thenReturn(bean);
+        return bean;
     }
 
     @AfterEach
@@ -171,7 +179,7 @@ class LegacyRourkeRevisionIntegrationTest {
                 .isInstanceOf(IllegalStateException.class).hasMessage("Missing form write transaction");
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             LegacyRourkeRevision.requireCurrent(em, draft, "0");
-            var locked = LegacyRourkeRevision.lock2017(em, draft, post(0, FIRST));
+            var locked = LegacyRourkeRevision.lock2017(em, draft, post(0, FIRST), originals);
             assertThatThrownBy(() -> locked.appendNotes(em, draft)).isInstanceOf(SecurityException.class);
         });
     }

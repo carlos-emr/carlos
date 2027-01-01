@@ -81,11 +81,26 @@ public class AuthorizeResource {
     private final OscarOAuthDataProvider provider;
     private final ProviderDao providerDao;
     private final SecurityDao securityDao;
+    private final io.github.carlos_emr.carlos.managers.SecurityManager securityManager;
 
     public AuthorizeResource(OscarOAuthDataProvider provider, ProviderDao providerDao, SecurityDao securityDao) {
+        this(provider, providerDao, securityDao, null);
+    }
+
+    /**
+     * Creates the OAuth consent resource with its required collaborators.
+     *
+     * @param provider OscarOAuthDataProvider OAuth request-token store
+     * @param providerDao ProviderDao provider status lookup DAO
+     * @param securityDao SecurityDao security account lookup DAO
+     * @param securityManager SecurityManager local password verifier for Direct ONE ID sessions
+     */
+    public AuthorizeResource(OscarOAuthDataProvider provider, ProviderDao providerDao, SecurityDao securityDao,
+                             io.github.carlos_emr.carlos.managers.SecurityManager securityManager) {
         this.provider = provider;
         this.providerDao = providerDao;
         this.securityDao = securityDao;
+        this.securityManager = securityManager;
     }
 
     private HttpServletRequest activeRequest() {
@@ -291,9 +306,9 @@ public class AuthorizeResource {
             return false;
         }
         try {
-            io.github.carlos_emr.carlos.managers.SecurityManager securityManager =
-                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.managers.SecurityManager.class);
+            if (securityManager == null) {
+                return false;
+            }
             io.github.carlos_emr.carlos.commn.model.Security security =
                     securityDao.find(info.getLoggedInSecurity().getSecurityNo().intValue());
             return io.github.carlos_emr.carlos.login.NativeLocalAuthBridge

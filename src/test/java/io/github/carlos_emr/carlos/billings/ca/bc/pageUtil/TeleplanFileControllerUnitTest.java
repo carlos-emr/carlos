@@ -100,7 +100,13 @@ class TeleplanFileControllerUnitTest {
     private final BillActivityDao activities = mock(BillActivityDao.class);
     private final TeleplanFileController controller = new TeleplanFileController(rights,
             new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers), exports, publisher, bills,
-            patients, activities);
+            patients, activities,
+            mock(io.github.carlos_emr.carlos.commn.dao.BillingDao.class),
+            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class),
+            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao.class),
+            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao.class));
     private final LoggedInInfo user = new LoggedInInfo();
     private final Model model = new ExtendedModelMap();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -208,7 +214,7 @@ class TeleplanFileControllerUnitTest {
             assertThat(answer.getStatus()).isEqualTo(200);
             assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp");
             assertThat(billed()).containsExactly(PRACTITIONER);
-            verify(submission).prepareBatch(startsWith("HJ"), eq("J"), eq("1"), eq(USER));
+            verify(submission).prepareBatch(startsWith("HJ"), eq("J"), eq("1"), eq(USER), any(TeleplanSubmission.BatchDaos.class));
         }
 
         /** What the writer has made goes to the directory of the clinic as it is, to the byte. */
@@ -216,7 +222,7 @@ class TeleplanFileControllerUnitTest {
         void shouldPublishTheTextOfTheWriterUnchanged_whenTheFileIsMade() throws Exception {
             var made = new TeleplanBatchPublisher.Batch("HJ001", "VS1A12340000001\r\nC02A1234 \u00c9\r\n",
                     "<html>FAKE</html>", () -> 1);
-            when(submission.prepareBatch(anyString(), anyString(), anyString(), anyString())).thenReturn(made);
+            when(submission.prepareBatch(anyString(), anyString(), anyString(), anyString(), any(TeleplanSubmission.BatchDaos.class))).thenReturn(made);
             List<TeleplanBatchPublisher.Batch> published = new ArrayList<>();
             doAnswer(batch -> published.add(batch.<Supplier<TeleplanBatchPublisher.Batch>>getArgument(1).get()))
                     .when(publisher).publish(eq("/FAKE/home"), any());
@@ -250,7 +256,7 @@ class TeleplanFileControllerUnitTest {
 
             assertThat(error()).isNull();
             assertThat(billed()).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
-            verify(submission).prepareBatch(anyString(), anyString(), anyString(), anyString());
+            verify(submission).prepareBatch(anyString(), anyString(), anyString(), anyString(), any(TeleplanSubmission.BatchDaos.class));
         }
 
         /** All practitioners would mark the claims of everybody as billed. */
@@ -275,7 +281,7 @@ class TeleplanFileControllerUnitTest {
             assertThatThrownBy(() -> generate(PRACTITIONER)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
 
-            verify(submission, never()).prepareBatch(any(), any(), any(), any());
+            verify(submission, never()).prepareBatch(any(), any(), any(), any(), any());
             assertThat(sequences.constructed()).isEmpty();
         }
 
@@ -326,7 +332,7 @@ class TeleplanFileControllerUnitTest {
 
         @Test
         void shouldNameTheInvoiceToCorrect_whenOneClaimStopsTheFile() {
-            when(submission.prepareBatch(anyString(), anyString(), anyString(), anyString())).thenThrow(
+            when(submission.prepareBatch(anyString(), anyString(), anyString(), anyString(), any(TeleplanSubmission.BatchDaos.class))).thenThrow(
                     new TeleplanExportErrors.InvoiceFailure("41",
                             new IllegalArgumentException("Teleplan records require printable ASCII characters")));
 
@@ -379,7 +385,7 @@ class TeleplanFileControllerUnitTest {
             var chosen = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.providers.data.ProviderData[].class);
             verify(writers.constructed().getFirst()).preview(any(), chosen.capture(), any(), eq(first), eq(last));
             assertThat(practitionerNumbers(chosen)).containsExactly(PRACTITIONER);
-            verify(submission, never()).prepareBatch(any(), any(), any(), any());
+            verify(submission, never()).prepareBatch(any(), any(), any(), any(), any());
             assertThat(sequences.constructed()).isEmpty();
             verifyNoInteractions(publisher);
         }

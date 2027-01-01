@@ -52,7 +52,6 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
@@ -92,13 +91,16 @@ public final class EFormPrintPDFUtil {
      * @param loggedInInfo LoggedInInfo the caller, for the patient lookup
      * @param full_props   Properties the posted form fields, with {@code demographic_no} (a whole
      *                     number) and {@code __graphType} ({@code LENGTH} or {@code HEAD_CIRC})
+     * @param demographicManager DemographicManager used to load the patient record
+     * @param measurementDao MeasurementDao used to load stored height and weight measurements
      * @return Properties the values to plot and print, never {@code null}
      * @throws GrowthGraphUnavailableException if the graph type is not one CARLOS draws, the
      *                                         form could not choose the boys' or the girls' chart,
      *                                         the patient is not on file, or the record has no
      *                                         complete date of birth
      */
-    public static Properties getFrmRourkeGraph(LoggedInInfo loggedInInfo, Properties full_props) {
+    public static Properties getFrmRourkeGraph(LoggedInInfo loggedInInfo, Properties full_props,
+                                               DemographicManager demographicManager, MeasurementDao measurementDao) {
         String graphType = full_props.getProperty("__graphType");
         if (!LENGTH_GRAPH.equals(graphType) && !HEAD_CIRCUMFERENCE_GRAPH.equals(graphType)) {
             throw new GrowthGraphUnavailableException(HttpServletResponse.SC_BAD_REQUEST, UNKNOWN_TYPE_KEY, null);
@@ -112,7 +114,7 @@ public final class EFormPrintPDFUtil {
         }
         Integer demographicNo = Integer.valueOf(full_props.getProperty("demographic_no"));
 
-        Demographic demographic = SpringUtils.getBean(DemographicManager.class).getDemographic(loggedInInfo, demographicNo);
+        Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
         if (demographic == null) {
             throw new GrowthGraphUnavailableException(HttpServletResponse.SC_NOT_FOUND, NO_PATIENT_KEY, null);
         }
@@ -150,7 +152,7 @@ public final class EFormPrintPDFUtil {
         // rbr2014.js posts the 2–19 year axes (Graphic7/8) as the sole page of this layout.
         boolean olderOnly = LENGTH_GRAPH.equals(graphType) && "1".equals(full_props.getProperty("__numPages", "1"))
                 && full_props.getProperty("__template", "").trim().endsWith("2_19");
-        addMeasurementsGroupHtWt(props, dob, demographicNo, graphType, olderOnly);
+        addMeasurementsGroupHtWt(props, dob, demographicNo, graphType, olderOnly, measurementDao);
 
         return props;
     }
@@ -187,8 +189,7 @@ public final class EFormPrintPDFUtil {
     }
 
     private static void addMeasurementsGroupHtWt(Properties props, Date dob, Integer demographicNo,
-                                                  String graphType, boolean olderOnly) {
-        MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
+                                                  String graphType, boolean olderOnly, MeasurementDao measurementDao) {
         LocalDate birth = localDate(dob);
         props.setProperty("__startDate", birth.plusYears(2).toString());
         int idx = 0;

@@ -62,6 +62,12 @@ import io.github.carlos_emr.carlos.utility.RefusalNotice;
 @Controller
 public class MessageAttachmentController {
 
+    private final MsgAttachmentAccess attachmentAccess;
+
+    public MessageAttachmentController(MsgAttachmentAccess attachmentAccess) {
+        this.attachmentAccess = attachmentAccess;
+    }
+
     @GetOrPostMapping("/messenger/ViewAttach")
     @RequiresPrivilege("_msg")
     public String showChartItems(@RequestParam(defaultValue = "0") int attachId,
@@ -145,8 +151,8 @@ public class MessageAttachmentController {
         Doc2PDF.PrintPDFFromBytes(response, pdf);
     }
 
-    private static MessageTbl find(LoggedInInfo user, int messageId, String chartPatientNo) {
-        MessageTbl message = MsgAttachmentAccess.find(user, messageId, chartPatientNo);
+    private MessageTbl find(LoggedInInfo user, int messageId, String chartPatientNo) {
+        MessageTbl message = attachmentAccess.find(user, messageId, chartPatientNo);
         if (message == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }

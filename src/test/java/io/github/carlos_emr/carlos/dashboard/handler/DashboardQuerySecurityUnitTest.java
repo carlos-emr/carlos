@@ -227,6 +227,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                     QueryByExampleSqlValidator::validateTemplateStatement,
                     () -> props,
                     () -> ReportCohortAccessResolver.withSecurityManager(security));
+            handler.setSecurityInfoManager(security);
             handler.setLoggedInInfo(loggedInInfo);
 
             Parameter provider = new Parameter();
@@ -355,6 +356,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 QueryByExampleSqlValidator::validateTemplateStatement,
                 () -> props,
                 () -> ReportCohortAccessResolver.withSecurityManager(security));
+        handler.setSecurityInfoManager(security);
         handler.setLoggedInInfo(loggedInInfo);
         handler.setQuery("SELECT demographic_no FROM demographic");
 
@@ -377,6 +379,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 QueryByExampleSqlValidator::validateTemplateStatement,
                 () -> props,
                 () -> ReportCohortAccessResolver.withSecurityManager(security));
+        handler.setSecurityInfoManager(security);
         handler.setLoggedInInfo(loggedInInfo);
         Parameter provider = new Parameter();
         provider.setId("provider");
@@ -635,6 +638,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             when(resolver.resolveAllowedProviderNos(loggedInInfo)).thenReturn(java.util.Optional.empty());
 
             DrilldownQueryHandler handler = new DrilldownQueryHandler();
+            handler.setSecurityInfoManager(security);
             handler.setLoggedInInfo(loggedInInfo);
             handler.configureExecutionSeams(
                     (p, d) -> DriverManager.getConnection(url, "sa", ""),

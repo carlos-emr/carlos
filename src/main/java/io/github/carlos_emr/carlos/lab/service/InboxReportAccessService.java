@@ -16,12 +16,13 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemogr
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,12 +32,26 @@ public class InboxReportAccessService {
     private final SecurityInfoManager security;
     private final PatientLabRoutingDao routes;
     private final HRMDocumentToDemographicDao reports;
+    private final DocumentResultsDao documents;
+    private final QueueDocumentLinkDao queueLinks;
+    private final CtlDocumentDao ctlDocuments;
 
-    /** Uses live privileges and the routing table belonging to each report type. */
+    /** Compatibility constructor for callers that only evaluate non-document inbox items. */
     public InboxReportAccessService(SecurityInfoManager security, PatientLabRoutingDao routes, HRMDocumentToDemographicDao reports) {
+        this(security, routes, reports, null, null, null);
+    }
+
+    /** Uses live privileges and the routing and document DAOs belonging to each report type. */
+    @Autowired
+    public InboxReportAccessService(SecurityInfoManager security, PatientLabRoutingDao routes,
+                                    HRMDocumentToDemographicDao reports, DocumentResultsDao documents,
+                                    QueueDocumentLinkDao queueLinks, CtlDocumentDao ctlDocuments) {
         this.security = security;
         this.routes = routes;
         this.reports = reports;
+        this.documents = documents;
+        this.queueLinks = queueLinks;
+        this.ctlDocuments = ctlDocuments;
     }
 
     /** Check provider inbox access before fetching any results or routes. */
@@ -73,12 +88,14 @@ public class InboxReportAccessService {
                 || user.getLoggedInProviderNo().isBlank()) return Set.of();
         Set<Integer> visible = new LinkedHashSet<>();
         var valid = ids.stream().filter(id -> id != null && id > 0).toList();
+        var documentDao = Objects.requireNonNull(documents, "documents DAO must not be null");
+        var queueLinkDao = Objects.requireNonNull(queueLinks, "queueLinks DAO must not be null");
+        var ctlDocumentDao = Objects.requireNonNull(ctlDocuments, "ctlDocuments DAO must not be null");
         for (var batch : Lists.partition(valid, 500)) {
-            var documents = SpringUtils.getBean(DocumentResultsDao.class);
-            var delivered = providerRouted ? Set.copyOf(batch) : documents.findSentToProvider(batch, user.getLoggedInProviderNo());
-            var queues = SpringUtils.getBean(QueueDocumentLinkDao.class).findQueueLinksByDocumentIds(batch)
+            var delivered = providerRouted ? Set.copyOf(batch) : documentDao.findSentToProvider(batch, user.getLoggedInProviderNo());
+            var queues = queueLinkDao.findQueueLinksByDocumentIds(batch)
                     .stream().collect(Collectors.groupingBy(QueueDocumentLink::getDocId));
-            var links = SpringUtils.getBean(CtlDocumentDao.class).findDemographicLinksByDocumentNos(batch)
+            var links = ctlDocumentDao.findDemographicLinksByDocumentNos(batch)
                     .stream().collect(Collectors.groupingBy(link -> link.getId().getDocumentNo()));
             var owners = routes.findDocRoutesByDocumentNos(batch)
                     .stream().collect(Collectors.groupingBy(PatientLabRouting::getLabNo));
@@ -92,7 +109,7 @@ public class InboxReportAccessService {
                 queues.getOrDefault(id, List.of()).forEach(link -> objects.add("_queue." + link.getQueueId()));
             }
             var policy = new DocumentPatientLink.InboxPolicy(user, security.readOnlySnapshot(user, objects));
-            for (var document : documents.findInboxAccess(batch)) {
+            for (var document : documentDao.findInboxAccess(batch)) {
                 Integer id = document.id();
                 if (policy.canRead(document, links.getOrDefault(id, List.of()),
                         owners.getOrDefault(id, List.of()), queues.getOrDefault(id, List.of()),

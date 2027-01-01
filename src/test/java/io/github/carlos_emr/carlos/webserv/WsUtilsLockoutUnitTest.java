@@ -55,6 +55,9 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
     private final Map<String, String> previousProperties = new HashMap<>();
     private Security account;
     private SecurityManager passwords;
+    private ProviderDao providers;
+    private AccountLivenessResolver liveness;
+    private SoapTokenService tokens;
 
     @BeforeEach
     void setup() {
@@ -69,12 +72,13 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         properties.setProperty("mandatory_password_reset", "true");
         clearLocks();
 
-        ProviderDao providers = mock(ProviderDao.class);
+        providers = mock(ProviderDao.class);
         registerMock(ProviderDao.class, providers);
         passwords = mock(SecurityManager.class);
         registerMock(SecurityManager.class, passwords);
-        registerMock(SoapTokenService.class, mock(SoapTokenService.class));
-        AccountLivenessResolver liveness = mock(AccountLivenessResolver.class);
+        tokens = mock(SoapTokenService.class);
+        registerMock(SoapTokenService.class, tokens);
+        liveness = mock(AccountLivenessResolver.class);
         when(liveness.isLoginLive(51)).thenReturn(true);
         registerMock(AccountLivenessResolver.class, liveness);
 
@@ -122,7 +126,8 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
     private boolean soap(String address, String credential) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr(address);
-        return WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:51", account, credential);
+        return WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:51", account, credential,
+                providers, passwords, liveness, tokens);
     }
 
     @Test

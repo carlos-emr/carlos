@@ -71,7 +71,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.CaseManagementIssueConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.IssueConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
@@ -172,6 +171,15 @@ public class NotesService extends AbstractServiceImpl {
 
     @Autowired
     private SecUserRoleDao secUserRoleDao;
+
+    @Autowired
+    private CaseManagementIssueNotesDao caseManagementIssueNotesDao;
+
+    @Autowired
+    private CaseManagementNoteLinkDAO caseManagementNoteLinkDao;
+
+    @Autowired
+    private ProgramProviderDAO programProviderDao;
 
 
     @PostMapping(value = "/{demographicNo}/all",
@@ -957,8 +965,7 @@ public class NotesService extends AbstractServiceImpl {
         long newNoteId = Long.valueOf(note.getNoteId());
 
         logger.debug("ISSUES LIST START for note {}", newNoteId);
-        CaseManagementIssueNotesDao cmeIssueNotesDao = (CaseManagementIssueNotesDao) SpringUtils.getBean(CaseManagementIssueNotesDao.class);
-        List<CaseManagementIssue> issuesList = cmeIssueNotesDao.getNoteIssues(note.getNoteId());
+        List<CaseManagementIssue> issuesList = caseManagementIssueNotesDao.getNoteIssues(note.getNoteId());
         for (CaseManagementIssue issueItem : issuesList) {
             logger.debug("Preparing issue for note {}", newNoteId);
         }
@@ -1715,7 +1722,7 @@ public class NotesService extends AbstractServiceImpl {
                 throw new RestBadRequestException("Note patient does not match");
             }
             if (current == null || !Long.valueOf(noteId.longValue()).equals(current.getNoteId())) {
-                if (current != null && SpringUtils.getBean(CaseManagementNoteLinkDAO.class).getLinkByNote(noteId.longValue()).stream()
+                if (current != null && caseManagementNoteLinkDao.getLinkByNote(noteId.longValue()).stream()
                         .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
                                 && Objects.equals(link.getTableId(), ticklerId.longValue()))) {
                     requireNoteVisibility(loggedInInfo, storedPatient, actorProgram, existingNote);
@@ -1772,7 +1779,6 @@ public class NotesService extends AbstractServiceImpl {
         link.setTableId(ticklerId.longValue());
         link.setTableName(CaseManagementNoteLink.TICKLER);
 
-        CaseManagementNoteLinkDAO caseManagementNoteLinkDao = (CaseManagementNoteLinkDAO) SpringUtils.getBean(CaseManagementNoteLinkDAO.class);
         caseManagementNoteLinkDao.save(link);
 
 
@@ -1805,7 +1811,6 @@ public class NotesService extends AbstractServiceImpl {
 
     private boolean determineNoteRole(CaseManagementNote note, String providerNo, String demographicNo) {
         // Determines what program & role to assign the note to
-        ProgramProviderDAO programProviderDao = SpringUtils.getBean(ProgramProviderDAO.class);
         boolean programSet = false;
 
         if (note.getProgram_no() != null && note.getProgram_no().length() > 0 && !"null".equals(note.getProgram_no())) {
@@ -1849,10 +1854,8 @@ public class NotesService extends AbstractServiceImpl {
             LoggedInInfo login = getLoggedInInfo();
             String provider = login.getLoggedInProviderNo();
             String program = getProgram(login, provider);
-            CaseManagementManager caseManagementManager = SpringUtils.getBean(CaseManagementManager.class);
-
-            Integer issuesCount = caseManagementManager.searchIssuesCount(provider, program, term);
-            List<Issue> issues = caseManagementManager.searchIssues(provider, program, term, startIndex, itemsToReturn);
+            Integer issuesCount = caseManagementMgr.searchIssuesCount(provider, program, term);
+            List<Issue> issues = caseManagementMgr.searchIssues(provider, program, term, startIndex, itemsToReturn);
 
             List<IssueTo1> results = new IssueConverter().getAllAsTransferObjects(getLoggedInInfo(), issues);
 

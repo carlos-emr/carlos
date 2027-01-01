@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Prints the Messenger chooser's chart-notes item (#5856): the patient's notes and CPP from the modern
@@ -99,12 +98,14 @@ public class MsgEncounterPdfComposer {
     private final ChartPrint chartPrint;
 
     /**
-     * The composer the controller uses: the projection service from Spring, and the chart's own print
+     * Creates a composer backed by the given projection service and the chart's own print
      * ({@link CaseManagementPrint}) with locked and archived notes and hidden CPP entries left out,
      * printing only the notes and, when asked, the CPP.
+     *
+     * @param projections CdsLegacyProjectionService used to validate legacy chart projection support
      */
-    public MsgEncounterPdfComposer() {
-        this(SpringUtils.getBean(CdsLegacyProjectionService.class),
+    public MsgEncounterPdfComposer(CdsLegacyProjectionService projections) {
+        this(projections,
                 (loggedInInfo, demographicNo, allNotes, cpp, request, out, maxBytes) -> {
                     CaseManagementPrint print = new CaseManagementPrint();
                     print.leaveOutLockedNotes();
@@ -125,12 +126,13 @@ public class MsgEncounterPdfComposer {
     }
 
     /**
-     * {@link #compose} with the chart's own services, for {@link MsgAttachPDFController}: made when an
-     * encounter is printed, not with the controller, so creating the controller looks nothing up.
+     * {@link #compose} with the chart's own services, for {@link MsgAttachPdfConfiguration}: made when an
+     * encounter is printed, using the projection service injected by Spring.
      */
-    static byte[] composeWithChartServices(HttpServletRequest request, LoggedInInfo loggedInInfo, int demographicNo,
-                                           long maxBytes) throws IOException, DocumentException {
-        return new MsgEncounterPdfComposer().compose(request, loggedInInfo, demographicNo, maxBytes);
+    static byte[] composeWithChartServices(CdsLegacyProjectionService projections, HttpServletRequest request,
+                                           LoggedInInfo loggedInInfo, int demographicNo, long maxBytes)
+            throws IOException, DocumentException {
+        return new MsgEncounterPdfComposer(projections).compose(request, loggedInInfo, demographicNo, maxBytes);
     }
 
     /**

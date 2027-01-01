@@ -898,7 +898,7 @@ class RxPrescriptionPdfControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private RxFaxContentLoader records() {
-        return new RxFaxContentLoader(SpringUtils.getBean(ProviderDao.class), demographicManager);
+        return new RxFaxContentLoader(SpringUtils.getBean(ProviderDao.class), demographicManager, siteDao);
     }
 
     private byte[] signature(MockHttpServletRequest request, LoggedInInfo user) {

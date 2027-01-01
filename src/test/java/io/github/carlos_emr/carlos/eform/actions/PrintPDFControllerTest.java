@@ -34,9 +34,11 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtil;
 import io.github.carlos_emr.carlos.eform.util.GrowthGraphUnavailableException;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +58,8 @@ class PrintPDFControllerTest extends CarlosUnitTestBase {
     private static final String ADDRESS = "/eform/efmPrintPDF.do";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final DemographicManager demographicManager = mock(DemographicManager.class);
+    private final MeasurementDao measurementDao = mock(MeasurementDao.class);
     private PageServletFixture pages;
     private MockedStatic<EFormPrintPDFUtil> charts;
     private MockHttpServletRequest request;
@@ -68,7 +72,8 @@ class PrintPDFControllerTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(any(), eq("_eform"), eq("r"), any(String.class))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
         charts = mockStatic(EFormPrintPDFUtil.class);
-        pages = PageServletFixture.with(rights, PrintPDFController.class, () -> new PrintPDFController(rights));
+        pages = PageServletFixture.with(rights, PrintPDFController.class,
+                () -> new PrintPDFController(rights, demographicManager, measurementDao));
     }
 
     @AfterEach
@@ -97,7 +102,8 @@ class PrintPDFControllerTest extends CarlosUnitTestBase {
         Properties plotted = new Properties();
         plotted.setProperty("graphScore", "42");
         ArgumentCaptor<Properties> posted = ArgumentCaptor.forClass(Properties.class);
-        charts.when(() -> EFormPrintPDFUtil.getFrmRourkeGraph(any(), posted.capture())).thenReturn(plotted);
+        charts.when(() -> EFormPrintPDFUtil.getFrmRourkeGraph(any(), posted.capture(),
+                eq(demographicManager), eq(measurementDao))).thenReturn(plotted);
 
         MockHttpServletResponse response = send(part[0], part[1], part[2], "123");
 
@@ -109,7 +115,8 @@ class PrintPDFControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldTellTheReason_whenNoChartCanBeDrawn() throws Exception {
-        charts.when(() -> EFormPrintPDFUtil.getFrmRourkeGraph(any(), any())).thenThrow(new GrowthGraphUnavailableException(409,
+        charts.when(() -> EFormPrintPDFUtil.getFrmRourkeGraph(any(), any(),
+                eq(demographicManager), eq(measurementDao))).thenThrow(new GrowthGraphUnavailableException(409,
                 "eform.growthChart.noBirthDate", "eform.growthChart.noBirthDateAdvice"));
 
         MockHttpServletResponse response = send("POST", ADDRESS, "graph", "123");

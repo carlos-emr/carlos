@@ -65,6 +65,9 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
         };
         injectDependency(login, "securityDao", securityDao);
         injectDependency(login, "providerDao", providers);
+        injectDependency(login, "securityManager", passwords);
+        injectDependency(login, "accountLivenessResolver", liveness);
+        injectDependency(login, "soapTokenService", tokens);
         when(tokens.issue(account)).thenReturn(TOKEN);
     }
 

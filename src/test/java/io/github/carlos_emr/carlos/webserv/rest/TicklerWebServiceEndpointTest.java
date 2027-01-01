@@ -82,6 +82,12 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "ticklerManager", mockTicklerManager);
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
         injectDependency(service, "programManager", mockProgramManager);
+        injectDependency(service, "userPropertyDAO", mock(UserPropertyDAO.class));
+        injectDependency(service, "providerDao", mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class));
+        injectDependency(service, "demographicDao", mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+        injectDependency(service, "ticklerDocsDao", mock(io.github.carlos_emr.carlos.commn.dao.TicklerDocsDao.class));
+        injectDependency(service, "programDao", mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao.class));
+        injectDependency(service, "ticklerAttachmentService", mock(io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService.class));
         return service;
     }
 

@@ -50,7 +50,6 @@ class InboxManagerImplUnitTest {
              var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
                     reader.populateHRMdocumentsResultsData(user, providerNo, "N", null, null, true, 0, 3))
                     .thenReturn(List.of()))) {
-            spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
             var document = new LabResultData();
             document.setSegmentID("52");
             document.setAcknowledgedStatus("N");
@@ -85,7 +84,6 @@ class InboxManagerImplUnitTest {
         when(access.readableInboxDocuments(user, Set.of(42))).thenReturn(Set.of(42));
 
         try (var spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
             var document = new LabResultData();
             document.setSegmentID("42");
             document.setAcknowledgedStatus("N");

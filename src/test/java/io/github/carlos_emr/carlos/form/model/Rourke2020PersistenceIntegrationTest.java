@@ -38,6 +38,8 @@ class Rourke2020PersistenceIntegrationTest {
         ReflectionTestUtils.setField(dao, "entityManager", session);
         ReflectionTestUtils.setField(booleans, "entityManager", session);
         var originals = Mockito.mock(OriginalFormTable.class);
+        ReflectionTestUtils.setField(dao, "formBooleanValueDao", booleans);
+        ReflectionTestUtils.setField(dao, "originalFormTable", originals);
         spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(FormBooleanValueDao.class)).thenReturn(booleans);
         spring.when(() -> SpringUtils.getBean(Rourke2020Dao.class)).thenReturn(dao);

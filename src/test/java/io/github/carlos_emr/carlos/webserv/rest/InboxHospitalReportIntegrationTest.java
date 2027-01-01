@@ -113,7 +113,8 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
         var manager = new InboxManagerImpl();
         var access = new InboxReportAccessService(security, mock(PatientLabRoutingDao.class), links);
         ReflectionTestUtils.setField(manager, "reportAccess", access);
-        service = new InboxService(manager, access) {
+        ReflectionTestUtils.setField(manager, "inboxResultsDao", documents);
+        service = new InboxService(manager, access, labRoutes) {
             @Override protected LoggedInInfo getLoggedInInfo() {
                 return user;
             }

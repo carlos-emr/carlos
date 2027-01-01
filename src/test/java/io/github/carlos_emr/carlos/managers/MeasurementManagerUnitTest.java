@@ -581,6 +581,8 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         injectDependency(measurementManager, "measurementMapDao", mockMeasurementMapDao);
         injectDependency(measurementManager, "measurementsExtDao", mockMeasurementsExtDao);
         injectDependency(measurementManager, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(measurementManager, "propertyDao", mockPropertyDao);
+        injectDependency(measurementManager, "measurementGroupStyleDao", mockMeasurementGroupStyleDao);
         measurementManager.setDemographicDao(mockDemographicDao);
     }
 

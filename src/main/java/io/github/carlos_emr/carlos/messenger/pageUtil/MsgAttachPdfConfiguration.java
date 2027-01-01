@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.util.Doc2PDF;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -73,8 +74,9 @@ class MsgAttachPdfConfiguration {
     }
 
     @Bean
-    EncounterPrinter messageEncounterPrinter() {
-        return MsgEncounterPdfComposer::composeWithChartServices;
+    EncounterPrinter messageEncounterPrinter(CdsLegacyProjectionService projections) {
+        return (req, login, demo, maxBytes) ->
+                MsgEncounterPdfComposer.composeWithChartServices(projections, req, login, demo, maxBytes);
     }
 
     @Bean

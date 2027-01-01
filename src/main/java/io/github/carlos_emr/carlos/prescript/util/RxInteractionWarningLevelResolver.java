@@ -19,7 +19,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -111,16 +110,8 @@ public class RxInteractionWarningLevelResolver {
      */
     public Setting resolveWithSource(LoggedInInfo loggedInInfo, int demographicNo) {
         int level = NOT_SPECIFIED;
-        SystemPreferencesDao prefs = this.systemPreferencesDao;
-        if (prefs == null) {
-            try {
-                prefs = SpringUtils.getBean(SystemPreferencesDao.class);
-            } catch (RuntimeException ignored) {
-                prefs = null;
-            }
-        }
-        if (prefs != null) {
-            int clinicLevel = prefs.getReadIntPreference(
+        if (this.systemPreferencesDao != null) {
+            int clinicLevel = this.systemPreferencesDao.getReadIntPreference(
                     SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level,
                     NOT_SPECIFIED, NOT_SPECIFIED, NONE);
             if (isLevel(clinicLevel)) {

@@ -24,9 +24,11 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
+import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
@@ -48,6 +50,7 @@ class MsgAttachmentAccessUnitTest extends CarlosUnitTestBase {
     private OscarCommLocationsDao locations;
     private MessageListDao recipients;
     private MessageTblDao messages;
+    private MsgAttachmentAccess access;
     private MessageTbl message;
     private LoggedInInfo login;
 
@@ -56,6 +59,9 @@ class MsgAttachmentAccessUnitTest extends CarlosUnitTestBase {
         recipients = createAndRegisterMock(MessageListDao.class);
         messages = createAndRegisterMock(MessageTblDao.class);
         locations = createAndRegisterMock(OscarCommLocationsDao.class);
+        MsgDemoMapDao demoMaps = createAndRegisterMock(MsgDemoMapDao.class);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        access = new MsgAttachmentAccess(messages, locations, recipients, demoMaps, security);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("101");
         message = new MessageTbl();
@@ -65,13 +71,13 @@ class MsgAttachmentAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDenyAttachment_whenProviderIsNeitherSenderNorRecipient() {
-        assertThat(MsgAttachmentAccess.find(login, 1)).isNull();
+        assertThat(access.find(login, 1)).isNull();
     }
 
     @Test
     void shouldAllowAttachment_whenProviderIsLocalSender() {
         message.setSentByNo("101");
-        assertThat(MsgAttachmentAccess.find(login, 1)).isSameAs(message);
+        assertThat(access.find(login, 1)).isSameAs(message);
         verifyNoInteractions(recipients);
     }
 
@@ -82,26 +88,26 @@ class MsgAttachmentAccessUnitTest extends CarlosUnitTestBase {
         when(locations.findByCurrent1(1)).thenReturn(List.of(location));
         message.setSentByNo("101");
         message.setSentByLocation(7);
-        assertThat(MsgAttachmentAccess.find(login, 1)).isSameAs(message);
+        assertThat(access.find(login, 1)).isSameAs(message);
         message.setSentByNo("202");
         MessageList recipient = new MessageList();
         recipient.setRemoteLocation(7);
         when(recipients.findByProviderNoAndMessageNo("101", 1L)).thenReturn(List.of(recipient));
-        assertThat(MsgAttachmentAccess.find(login, 1)).isSameAs(message);
+        assertThat(access.find(login, 1)).isSameAs(message);
     }
 
     @Test
     void shouldDenyAttachment_whenRemoteSenderSharesProviderNumber() {
         message.setSentByNo("101");
         message.setSentByLocation(8);
-        assertThat(MsgAttachmentAccess.find(login, 1)).isNull();
+        assertThat(access.find(login, 1)).isNull();
     }
 
     @Test
     void shouldAllowAttachment_whenProviderIsLocalRecipient() {
         MessageList recipient = new MessageList();
         when(recipients.findByProviderNoAndMessageNo("101", 1L)).thenReturn(List.of(recipient));
-        assertThat(MsgAttachmentAccess.find(login, 1)).isSameAs(message);
+        assertThat(access.find(login, 1)).isSameAs(message);
     }
 
     @Test
@@ -109,16 +115,16 @@ class MsgAttachmentAccessUnitTest extends CarlosUnitTestBase {
         MessageList recipient = new MessageList();
         recipient.setRemoteLocation(8);
         when(recipients.findByProviderNoAndMessageNo("101", 1L)).thenReturn(List.of(recipient));
-        assertThat(MsgAttachmentAccess.find(login, 1)).isNull();
+        assertThat(access.find(login, 1)).isNull();
         recipient.setRemoteLocation(0);
         recipient.setDestinationFacilityId(8);
-        assertThat(MsgAttachmentAccess.find(login, 1)).isNull();
+        assertThat(access.find(login, 1)).isNull();
     }
 
     @Test
     void shouldAvoidLoadingAttachments_whenProviderIsNotAuthenticated() {
-        assertThat(MsgAttachmentAccess.find(null, 1)).isNull();
-        assertThat(MsgAttachmentAccess.find(login, 0)).isNull();
+        assertThat(access.find(null, 1)).isNull();
+        assertThat(access.find(login, 0)).isNull();
         verifyNoInteractions(messages, recipients);
     }
 }

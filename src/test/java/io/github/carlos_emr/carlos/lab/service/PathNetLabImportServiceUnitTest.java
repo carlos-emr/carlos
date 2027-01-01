@@ -22,6 +22,17 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.Connection;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Message;
@@ -84,7 +95,7 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
         when(sent.getOriginalFilename()).thenReturn("source.hl7");
         when(sent.getBytes()).thenThrow(new IOException("synthetic read failure"));
 
-        assertThat(new PathNetLabImportService().receive("999998", sent)).isEqualTo("exception");
+        assertThat(newService().receive("999998", sent)).isEqualTo("exception");
 
         assertThat(transactions.begun).isZero();
     }
@@ -420,6 +431,22 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
         sent = mock(MultipartFile.class);
         when(sent.getOriginalFilename()).thenReturn(name);
         when(sent.getBytes()).thenAnswer(_ -> Files.readAllBytes(uploaded));
-        return new PathNetLabImportService().receive("999998", sent);
+        return newService().receive("999998", sent);
+    }
+
+    private static PathNetLabImportService newService() {
+        return new PathNetLabImportService(
+                mock(Hl7MessageDao.class),
+                mock(Hl7MshDao.class),
+                mock(Hl7PidDao.class),
+                mock(Hl7OrcDao.class),
+                mock(Hl7ObrDao.class),
+                mock(Hl7ObxDao.class),
+                mock(Hl7LinkDao.class),
+                mock(PatientLabRoutingDao.class),
+                mock(ProviderLabRoutingDao.class),
+                mock(ProviderDao.class),
+                mock(DemographicDao.class),
+                mock(MrpRoutingService.class));
     }
 }

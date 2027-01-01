@@ -150,7 +150,9 @@ class CaseManagementPrintSelectedNotesUnitTest extends CarlosUnitTestBase {
             assertThat(scoped.getParameterValues("demographicNo")).containsExactly(String.valueOf(PATIENT));
             assertThat(scoped.getParameterMap().get("demographicNo")).containsExactly(String.valueOf(PATIENT));
             assertThat(Collections.list(scoped.getParameterNames())).contains("demographicNo");
-            new MeasurementPrint().printExt(printer, scoped);
+            MeasurementPrint measurementPrint = new MeasurementPrint();
+            measurementPrint.setMeasurementDao(measurements);
+            measurementPrint.printExt(printer, scoped);
         };
         // Register the actual extension boundary; the real MeasurementPrint must query only PATIENT.
         var security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);

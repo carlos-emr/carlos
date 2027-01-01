@@ -189,7 +189,8 @@ public class CaseManagementPrintPdf {
         //Create the font we are going to print to
         bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         font = new Font(bf, FONTSIZE, Font.NORMAL);
-        sections = new ChartPrintSections(document, writer, font, formatter);
+        sections = new ChartPrintSections(document, writer, font, formatter,
+                () -> SpringUtils.getBean(CdsTemporalReadService.class));
 
 
         //set up document title and header

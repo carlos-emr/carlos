@@ -95,6 +95,8 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "scheduleManager", scheduleManager);
         injectDependency(service, "appointmentManager", appointmentManager);
         injectDependency(service, "securityInfoManager", securityInfoManager);
+        injectDependency(service, "demographicDao", mock(DemographicDao.class));
+        injectDependency(service, "providerDao", mock(ProviderDao.class));
 
         context = new GenericApplicationContext();
         // What <tx:annotation-driven proxy-target-class="true"/> registers in applicationContext.xml.

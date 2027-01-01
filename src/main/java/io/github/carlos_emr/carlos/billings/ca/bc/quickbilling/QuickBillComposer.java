@@ -43,6 +43,8 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
@@ -64,12 +66,26 @@ public class QuickBillComposer {
     private static final String ELECTRONIC = "0";
     private static final DateTimeFormatter BILL_DAY = DateTimeFormatter.ofPattern("ddMMuuuu");
 
+    private final GstSettingsService gstSettingsService;
+    private final BillingServiceDao billingServiceDao;
+
+    /**
+     * Creates a quick-billing composer backed by tax settings and the fee schedule DAO.
+     *
+     * @param gstSettingsService GstSettingsService used to read the current GST percentage
+     * @param billingServiceDao BillingServiceDao used to look up BC service fees
+     */
+    public QuickBillComposer(GstSettingsService gstSettingsService, BillingServiceDao billingServiceDao) {
+        this.gstSettingsService = gstSettingsService;
+        this.billingServiceDao = billingServiceDao;
+    }
+
     /**
      * @throws BillingBillingManager.UnreadablePriceException if the fee list has no amount for the service
      */
     BillingSessionBean bill(QuickBillingQueue.Header header, QuickBillForm line, Demographic patient, ProviderData physician,
             String creator) {
-        BillingBillingManager amounts = new BillingBillingManager();
+        BillingBillingManager amounts = new BillingBillingManager(gstSettingsService, billingServiceDao);
         var services = amounts.getDups2(header.day(), line.billingCode(), "", "", line.units(), "", "");
         BillingSessionBean bill = new BillingSessionBean();
         bill.setBillItem(services);

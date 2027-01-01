@@ -56,12 +56,18 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator;
@@ -102,11 +108,20 @@ public class TeleplanFileController {
     private final BillingmasterDAO billingmasterDAO;
     private final DemographicManager demographicManager;
     private final BillActivityDao billActivityDao;
+    private final BillingDao billingDao;
+    private final BillingNoteDao billingNoteDao;
+    private final BillingServiceDao billingServiceDao;
+    private final PropertyDao propertyDao;
+    private final LogTeleplanTxDao logTeleplanTxDao;
+    private final TeleplanSubmissionLinkDao teleplanSubmissionLinkDao;
 
     public TeleplanFileController(SecurityInfoManager securityInfoManager, TeleplanScopeResolver scopes,
             TeleplanExportCoordinator exportCoordinator,
             TeleplanBatchPublisher batchPublisher, @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO,
-            DemographicManager demographicManager, BillActivityDao billActivityDao) {
+            DemographicManager demographicManager, BillActivityDao billActivityDao,
+            @Qualifier("billingBCDaoImpl") BillingDao billingDao, BillingNoteDao billingNoteDao,
+            BillingServiceDao billingServiceDao, PropertyDao propertyDao, LogTeleplanTxDao logTeleplanTxDao,
+            TeleplanSubmissionLinkDao teleplanSubmissionLinkDao) {
         this.securityInfoManager = securityInfoManager;
         this.scopes = scopes;
         this.exportCoordinator = exportCoordinator;
@@ -114,6 +129,12 @@ public class TeleplanFileController {
         this.billingmasterDAO = billingmasterDAO;
         this.demographicManager = demographicManager;
         this.billActivityDao = billActivityDao;
+        this.billingDao = billingDao;
+        this.billingNoteDao = billingNoteDao;
+        this.billingServiceDao = billingServiceDao;
+        this.propertyDao = propertyDao;
+        this.logTeleplanTxDao = logTeleplanTxDao;
+        this.teleplanSubmissionLinkDao = teleplanSubmissionLinkDao;
     }
 
     /** The second address is the one of the former group report, which bookmarks still open. */
@@ -145,7 +166,8 @@ public class TeleplanFileController {
         try {
             // One export at a time in the clinic. The publisher locks the selected claims during rendering.
             boolean moreInvoices = exportCoordinator.generate(() -> {
-                TeleplanFileWriter writer = new TeleplanFileWriter(billingmasterDAO, demographicManager);
+                TeleplanFileWriter writer = new TeleplanFileWriter(billingmasterDAO, demographicManager,
+                        billingDao, billingNoteDao, billingServiceDao, propertyDao);
                 batchPublisher.publish(directory, () -> prepareBatch(writer, providers, scope, user));
                 return writer.hasMoreInvoices();
             });
@@ -163,19 +185,21 @@ public class TeleplanFileController {
         return show(user, model);
     }
 
-    private static TeleplanBatchPublisher.Batch prepareBatch(TeleplanFileWriter writer, ProviderData[] providers,
+    private TeleplanBatchPublisher.Batch prepareBatch(TeleplanFileWriter writer, ProviderData[] providers,
             BcTeleplanAccessValidator.Scope scope, LoggedInInfo user) {
         TeleplanSubmission submission = writer.getSubmission(user, false, providers, dataCenterId());
         if (submission.getNumClaims() == 0) {
             throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
         }
         BcTeleplanAccessValidator.requireContributors(scope, submission.getCoveredPractitioners());
-        BillActivityDAO activity = new BillActivityDAO();
+        BillActivityDAO activity = new BillActivityDAO(billActivityDao);
         String batchCount = activity.getNextMonthlySequence("");
         String month = activity.getMonthCode();
         String filename = "H" + month + UtilDateUtilities.getToday("yyMMdd_HHmmss")
                 + "_" + Misc.forwardZero(batchCount, 3);
-        return submission.prepareBatch(filename, month, batchCount, user.getLoggedInProviderNo());
+        return submission.prepareBatch(filename, month, batchCount, user.getLoggedInProviderNo(),
+                new TeleplanSubmission.BatchDaos(billActivityDao, billingmasterDAO, logTeleplanTxDao,
+                        teleplanSubmissionLinkDao, propertyDao));
     }
 
     /** Shows what a claim file would hold, without changing a bill or the sequence of the batches. */
@@ -201,7 +225,8 @@ public class TeleplanFileController {
         if (first != null && last != null && last.isBefore(first)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        return new TeleplanFileWriter(billingmasterDAO, demographicManager).preview(user,
+        return new TeleplanFileWriter(billingmasterDAO, demographicManager,
+                billingDao, billingNoteDao, billingServiceDao, propertyDao).preview(user,
                 scopes.practitioners(selection), dataCenterId(), first, last).getHtmlFile();
     }
 

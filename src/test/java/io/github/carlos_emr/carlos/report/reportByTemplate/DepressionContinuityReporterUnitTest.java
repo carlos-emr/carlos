@@ -49,12 +49,14 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
+    private ReportManager reportManager;
     private BillingONCHeader1Dao billingDao;
     private OscarAppointmentDao appointmentDao;
     private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
+        reportManager = mock(ReportManager.class);
         billingDao = mock(BillingONCHeader1Dao.class);
         appointmentDao = mock(OscarAppointmentDao.class);
         registerMock(BillingONCHeader1Dao.class, billingDao);
@@ -68,6 +70,10 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
         request.setParameter("visit_date_from", "2026-03-01");
         request.setParameter("visit_date_to", "2026-03-31");
         request.setParameter("dxCodes:list", "311");
+    }
+
+    private DepressionContinuityReporter reporter() {
+        return new DepressionContinuityReporter(reportManager, billingDao, appointmentDao);
     }
 
     private Object[] diagnosis(int id) {
@@ -94,7 +100,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
                 .thenReturn(Collections.singletonList(diagnosis(42)));
         when(appointmentDao.findAppointmentsByDemographicIds(anySet(), any(), any()))
                 .thenReturn(Collections.singletonList(appointment(42, date)));
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+        assertThat(reporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("resultsethtml")).contains("2026-01-03", "2026-03-04", "A007A", "Medication");
         assertThat((String) request.getAttribute("csv")).contains("42,2026-01-03,311", "42,, ,2026-03-04");
         var table = org.jsoup.Jsoup.parse((String) request.getAttribute("resultsethtml"));
@@ -111,7 +117,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
         when(appointmentDao.findAppointmentsByDemographicIds(anySet(), any(), any()))
                 .thenReturn(List.of(appointment(42, Date.valueOf("2026-03-04")), appointment(42, Date.valueOf("2026-03-05")),
                         appointment(43, Date.valueOf("2026-03-06"))));
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+        assertThat(reporter().generateReport(request)).isTrue();
         var csv = (String) request.getAttribute("csv");
         assertThat(csv).containsOnlyOnce("42,2026-01-03,311").containsOnlyOnce("43,2026-01-03,311")
                 .containsOnlyOnce("44,2026-01-03,311").contains("42,, ,2026-03-04", "42,, ,2026-03-05", "43,, ,2026-03-06")
@@ -122,7 +128,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
     void shouldLookForEachCodeWithoutTheSpacesAroundIt_whenTheListIsTypedWithSpaces() {
         request.setParameter("dxCodes:list", " 311, 296 ,,300");
 
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+        assertThat(reporter().generateReport(request)).isTrue();
 
         verify(billingDao).findDemographicsAndBillingsByDxAndServiceDates(eq(List.of("311", "296", "300")), any(), any());
     }
@@ -131,7 +137,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
     void shouldAskForACode_whenTheListHoldsOnlyCommasAndSpaces() {
         request.setParameter("dxCodes:list", " , ");
 
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isFalse();
+        assertThat(reporter().generateReport(request)).isFalse();
 
         assertThat((String) request.getAttribute("errormsg")).contains("at least one Dx Code must be set");
         verifyNoInteractions(billingDao, appointmentDao);
@@ -139,7 +145,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRenderEmptyTableWithHeaders_whenNoDiagnosesMatch() {
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+        assertThat(reporter().generateReport(request)).isTrue();
         var table = org.jsoup.Jsoup.parse((String) request.getAttribute("resultsethtml"));
         assertThat(table.select("table.reportTable > thead > tr > th")).hasSize(9);
         assertThat(table.select("table.reportTable > tbody > tr")).isEmpty();
@@ -166,7 +172,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
         visit[8] = custom;
         when(appointmentDao.findAppointmentsByDemographicIds(anySet(), any(), any()))
                 .thenReturn(Collections.singletonList(visit));
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+        assertThat(reporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("csv")).contains(",A007A," + expected + ",Prescriber\n");
     }
 
@@ -186,7 +192,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
         when(appointmentDao.findAppointmentsByDemographicIds(anySet(), any(), any()))
                 .thenReturn(Collections.singletonList(visit));
 
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+        assertThat(reporter().generateReport(request)).isTrue();
         var table = org.jsoup.Jsoup.parse((String) request.getAttribute("resultsethtml"));
         var cells = table.select("tbody tr").last().children();
         assertThat(cells.get(7).text()).isEqualTo(name);
@@ -201,7 +207,7 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
     void shouldReportFailure_whenDatabaseReadFails() {
         when(billingDao.findDemographicsAndBillingsByDxAndServiceDates(anyList(), any(), any()))
                 .thenThrow(new IllegalStateException("unavailable"));
-        assertThat(new DepressionContinuityReporter().generateReport(request)).isFalse();
+        assertThat(reporter().generateReport(request)).isFalse();
         assertThat((String) request.getAttribute("errormsg")).isNotBlank();
         assertThat(request.getAttribute("resultsethtml")).isNull();
     }

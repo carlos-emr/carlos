@@ -51,8 +51,10 @@ import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.FilterRegistry;
 import io.github.carlos_emr.carlos.appointment.search.Provider;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -138,6 +140,10 @@ public class ScheduleService extends AbstractServiceImpl {
     private AppointmentSearchDao appointmentSearchDao;
     @Autowired
     private BillingONCHeader1Dao billingONCHeader1Dao;
+    @Autowired
+    private DemographicDao demographicDao;
+    @Autowired
+    private ProviderDao providerDao;
     @Autowired
     private ProviderPreferenceDao providerPreferenceDao;
 
@@ -288,7 +294,7 @@ public class ScheduleService extends AbstractServiceImpl {
         }
         SchedulingResponse response = new SchedulingResponse();
 
-        NewAppointmentConverter converter = new NewAppointmentConverter();
+        NewAppointmentConverter converter = new NewAppointmentConverter(demographicDao);
 
         //TODO: Need to add some more validation here
 
@@ -322,7 +328,7 @@ public class ScheduleService extends AbstractServiceImpl {
         if (appt == null) {
             throw new RestNotFoundException("Appointment not found");
         }
-        AppointmentConverter converter = new AppointmentConverter(true, true);
+        AppointmentConverter converter = new AppointmentConverter(true, true, demographicDao, providerDao);
 
         response.setAppointment(converter.getAsTransferObject(getLoggedInInfo(), appt));
 

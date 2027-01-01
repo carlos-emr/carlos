@@ -17,7 +17,6 @@ import org.apache.commons.csv.CSVParser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +24,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 @DisplayName("Report template spreadsheet CSV exports")
@@ -52,13 +50,13 @@ class SQLReporterCsvUnitTest extends CarlosUnitTestBase {
         when(report.buildParameterizedSql(0, request.getParameterMap())).thenReturn(query);
         when(report.buildParameterizedSql(1, request.getParameterMap())).thenReturn(null);
 
+        ReportManager manager = mock(ReportManager.class);
+        when(manager.getReportTemplateNoParam("1")).thenReturn(report);
         ReportTemplateQueryService.Run run = mock(ReportTemplateQueryService.Run.class);
-        try (CachedRowSet rows = syntheticRows(headers, values);
-             MockedConstruction<ReportManager> managers = mockConstruction(ReportManager.class,
-                     (manager, context) -> when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
+        try (CachedRowSet rows = syntheticRows(headers, values)) {
             when(run.query(any(), any(Object[].class), anyInt(), anyLong())).thenReturn(rows);
 
-            assertThat(reporter(run, ReportResultBudget.Limits.defaults(), System::nanoTime).generateReport(request)).isTrue();
+            assertThat(reporter(manager, dao, run, ReportResultBudget.Limits.defaults(), System::nanoTime).generateReport(request)).isTrue();
             String csv = (String) request.getAttribute(sequenced ? "csv-0" : "csv");
             assertThat(csv).startsWith("\"\t=1+1\",\"\t+header\"").endsWith("\r\n");
             try (CSVParser parser = CSVParser.parse(csv, CSVFormat.DEFAULT)) {
@@ -99,10 +97,11 @@ class SQLReporterCsvUnitTest extends CarlosUnitTestBase {
         return rows;
     }
 
-    private static SQLReporter reporter(ReportTemplateQueryService.Run run, ReportResultBudget.Limits limits,
+    private static SQLReporter reporter(ReportManager manager, ReportTemplatesDao dao,
+            ReportTemplateQueryService.Run run, ReportResultBudget.Limits limits,
             java.util.function.LongSupplier clock) {
         ReportTemplateQueryService queries = mock(ReportTemplateQueryService.class);
         when(queries.open(limits.timeoutSeconds())).thenReturn(run);
-        return new SQLReporter(limits, clock, queries);
+        return new SQLReporter(manager, dao, limits, clock, queries);
     }
 }

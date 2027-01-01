@@ -405,14 +405,14 @@ public class AdjustBillService {
         new MSPReconcile().settleIfBalanced(line.number(), line.claim()::setBillingstatus);
     }
 
-    private static void saveNotes(AdjustBillForm form, Line line, LoggedInInfo user) {
+    private void saveNotes(AdjustBillForm form, Line line, LoggedInInfo user) {
         String author = user.getLoggedInProviderNo();
         if ("N".equals(form.correspondenceCode()) || "B".equals(form.correspondenceCode())) {
-            new MSPBillingNote().addNote(line.number(), author, form.correspondenceNote());
+            new MSPBillingNote(notes).addNote(line.number(), author, form.correspondenceNote());
         }
         String message = form.messageNotes();
         if (message != null) {
-            BillingNote clinic = new BillingNote();
+            BillingNote clinic = new BillingNote(notes, claims);
             // A blank text only empties a note that is there.
             if (clinic.hasNote(line.number()) || !message.isBlank()) {
                 clinic.addNote(line.number(), author, message);

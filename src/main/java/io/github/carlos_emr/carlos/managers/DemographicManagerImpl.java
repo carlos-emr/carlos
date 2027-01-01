@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.demographic.dto.DemographicListItemDTO;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -444,7 +443,6 @@ public class DemographicManagerImpl implements DemographicManager {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         List<DemographicContact> demographicContacts = demographicContactDao
                 .findAllByDemographicNoAndCategoryAndType(demographicNo, "professional", 0);
-        ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
         List<Provider> providerList = null;
 
         for (DemographicContact demographicContact : demographicContacts) {

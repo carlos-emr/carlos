@@ -405,6 +405,7 @@
         <constructor-arg ref="oneIdSecurityAuditService"/>
         <constructor-arg ref="oneIdClock"/>
         <property name="discoveryClient" ref="oneIdDiscoveryClient"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <!-- The only eager bean of this file: starts oneIdCleanupScheduler in Ontario. -->
@@ -433,6 +434,7 @@
         <constructor-arg ref="cdsImportMaintenanceService"/>
         <constructor-arg ref="mailSender"/>
         <constructor-arg ref="oneIdClock"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <bean id="oneAccessGatewayTransactionLogService"

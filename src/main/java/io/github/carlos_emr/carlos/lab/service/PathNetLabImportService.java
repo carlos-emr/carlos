@@ -31,6 +31,17 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.StoreOutcome;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.Connection;
@@ -49,6 +60,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -67,6 +79,47 @@ public class PathNetLabImportService {
 
     private static final Logger LOG = MiscUtils.getLogger();
 
+    private final Hl7MessageDao hl7MessageDao;
+    private final Hl7MshDao hl7MshDao;
+    private final Hl7PidDao hl7PidDao;
+    private final Hl7OrcDao hl7OrcDao;
+    private final Hl7ObrDao hl7ObrDao;
+    private final Hl7ObxDao hl7ObxDao;
+    private final Hl7LinkDao hl7LinkDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final ProviderDao providerDao;
+    private final DemographicDao demographicDao;
+    private final MrpRoutingService mrpRoutingService;
+
+    @Autowired
+    public PathNetLabImportService(
+            Hl7MessageDao hl7MessageDao,
+            Hl7MshDao hl7MshDao,
+            Hl7PidDao hl7PidDao,
+            Hl7OrcDao hl7OrcDao,
+            Hl7ObrDao hl7ObrDao,
+            Hl7ObxDao hl7ObxDao,
+            Hl7LinkDao hl7LinkDao,
+            PatientLabRoutingDao patientLabRoutingDao,
+            ProviderLabRoutingDao providerLabRoutingDao,
+            ProviderDao providerDao,
+            DemographicDao demographicDao,
+            MrpRoutingService mrpRoutingService) {
+        this.hl7MessageDao = hl7MessageDao;
+        this.hl7MshDao = hl7MshDao;
+        this.hl7PidDao = hl7PidDao;
+        this.hl7OrcDao = hl7OrcDao;
+        this.hl7ObrDao = hl7ObrDao;
+        this.hl7ObxDao = hl7ObxDao;
+        this.hl7LinkDao = hl7LinkDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.providerDao = providerDao;
+        this.demographicDao = demographicDao;
+        this.mrpRoutingService = mrpRoutingService;
+    }
+
     /**
      * @throws io.github.carlos_emr.carlos.utility.FileValidationException if the name of the file cannot be used
      */
@@ -74,7 +127,7 @@ public class PathNetLabImportService {
         String name = PathValidationUtils.validateStrictFileName(sent.getOriginalFilename());
         try {
             // Read once, so that the checksum, the reports and the kept file are all of the same bytes.
-            return new Batch(name, sent.getBytes()).store(provider);
+            return new Batch(this, name, sent.getBytes()).store(provider);
         } catch (IOException failure) {
             LOG.error("A PathNet upload could not be read: {}", LogSafe.exceptionTrace(failure));
             return EXCEPTION;
@@ -84,12 +137,14 @@ public class PathNetLabImportService {
     /** One upload on its way into the database and into the document directory. */
     private static final class Batch {
 
+        private final PathNetLabImportService owner;
         private final String name;
         private final byte[] content;
         /** The file in the document directory, unless a confirmed rollback has removed it. */
         private File kept;
 
-        private Batch(String name, byte[] content) {
+        private Batch(PathNetLabImportService owner, String name, byte[] content) {
+            this.owner = owner;
             this.name = name;
             this.content = content;
         }
@@ -128,7 +183,20 @@ public class PathNetLabImportService {
             }
             String now = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
             for (String text : messages) {
-                Message message = new Message(now);
+                Message message = new Message(
+                        now,
+                        owner.hl7MessageDao,
+                        owner.hl7MshDao,
+                        owner.hl7PidDao,
+                        owner.hl7OrcDao,
+                        owner.hl7ObrDao,
+                        owner.hl7ObxDao,
+                        owner.hl7LinkDao,
+                        owner.patientLabRoutingDao,
+                        owner.providerLabRoutingDao,
+                        owner.providerDao,
+                        owner.demographicDao,
+                        owner.mrpRoutingService);
                 message.Parse(text);
                 message.ToDatabase();
             }

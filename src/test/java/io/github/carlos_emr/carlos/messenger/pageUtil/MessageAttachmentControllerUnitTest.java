@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
+import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -76,7 +77,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Attachments of a message")
 class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
 
-    private final MessageAttachmentController controller = new MessageAttachmentController();
+    private MessageAttachmentController controller;
     private SecurityInfoManager securityInfoManager;
     private MessageTblDao messageTblDao;
     private MockHttpServletRequest request;
@@ -87,8 +88,11 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         messageTblDao = createAndRegisterMock(MessageTblDao.class);
-        createAndRegisterMock(MessageListDao.class);
-        createAndRegisterMock(OscarCommLocationsDao.class);
+        MessageListDao messageListDao = createAndRegisterMock(MessageListDao.class);
+        OscarCommLocationsDao oscarCommLocationsDao = createAndRegisterMock(OscarCommLocationsDao.class);
+        MsgDemoMapDao msgDemoMapDao = createAndRegisterMock(MsgDemoMapDao.class);
+        controller = new MessageAttachmentController(new MsgAttachmentAccess(
+                messageTblDao, oscarCommLocationsDao, messageListDao, msgDemoMapDao, securityInfoManager));
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("101");
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_msg"), eq("r"), isNull())).thenReturn(true);

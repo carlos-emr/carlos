@@ -25,7 +25,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccessService access;
 
     @Override protected Object getServiceBean() {
-        return new InboxService(inbox, access) {
+        return new InboxService(inbox, access, mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class)) {
             @Override public int getMyUnacknowlegedReportsCount() { return 7; }
         };
     }

@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 
 import java.io.IOException;
@@ -44,6 +45,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 
 /**
  * Invoice 2 has two pages, invoice 9 cannot be printed, every other one has a page.
@@ -57,7 +64,13 @@ class BillingInvoicePdfServiceUnitTest {
 
     private static final List<Integer> GOOD_AND_BROKEN = List.of(1, 9);
 
-    private final BillingInvoicePdfService pdfs = new BillingInvoicePdfService();
+    private final BillingInvoicePdfService pdfs = new BillingInvoicePdfService(
+            mock(BillingONCHeader1Dao.class),
+            mock(BillingONExtDao.class),
+            mock(ProviderDao.class),
+            mock(ClinicDAO.class),
+            mock(BillingOnInvoiceTotalsService.class),
+            mock(EFormValueDao.class));
     private MockedConstruction<PdfRecordPrinter> printers;
     private byte[] outputOfTheBrokenOne = {};
     private String earlierDirectory;

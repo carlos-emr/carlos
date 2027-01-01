@@ -79,6 +79,10 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
     @Autowired private ProviderDataDao providers;
     @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired @Qualifier("billingBCDaoImpl") private io.github.carlos_emr.carlos.commn.dao.BillingDao billingDao;
+    @Autowired private io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao billingNoteDao;
+    @Autowired private io.github.carlos_emr.carlos.commn.dao.BillingServiceDao billingServiceDao;
+    @Autowired private io.github.carlos_emr.carlos.commn.dao.PropertyDao propertyDao;
     @PersistenceContext private EntityManager em;
 
     /** The health number and its version on the chart of the FAKE patient. */
@@ -582,8 +586,8 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             fields.put("icbcClaim", claim.getIcbcClaimNo());
             fields.put("correctionVersion", LegacyBillingCorrectionVersion
                     .bcAdjustment(masters.getBilling(claim.getBillingNo()), masters.getBillingmaster(number),
-                            new MSPBillingNote().getNote(number),
-                            new BillingNote().getNote(number)));
+                            new MSPBillingNote(billingNoteDao).getNote(number),
+                            new BillingNote(billingNoteDao, masters).getNote(number)));
             fields.putAll(choices);
             fields.values().removeIf(Objects::isNull);
             fields.forEach(request::setParameter);
@@ -615,7 +619,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         LocalDate date = LocalDate.of(2026, 4, day);
         String stamp = date.format(DateTimeFormatter.BASIC_ISO_DATE);
         String practitioner = Integer.toString(91000 + day);
-        TeleplanSequenceDAO sequences = new TeleplanSequenceDAO();
+        TeleplanSequenceDAO sequences = new TeleplanSequenceDAO(propertyDao);
         sequences.saveUpdateSequence(last);
         Map<Integer, PlannedClaim> expected = new HashMap<>();
         long cents = 0;
@@ -672,8 +676,6 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     private TeleplanSubmission export(String practitioner) throws Exception {
         ProviderData provider = new ProviderData();
         provider.setOhip_no(practitioner);
-        TeleplanFileWriter writer = new TeleplanFileWriter();
-        writer.setBillingmasterDAO(masters);
         Demographic worker = new Demographic();
         worker.setFirstName("ALPHA");
         worker.setLastName("FAKE");
@@ -682,7 +684,8 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         worker.setSex("F");
         DemographicManager charts = mock(DemographicManager.class);
         when(charts.getDemographic(any(), eq("710000"))).thenReturn(worker);
-        writer.setDemographicManager(charts);
+        TeleplanFileWriter writer = new TeleplanFileWriter(masters, charts, billingDao, billingNoteDao,
+                billingServiceDao, propertyDao);
         return writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, CENTRE);
     }
 

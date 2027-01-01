@@ -2,7 +2,11 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.MdsMSHDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -11,6 +15,8 @@ import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,20 +42,44 @@ public class LabAssignmentReviewService {
     private final SecurityInfoManager security;
     private final Hl7PidDao pathnetPatients;
     private final Hl7LinkDao pathnetLinks;
+    private final Hl7TextMessageDao hl7Messages;
+    private final MdsMSHDao mdsMessages;
+    private final LabPatientPhysicianInfoDao cmlReports;
+    private final Hl7MessageDao pathnetMessages;
 
+    @Autowired
     public LabAssignmentReviewService(PatientLabRoutingDao routes, MeasurementDao measurements,
-                                      SecurityInfoManager security, Hl7PidDao pathnetPatients, Hl7LinkDao pathnetLinks) {
+                                      SecurityInfoManager security, Hl7PidDao pathnetPatients, Hl7LinkDao pathnetLinks,
+                                      Hl7TextMessageDao hl7Messages, MdsMSHDao mdsMessages,
+                                      LabPatientPhysicianInfoDao cmlReports, Hl7MessageDao pathnetMessages) {
         this.routes = routes;
         this.measurements = measurements;
         this.security = security;
         this.pathnetPatients = pathnetPatients;
         this.pathnetLinks = pathnetLinks;
+        this.hl7Messages = hl7Messages;
+        this.mdsMessages = mdsMessages;
+        this.cmlReports = cmlReports;
+        this.pathnetMessages = pathnetMessages;
+    }
+
+    /** Verifies that the requested report exists in the backing table for {@code labType}. */
+    void requireReport(int reportId, String labType) {
+        if (reportId <= 0 || StringUtils.isBlank(labType)) throw new IllegalArgumentException("Invalid lab identifier or type");
+        boolean exists = switch (labType) {
+            case "HL7" -> hl7Messages.find(reportId) != null;
+            case "MDS" -> mdsMessages.find(reportId) != null;
+            case "CML" -> cmlReports.find(reportId) != null;
+            case "BCP" -> pathnetMessages.find(reportId) != null;
+            default -> throw new IllegalArgumentException("Unsupported lab source");
+        };
+        if (!exists) throw new IllegalArgumentException("Lab report does not exist");
     }
 
     /** Resolve only source-related reports. Each report and its readings require their own chart access. */
     @Transactional(readOnly = true)
     public Review review(int number, String type, LoggedInInfo actor) {
-        MrpRoutingService.requireReport(number, type);
+        requireReport(number, type);
         Report selected = accessibleReport(number, type, actor);
         if (selected == null) throw new SecurityException("access to patient record is restricted");
         List<Report> related = new ArrayList<>();

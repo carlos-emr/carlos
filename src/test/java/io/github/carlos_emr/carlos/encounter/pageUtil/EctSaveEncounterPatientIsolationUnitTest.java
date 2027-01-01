@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.commn.dao.EChartDao;
+import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Outcome;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Result;
@@ -83,6 +85,8 @@ class EctSaveEncounterPatientIsolationUnitTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final EChartRevisionPersister persister = mock(EChartRevisionPersister.class);
     private final EncounterLayoutPersister layouts = mock(EncounterLayoutPersister.class);
+    private final EChartDao eChartDao = mock(EChartDao.class);
+    private final EncounterWindowDao encounterWindowDao = mock(EncounterWindowDao.class);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -350,8 +354,9 @@ class EctSaveEncounterPatientIsolationUnitTest {
 
     private String execute() throws Exception {
         try (var _ = mockStatic(LogAction.class)) {
-            return PageRequests.answer(new EctSaveEncounterController(security, persister, layouts), "save", security,
-                    request, response);
+            return PageRequests.answer(
+                    new EctSaveEncounterController(security, persister, layouts, eChartDao, encounterWindowDao),
+                    "save", security, request, response);
         } catch (ResponseStatusException refused) {
             response.setStatus(refused.getStatusCode().value());
             return null;

@@ -87,10 +87,11 @@ class QuickBillingUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void openClinic() {
-        registerMock(BillingServiceDao.class, FeeRows.with(FeeRows.fee(1, "00100", "10.00", "2025-01-01"),
+        BillingServiceDao feeSchedule = FeeRows.with(FeeRows.fee(1, "00100", "10.00", "2025-01-01"),
                 FeeRows.fee(2, "00100", "12.00", "2026-06-01"), FeeRows.fee(3, "00100", "14.00", "2027-01-01"),
-                FeeRows.fee(4, "FAKE1", "FAKE", "2025-01-01")));
-        createAndRegisterMock(GstSettingsService.class);
+                FeeRows.fee(4, "FAKE1", "FAKE", "2025-01-01"));
+        registerMock(BillingServiceDao.class, feeSchedule);
+        GstSettingsService gstSettings = createAndRegisterMock(GstSettingsService.class);
         ProviderData physician = physician(PHYSICIAN, "99999");
         when(providers.findByProviderNo(PHYSICIAN)).thenReturn(physician);
         ProviderData withoutNumber = physician("999996", "");
@@ -101,7 +102,7 @@ class QuickBillingUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         pages = PageServletFixture.with(rights, QuickBillingController.class, () -> new QuickBillingController(
-                new QuickBillingService(providers, patients, new QuickBillComposer(), store),
+                new QuickBillingService(providers, patients, new QuickBillComposer(gstSettings, feeSchedule), store),
                 new QuickBillingViewModelAssembler(providers, locations)));
         PageServletFixture.signIn(session);
     }
@@ -469,10 +470,14 @@ class QuickBillingUnitTest extends CarlosUnitTestBase {
         Billingmaster claim = claimFor("BC", "66");
         assertThat(claim.getPhn()).isEqualTo("9876543210");
         assertThat(claim.getDependentNum()).isEqualTo("66");
-        createAndRegisterMock(PropertyDao.class);
-        createAndRegisterMock(BillingmasterDAO.class);
         claim.setBillingmasterNo(123);
-        String record = new TeleplanFileWriter().getClaimDetailRecord(claim, "42");
+        String record = new TeleplanFileWriter(
+                mock(BillingmasterDAO.class),
+                null,
+                mock(io.github.carlos_emr.carlos.commn.dao.BillingDao.class),
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao.class),
+                mock(BillingServiceDao.class),
+                mock(PropertyDao.class)).getClaimDetailRecord(claim, "42");
         assertThat(record.substring(25, 35)).isEqualTo("9876543210");
         assertThat(record.substring(39, 41)).isEqualTo("66");
     }
