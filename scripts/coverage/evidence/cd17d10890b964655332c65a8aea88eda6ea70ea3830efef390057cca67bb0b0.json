@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b9663e965095e60b403893120204675c4753d105",
+  "comparisonSha256": "6dcc361a2d39c6ddb4c779815b803ebd62e9ff0f8874d14cced0d24e87f942ed",
+  "baselineCommit": "d624a526533697230da4dea3a07cf02a14dc8002",
+  "baselineSourceTree": "b9663e965095e60b403893120204675c4753d105",
+  "baselineReportSha256": "8094f594c9582deac397d809df7a32e83798b932e7f7588fcda6ad7256479b62",
+  "baselineLane": "124 screening, prevention, DAO and JSP policy tests covering undated procedures and window boundaries on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java": {
+      "executableLines": 225,
+      "lines": 80.0,
+      "instructions": 83.76844494892168,
+      "branches": 67.8082191780822,
+      "sourceBlob": "72e71f79edc1047ceb17df3de9a9a3285235baf9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtil.java": {
+      "executableLines": 180,
+      "lines": 59.44444444444444,
+      "instructions": 58.373668925459825,
+      "branches": 46.90721649484536,
+      "sourceBlob": "7cd27993890e574780affa8d996e57e72331ca46"
+    }
+  }
+}

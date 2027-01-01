@@ -92,6 +92,19 @@ public class FluReport implements PreventionReport {
             }
 
 
+            // An unknown outcome changes the displayed status, not the cohort's eligibility rules.
+            boolean ageEligible = isOfAge(loggedInInfo, demo.toString(), asofDate);
+            boolean hasIneligibleVaccination = PreventionReportUtil.hasIneligibleVaccination(prevs, asofDate);
+            if (!ageEligible) {
+                inList++;
+            } else if (hasIneligibleVaccination) {
+                eligibilityReview++;
+            }
+            PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate, prevs.stream());
+            if (unknown != null) {
+                returnReport.add(unknown);
+                continue;
+            }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
@@ -107,8 +120,7 @@ public class FluReport implements PreventionReport {
             cal.add(Calendar.MONTH, -6);
             Date dueDate = cal.getTime();
             Date cutoffDate = dueDate;
-            boolean hasIneligibleVaccination = PreventionReportUtil.hasIneligibleVaccination(noFutureItems);
-            if (!isOfAge(loggedInInfo, demo.toString(), asofDate)) {
+            if (!ageEligible) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
@@ -118,12 +130,10 @@ public class FluReport implements PreventionReport {
                     prd.numShots = Long.toString(noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count());
                     PreventionReportUtil.showLastRecordedDose(prd, noFutureItems.stream(), asofDate);
                 }
-                inList++;
             } else if (hasIneligibleVaccination) {
                 int doses = (int) noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count();
                 returnReport.add(PreventionReportDisplay.eligibilityReview(demo,
                         PreventionReportUtil.latestDoseDate(noFutureItems.stream()), doses));
-                eligibilityReview++;
                 continue;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
@@ -295,6 +305,7 @@ public class FluReport implements PreventionReport {
         DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         for (int i = 0; i < list.size(); i++) {
             Map<String, Object> map = list.get(i);
+            if (!PreventionReportUtil.hasClinicalDay(map)) continue;
             String prevDateStr = (String) map.get("prevention_date");
             Date prevDate = null;
             try {

@@ -32,8 +32,11 @@ package io.github.carlos_emr.carlos.prevention.reports;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,6 +46,7 @@ import java.util.stream.Stream;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -59,8 +63,10 @@ public final class PreventionReportUtil {
         return "0".equals(status) || "3".equals(status);
     }
 
-    static boolean hasIneligibleVaccination(List<Map<String, Object>> rows) {
-        return rows.stream().anyMatch(row -> "2".equals(row.get("refused")));
+    /** Check the full history before choosing the row label. A future exclusion belongs to a later report. */
+    static boolean hasIneligibleVaccination(List<Map<String, Object>> rows, Date asOf) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        return rows.stream().anyMatch(row -> "2".equals(row.get("refused")) && !startsAfter(row, through));
     }
 
     /** Exact dates supplied by the report reader are ISO dates, optionally followed by a time. */
@@ -70,9 +76,166 @@ public final class PreventionReportUtil {
                 .filter(Objects::nonNull).max(String::compareTo).orElse("------");
     }
 
+    /** An undated exclusion blocks recall. A partial date blocks it only if its interval could have begun. */
+    static boolean hasUncertainExclusion(List<Map<String, Object>> history, Date asOf) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        return history.stream().anyMatch(event -> "2".equals(event.get("refused"))
+                && !hasClinicalDay(event) && !startsAfter(event, through));
+    }
+
+    static boolean hasClinicalDay(Map<String, Object> event) {
+        if (event.get("prevention_date_info") instanceof PreventionDateDTO info) return info.isExact();
+        return event.get("prevention_date") instanceof String date && date.length() >= 10;
+    }
+
+    /** Earliest possible clinical day, without presenting a partial date as an exact administration. */
+    static String intervalStart(Map<String, Object> event) {
+        if (event.get("prevention_date_info") instanceof PreventionDateDTO info) return info.getIntervalStart();
+        // Older report rows expose only ISO text, possibly just the year or year and month.
+        if (!(event.get("prevention_date") instanceof String date) || date.isBlank()
+                || !Character.isDigit(date.charAt(0))) return null;
+        if (date.length() == 4) return date + "-01-01";
+        if (date.length() == 7) return date + "-01";
+        return date.length() >= 10 ? date.substring(0, 10) : null;
+    }
+
+    private static boolean startsAfter(Map<String, Object> event, String through) {
+        String start = intervalStart(event);
+        return start != null && start.compareTo(through) > 0;
+    }
+
+    /** Latest possible clinical day, including the last day of a partial month or year. */
+    static String intervalEnd(Map<String, Object> event) {
+        if (event.get("prevention_date_info") instanceof PreventionDateDTO info) return info.getIntervalEnd();
+        String start = intervalStart(event);
+        if (start == null) return null;
+        String text = (String) event.get("prevention_date");
+        if (text.length() == 4) return text + "-12-31";
+        if (text.length() == 7) return java.time.YearMonth.parse(text).atEndOfMonth().toString();
+        return start;
+    }
+
+    /**
+     * A refusal can be superseded only by a procedure that definitely follows it. A partial
+     * procedure can establish that order without supplying a day for billing or automatic recall.
+     */
+    static PreventionReportDisplay uncertainScreening(Integer patient, List<Map<String, Object>> history,
+            List<Map<String, Object>> dated, Date asOf) {
+        return uncertainScreening(patient, history, dated, asOf, false);
+    }
+
+    /** If another procedure makes eligibility uncertain, retain the full screening history for review. */
+    static PreventionReportDisplay uncertainScreening(Integer patient, List<Map<String, Object>> history,
+            List<Map<String, Object>> dated, Date asOf, boolean reviewRequired) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        int count = 0;
+        boolean undated = false;
+        String latestStart = null;
+        String latestPartialEnd = null;
+        Map<String, Object> latestProcedure = null;
+        for (Map<String, Object> event : history) {
+            if (!isRecordedDose(event)) continue;
+            String start = intervalStart(event);
+            if (start != null && start.compareTo(through) > 0) continue;
+            count++;
+            if (start == null) {
+                undated = true;
+                continue;
+            }
+            if (!hasClinicalDay(event)) {
+                String end = intervalEnd(event);
+                if (end == null) {
+                    undated = true;
+                } else if (latestPartialEnd == null || end.compareTo(latestPartialEnd) > 0) {
+                    latestPartialEnd = end;
+                }
+            }
+            if (latestStart == null || start.compareTo(latestStart) > 0
+                    || (start.equals(latestStart) && hasClinicalDay(event))) {
+                latestStart = start;
+                latestProcedure = event;
+            }
+        }
+        String date = latestProcedure == null ? "------" : (String) latestProcedure.get("prevention_date");
+        if (reviewRequired) return PreventionReportDisplay.eligibilityReview(patient, date, count);
+
+        // The latest start orders definitely later procedures, but only an exact day strictly
+        // after every partial interval can safely determine the billing and recall schedule.
+        boolean uncertainDate = undated || (latestPartialEnd != null && latestStart.compareTo(latestPartialEnd) <= 0);
+        for (Map<String, Object> event : history) {
+            if (!"1".equals(event.get("refused")) || startsAfter(event, through)) continue;
+            String end = intervalEnd(event);
+            if (end != null && latestStart != null && latestStart.compareTo(end) > 0) continue;
+            // Only defer to the exact-day report if it can order the whole relevant history.
+            // Otherwise a prior exact procedure can attract credit despite an unresolved refusal.
+            if (hasClinicalDay(event) && !uncertainDate) continue;
+            PreventionReportDisplay row = new PreventionReportDisplay();
+            row.demographicNo = patient;
+            row.billStatus = "N";
+            row.bonusStatus = "N";
+            row.state = "Refused";
+            row.color = "orange";
+            row.rank = 3;
+            showLastRecordedDose(row, dated.stream(), asOf);
+            row.nextSuggestedProcedure = "----";
+            return row;
+        }
+        return uncertainDate ? PreventionReportDisplay.eligibilityReview(patient, date, count) : null;
+    }
+
+    /** Count eligibility once per patient independently of the status displayed on the report. */
+    static final class ScreeningTotals {
+        private int ineligible;
+        private int review;
+
+        void record(boolean excluded, PreventionReportDisplay uncertain) {
+            if (excluded) {
+                ineligible++;
+            } else if (uncertain != null && PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(uncertain.state)) {
+                review++;
+            }
+        }
+
+        Hashtable<String, Object> results(ArrayList<PreventionReportDisplay> rows, int unreadable,
+                double done, double doneWithGrace) {
+            Collections.sort(rows);
+            Hashtable<String, Object> result = new Hashtable<>();
+            result.put("returnReport", rows);
+            result.put(PreventionReport.UNREADABLE_COUNT, Integer.toString(unreadable));
+            result.put(PreventionReport.ELIGIBILITY_REVIEW_COUNT, Integer.toString(review));
+            result.put("up2date", Long.toString(Math.round(done)));
+            if (review == 0) {
+                double eligible = rows.size() - ineligible;
+                result.put("inEligible", Integer.toString(ineligible));
+                result.put("percent", eligible == 0 ? "0" : Long.toString(Math.round(done / eligible * 100)));
+                result.put("percentWithGrace", eligible == 0 ? "0"
+                        : Long.toString(Math.round((done + doneWithGrace) / eligible * 100)));
+            }
+            return result;
+        }
+    }
+
+    /** Include unknown native outcomes without dates. A dated future outcome belongs to a later report. */
+    static PreventionReportDisplay unknownOutcome(Integer patient, Date asOf, Stream<Map<String, Object>> events) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        List<Map<String, Object>> history = events.filter(event -> !startsAfter(event, through))
+                .filter(event -> hasClinicalDay(event) || "-1".equals(event.get("refused"))).toList();
+        if (history.stream().noneMatch(event -> "-1".equals(event.get("refused")))) return null;
+        PreventionReportDisplay row = PreventionReportDisplay.unknownStatus(patient);
+        row.lastDate = history.stream().filter(PreventionReportUtil::hasClinicalDay)
+                .map(event -> (String) event.get("prevention_date")).max(String::compareTo).orElse("------");
+        row.numShots = Long.toString(history.stream().filter(PreventionReportUtil::isRecordedDose).count());
+        showElapsedMonths(row, asOf);
+        return row;
+    }
+
     /** A refusal has its own clinical date and cannot supply the last vaccination date. */
     static void showLastRecordedDose(PreventionReportDisplay row, Stream<Map<String, Object>> history, Date asOf) {
         row.lastDate = latestDoseDate(history);
+        showElapsedMonths(row, asOf);
+    }
+
+    private static void showElapsedMonths(PreventionReportDisplay row, Date asOf) {
         row.numMonths = "------";
         if (!"------".equals(row.lastDate)) {
             try {

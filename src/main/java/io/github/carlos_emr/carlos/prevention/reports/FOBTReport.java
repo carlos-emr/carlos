@@ -33,12 +33,13 @@ package io.github.carlos_emr.carlos.prevention.reports;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.stream.Stream;
 import java.util.Calendar;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
@@ -70,7 +71,7 @@ public class FOBTReport implements PreventionReport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public Hashtable<String, Object> runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate) {
 
-        int inList = 0;
+        var totals = new PreventionReportUtil.ScreeningTotals();
         int unreadable = 0;
         double done = 0, doneWithGrace = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
@@ -82,10 +83,10 @@ public class FOBTReport implements PreventionReport {
             //search   prevention_date prevention_type  deleted   refused
             // Both reads decide this patient's row, so either failing makes the row unreadable.
             ArrayList<Map<String, Object>> prevs;
-            ArrayList<Map<String, Object>> colonoscopys;
+            ArrayList<Map<String, Object>> colonoscopies;
             try {
                 prevs = PreventionData.getExactPreventionData(loggedInInfo, "FOBT", demo);
-                colonoscopys = PreventionData.getExactPreventionData(loggedInInfo, "COLONOSCOPY", demo);
+                colonoscopies = PreventionData.getExactPreventionData(loggedInInfo, "COLONOSCOPY", demo);
             } catch (PreventionSourceUnavailableException unavailable) {
                 // One unreadable chart must neither abort the report nor vanish from it: the
                 // patient is listed as "could not be read" and counted for the page's notice.
@@ -95,20 +96,34 @@ public class FOBTReport implements PreventionReport {
                 continue;
             }
 
+            PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
+                    Stream.concat(prevs.stream(), colonoscopies.stream()));
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
 
+            ColonoscopyWindow window = colonoscopyWindow(colonoscopies, asofDate);
+            PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(
+                    demo, prevs, noFutureItems, asofDate, window == ColonoscopyWindow.UNCERTAIN);
+            boolean excluded = ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)
+                    || window == ColonoscopyWindow.INSIDE;
+            totals.record(excluded, uncertain);
+            if (unknown != null) {
+                returnReport.add(unknown);
+                continue;
+            }
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(prevs) || colonoscopywith10(colonoscopys, asofDate)) {
+            if (excluded) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
-                inList++;
+            } else if (uncertain != null) {
+                returnReport.add(uncertain);
+                continue;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -202,26 +217,7 @@ public class FOBTReport implements PreventionReport {
             returnReport.add(prd);
 
         }
-        String percentStr = "0";
-        String percentWithGraceStr = "0";
-        double eligible = list.size() - inList;
-        if (eligible != 0) {
-            double percentage = (done / eligible) * 100;
-            double percentageWithGrace = (done + doneWithGrace) / eligible * 100;
-            percentStr = "" + Math.round(percentage);
-            percentWithGraceStr = "" + Math.round(percentageWithGrace);
-        }
-
-        Collections.sort(returnReport);
-
-        Hashtable<String, Object> h = new Hashtable<String, Object>();
-
-        h.put("up2date", "" + Math.round(done));
-        h.put("percent", percentStr);
-        h.put("percentWithGrace", percentWithGraceStr);
-        h.put("returnReport", returnReport);
-        h.put(UNREADABLE_COUNT, "" + unreadable);
-        h.put("inEligible", "" + inList);
+        Hashtable<String, Object> h = totals.results(returnReport, unreadable, done, doneWithGrace);
         h.put("eformSearch", "FOBT");
         h.put("followUpType", "FOBF");
         h.put("BillCode", "Q005A");
@@ -246,32 +242,30 @@ public class FOBTReport implements PreventionReport {
         return false;
     }
 
-    boolean colonoscopywith10(ArrayList<Map<String, Object>> list, Date asofDate) {
-        DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
+    private enum ColonoscopyWindow { OUTSIDE, UNCERTAIN, INSIDE }
+
+    /** Only a confirmed procedure wholly inside (cutoff, as-of] establishes the ten-year exclusion. */
+    private static ColonoscopyWindow colonoscopyWindow(List<Map<String, Object>> list, Date asofDate) {
         Calendar cal = Calendar.getInstance();
         cal.setTime(asofDate);
         cal.add(Calendar.YEAR, -10);
-        Date tenyearcutoff = cal.getTime();
-        for (int i = 0; i < list.size(); i++) {
-            Map<String, Object> h = list.get(i);
-            if (h.get("refused") != null && ((String) h.get("refused")).equals("0")) {
-
-                String prevDateStr = (String) h.get("prevention_date");
-                Date prevDate = null;
-                try {
-                    prevDate = formatter.parse(prevDateStr);
-                } catch (Exception e) {
-                    log.error("Error parsing prevention date: " + prevDateStr, e);
-                }
-
-                if (prevDate != null && tenyearcutoff.before(prevDate)) {
-                    return true;
-                }
+        String cutoff = UtilDateUtilities.DateToString(cal.getTime(), "yyyy-MM-dd");
+        String through = UtilDateUtilities.DateToString(asofDate, "yyyy-MM-dd");
+        ColonoscopyWindow result = ColonoscopyWindow.OUTSIDE;
+        for (Map<String, Object> event : list) {
+            if (!PreventionReportUtil.isRecordedDose(event)) continue;
+            String start = PreventionReportUtil.intervalStart(event);
+            String end = PreventionReportUtil.intervalEnd(event);
+            if (start == null || end == null) {
+                result = ColonoscopyWindow.UNCERTAIN;
+            } else if (start.compareTo(cutoff) > 0 && end.compareTo(through) <= 0) {
+                return ColonoscopyWindow.INSIDE;
+            } else if (end.compareTo(cutoff) > 0 && start.compareTo(through) <= 0) {
+                result = ColonoscopyWindow.UNCERTAIN;
             }
         }
-        return false;
+        return result;
     }
-
 
     //TODO: THIS MAY NEED TO BE REFACTORED AT SOME POINT IF MAM and PAP are exactly the same
     //If they don't have a FOBT Test with guidelines
@@ -401,6 +395,7 @@ public class FOBTReport implements PreventionReport {
         DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         for (int i = 0; i < list.size(); i++) {
             Map<String, Object> map = list.get(i);
+            if (!PreventionReportUtil.hasClinicalDay(map)) continue;
             String prevDateStr = (String) map.get("prevention_date");
             Date prevDate = null;
             try {

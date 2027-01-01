@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FOBTReport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 222,
+    "executableLines": 221,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c68bbb801b5e89f0f9f385bf5f09636abb0e21e4"
+    "sourceBlob": "145931c63755941d26c0e0aaba05c965103086cb"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "4bcf1534f96e804ea206ef046992ad5ad1ae41de82d86863cf57df28ef5b10c2"
 }
