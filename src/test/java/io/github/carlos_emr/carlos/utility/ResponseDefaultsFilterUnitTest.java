@@ -49,6 +49,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("ResponseDefaultsFilter")
 class ResponseDefaultsFilterUnitTest {
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/carlos"})
+    @DisplayName("should keep a single indexing policy on login redirects at either context root")
+    void shouldKeepRobotsHeader_whenRedirectCommitsDuringChain(String context) throws Exception {
+        var request = new MockHttpServletRequest("GET", context + "/");
+        request.setContextPath(context);
+        var response = new MockHttpServletResponse();
+
+        new ResponseDefaultsFilter().doFilter(request, response, (req, res) -> {
+            var http = (HttpServletResponse) res;
+            assertThat(http.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+            http.setHeader("x-robots-tag", "index");
+            http.addHeader("X-ROBOTS-TAG", "follow");
+            http.sendRedirect(context + "/login.jsp");
+        });
+
+        assertThat(response.getRedirectedUrl()).isEqualTo(context + "/login.jsp");
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+    }
+
+    @Test
+    @DisplayName("should apply the indexing policy on an error dispatch")
+    void shouldSetRobotsHeader_onErrorDispatch() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/error.jsp");
+        request.setDispatcherType(jakarta.servlet.DispatcherType.ERROR);
+        var response = new MockHttpServletResponse();
+        new ResponseDefaultsFilter().doFilter(request, response, (req, res) -> res.flushBuffer());
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
+    }
+
     @Test
     @DisplayName("should set Referrer-Policy same-origin before and after filter chain")
     void shouldSetReferrerPolicySameOrigin_beforeAndAfterFilterChain() throws Exception {
@@ -60,9 +90,11 @@ class ResponseDefaultsFilterUnitTest {
             HttpServletResponse httpResponse = (HttpServletResponse) servletResponse;
             assertThat(httpResponse.getHeader("Referrer-Policy")).isEqualTo("same-origin");
             httpResponse.setHeader("Referrer-Policy", "unsafe-url");
+            response.setHeader("X-Robots-Tag", "index");
         });
 
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
+        assertThat(response.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
         assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
     }
 
@@ -132,6 +164,7 @@ class ResponseDefaultsFilterUnitTest {
 
         filter.doFilter(request, response, (req, res) -> {
             HttpServletResponse httpRes = (HttpServletResponse) res;
+            assertThat(httpRes.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
             assertThat(httpRes.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
                     .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
         });
@@ -206,6 +239,7 @@ class ResponseDefaultsFilterUnitTest {
         filter.doFilter(request, response, (req, res) -> {
             HttpServletResponse httpRes = (HttpServletResponse) res;
             httpRes.reset();
+            assertThat(httpRes.getHeaders("X-Robots-Tag")).containsExactly("noindex, nofollow");
             assertThat(httpRes.getHeader("X-Frame-Options")).isEqualTo("SAMEORIGIN");
             assertThat(httpRes.getHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
                     .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
@@ -378,6 +412,8 @@ class ResponseDefaultsFilterUnitTest {
         wrapper.setHeader("Content-Type", "text/plain; charset=ISO-8859-1");
         wrapper.setHeader("Cache-Control", "no-store");
         wrapper.addHeader("X-Test-Header", "1");
+        wrapper.setHeader("X-Robots-Tag", "noindex");
+        assertThat(raw.getHeader("X-Robots-Tag")).isEqualTo("noindex");
         wrapper.reset();
 
         assertThat(raw.getHeader("ETag")).isNull();

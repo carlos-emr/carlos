@@ -122,6 +122,11 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
 
     }
 
+    // A download or redirect can commit before the filter reapplies its fixed headers.
+    private boolean hasFixedRobotsHeader(String key) {
+        return ResponseDefaultsFilter.isRobotsHeader(key) && containsHeader(key);
+    }
+
     /**
      * Intercepts header writes to strip weak ETag prefixes, preserve the invariant baseline
      * {@code Content-Security-Policy} alongside downstream policies, and warn on encoding/cache changes.
@@ -130,6 +135,9 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
      * @param value String the header value
      */
     public void setHeader(String key, String value) {
+        if (hasFixedRobotsHeader(key)) {
+            return;
+        }
         if (this.forceStrongETag && "ETag".equals(key) && value != null && value.startsWith("W/")) {
             value = value.substring(2);
         }
@@ -179,6 +187,9 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
      */
     @Override
     public void addHeader(String key, String value) {
+        if (hasFixedRobotsHeader(key)) {
+            return;
+        }
         if (this.invariantCsp != null
                 && ResponseDefaultsFilter.isContentSecurityPolicyHeader(key)
                 && (value == null || value.isBlank())) {
