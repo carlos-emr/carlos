@@ -433,9 +433,9 @@ class FrmVtSaveIntegrityIntegrationTest {
     void shouldReturnConflict_whenAnIncompleteFormIsStale() throws Exception {
         request.removeParameter("value(plan)");
         request.setParameter("value(BPValue)", "120/80");
-        var originals = SpringUtils.getBean(OriginalFormTable.class);
-        doThrow(new StaleFormRevisionException()).when(originals)
-                .requireWritable(anyString());
+        var originals = spy(OriginalFormFixture.writableTables());
+        doThrow(new StaleFormRevisionException()).when(originals).requireWritable(anyString());
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
 
         submit("exit");
 
