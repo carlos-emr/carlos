@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
-  "sourceTree": "b147c07d5cd6007d7e4cbcd0538f1bdb58358e7d",
-  "comparisonSha256": "50d8aa40a9ba57764d46652a5868a8cae51e0958353597a6c346795c758fe1c8",
-  "baselineCommit": "d0595563f895b039cbc4810a6f3731452ba2286a",
-  "baselineSourceTree": "b147c07d5cd6007d7e4cbcd0538f1bdb58358e7d",
-  "baselineReportSha256": "87266f99b89482aacd1e6cacdc12d88ba51e7e0fac0e253a66eb7fb9b4ae4ff1",
+  "sourceTree": "d1ca3020c8d63352db18440518b675933163524b",
+  "comparisonSha256": "451e3c63b1142f4cc0f39ba75aa817aa4da9cecf35cb2ea0d62f3fca143f8d04",
+  "baselineCommit": "d2fabb60d363370ef448e8bdabbcfa0289f9d051",
+  "baselineSourceTree": "d1ca3020c8d63352db18440518b675933163524b",
+  "baselineReportSha256": "22d060f77c3d75d5c9629c610f024e4a00f7225ad2de152e2c72a7334f35fbe5",
   "baselineLane": "Issue #8008. Ubuntu 26.04, JDK 25, JaCoCo 0.8.16, BC billing and guard suites plus Teleplan and original form writers on MariaDB 11.8.8. Accumulated matching bytecode counters with temporary OpenSAML exclusion. Measurements against currentMain for source freshness only. Higher prior thresholds retained.",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
@@ -18,7 +18,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillStaging.java": {
       "lines": 100.0,
       "instructions": 100.0,
-      "branches": 95.65217391304348,
+      "branches": 100.0,
       "executableLines": 107,
       "sourceBlob": "3de356ff9985e2ef67780466dc8c2c6ffd7dc45c"
     },
@@ -38,17 +38,17 @@
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java": {
       "lines": 100.0,
-      "instructions": 95.6896551724138,
-      "branches": 77.77777777777777,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
       "executableLines": 27,
       "sourceBlob": "52d91c4dff50c21fea9b73dda61c0ae6bf1d5529"
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java": {
       "lines": 100.0,
       "instructions": 100.0,
-      "branches": 97.36842105263158,
-      "executableLines": 68,
-      "sourceBlob": "95e6f81a8dc9f15e007c229acac546960905d8ff"
+      "branches": 97.91666666666667,
+      "executableLines": 75,
+      "sourceBlob": "5ed8b6057ad5c44c24c7f26a0c45dd1887be7589"
     },
     "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
       "lines": 100.0,
