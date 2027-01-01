@@ -147,16 +147,20 @@ class RecordDirectoryDao implements RecordDirectory {
         return persistence.read(() -> {
             // A generic binding names the original sources before the first save. Only a shared revision
             // closes their original pages. It may have been saved by a later release of the same form.
+            // Original writers hold the shared source lock until commit. Use a current read in the
+            // subquery too: a repeatable-read transaction may have started before the first shared save.
+            String lock = TransactionSynchronizationManager.isActualTransactionActive()
+                    && !TransactionSynchronizationManager.isCurrentTransactionReadOnly() ? " LOCK IN SHARE MODE" : "";
             var known = persistence.rows("""
                     SELECT JSON_VALUE(s.relations, '$.record.table'), s.write_mode = 'frozen',
                            EXISTS (SELECT 1 FROM native_form_binding b
                                    STRAIGHT_JOIN native_form_release r ON r.form_key = b.form_key
                                    STRAIGHT_JOIN native_form_revision v ON v.release_id = r.release_id
                                    WHERE b.backend = 'GENERIC' AND v.source_key IS NULL
-                                     AND JSON_CONTAINS(JSON_KEYS(b.evidence, '$.sources'), JSON_QUOTE(s.source_key)))
+                                     AND JSON_CONTAINS(JSON_KEYS(b.evidence, '$.sources'), JSON_QUOTE(s.source_key))%s)
                       FROM native_form_source s
-                     WHERE LOWER(JSON_VALUE(s.relations, '$.record.table')) = LOWER(?)
-                    """, List.of(table)).stream().map(row -> new Known(row.get(0, String.class),
+                     WHERE LOWER(JSON_VALUE(s.relations, '$.record.table')) = LOWER(?)%s
+                    """.formatted(lock, lock), List.of(table)).stream().map(row -> new Known(row.get(0, String.class),
                             row.get(1, Number.class).intValue() != 0, row.get(2, Number.class).intValue() != 0)).toList();
             if (known.stream().anyMatch(Known::frozen)) return true;
             // The ledger has the exact name, and is asked through its index: a few rows for each release. One name at a time, because the index is not used for two.

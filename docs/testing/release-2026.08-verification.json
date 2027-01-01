@@ -9266,6 +9266,26 @@
               "container": ""
             },
             {
+              "name": "shouldRefuseFirstSharedSave_whenAnOriginalWriterWins",
+              "container": ""
+            },
+            {
+              "name": "shouldRollBackTheJdbcInsert_whenTheGuardedSaveFailsAfterTheInsert",
+              "container": ""
+            },
+            {
+              "name": "shouldReleaseTheOriginalWriter_whenTheFirstSharedSaveRollsBack",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseOriginalSave_whenFirstSharedRevisionCommitsAfterItsSnapshot",
+              "container": ""
+            },
+            {
+              "name": "shouldProtectAdditionalOriginalSource_whenALaterReleaseAddsIt",
+              "container": ""
+            },
+            {
               "name": "shouldRetainMappedWriter_whenOnlyAnotherPatientHasHistory",
               "container": ""
             },

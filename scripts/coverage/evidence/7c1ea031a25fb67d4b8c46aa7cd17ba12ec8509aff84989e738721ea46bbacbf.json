@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c733e3be72b0068f549fd7cb414ef402ce1a6ecb",
+  "comparisonSha256": "44b2bcd0abe26ff37fada4e5edd1cfb01de468d80f42a6a423c43271e74ad398",
+  "baselineCommit": "698d6852f5434e840f626f166c072071ac9d6948",
+  "baselineSourceTree": "c733e3be72b0068f549fd7cb414ef402ce1a6ecb",
+  "baselineReportSha256": "90ec0844afd520c3bd9dafd67b1a1915edc0a8ab33d92cc538f6941b8c456918",
+  "baselineLane": "Response defaults filter unit and Tomcat lifecycle tests (JDK 25)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilterResponseWrapper.java": {
+      "executableLines": 73,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "da4f1956c3e5d57c5102767a427043a90e410d7e"
+    }
+  }
+}
