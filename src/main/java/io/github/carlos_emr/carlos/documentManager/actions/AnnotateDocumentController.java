@@ -23,9 +23,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -40,6 +37,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 
 import java.io.IOException;
@@ -65,23 +63,21 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-09
  */
-@PageController
-public class AnnotateDocumentController extends PageSupport {
+@Controller
+public class AnnotateDocumentController {
 
     private static final Logger logger = MiscUtils.getLogger();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlDocumentDao ctlDocumentDao;
 
-    AnnotateDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
+    public AnnotateDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
     }
 
     @GetOrPostMapping("/documentManager/AnnotateDocument")
     @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/documentManager/annotateDocument.jsp")
-    @Outcome(name = "noAnnotate", view = "/WEB-INF/jsp/documentManager/faxNotAvailable.jsp")
     // IMPROPER_UNICODE: case-insensitive comparison of the stored content type against "application/pdf", an ASCII protocol/domain
     // constant. String.equalsIgnoreCase is locale-independent, and the detector fires on the
     // call shape regardless of Locale, so it cannot be cleared in code.
@@ -168,11 +164,11 @@ public class AnnotateDocumentController extends PageSupport {
         model.addAttribute("sourceDigest", sourceDigest);
         model.addAttribute("documentTitle", StringUtils.defaultIfBlank(doc.getDescription(), "Document"));
         model.addAttribute("demographicNo", demographicNo);
-        return SUCCESS;
+        return "documentManager/annotateDocument";
     }
 
     private String unavailable(Model model, String reason) {
         model.addAttribute("message", reason);
-        return "noAnnotate";
+        return "documentManager/faxNotAvailable";
     }
 }

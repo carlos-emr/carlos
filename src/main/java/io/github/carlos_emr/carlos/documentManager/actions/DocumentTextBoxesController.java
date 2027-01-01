@@ -25,8 +25,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -44,6 +42,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import java.io.File;
@@ -74,8 +73,8 @@ import java.util.List;
  *
  * @since 2026-09
  */
-@PageController
-public class DocumentTextBoxesController extends PageSupport {
+@Controller
+public class DocumentTextBoxesController {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -93,7 +92,7 @@ public class DocumentTextBoxesController extends PageSupport {
     private final transient CtlDocumentDao ctlDocumentDao;
     private final transient ObjectMapper objectMapper = new ObjectMapper();
 
-    DocumentTextBoxesController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
+    public DocumentTextBoxesController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
     }
@@ -112,7 +111,7 @@ public class DocumentTextBoxesController extends PageSupport {
             justification = "application/json body serialised by Jackson with no caller-supplied content; "
                     + "case-insensitive comparison of an ASCII protocol constant is locale-independent; "
                     + "the path is confined to the document directory by PathValidationUtils before any read")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public void execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Read-scope, so GET and HEAD only. This endpoint carries no CSRF token because it
         // mutates nothing; accepting POST would widen a token-free surface for no gain.
         String method = request.getMethod();
@@ -128,7 +127,7 @@ public class DocumentTextBoxesController extends PageSupport {
                     StringUtils.trimToNull(request.getParameter("page"))));
         } catch (NumberFormatException e) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return;
         }
 
         response.setHeader("Cache-Control", "no-store");
@@ -141,7 +140,7 @@ public class DocumentTextBoxesController extends PageSupport {
         EDoc doc = EDocUtil.getDoc(String.valueOf(docId));
         if (doc == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return;
         }
 
         int linkedDemographicNo = DocumentPatientLink.demographicNoOf(doc);
@@ -152,7 +151,7 @@ public class DocumentTextBoxesController extends PageSupport {
 
         if (StringUtils.isBlank(doc.getFileName())) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return;
         }
 
         // HEAD has the same access and document checks as GET, but no response body and no
@@ -162,7 +161,7 @@ public class DocumentTextBoxesController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_OK);
             response.setContentType("application/json");
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            return NONE;
+            return;
         }
 
         ArrayNode words = objectMapper.createArrayNode();
@@ -228,7 +227,6 @@ public class DocumentTextBoxesController extends PageSupport {
         try (PrintWriter writer = response.getWriter()) {
             writer.write(objectMapper.writeValueAsString(payload));
         }
-        return NONE;
     }
 
 }

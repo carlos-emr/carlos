@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.signature.action;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
@@ -329,9 +328,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
             mockRequest.setParameter("source", source);
             mockRequest.setParameter("signatureImage", dataUri);
 
-            String result = action.execute(mockRequest, mockResponse);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            action.execute(mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(mockResponse.getContentAsString())
                     .contains("name=\"signatureId\"")

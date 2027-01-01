@@ -97,16 +97,23 @@ async function workflow(s) {
   fixture.rememberStable();
   const mutations = createMutationTracker(fixture);
   const id = fixture.sourceId, context = s.context;
-  const endpoint = new URL('documentManager/SplitDocument', String(s.config.baseUrl).replace(/\/?$/, '/')).href;
+  const baseRoot = String(s.config.baseUrl).replace(/\/?$/, '/');
+  const endpointFor = method => new URL(
+    method === 'split' ? 'documentManager/SplitDocumentPages'
+      : method === 'removeFirstPage' ? 'documentManager/RemoveFirstDocumentPage'
+        : 'documentManager/RotateDocument',
+    baseRoot).href;
+  const rotateEndpoint = endpointFor('rotate90');
+  const splitEndpoint = endpointFor('split');
   const pending = new Set(), ownedPages = new Set(), previewChecks = new Map();
-  let expected = null, guardFailure = false;
+  let expected = null, expectedEndpoint = null, guardFailure = false;
   const wire = (page, label = 'stored-document-mutations') => {
     ownedPages.add(page);
     previewChecks.set(page, observeStoredPreviewCapacity({page, label, recorder: s.recorder, documentId: id,
-      root: new URL('documentManager/', String(s.config.baseUrl).replace(/\/?$/, '/')).href}));
+      root: new URL('documentManager/', baseRoot).href}));
     page.setDefaultTimeout(120000);
     page.on('request', request => {
-      if (/\/(SplitDocument|ManageDocument\w*)(?:\?|$)/.test(request.url())) pending.add(request);
+      if (/\/(SplitDocumentPages|RotateDocument|RemoveFirstDocumentPage|ManageDocument\w*)(?:\?|$)/.test(request.url())) pending.add(request);
     });
     page.on('requestfinished', request => pending.delete(request));
     page.on('requestfailed', request => {
@@ -117,7 +124,8 @@ async function workflow(s) {
   context.on('page', wire);
   const mutationRoute = async route => {
     try {
-      h.assert(expected && route.request().method() === 'POST', 'Unexpected stored-document mutation');
+      h.assert(expected && expectedEndpoint && route.request().url() === expectedEndpoint && route.request().method() === 'POST',
+        'Unexpected stored-document mutation');
       const fields = validateOwnedPost(route.request().postData(), expected, fixture.ids());
       const token = route.request().headers()['csrf-token'];
       h.assert(token && (!fields.has('CSRF-TOKEN') || fields.get('CSRF-TOKEN') === token),
@@ -127,7 +135,9 @@ async function workflow(s) {
     } catch (error) {guardFailure = true; mutations.failed(route.request()); await route.abort('blockedbyclient');}
   };
   async function installGuards(browserContext) {
-    await browserContext.route('**/documentManager/SplitDocument', mutationRoute);
+    for (const route of ['**/documentManager/SplitDocumentPages', '**/documentManager/RotateDocument', '**/documentManager/RemoveFirstDocumentPage']) {
+      await browserContext.route(route, mutationRoute);
+    }
     await browserContext.route(/\/documentManager\/ManageDocument\w*\?/, async route => {
       const url = new URL(route.request().url());
       if (route.request().method() !== 'GET' || !/\/ManageDocument(?:ShowPage|ViewPage|Display)$/.test(url.pathname)
@@ -138,12 +148,12 @@ async function workflow(s) {
     });
   }
   await installGuards(context);
-  function capacityOptions(page, label, inject = 0, finalStatus = 200) {
+  function capacityOptions(page, label, endpoint, inject = 0, finalStatus = 200) {
     const beforeForwarded = mutations.count();
     return {page, endpoint, label, inject, finalStatus, recorder: s.recorder,
       assertUnchanged: () => fixture.assertUnchanged(), onFailure: () => mutations.failureSince(beforeForwarded),
       validateRequest(request) {
-        h.assert(expected, 'Stored capacity check has no owned mutation intent');
+        h.assert(expected && expectedEndpoint && request.url() === expectedEndpoint, 'Stored capacity check has no owned mutation intent');
         const fields = validateOwnedPost(request.postData(), expected, fixture.ids());
         const token = request.headers()['csrf-token'];
         h.assert(token && (!fields.has('CSRF-TOKEN') || fields.get('CSRF-TOKEN') === token),
@@ -193,13 +203,13 @@ async function workflow(s) {
         'Assigned document controls disagree with the explicitly expected content-update policy');
     }
     await s.step('owned document rejects GET, missing CSRF and an unauthenticated writer without changes', async () => {
-      const readOnly = await authenticatedProbe({context, config: s.config}, endpoint, {params: {method: 'rotate90', document: id}, maxRedirects: 0});
+      const readOnly = await authenticatedProbe({context, config: s.config}, rotateEndpoint, {params: {degrees: '90', document: id}, maxRedirects: 0});
       h.assert(readOnly.status() === 405, 'Stored mutation GET was not refused');
-      const noToken = await context.request.post(endpoint, {form: {method: 'rotate90', document: id}, maxRedirects: 0});
+      const noToken = await context.request.post(rotateEndpoint, {form: {degrees: '90', document: id}, maxRedirects: 0});
       h.assert(noToken.status() === 403, 'Stored mutation without CSRF was not refused');
       const anonymous = await h.newContext(context.browser(), s.config);
       try {
-        const denied = await anonymous.request.post(endpoint, {form: {method: 'rotate90', document: id, 'CSRF-TOKEN': 'invalid-owned-probe'}, maxRedirects: 0});
+        const denied = await anonymous.request.post(rotateEndpoint, {form: {degrees: '90', document: id, 'CSRF-TOKEN': 'invalid-owned-probe'}, maxRedirects: 0});
         h.assert([302, 303, 401, 403].includes(denied.status()), 'Unauthenticated stored mutation was not refused');
       } finally {await anonymous.close();}
       fixture.assertUnchanged();
@@ -212,12 +222,14 @@ async function workflow(s) {
           && revision === createHash('sha256').update(fs.readFileSync(fixture.sourceFile)).digest('hex'),
         'Policy denial probes require genuine CSRF and current observed source revision');
         for (const method of ['split', 'rotate90', 'rotate180', 'removeFirstPage']) {
-          const intended = {method: [method], document: [id], sourceRevision: [revision]};
+          const intended = {document: [id], sourceRevision: [revision]};
           if (method === 'split') Object.assign(intended, {queueID: ['1'], page: ['1,0']});
+          else if (method === 'rotate90') intended.degrees = ['90'];
+          else if (method === 'rotate180') intended.degrees = ['180'];
           const fields = new URLSearchParams();
           for (const [name, values] of Object.entries(intended)) for (const value of values) fields.append(name, value);
           fields.append('CSRF-TOKEN', token);
-          await probeAssignedPolicy(context.request, endpoint, fields, intended, fixture);
+          await probeAssignedPolicy(context.request, endpointFor(method), fields, intended, fixture);
         }
       });
       h.assert(!guardFailure, 'Policy check escaped the owned read allowlist');
@@ -225,10 +237,13 @@ async function workflow(s) {
       return;
     }
     async function mutate(method, pages, remaining) {
-      expected = {method: [method], document: [id], sourceRevision: [createHash('sha256').update(fs.readFileSync(fixture.sourceFile)).digest('hex')]};
+      expectedEndpoint = endpointFor(method);
+      expected = {document: [id], sourceRevision: [createHash('sha256').update(fs.readFileSync(fixture.sourceFile)).digest('hex')]};
+      if (method === 'rotate90') expected.degrees = ['90'];
+      else if (method === 'rotate180') expected.degrees = ['180'];
       const previousImage = await viewer.locator(`#docImg_${id}`).getAttribute('data-document-image-src');
-      await withStoredCapacityCheck(capacityOptions(viewer, 'stored-document-mutations', method === 'rotate90' ? 5 : 0), async () => {
-        const response = viewer.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' && r.status() !== 503);
+      await withStoredCapacityCheck(capacityOptions(viewer, 'stored-document-mutations', expectedEndpoint, method === 'rotate90' ? 5 : 0), async () => {
+        const response = viewer.waitForResponse(r => r.url() === expectedEndpoint && r.request().method() === 'POST' && r.status() !== 503);
         response.catch(() => {});
         const click = () => viewer.locator(`#${method}btn_${id}`).click();
         if (method === 'removeFirstPage') await h.withExpectedDialogs(viewer, click);
@@ -261,7 +276,7 @@ async function workflow(s) {
         h.assert(data.sourceRevision === createHash('sha256').update(fs.readFileSync(fixture.sourceFile)).digest('hex'),
           'Page edit returned the wrong committed source revision');
       });
-      expected = null;
+      expected = null; expectedEndpoint = null;
     }
     await s.step('real rotate90 and rotate180 preserve all three pages and refresh the viewer', async () => {
       await mutate('rotate90', 3, [1, 2, 3]);
@@ -296,13 +311,14 @@ async function workflow(s) {
         && (await viewer.locator(`#viewedPage_${id}`).innerText()).trim() === '1', 'Stored removal left stale viewer page counts');
     });
     await s.step('the stale session receives a nonretryable conflict without filing the now-different page', async () => {
-      await withStoredCapacityCheck(capacityOptions(staleSplitter, 'stored-document-stale-session', 0, 409), async capacity => {
+      await withStoredCapacityCheck(capacityOptions(staleSplitter, 'stored-document-stale-session', splitEndpoint, 0, 409), async capacity => {
         let submissions = 0;
         const priorResponses = new Set(s.recorder.badResponses), priorConsole = new Set(s.recorder.consoleIssues);
-        const observe = request => {if (request.url() === endpoint && request.method() === 'POST') submissions++;};
+        const observe = request => {if (request.url() === splitEndpoint && request.method() === 'POST') submissions++;};
         staleSplitter.on('request', observe);
-        expected = {method: ['split'], document: [id], queueID: ['1'], page: ['2,0'], sourceRevision: [staleRevision]};
-        const response = staleSplitter.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' && r.status() !== 503);
+        expectedEndpoint = splitEndpoint;
+        expected = {document: [id], queueID: ['1'], page: ['2,0'], sourceRevision: [staleRevision]};
+        const response = staleSplitter.waitForResponse(r => r.url() === splitEndpoint && r.request().method() === 'POST' && r.status() !== 503);
         response.catch(() => {});
         try {
           await staleSplitter.locator('#tool_savecontinue').click();
@@ -327,7 +343,7 @@ async function workflow(s) {
           h.assert(expectedConsole.length <= 1, 'Stale probe recorded additional resource errors');
           s.recorder.badResponses = s.recorder.badResponses.filter(entry => !expectedResponses.includes(entry));
           s.recorder.consoleIssues = s.recorder.consoleIssues.filter(entry => !expectedConsole.includes(entry));
-        } finally {staleSplitter.off('request', observe); expected = null;}
+        } finally {staleSplitter.off('request', observe); expected = null; expectedEndpoint = null;}
       });
     });
     await s.step('real split retains original bytes and patient/provider/queue routes', async () => {
@@ -338,13 +354,14 @@ async function workflow(s) {
       await waitSplitPreviews(splitter, 2);
       const page = splitter.locator('#picker li').nth(0);
       await page.locator('div').first().click(); await splitter.locator('#tool_add').click();
-      expected = {method: ['split'], document: [id], queueID: ['1'], page: ['1,0'],
+      expectedEndpoint = splitEndpoint;
+      expected = {document: [id], queueID: ['1'], page: ['1,0'],
         sourceRevision: [createHash('sha256').update(original).digest('hex')]};
-      await withStoredCapacityCheck(capacityOptions(splitter, 'stored-document-mutations', 5), async () => {
+      await withStoredCapacityCheck(capacityOptions(splitter, 'stored-document-mutations', splitEndpoint, 5), async () => {
         // Keep the app's success callback but suppress only the extra viewer popup;
         // it would race ownership registration while the accepted response is read.
         await splitter.evaluate(() => {window.popup = () => {};});
-        const response = splitter.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' && r.status() !== 503);
+        const response = splitter.waitForResponse(r => r.url() === splitEndpoint && r.request().method() === 'POST' && r.status() !== 503);
         response.catch(() => {});
         await splitter.locator('#tool_savecontinue').click();
         await splitter.locator('#split-save-cancel').waitFor({state: 'visible'});
@@ -369,7 +386,7 @@ async function workflow(s) {
         h.assert(rotation(splitFile, 1) === rotation(fixture.sourceFile, 1), 'Stored split lost selected page rotation');
         await splitter.waitForFunction(() => !splitSaveController.isLocked() && document.querySelectorAll('#builder > li').length === 0);
       });
-      expected = null;
+      expected = null; expectedEndpoint = null;
     });
     h.assert(!guardFailure, 'An installed browser request escaped the owned document allowlist');
     fixture.assertUnchanged();

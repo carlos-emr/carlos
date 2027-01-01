@@ -24,15 +24,15 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -46,8 +46,8 @@ import org.springframework.web.bind.annotation.PostMapping;
  * Refile exceptions are caught and surfaced via an {@code errorMessage} query
  * parameter on the redirect, matching the behavior of the legacy scriptlet.
  */
-@PageController
-public class DocumentRefileController extends PageSupport {
+@Controller
+public class DocumentRefileController {
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -59,14 +59,14 @@ public class DocumentRefileController extends PageSupport {
     @PostMapping("/documentManager/DocumentRefile")
     @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentRefileForm form) throws Exception {
+    public void execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentRefileForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String errorMessage = null;
         if (form.refileDocumentNo() != null && !form.refileDocumentNo().isEmpty()) {
             if (!isPositiveInteger(form.refileDocumentNo()) || !isPositiveInteger(form.queueId())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid refileDocumentNo or queueId");
-                return NONE;
+                return;
             }
             io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, form.queueId());
             io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireRefileSourceAccess(
@@ -81,9 +81,11 @@ public class DocumentRefileController extends PageSupport {
                 // a generic message — e.getMessage() from EDocUtil.refileDocument
                 // can contain the document description, which is PHI-adjacent.
                 MiscUtils.getLogger().error(
-                    "refileDocument failed docNo=" + form.refileDocumentNo()
-                    + " queueId=" + form.queueId()
-                    + " provider=" + loggedInInfo.getLoggedInProviderNo(), e);
+                    "refileDocument failed docNo={} queueId={} provider={}: {}",
+                    form.refileDocumentNo(),
+                    form.queueId(),
+                    loggedInInfo.getLoggedInProviderNo(),
+                    LogSafe.exceptionTrace(e));
                 errorMessage = "Refile failed. Please contact support if the issue persists.";
             }
         }
@@ -99,7 +101,6 @@ public class DocumentRefileController extends PageSupport {
                 .param("errorMessage", errorMessage)
                 .toString();
         response.sendRedirect(redirect);
-        return NONE;
     }
 
     /** Test seam: delegates to {@link EDocUtil#refileDocument(String,String)}. */

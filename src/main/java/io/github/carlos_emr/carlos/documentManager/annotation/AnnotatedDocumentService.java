@@ -26,14 +26,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -109,18 +101,24 @@ public class AnnotatedDocumentService {
 
     private final SecurityInfoManager securityInfoManager;
     private final AnnotatedDocumentComposer composer;
+    private final AnnotatedDocumentPersister persister;
     private final String webappRoot;
 
     /**
+     * @param securityInfoManager SecurityInfoManager privilege and patient-access evaluator
+     * @param composer AnnotatedDocumentComposer PDFBox annotation composer
+     * @param persister AnnotatedDocumentPersister Spring-managed transactional filing boundary
      * @param webappRoot absolute path of the exploded web application, used to locate the
      *                   bundled DejaVu font. Supplied by the caller because this class is
      *                   deliberately free of any servlet dependency.
      */
     public AnnotatedDocumentService(SecurityInfoManager securityInfoManager,
                                     AnnotatedDocumentComposer composer,
+                                    AnnotatedDocumentPersister persister,
                                     String webappRoot) {
         this.securityInfoManager = securityInfoManager;
         this.composer = composer;
+        this.persister = persister;
         this.webappRoot = webappRoot;
     }
 
@@ -228,41 +226,11 @@ public class AnnotatedDocumentService {
     /** Files both document rows and the audit together, removing bytes only after a confirmed rollback. */
     int fileCopy(EDoc copy, Path target, int patientNo, LoggedInInfo info) {
         try {
-            TransactionTemplate tx = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
-            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            java.util.concurrent.atomic.AtomicBoolean commitStarted = new java.util.concurrent.atomic.AtomicBoolean();
-            return tx.execute(status -> {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void beforeCommit(boolean readOnly) { commitStarted.set(true); }
-
-                    @Override
-                    public void afterCompletion(int completion) {
-                        if (completion == STATUS_ROLLED_BACK && !commitStarted.get()) {
-                            try {
-                                Files.deleteIfExists(target);
-                            } catch (IOException failure) {
-                                logger.error("Could not remove rolled-back annotated document ({})",
-                                        failure.getClass().getSimpleName());
-                            }
-                        }
-                    }
-                });
-                int id = Integer.parseInt(EDocUtil.addDocumentSQL(copy));
-                OscarLog audit = new OscarLog();
-                audit.setProviderNo(info.getLoggedInProviderNo());
-                audit.setAction(LogConst.ADD);
-                audit.setContent(LogConst.CON_DOCUMENT);
-                audit.setContentId(String.valueOf(id));
-                audit.setIp(info.getIp());
-                if (patientNo > 0) audit.setDemographicId(patientNo);
-                SpringUtils.getBean(OscarLogDao.class).persist(audit);
-                return id;
-            });
+            return persister.fileCopy(copy, target, patientNo, info);
         } catch (RuntimeException failure) {
             // Do not delete on a lost commit acknowledgement: the row may reference these bytes.
             logger.error("Annotated document filing outcome could not be confirmed ({})",
-                    failure.getClass().getSimpleName());
+                    LogSafe.sanitize(failure.getClass().getSimpleName()));
             throw new FilingException();
         }
     }

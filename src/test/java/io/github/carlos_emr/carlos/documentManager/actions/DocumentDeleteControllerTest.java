@@ -9,6 +9,7 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
+import io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,6 +43,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
+    @Mock private StoredDocumentLifecycleService mockLifecycleService;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
@@ -53,7 +55,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
 
     static class TestDocumentDeleteController extends DocumentDeleteController {
         TestDocumentDeleteController() {
-            super(registered(SecurityInfoManager.class));
+            super(registered(SecurityInfoManager.class), registered(StoredDocumentLifecycleService.class));
         }
 
         final List<String> deleted = new ArrayList<>();
@@ -87,6 +89,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
             .thenReturn(mockLoggedInInfo);
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
+        registerMock(StoredDocumentLifecycleService.class, mockLifecycleService);
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
             .thenReturn(true);
@@ -231,7 +234,8 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         form.put("source", "popup");
         form.put("delDocumentNo", "42");
 
-        assertThat(action.execute(mockRequest, mockResponse, Forms.of(DocumentDeleteForm.class, form))).isEqualTo("closePopup");
+        assertThat(action.execute(mockRequest, mockResponse, Forms.of(DocumentDeleteForm.class, form)))
+                .isEqualTo("common/closenreload");
         assertThat(documentOperations).containsExactly("authorize 42", "delete 42");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
@@ -241,8 +245,19 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         form.put("source", "popup");
         form.put("delDocumentNo", "");
 
-        assertThat(action.execute(mockRequest, mockResponse, Forms.of(DocumentDeleteForm.class, form))).isEqualTo("closePopup");
+        assertThat(action.execute(mockRequest, mockResponse, Forms.of(DocumentDeleteForm.class, form)))
+                .isEqualTo("common/closenreload");
         assertThat(documentOperations).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("should delegate deleteDocument to StoredDocumentLifecycleService")
+    void shouldDelegateDelete_toStoredDocumentLifecycleService() {
+        DocumentDeleteController controller = new DocumentDeleteController(mockSecurityInfoManager, mockLifecycleService);
+
+        controller.deleteDocument("42");
+
+        verify(mockLifecycleService).deleteDocument(42);
     }
 }

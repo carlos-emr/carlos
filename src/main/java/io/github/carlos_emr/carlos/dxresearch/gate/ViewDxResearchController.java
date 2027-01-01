@@ -22,12 +22,11 @@
 package io.github.carlos_emr.carlos.dxresearch.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.stereotype.Controller;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PagePath;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,51 +41,85 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
  *  - {@code dxResearchCustomization.jsp} (admin popup to customize quick lists)
  *  - {@code dxResearchNewQuickList.jsp} (popup to create a new quick list)
  *  - {@code currentCodeList.jsp} (AJAX fragment for currently-selected codes)
+ *  - {@code quickCodeList.jsp} (quick list code selection fragment)
  */
-@PageController
+@Controller
 @RequiresPrivilege("_dxresearch")
-public final class ViewDxResearchController extends PageSupport {
+public final class ViewDxResearchController {
 
     private final SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the dxresearch read-only view gate controller.
+     *
+     * @param securityInfoManager SecurityInfoManager used to enforce patient-level {@code _dxresearch r} access
+     */
     public ViewDxResearchController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
 
+    /**
+     * Renders the dxresearch quick-list customization view.
+     *
+     * @param request HttpServletRequest current servlet request
+     * @return String logical view name for {@code dxResearchCustomization.jsp}
+     */
     @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewDxResearchCustomization")
-    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp")
-    public String viewDxResearchCustomization(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String viewDxResearchCustomization(HttpServletRequest request) {
+        return showView(request, "oscarResearch/oscarDxResearch/dxResearchCustomization");
     }
 
+    /**
+     * Renders the new dxresearch quick-list form view.
+     *
+     * @param request HttpServletRequest current servlet request
+     * @return String logical view name for {@code dxResearchNewQuickList.jsp}
+     */
     @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList")
-    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp")
-    public String viewDxResearchNewQuickList(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String viewDxResearchNewQuickList(HttpServletRequest request) {
+        return showView(request, "oscarResearch/oscarDxResearch/dxResearchNewQuickList");
     }
 
+    /**
+     * Renders the current code list fragment, or an empty HTTP 200 response when {@code demographicNo} is blank.
+     *
+     * @param request HttpServletRequest current servlet request
+     * @param response HttpServletResponse current servlet response, declared so a {@code null} return marks the response handled
+     * @return String logical view name for {@code currentCodeList.jsp}, or {@code null} when {@code demographicNo} is missing or blank
+     */
     @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewCurrentCodeList")
-    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp")
-    public String viewCurrentCodeList(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String viewCurrentCodeList(HttpServletRequest request, HttpServletResponse response) {
+        return showCodeList(request, "oscarResearch/oscarDxResearch/currentCodeList");
     }
 
+    /**
+     * Renders the quick code list fragment, or an empty HTTP 200 response when {@code demographicNo} is blank.
+     *
+     * @param request HttpServletRequest current servlet request
+     * @param response HttpServletResponse current servlet response, declared so a {@code null} return marks the response handled
+     * @return String logical view name for {@code quickCodeList.jsp}, or {@code null} when {@code demographicNo} is missing or blank
+     */
     @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewQuickCodeList")
-    @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp")
-    public String viewQuickCodeList(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String viewQuickCodeList(HttpServletRequest request, HttpServletResponse response) {
+        return showCodeList(request, "oscarResearch/oscarDxResearch/quickCodeList");
     }
 
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    private String showCodeList(HttpServletRequest request, String view) {
+        String patient = request.getParameter("demographicNo");
+        if (patient == null || patient.isBlank()) {
+            // An empty billing selection has no code list to render.
+            return null;
+        }
+        return showView(request, view);
+    }
+
+    private String showView(HttpServletRequest request, String view) {
         // Customization and quick-list setup are patient-free. Code lists use demographicNo.
         String patient = request.getParameter("demographicNo");
-        if (PagePath.of(request).endsWith("CodeList") && (patient == null || patient.isBlank())) {
-            // An empty billing selection has no code list to render.
-            return NONE;
-        }
         if (patient != null) {
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
             PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_dxresearch", "r");
         }
-        return SUCCESS;
+        return view;
     }
 }

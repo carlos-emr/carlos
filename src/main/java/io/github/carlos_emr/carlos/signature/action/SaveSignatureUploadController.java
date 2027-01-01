@@ -27,11 +27,10 @@ import java.io.IOException;
 import java.io.PrintWriter;
 
 import org.owasp.encoder.Encode;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import com.google.common.base.Ascii;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
@@ -73,8 +72,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * Partial temp files from rejected uploads and orphaned temp files from
  * failed persistence are deleted before returning.
  */
-@PageController
-public final class SaveSignatureUploadController extends PageSupport {
+@Controller
+public final class SaveSignatureUploadController {
 
     private final SecurityInfoManager securityInfoManager;
     private final DigitalSignatureManager digitalSignatureManager;
@@ -87,43 +86,43 @@ public final class SaveSignatureUploadController extends PageSupport {
 
     @PostMapping("/signature_pad/SaveSignatureUpload")
     @RequiresPrivilege(value = {"_con", "_rx", "_eform"}, level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public void execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String signatureId = "";
         String signatureKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
         if (signatureKey != null && !signatureKey.matches("[a-zA-Z0-9]+")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid signature key");
-            return NONE;
+            return;
         }
 
         if (signatureKey == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing signature key");
-            return NONE;
+            return;
         }
 
         var session = request.getSession(false);
         var capture = DigitalSignatureUtils.forUpload(session, loggedInInfo.getLoggedInProviderNo(), signatureKey);
         if (capture == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
+            return;
         }
         if (!capture.beginUpload()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
+            return;
         }
         boolean keepForPreview = false;
         try {
             String uploadSource = request.getParameter("source");
             if ("cancel".equals(uploadSource)) {
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-                return NONE;
+                return;
             }
             String declaredModule = request.getParameter(ModuleType.class.getSimpleName());
             if (!capture.writable(loggedInInfo, securityInfoManager)
                     || (declaredModule != null && capture.module() != ModuleType.getByName(declaredModule))) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                return NONE;
+                return;
             }
             boolean saveToDB = "true".equals(request.getParameter("saveToDB"));
             String demographic = request.getParameter("demographicNo");
@@ -131,11 +130,11 @@ public final class SaveSignatureUploadController extends PageSupport {
                 Integer patient = patientNumber(demographic);
                 if (patient == null) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographicNo");
-                    return NONE;
+                    return;
                 }
                 if (capture.patient() != patient) {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                    return NONE;
+                    return;
                 }
             }
             String imageString = request.getParameter("signatureImage");
@@ -143,18 +142,18 @@ public final class SaveSignatureUploadController extends PageSupport {
             if (uploadSource != null && Ascii.equalsIgnoreCase("IPAD", uploadSource)) {
                 if (imageString == null || imageString.isEmpty()) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing signatureImage");
-                    return NONE;
+                    return;
                 }
                 String encoded = imageString.substring(imageString.indexOf(',') + 1);
                 if (encoded.length() > MAX_BASE64_CHARS) {
                     response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                    return NONE;
+                    return;
                 }
                 try {
                     data = java.util.Base64.getDecoder().decode(encoded);
                 } catch (IllegalArgumentException e) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image data");
-                    return NONE;
+                    return;
                 }
             } else if (uploadSource == null) {
                 try (var stream = request.getInputStream()) {
@@ -162,15 +161,15 @@ public final class SaveSignatureUploadController extends PageSupport {
                 }
             } else {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown source");
-                return NONE;
+                return;
             }
             if (data.length == 0) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image data");
-                return NONE;
+                return;
             }
             if (data.length > MAX_UPLOAD_BYTES) {
                 response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                return NONE;
+                return;
             }
             if (saveToDB) {
                 // The next drawing needs a different token. On persistence failure the pad
@@ -182,7 +181,7 @@ public final class SaveSignatureUploadController extends PageSupport {
                     saved = capture.savedId(data);
                 } catch (IllegalArgumentException conflict) {
                     response.sendError(HttpServletResponse.SC_CONFLICT);
-                    return NONE;
+                    return;
                 }
                 if (saved == null) {
                     capture.write(data);
@@ -190,7 +189,7 @@ public final class SaveSignatureUploadController extends PageSupport {
                             .processAndSaveDigitalSignature(loggedInInfo, signatureKey, capture.patient(), capture.module());
                     if (signature == null || signature.getId() == null) {
                         response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                        return NONE;
+                        return;
                     }
                     saved = signature.getId();
                     capture.remember(data, saved);
@@ -203,7 +202,7 @@ public final class SaveSignatureUploadController extends PageSupport {
         } catch (IOException | RuntimeException e) {
             MiscUtils.getLogger().error("Signature processing failed ({})", e.getClass().getSimpleName());
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return NONE;
+            return;
         } finally {
             if (!keepForPreview) capture.discard();
             capture.endUpload();
@@ -221,7 +220,6 @@ public final class SaveSignatureUploadController extends PageSupport {
             out.write(Encode.forHtmlAttribute(signatureId));
             out.write("\"/>");
         }
-        return NONE;
     }
 
     private static Integer patientNumber(String value) {

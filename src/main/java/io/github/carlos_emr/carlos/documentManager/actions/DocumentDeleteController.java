@@ -24,17 +24,15 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -42,20 +40,22 @@ import org.springframework.web.bind.annotation.PostMapping;
  * POST-only endpoint that soft-deletes a document after checking access to its stored source.
  * Returns to the document browser or report, or closes the document popup and reloads its opener.
  */
-@PageController
-public class DocumentDeleteController extends PageSupport {
+@Controller
+public class DocumentDeleteController {
 
     private final SecurityInfoManager securityInfoManager;
+    private final StoredDocumentLifecycleService storedDocumentLifecycleService;
 
-    public DocumentDeleteController(SecurityInfoManager securityInfoManager) {
+    public DocumentDeleteController(SecurityInfoManager securityInfoManager,
+            StoredDocumentLifecycleService storedDocumentLifecycleService) {
         this.securityInfoManager = securityInfoManager;
+        this.storedDocumentLifecycleService = storedDocumentLifecycleService;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @PostMapping("/documentManager/DocumentDelete")
     @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "closePopup", view = "/WEB-INF/jsp/common/closenreload.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentDeleteForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -63,14 +63,14 @@ public class DocumentDeleteController extends PageSupport {
         if (form.delDocumentNo() != null && !form.delDocumentNo().isEmpty()) {
             if (!IncomingDocumentCapacityResponse.positiveId(form.delDocumentNo())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid delDocumentNo");
-                return NONE;
+                return null;
             }
             requireDocumentWriteAccess(securityInfoManager, loggedInInfo, form.delDocumentNo());
             deleteDocument(form.delDocumentNo());
         }
 
         if ("popup".equals(form.source())) {
-            return "closePopup";
+            return "common/closenreload";
         }
 
         String target = "browser".equalsIgnoreCase(form.source())
@@ -90,12 +90,12 @@ public class DocumentDeleteController extends PageSupport {
                 .param(ScheduleNav.PARAM, ScheduleNav.paramValue(request))
                 .toString();
         response.sendRedirect(redirect);
-        return NONE;
+        return null;
     }
 
-    /** Test seam: delegates to {@link EDocUtil#deleteDocument(String)}. */
+    /** Test seam: delegates to {@link StoredDocumentLifecycleService#deleteDocument(int)}. */
     protected void deleteDocument(String docNo) {
-        EDocUtil.deleteDocument(docNo);
+        storedDocumentLifecycleService.deleteDocument(Integer.parseInt(docNo));
     }
 
     protected void requireDocumentWriteAccess(SecurityInfoManager security, LoggedInInfo info, String docNo) {

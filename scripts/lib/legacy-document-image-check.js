@@ -160,7 +160,7 @@ async function checkLegacyDocumentImages(context, config, documentId) {
     await page.locator('#tool_add').click();
     const postedBodies = [];
     let mutationPhase = 'busy';
-    await page.route('**/documentManager/SplitDocument', async route => {
+    await page.route('**/documentManager/SplitDocumentPages', async route => {
       const fields = new URLSearchParams(route.request().postData());
       assert(fields.getAll('CSRF-TOKEN').length === 1 && fields.get('CSRF-TOKEN')
         && route.request().headers()['csrf-token'] === fields.get('CSRF-TOKEN'), 'Split must pin its original token in body and header');

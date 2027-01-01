@@ -47,7 +47,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -146,7 +145,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
 
         String result = newController(CombinePDFController.class).execute(request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getHeader("Transfer-Encoding")).isNull();
         assertThat(response.getContentLengthLong()).isEqualTo(PDF.length);
         assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
@@ -162,7 +161,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
 
         String result = newController(CombinePDFController.class).execute(request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getHeader("Transfer-Encoding")).isNull();
         assertThat(response.getContentLengthLong()).isEqualTo(PDF.length);
         assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;");
@@ -185,7 +184,7 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectInvalidDocumentNumbers_beforeLookingUpPaths() {
         request.setParameter("docNo", "x");
-        assertThat(newController(CombinePDFController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(CombinePDFController.class).execute(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         concatPdf.verifyNoInteractions();
     }
@@ -208,6 +207,15 @@ class CombinePDFControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docNo", "1", "2");
         newController(CombinePDFController.class).execute(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
+        concatPdf.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should render documentReport view when no document numbers are supplied")
+    void shouldRenderDocumentReport_whenNoDocNumbersSupplied() {
+        String result = newController(CombinePDFController.class).execute(request, response);
+
+        assertThat(result).isEqualTo("documentManager/documentReport");
         concatPdf.verifyNoInteractions();
     }
 }

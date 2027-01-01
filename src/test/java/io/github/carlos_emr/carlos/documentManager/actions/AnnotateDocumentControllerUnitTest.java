@@ -3,7 +3,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
@@ -243,7 +242,8 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     private Map<String, Object> execute() throws Exception {
         ExtendedModelMap model = new ExtendedModelMap();
         String result = PageRequests.answer(new AnnotateDocumentController(security, links), "execute", security, request, response, model);
-        assertThat(result).isEqualTo(model.containsAttribute("message") ? "noAnnotate" : PageSupport.SUCCESS);
+        assertThat(result).isEqualTo(model.containsAttribute("message")
+                ? "documentManager/faxNotAvailable" : "documentManager/annotateDocument");
         return model;
     }
 

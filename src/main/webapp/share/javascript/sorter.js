@@ -431,7 +431,7 @@ window.popup = function (height, width, url, name) {
                     if (pinnedCsrf.name !== "CSRF-TOKEN") {
                         headers["CSRF-TOKEN"] = pinnedCsrf.value;
                     }
-                    return fetch(base + "/documentManager/SplitDocument", {
+                    return fetch(base + "/documentManager/SplitDocumentPages", {
                         method: "POST",
                         credentials: "same-origin",
                         redirect: "error",
@@ -576,7 +576,6 @@ window.popup = function (height, width, url, name) {
                 pinnedRevision = rev;
 
                 var params = [
-                    "method=split",
                     "document=" + encodeURIComponent(documentId),
                     "queueID=" + encodeURIComponent(queueId),
                     "CSRF-TOKEN=" + encodeURIComponent(csrf.value),

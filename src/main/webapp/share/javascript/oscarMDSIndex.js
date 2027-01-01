@@ -632,10 +632,16 @@ function sendMRP(ele) {
 
 const quickDocumentMutations = new Map();
 
+const quickDocumentMutationRoutes = {
+    rotate90: { path: '/documentManager/RotateDocument', extra: '&degrees=90' },
+    rotate180: { path: '/documentManager/RotateDocument', extra: '&degrees=180' },
+    removeFirstPage: { path: '/documentManager/RemoveFirstDocumentPage', extra: '' }
+};
+
 function quickDocumentMutation(id, method) {
     id = String(id);
     if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 2147483647
-            || !['rotate90', 'rotate180', 'removeFirstPage'].includes(method)) return false;
+            || !Object.prototype.hasOwnProperty.call(quickDocumentMutationRoutes, method)) return false;
     let entry = quickDocumentMutations.get(id);
     if (entry) entry.bind();
     if (entry && entry.controller.isLocked()) return false;
@@ -687,7 +693,7 @@ function quickDocumentMutation(id, method) {
                 return true;
             },
             send: async body => {
-                const response = await postForm(contextpath + '/documentManager/SplitDocument', body, entry.csrfToken);
+                const response = await postForm(contextpath + entry.endpoint, body, entry.csrfToken);
                 const data = await response.json();
                 return {status: response.status, data, retryAfter: response.headers.get('Retry-After')};
             },
@@ -747,10 +753,12 @@ function quickDocumentMutation(id, method) {
     entry.baseline = entry.buttons.map(button => button.disabled);
     // Pin the page/session token once for the entire immutable operation. A later
     // AJAX refresh must not authorize the old intent under another logged-in user.
+    const route = quickDocumentMutationRoutes[method];
+    entry.endpoint = route.path;
     entry.csrfToken = getCsrfToken();
     entry.sourceRevision = document.getElementById('sourceRevision_' + id)?.value || '';
     entry.localRefusal = null;
-    return entry.controller.start('method=' + method + '&document=' + id + '&sourceRevision=' + encodeURIComponent(entry.sourceRevision));
+    return entry.controller.start('document=' + id + route.extra + '&sourceRevision=' + encodeURIComponent(entry.sourceRevision));
 }
 
 function rotate180(id) { return quickDocumentMutation(id, 'rotate180'); }

@@ -36,12 +36,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.io.UncheckedIOException;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Controller;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.util.ArrayList;
@@ -64,8 +62,8 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  * @author jay
  */
 
-@PageController
-public class CombinePDFController extends PageSupport {
+@Controller
+public class CombinePDFController {
     private final transient SecurityInfoManager securityInfoManager;
     private final PlatformTransactionManager platformTransactionManager;
     private final DocumentDao documentDao;
@@ -79,18 +77,17 @@ public class CombinePDFController extends PageSupport {
 
     @GetOrPostMapping("/documentManager/combinePDFs")
     @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String[] files = request.getParameterValues("docNo");
         String contentDisposition = request.getParameter("ContentDisposition");
-        if (files == null || files.length == 0) return SUCCESS;
+        if (files == null || files.length == 0) return "documentManager/documentReport";
         for (String id : files) {
             if (!IncomingDocumentCapacityResponse.positiveId(id)) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
+                return null;
             }
         }
         File tempPdf = null;
@@ -104,7 +101,7 @@ public class CombinePDFController extends PageSupport {
             int skipped = transaction.execute(tx -> mergeLocked(actor, files, output));
             if (skipped < 0) {
                 response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
+                return null;
             }
             response.setHeader("Cache-Control", "private, no-store");
             response.setContentType("application/pdf");
@@ -148,9 +145,9 @@ public class CombinePDFController extends PageSupport {
                 MiscUtils.getLogger().warn("Failed to delete temporary combined-PDF file; leaving for OS temp sweep");
             }
         }
-        // This branch streams the PDF directly; returning NONE prevents Struts from
-        // resolving the success result and appending a JSP/error page to the PDF.
-        return NONE;
+        // This branch streams the PDF directly; returning null tells Spring MVC the
+        // response is already handled and prevents resolving a JSP view onto the PDF.
+        return null;
     }
 
     private int mergeLocked(LoggedInInfo actor, String[] files, File output) {

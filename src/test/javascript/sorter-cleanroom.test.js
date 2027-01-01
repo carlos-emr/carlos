@@ -553,12 +553,12 @@ test('sorter save posts pinned CSRF and sourceRevision, locks toolbar, and opens
   await new Promise(setImmediate);
   assert.equal(env.fetchCalls.length, 1);
   const { url, init } = env.fetchCalls[0];
-  assert.equal(url, '/carlos/documentManager/SplitDocument');
+  assert.equal(url, '/carlos/documentManager/SplitDocumentPages');
   assert.equal(init.method, 'POST');
   assert.equal(init.credentials, 'same-origin');
   assert.equal(init.redirect, 'error');
   assert.equal(init.headers['CSRF-TOKEN'], 'csrf-token-123');
-  assert.match(init.body, /method=split/);
+  assert.doesNotMatch(init.body, /(?:^|&)method=/);
   assert.match(init.body, /document=42/);
   assert.match(init.body, /queueID=7/);
   assert.match(init.body, new RegExp(`sourceRevision=${VALID_REV}`));

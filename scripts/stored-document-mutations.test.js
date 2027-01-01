@@ -10,8 +10,8 @@ const {validateOwnedPost} = require('./stored-document-mutations-playwright-chec
 const {expectedContentUpdates, validatePolicyRefusal, createMutationTracker, probeAssignedPolicy} = require('./stored-document-mutations-playwright-checks');
 const {fileProof} = require('./lib/stored-document-mutation-fixture');
 const owned = new Set(['42']);
-const expected = {method: ['split'], document: ['42'], queueID: ['1'], page: ['2,90', '1,0'], sourceRevision: ['a'.repeat(64)]};
-const body = 'method=split&document=42&queueID=1&page=2%2C90&page=1%2C0&CSRF-TOKEN=owned-token&sourceRevision=' + 'a'.repeat(64);
+const expected = {document: ['42'], queueID: ['1'], page: ['2,90', '1,0'], sourceRevision: ['a'.repeat(64)]};
+const body = 'document=42&queueID=1&page=2%2C90&page=1%2C0&CSRF-TOKEN=owned-token&sourceRevision=' + 'a'.repeat(64);
 
 test('policy mode is explicit and cannot silently reinterpret an unexpected installation', () => {
   const old = process.env.STORED_DOCUMENT_EXPECT_CONTENT_UPDATES;
@@ -116,7 +116,7 @@ test('installed mutation allowlist preserves repeated-page order and explicit ow
 for (const [name, candidate] of [
   ['different patient document', body.replace('document=42', 'document=43')],
   ['duplicate document', body + '&document=42'],
-  ['different operation', body.replace('method=split', 'method=removeFirstPage')],
+  ['unexpected operation parameter', body + '&method=removeFirstPage'],
   ['different queue', body.replace('queueID=1', 'queueID=2')],
   ['changed page order', body.replace('page=2%2C90&page=1%2C0', 'page=1%2C0&page=2%2C90')],
   ['unexpected mutation field', body + '&demographicNo=9'],

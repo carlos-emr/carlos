@@ -25,7 +25,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {createInjectedResponseEvidence} = require('./lib/injected-response-evidence');
 const {createRecorder, assertStrictPage} = require('./lib/playwright-harness');
-const label = 'legacy-document-capacity', url = 'https://127.0.0.1/carlos/documentManager/SplitDocument';
+const label = 'legacy-document-capacity', url = 'https://127.0.0.1/carlos/documentManager/SplitDocumentPages';
 function setup() {
   const recorder = createRecorder(), evidence = createInjectedResponseEvidence(recorder, label);
   function response(request, status, responseUrl = url) {

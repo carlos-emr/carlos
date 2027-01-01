@@ -4,11 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {validateCapacityResponse, createCapacityLedger, withStoredCapacityCheck} = require('./lib/stored-document-capacity-check');
-const endpoint = 'https://local/carlos/documentManager/SplitDocument';
+const endpoint = 'https://local/carlos/documentManager/RotateDocument';
 const label = 'stored-document-mutations';
 const headers = {'content-type': 'application/json;charset=UTF-8', 'retry-after': '1'};
 const busy = {success: false, accepted: false, retryable: true};
-const body = 'method=rotate90&document=42&sourceRevision=' + 'a'.repeat(64);
+const body = 'document=42&degrees=90&sourceRevision=' + 'a'.repeat(64);
 function request(overrides = {}) {
   return {url: () => endpoint, method: () => 'POST', postData: () => body, headers: () => ({'csrf-token': 'original'}), ...overrides};
 }
@@ -21,7 +21,7 @@ function consoleEntry(extra = {}) {return {label, type: 'error', location: {url:
 function ledger(rec = recorder(), extra = {}) {
   return createCapacityLedger({endpoint, label, recorder: rec, validateRequest: value => {
     const fields = new URLSearchParams(value.postData());
-    assert.equal(fields.get('document'), '42'); assert.equal(fields.get('method'), 'rotate90');
+    assert.equal(fields.get('document'), '42'); assert.equal(fields.get('degrees'), '90');
   }, ...extra});
 }
 

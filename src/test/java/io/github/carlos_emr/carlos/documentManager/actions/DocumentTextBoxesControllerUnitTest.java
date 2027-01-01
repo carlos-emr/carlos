@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -73,7 +72,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectPost_whenMethodIsNotReadOnly() throws Exception {
         request.setMethod("POST");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(execute()).isEqualTo(PageSupport.NONE);
+            assertThat(execute()).isNull();
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
             verifyNoInteractions(security);
@@ -93,7 +92,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenPageCannotParse() throws Exception {
         request.setParameter("page", "abc");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(execute()).isEqualTo(PageSupport.NONE);
+            assertThat(execute()).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             documents.verifyNoInteractions();
         }
@@ -103,7 +102,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenDocumentHasNoFilename() throws Exception {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(new EDoc());
-            assertThat(execute()).isEqualTo(PageSupport.NONE);
+            assertThat(execute()).isNull();
             assertThat(response.getStatus()).isEqualTo(404);
         }
     }
@@ -144,7 +143,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<CarlosProperties> configuration = configureDocumentDir(documentDir)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(PageSupport.NONE);
+            assertThat(execute()).isNull();
 
             JsonNode payload = mapper.readTree(response.getContentAsString());
             assertThat(response.getStatus()).isEqualTo(200);
@@ -164,7 +163,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<CarlosProperties> configuration = configureDocumentDir(documentDir)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(PageSupport.NONE);
+            assertThat(execute()).isNull();
 
             JsonNode payload = mapper.readTree(response.getContentAsString());
             assertThat(payload.get("textLayerRead").asBoolean()).isTrue();
@@ -184,7 +183,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<CarlosProperties> configuration = configureDocumentDir(documentDir)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(PageSupport.NONE);
+            assertThat(execute()).isNull();
 
             JsonNode payload = mapper.readTree(response.getContentAsString());
             assertThat(payload.get("textLayerRead").asBoolean()).isFalse();
@@ -200,7 +199,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document());
 
-            assertThat(execute()).isEqualTo(PageSupport.NONE);
+            assertThat(execute()).isNull();
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).contains("application/json");

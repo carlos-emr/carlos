@@ -24,16 +24,16 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -51,13 +51,16 @@ import org.springframework.web.bind.annotation.PostMapping;
  * Redirects back to the caller's view: {@code source=browser} returns to
  * {@code ViewDocumentBrowser}, otherwise to {@code ViewDocumentReport}.
  */
-@PageController
-public class DocumentUndeleteController extends PageSupport {
+@Controller
+public class DocumentUndeleteController {
 
     private final SecurityInfoManager securityInfoManager;
+    private final StoredDocumentLifecycleService storedDocumentLifecycleService;
 
-    public DocumentUndeleteController(SecurityInfoManager securityInfoManager) {
+    public DocumentUndeleteController(SecurityInfoManager securityInfoManager,
+            StoredDocumentLifecycleService storedDocumentLifecycleService) {
         this.securityInfoManager = securityInfoManager;
+        this.storedDocumentLifecycleService = storedDocumentLifecycleService;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -65,14 +68,14 @@ public class DocumentUndeleteController extends PageSupport {
     @PostMapping("/documentManager/DocumentUndelete")
     @RequiresPrivilege(value = {"_admin.edocdelete", "_edoc"}, level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentUndeleteForm form) throws Exception {
+    public void execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentUndeleteForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean isAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.edocdelete", "w", null);
 
         if (form.undelDocumentNo() != null && !form.undelDocumentNo().isEmpty()) {
             if (!isPositiveInteger(form.undelDocumentNo())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid undelDocumentNo");
-                return NONE;
+                return;
             }
             if (!isAdmin) {
                 EDoc doc = loadDoc(form.undelDocumentNo());
@@ -103,7 +106,6 @@ public class DocumentUndeleteController extends PageSupport {
                 .param(ScheduleNav.PARAM, ScheduleNav.paramValue(request))
                 .toString();
         response.sendRedirect(redirect);
-        return NONE;
     }
 
     /** Test seam: delegates to {@link EDocUtil#getDoc(String)}. */
@@ -111,16 +113,12 @@ public class DocumentUndeleteController extends PageSupport {
         return EDocUtil.getDoc(docNo);
     }
 
-    /** Test seam: delegates to {@link EDocUtil#undeleteDocument(String)}. */
+    /** Test seam: delegates to {@link StoredDocumentLifecycleService#undeleteDocument(int)}. */
     protected void undeleteDocument(String docNo) {
-        EDocUtil.undeleteDocument(docNo);
+        storedDocumentLifecycleService.undeleteDocument(Integer.parseInt(docNo));
     }
 
     private static boolean isPositiveInteger(String s) {
-        if (s == null || s.isEmpty()) return false;
-        for (int i = 0; i < s.length(); i++) {
-            if (!Character.isDigit(s.charAt(i))) return false;
-        }
-        return true;
+        return io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(s);
     }
 }

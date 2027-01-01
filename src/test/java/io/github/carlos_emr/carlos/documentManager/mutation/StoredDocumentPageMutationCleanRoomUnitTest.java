@@ -181,8 +181,8 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectDuplicateSourceRevisionWith409() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/documentManager/SplitDocument");
-        request.setParameter("method", "rotate90");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/documentManager/RotateDocument");
+        request.setParameter("degrees", "90");
         request.setParameter("document", "42");
         request.addParameter("sourceRevision", "a".repeat(64));
         request.addParameter("sourceRevision", "a".repeat(64));
@@ -190,7 +190,7 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         StoredDocumentPageMutationController action = newController(StoredDocumentPageMutationController.class);
-        action.execute(request, response);
+        action.rotate(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

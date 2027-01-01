@@ -32,8 +32,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import java.nio.file.Files;
@@ -58,9 +60,12 @@ class AnnotatedDocumentFilingUnitTest extends CarlosUnitTestBase {
     }
 
     private AnnotatedDocumentService service(Transactions tx, OscarLogDao audit) {
-        registerMock(PlatformTransactionManager.class, tx);
-        registerMock(OscarLogDao.class, audit);
-        return new AnnotatedDocumentService(mock(SecurityInfoManager.class), new AnnotatedDocumentComposer(), null);
+        ProxyFactory proxy = new ProxyFactory(new AnnotatedDocumentPersister(audit));
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(tx, new AnnotationTransactionAttributeSource()));
+        AnnotatedDocumentPersister persister = (AnnotatedDocumentPersister) proxy.getProxy();
+        return new AnnotatedDocumentService(mock(SecurityInfoManager.class), new AnnotatedDocumentComposer(),
+                persister, null);
     }
 
     @Test

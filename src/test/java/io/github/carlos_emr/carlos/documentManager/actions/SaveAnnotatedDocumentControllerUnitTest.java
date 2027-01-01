@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentPersister;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParser;
@@ -68,6 +69,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private AnnotatedDocumentService service;
+    private AnnotatedDocumentPersister persister;
     private CtlDocumentDao links;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -76,6 +78,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = mock(SecurityInfoManager.class);
         service = mock(AnnotatedDocumentService.class);
+        persister = mock(AnnotatedDocumentPersister.class);
         links = mock(CtlDocumentDao.class);
         Document stored = new Document();
         stored.setDocumentNo(42);
@@ -89,7 +92,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private SaveAnnotatedDocumentController action() {
-        return new SaveAnnotatedDocumentController(securityInfoManager, links, new DocumentAnnotationParser()) {
+        return new SaveAnnotatedDocumentController(securityInfoManager, links, new DocumentAnnotationParser(), persister) {
             @Override
             AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
                 return service;
@@ -201,12 +204,13 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
 
         String result = PageRequests.answer(action(), "execute", securityInfoManager, request, response);
 
-        assertThat(result).isEqualTo("none");
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
         // The gate must precede authorisation and the service, or by the time the request is
         // refused a document write has already been attempted.
         verifyNoInteractions(service);
+        verifyNoInteractions(persister);
         verifyNoInteractions(securityInfoManager);
     }
 }

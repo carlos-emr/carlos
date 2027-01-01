@@ -805,8 +805,8 @@
 /dhdr/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#recordAttempt	sign-in only:ONTARIO	-
 /dhdr/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#recordOutcome	sign-in only:ONTARIO	-
 /dhir/submit	POST	io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController#submit	right:_prevention:w	view:/WEB-INF/jsp/prevention/dhirSubmission.jsp
-/documentManager/AnnotateDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AnnotateDocumentController#execute	right:_edoc:w	noAnnotate=view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp success=view:/WEB-INF/jsp/documentManager/annotateDocument.jsp
-/documentManager/DocumentDelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController#execute	right:_edoc:w	closePopup=view:/WEB-INF/jsp/common/closenreload.jsp
+/documentManager/AnnotateDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AnnotateDocumentController#execute	right:_edoc:w	view:/WEB-INF/jsp/documentManager/annotateDocument.jsp view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp
+/documentManager/DocumentDelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController#execute	right:_edoc:w	view:/WEB-INF/jsp/common/closenreload.jsp
 /documentManager/DocumentRefile	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController#execute	right:_edoc:w	-
 /documentManager/DocumentTextBoxes	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController#execute	right:_edoc:r	-
 /documentManager/DocumentUndelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController#execute	right:_admin.edocdelete,_edoc:w	-
@@ -839,10 +839,12 @@
 /documentManager/ManageDocumentViewInformation	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#viewInformation	right:_edoc:r	-
 /documentManager/ManageDocumentViewPage	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#viewPage	right:_edoc:r	-
 /documentManager/PatientName	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#patientName	sign-in	-
+/documentManager/RemoveFirstDocumentPage	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#removeFirstPage	sign-in	-
+/documentManager/RotateDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#rotate	sign-in	-
 /documentManager/SaveAnnotatedDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocumentController#execute	sign-in	-
 /documentManager/SaveUploadDestination	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#saveDestination	right:_edoc:w	-
 /documentManager/SaveUploadIncomingFolder	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#saveIncomingFolder	right:_edoc:w	-
-/documentManager/SplitDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#execute	sign-in	-
+/documentManager/SplitDocumentPages	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#split	sign-in	-
 /documentManager/ViewAddEditHtml	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#editHtml	right:_edoc:w	view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 /documentManager/ViewDocumentBrowser	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#browse	right:_edoc:r	view:/WEB-INF/jsp/documentManager/documentBrowser.jsp
 /documentManager/ViewDocumentReport	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#list	right:_edoc:r	view:/WEB-INF/jsp/documentManager/documentReport.jsp
@@ -856,7 +858,7 @@
 /documentManager/addEditDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditDocumentController#execute	right:_edoc:w uploads	failAdd=view:/WEB-INF/jsp/documentManager/documentReport.jsp failEdit=view:/WEB-INF/jsp/documentManager/editDocument.jsp input=view:/WEB-INF/jsp/documentManager/uploadInput.jsp successEdit=view:/documentManager/closeWindow.html
 /documentManager/addEditHtml	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addEditHtml	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 /documentManager/addLink	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addLink	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/documentReport.jsp
-/documentManager/combinePDFs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.CombinePDFController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentReport.jsp
+/documentManager/combinePDFs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.CombinePDFController#execute	right:_edoc:w	view:/WEB-INF/jsp/documentManager/documentReport.jsp
 /documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#upload	right:_edoc:w uploads	-
 /documentManager/removeUnavailableHrm	POST	io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrmController#execute	right:_con:w	-
 /dxCodeSearchICD10JSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#searchICD10	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-
@@ -1471,10 +1473,10 @@
 /oscarReport/reportByTemplate/uploadChangedTemplate	POST	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController#uploadChanged	right:_admin,_admin.reporting:w uploads	view:/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp
 /oscarReport/reportByTemplate/uploadNewTemplate	POST	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController#uploadNew	right:_admin,_admin.reporting:w uploads	view:/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp
 /oscarResearch/dxresearch/setupDxResearch	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController#show	right:_dxresearch:r	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
-/oscarResearch/oscarDxResearch/ViewCurrentCodeList	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewCurrentCodeList	right:_dxresearch:r	success=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp
-/oscarResearch/oscarDxResearch/ViewDxResearchCustomization	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewDxResearchCustomization	right:_dxresearch:r	success=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp
-/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewDxResearchNewQuickList	right:_dxresearch:r	success=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp
-/oscarResearch/oscarDxResearch/ViewQuickCodeList	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewQuickCodeList	right:_dxresearch:r	success=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp
+/oscarResearch/oscarDxResearch/ViewCurrentCodeList	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewCurrentCodeList	right:_dxresearch:r	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp
+/oscarResearch/oscarDxResearch/ViewDxResearchCustomization	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewDxResearchCustomization	right:_dxresearch:r	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp
+/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewDxResearchNewQuickList	right:_dxresearch:r	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp
+/oscarResearch/oscarDxResearch/ViewQuickCodeList	GET,POST	io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController#viewQuickCodeList	right:_dxresearch:r	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp
 /oscarResearch/oscarDxResearch/dxResearch	POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController#add	right:_dxresearch:w	forward:/oscarResearch/oscarDxResearch/setupDxResearch redirect:/oscarResearch/dxresearch/setupDxResearch
 /oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList	POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController#addFromQuickCodeList	right:_dxresearch:w	forward:/oscarResearch/oscarDxResearch/setupDxResearch redirect:/oscarResearch/oscarDxResearch/ViewQuickCodeList
 /oscarResearch/oscarDxResearch/dxResearchAddQuickListItems	POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxQuickListController#addItems	right:_dxresearch:w	forward:/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems

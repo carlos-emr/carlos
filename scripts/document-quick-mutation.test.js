@@ -12,7 +12,11 @@ const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/ja
 const controller = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/documentMutation.js'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const originalRevision = 'a'.repeat(64), committedRevision = 'b'.repeat(64);
-const mutationBody = (method, id = '42', revision = originalRevision) => `method=${method}&document=${id}&sourceRevision=${revision}`;
+const mutationBody = (method, id = '42', revision = originalRevision) => method === 'rotate90'
+  ? `document=${id}&degrees=90&sourceRevision=${revision}`
+  : method === 'rotate180'
+    ? `document=${id}&degrees=180&sourceRevision=${revision}`
+    : `document=${id}&sourceRevision=${revision}`;
 
 function fixture({confirmDelete = true, disabled = [], display = 'IMAGE'} = {}) {
   const nodes = new Map(), requests = [], timers = [], listeners = new Map(), images = [], confirmations = [];
@@ -252,7 +256,8 @@ test('one accepted mutation disables every mutator for that document while anoth
   await flush();
   assert.deepEqual(f.requests.map(request => request.options.body), [mutationBody('rotate90'), mutationBody('rotate180', '43')]);
   const request = f.requests[0];
-  assert.equal(request.url, '/carlos/documentManager/SplitDocument');
+  assert.equal(request.url, '/carlos/documentManager/RotateDocument');
+  assert.equal(f.requests[1].url, '/carlos/documentManager/RotateDocument');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.credentials, 'same-origin');
   assert.equal(request.options.headers['CSRF-TOKEN'], 'test-csrf');
@@ -279,6 +284,7 @@ test('five real contract busy results preserve the immutable deletion payload an
     assert(timer.delay >= 2000 && timer.delay <= 10000, 'Backoff obeys Retry-After and bounded jitter');
     await f.advance();
   }
+  assert.equal(f.requests[0].url, '/carlos/documentManager/RemoveFirstDocumentPage');
   assert.deepEqual(f.requests.map(request => request.options.body), Array(6).fill(mutationBody('removeFirstPage')));
   assert.equal(f.confirmations.length, 1, 'Retries must not repeat the destructive confirmation');
   await f.answer(5, {data: {success: true, accepted: true, document: 42, pageCount: 3, sourceRevision: committedRevision}});

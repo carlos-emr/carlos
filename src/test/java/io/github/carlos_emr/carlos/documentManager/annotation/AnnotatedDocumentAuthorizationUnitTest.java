@@ -41,11 +41,13 @@ class AnnotatedDocumentAuthorizationUnitTest {
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class);
              MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             beans.when(() -> SpringUtils.getBean(CtlDocumentDao.class)).thenReturn(links);
-            AnnotatedDocumentService service = new AnnotatedDocumentService(security, composer, "/unused");
+            AnnotatedDocumentPersister persister = mock(AnnotatedDocumentPersister.class);
+            AnnotatedDocumentService service = new AnnotatedDocumentService(security, composer, persister, "/unused");
             assertThatThrownBy(() -> service.save(info, 42, List.of(), "unused"))
                     .isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions();
             verifyNoInteractions(composer);
+            verifyNoInteractions(persister);
         }
     }
 }

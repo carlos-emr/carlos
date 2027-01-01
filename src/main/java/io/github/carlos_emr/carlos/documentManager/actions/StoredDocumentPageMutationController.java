@@ -24,8 +24,6 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
@@ -42,16 +40,19 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 
 /**
- * POST-only action handling {@code documentManager/SplitDocument}
- * ({@code split}, {@code rotate90}, {@code rotate180}, and {@code removeFirstPage}).
+ * POST-only controller handling stored-document page mutations at dedicated endpoints:
+ * {@code /documentManager/SplitDocumentPages}, {@code /documentManager/RotateDocument}
+ * ({@code degrees=90} or {@code degrees=180}), and
+ * {@code /documentManager/RemoveFirstDocumentPage}.
  *
  * @since 2026-12-19
  */
-@PageController
-public class StoredDocumentPageMutationController extends PageSupport {
+@Controller
+public class StoredDocumentPageMutationController {
 
     private static final String DEFAULT_QUEUE_ID = "1";
     private static final Pattern STRICT_POSITIVE_INT = Pattern.compile("^[1-9][0-9]{0,9}$");
@@ -74,23 +75,68 @@ public class StoredDocumentPageMutationController extends PageSupport {
         this.mutationService = mutationService;
     }
 
-    @PostMapping("/documentManager/SplitDocument")
+    /**
+     * Creates a new document containing the selected pages and rotations.
+     *
+     * @param request HttpServletRequest carrying {@code document}, {@code sourceRevision}, optional {@code queueID}, and {@code page} values
+     * @param response HttpServletResponse receiving the JSON mutation outcome
+     * @throws IOException if writing the JSON response fails
+     */
+    @PostMapping("/documentManager/SplitDocumentPages")
     @RequiresSignIn("answers a missing _edoc right with JSON")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Operation operation = Operation.fromMethod(request.getParameter("method"));
+    public void split(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        mutate(Operation.SPLIT, request, response);
+    }
+
+    /**
+     * Rotates every page of a stored document in place by 90 or 180 degrees.
+     *
+     * @param request HttpServletRequest carrying {@code degrees} ({@code "90"} or {@code "180"}), {@code document}, and {@code sourceRevision}
+     * @param response HttpServletResponse receiving the JSON mutation outcome
+     * @throws IOException if writing the JSON response fails
+     */
+    @PostMapping("/documentManager/RotateDocument")
+    @RequiresSignIn("answers a missing _edoc right with JSON")
+    public void rotate(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String[] degreesValues = request.getParameterValues("degrees");
+        Operation operation = null;
+        if (degreesValues != null && degreesValues.length == 1) {
+            if ("90".equals(degreesValues[0])) {
+                operation = Operation.ROTATE_90;
+            } else if ("180".equals(degreesValues[0])) {
+                operation = Operation.ROTATE_180;
+            }
+        }
         if (operation == null) {
             writeResult(response, DocumentPageMutationResult.error(
                     HttpServletResponse.SC_BAD_REQUEST, false, false, false, null, null,
                     "Unrecognized document mutation operation."));
-            return NONE;
+            return;
         }
+        mutate(operation, request, response);
+    }
 
+    /**
+     * Removes the first page of a multi-page stored document in place.
+     *
+     * @param request HttpServletRequest carrying {@code document} and {@code sourceRevision}
+     * @param response HttpServletResponse receiving the JSON mutation outcome
+     * @throws IOException if writing the JSON response fails
+     */
+    @PostMapping("/documentManager/RemoveFirstDocumentPage")
+    @RequiresSignIn("answers a missing _edoc right with JSON")
+    public void removeFirstPage(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        mutate(Operation.REMOVE_FIRST_PAGE, request, response);
+    }
+
+    private void mutate(Operation operation, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             writeResult(response, DocumentPageMutationResult.error(
                     HttpServletResponse.SC_FORBIDDEN, false, false, false, null, null,
                     "Document write access is required."));
-            return NONE;
+            return;
         }
 
         String rawDocument = request.getParameter("document");
@@ -98,7 +144,7 @@ public class StoredDocumentPageMutationController extends PageSupport {
             writeResult(response, DocumentPageMutationResult.error(
                     HttpServletResponse.SC_BAD_REQUEST, false, false, false, null, null,
                     "A valid positive document ID is required."));
-            return NONE;
+            return;
         }
         int documentId = Integer.parseInt(rawDocument);
 
@@ -107,7 +153,7 @@ public class StoredDocumentPageMutationController extends PageSupport {
                 || !StoredDocumentRevision.valid(revisionValues[0])) {
             writeResult(response, DocumentPageMutationResult.sourceConflict(
                     "The document revision is missing or invalid. Reload the document and try again."));
-            return NONE;
+            return;
         }
         String sourceRevision = revisionValues[0];
 
@@ -120,7 +166,7 @@ public class StoredDocumentPageMutationController extends PageSupport {
                     writeResult(response, DocumentPageMutationResult.error(
                             HttpServletResponse.SC_BAD_REQUEST, false, false, false, null, null,
                             "A valid target queue ID is required."));
-                    return NONE;
+                    return;
                 }
                 queueId = rawQueue;
             }
@@ -129,7 +175,7 @@ public class StoredDocumentPageMutationController extends PageSupport {
                 writeResult(response, DocumentPageMutationResult.error(
                         HttpServletResponse.SC_BAD_REQUEST, false, false, false, null, null,
                         "Invalid page selection or rotation value."));
-                return NONE;
+                return;
             }
         }
 
@@ -142,7 +188,6 @@ public class StoredDocumentPageMutationController extends PageSupport {
                 loggedInInfo);
         DocumentPageMutationResult result = mutationService.execute(command);
         writeResult(response, result);
-        return NONE;
     }
 
     /**

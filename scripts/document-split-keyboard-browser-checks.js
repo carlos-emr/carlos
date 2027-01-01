@@ -71,7 +71,7 @@ async function withSplitter(body, {holdPictures = false, realClose = false} = {}
             Promise.resolve(picturesShown).then(() => send(PAGE_IMAGE, 'image/gif'));
             return;
         }
-        if (url.pathname === '/documentManager/SplitDocument') {
+        if (url.pathname === '/documentManager/SplitDocumentPages') {
             let data = '';
             req.on('data', chunk => { data += chunk; });
             req.on('end', () => {

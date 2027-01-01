@@ -518,7 +518,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#removeForm", "_admin.eform", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#delete", "_admin.eform", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormErrorController#report", "_eform", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormAttachmentController", "_eform", "u"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormAttachmentController", "_eform", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.FieldNoteController#select", "_admin.fieldnote", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.FieldNoteController#unselect", "_admin.fieldnote", "w"),
                 // Creates a document from a render that somebody has approved although it is incomplete.
@@ -570,7 +570,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
-                    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController");
+                    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController",
+                    // eForm preview: reading permits GET, while consuming renderApproval requires
+                    // POST. Focused GET 405/Allow: POST test in AttachmentWindowUnitTest.
+                    "io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a

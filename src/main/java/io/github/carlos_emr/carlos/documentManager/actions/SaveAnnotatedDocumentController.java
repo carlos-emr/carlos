@@ -23,12 +23,11 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentComposer;
+import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentPersister;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationDto;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink;
@@ -42,6 +41,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.BufferedReader;
@@ -73,8 +73,8 @@ import java.util.List;
  *
  * @since 2026-09
  */
-@PageController
-public class SaveAnnotatedDocumentController extends PageSupport {
+@Controller
+public class SaveAnnotatedDocumentController {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -84,18 +84,20 @@ public class SaveAnnotatedDocumentController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlDocumentDao ctlDocumentDao;
     private final transient DocumentAnnotationParser parser;
+    private final transient AnnotatedDocumentPersister persister;
     private final transient ObjectMapper objectMapper = new ObjectMapper();
 
     public SaveAnnotatedDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao,
-            DocumentAnnotationParser parser) {
+            DocumentAnnotationParser parser, AnnotatedDocumentPersister persister) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
         this.parser = parser;
+        this.persister = persister;
     }
 
     /** Built per request from the servlet context, so that it can locate the bundled font. */
     AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
-        return new AnnotatedDocumentService(securityInfoManager, new AnnotatedDocumentComposer(),
+        return new AnnotatedDocumentService(securityInfoManager, new AnnotatedDocumentComposer(), persister,
                 request.getServletContext().getRealPath("/"));
     }
 
@@ -105,15 +107,16 @@ public class SaveAnnotatedDocumentController extends PageSupport {
     // constant. String.equalsIgnoreCase is locale-independent, and the detector fires on the
     // call shape regardless of Locale, so it cannot be cleared in code.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an ASCII protocol/domain constant; equalsIgnoreCase is locale-independent")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public void execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null)) {
             // Answered as JSON rather than thrown. A SecurityException here resolves to the
             // global securityError.jsp mapping, so the caller's response.json() would reject an
             // HTML page and the provider would see a save silently do nothing.
             logger.warn("Refused annotated-document save: caller lacks _edoc write");
-            return json(response, HttpServletResponse.SC_FORBIDDEN,
+            json(response, HttpServletResponse.SC_FORBIDDEN,
                     error("You do not have permission to save annotated documents."));
+            return;
         }
 
         int docId;
@@ -121,26 +124,30 @@ public class SaveAnnotatedDocumentController extends PageSupport {
         try {
             docId = Integer.parseInt(StringUtils.defaultString(raw));
         } catch (NumberFormatException e) {
-            return json(response, HttpServletResponse.SC_BAD_REQUEST,
+            json(response, HttpServletResponse.SC_BAD_REQUEST,
                     error("A document must be selected."));
+            return;
         }
 
         response.setHeader("Cache-Control", "no-store");
         try {
             DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager, ctlDocumentDao);
         } catch (SecurityException denied) {
-            return json(response, HttpServletResponse.SC_FORBIDDEN,
+            json(response, HttpServletResponse.SC_FORBIDDEN,
                     error("You do not have access to this patient's records."));
+            return;
         }
         EDoc source = EDocUtil.getDoc(String.valueOf(docId));
         if (source == null || StringUtils.isBlank(source.getFileName())) {
-            return json(response, HttpServletResponse.SC_NOT_FOUND,
+            json(response, HttpServletResponse.SC_NOT_FOUND,
                     error("The document could not be found."));
+            return;
         }
         int patientNo = DocumentPatientLink.demographicNoOf(source);
         if (patientNo > 0 && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patientNo)) {
-            return json(response, HttpServletResponse.SC_FORBIDDEN,
+            json(response, HttpServletResponse.SC_FORBIDDEN,
                     error("You do not have access to this patient's records."));
+            return;
         }
         // Read from the FILE, matching what AnnotateDocumentController showed the provider. The
         // stored count is metadata: legacy rows carry zero, which this used to floor at 1, so a
@@ -151,23 +158,27 @@ public class SaveAnnotatedDocumentController extends PageSupport {
         try {
             pageCount = AnnotatedDocumentService.pageCountOf(source);
         } catch (BoundedPdfTask.BusyException e) {
-            return busy(response, e);
+            busy(response, e);
+            return;
         } catch (IOException | RuntimeException e) {
             logger.warn("Could not read the page count for document {} while saving annotations", LogSafe.sanitizeObject(docId));
-            return json(response, HttpServletResponse.SC_BAD_REQUEST,
+            json(response, HttpServletResponse.SC_BAD_REQUEST,
                     error("This document could not be opened."));
+            return;
         }
         if (pageCount < 1) {
-            return json(response, HttpServletResponse.SC_BAD_REQUEST,
+            json(response, HttpServletResponse.SC_BAD_REQUEST,
                     error("This document has no pages to annotate."));
+            return;
         }
 
         String body;
         try {
             body = readBody(request);
         } catch (IllegalStateException e) {
-            return json(response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+            json(response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
                     error("The annotation data was too large."));
+            return;
         }
 
         String expectedDigest;
@@ -180,11 +191,13 @@ public class SaveAnnotatedDocumentController extends PageSupport {
             }
         } catch (IllegalArgumentException e) {
             // Parser messages name the rule that failed and contain no annotation content.
-            return json(response, HttpServletResponse.SC_BAD_REQUEST, error(e.getMessage()));
+            json(response, HttpServletResponse.SC_BAD_REQUEST, error(e.getMessage()));
+            return;
         }
         if (annotations.isEmpty()) {
-            return json(response, HttpServletResponse.SC_BAD_REQUEST,
+            json(response, HttpServletResponse.SC_BAD_REQUEST,
                     error("There are no annotations to save."));
+            return;
         }
 
         AnnotatedDocumentService service = annotatedDocuments(request);
@@ -195,32 +208,32 @@ public class SaveAnnotatedDocumentController extends PageSupport {
             ok.put("success", true);
             ok.put("documentNo", newDocNo);
             ok.put("demographicNo", String.valueOf(patientNo));
-            return json(response, HttpServletResponse.SC_OK, ok);
+            json(response, HttpServletResponse.SC_OK, ok);
         } catch (BoundedPdfTask.BusyException e) {
-            return busy(response, e);
+            busy(response, e);
         } catch (AnnotatedDocumentService.FilingException e) {
             ObjectNode uncertain = error(e.getMessage());
             uncertain.put("retryable", false);
-            return json(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, uncertain);
+            json(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, uncertain);
         } catch (SecurityException e) {
-            return json(response, HttpServletResponse.SC_FORBIDDEN,
+            json(response, HttpServletResponse.SC_FORBIDDEN,
                     error("You do not have access to this patient's records."));
         } catch (IllegalArgumentException e) {
-            return json(response, HttpServletResponse.SC_CONFLICT, error(e.getMessage()));
+            json(response, HttpServletResponse.SC_CONFLICT, error(e.getMessage()));
         } catch (IOException | IllegalStateException e) {
             // The cause can quote document internals; log it, do not return it.
             logger.error("Failed to compose annotated copy of document {} ({})", LogSafe.sanitizeObject(docId), LogSafe.sanitize(e.getClass().getSimpleName()));
-            return json(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            json(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     error("The annotated document could not be saved."));
         }
     }
 
-    private String busy(HttpServletResponse response, BoundedPdfTask.BusyException busy) throws IOException {
+    private void busy(HttpServletResponse response, BoundedPdfTask.BusyException busy) throws IOException {
         ObjectNode payload = error(busy.getMessage());
         payload.put("retryable", true);
         response.setHeader("Retry-After", String.valueOf(BoundedPdfTask.RETRY_AFTER_SECONDS));
         response.setHeader("Cache-Control", "no-store");
-        return json(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, payload);
+        json(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, payload);
     }
 
     /**
@@ -254,13 +267,12 @@ public class SaveAnnotatedDocumentController extends PageSupport {
     // FindSecBugs XSS_SERVLET: the body is an application/json document serialised by Jackson,
     // never HTML, and every value is a number or an application-authored message.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "application/json body serialised by Jackson; no HTML context and no caller-supplied content")
-    private String json(HttpServletResponse response, int status, ObjectNode payload) throws IOException {
+    private void json(HttpServletResponse response, int status, ObjectNode payload) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         try (PrintWriter writer = response.getWriter()) {
             writer.write(objectMapper.writeValueAsString(payload));
         }
-        return NONE;
     }
 }

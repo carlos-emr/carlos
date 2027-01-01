@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.documentManager.StoredDocumentLifecycleService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,6 +43,7 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
+    @Mock private StoredDocumentLifecycleService mockLifecycleService;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
@@ -49,10 +51,10 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     private TestDocumentUndeleteController action;
     private final Map<String, Object> form = new HashMap<>();
 
-    /** Subclass that overrides EDocUtil seams. */
+    /** Subclass that overrides EDocUtil and lifecycle service seams. */
     static class TestDocumentUndeleteController extends DocumentUndeleteController {
         TestDocumentUndeleteController() {
-            super(registered(SecurityInfoManager.class));
+            super(registered(SecurityInfoManager.class), registered(StoredDocumentLifecycleService.class));
         }
 
         final List<String> undeleted = new ArrayList<>();
@@ -73,6 +75,7 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
             .thenReturn(mockLoggedInInfo);
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
+        registerMock(StoredDocumentLifecycleService.class, mockLifecycleService);
 
         mockRequest.setMethod("POST");
         action = new TestDocumentUndeleteController();
@@ -182,12 +185,16 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should reject non-numeric undelDocumentNo with 400")
+    @DisplayName("should reject non-numeric, zero, overflow, and non-ASCII undelDocumentNo with 400")
     void shouldReject_whenDocNoNotNumeric() throws Exception {
         grantAdmin(true);
-        form.put("undelDocumentNo", "junk");
-        action.execute(mockRequest, mockResponse, Forms.of(DocumentUndeleteForm.class, form));
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        for (String invalid : new String[]{"junk", "0", "2147483648", "99999999999999", "\u0661"}) {
+            mockResponse = new MockHttpServletResponse();
+            form.put("undelDocumentNo", invalid);
+            action.execute(mockRequest, mockResponse, Forms.of(DocumentUndeleteForm.class, form));
+            assertThat(mockResponse.getStatus()).as("status for %s", invalid).isEqualTo(400);
+        }
+        assertThat(action.undeleted).isEmpty();
     }
 
     @Test
@@ -229,5 +236,15 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
             .isInstanceOf(SecurityException.class)
             .hasMessageContaining("creator");
         assertThat(action.undeleted).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should delegate undeleteDocument to StoredDocumentLifecycleService")
+    void shouldDelegateUndelete_toStoredDocumentLifecycleService() {
+        DocumentUndeleteController controller = new DocumentUndeleteController(mockSecurityInfoManager, mockLifecycleService);
+
+        controller.undeleteDocument("42");
+
+        verify(mockLifecycleService).undeleteDocument(42);
     }
 }

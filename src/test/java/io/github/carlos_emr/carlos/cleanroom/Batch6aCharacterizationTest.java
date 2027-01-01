@@ -35,7 +35,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -67,7 +66,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 /**
  * Pure black-box characterization tests for Track 1 Batch 6a external contracts:
  * {@code documentManager/ViewDocumentUploader}, {@code documentManager/documentUpload},
- * {@code documentManager/SplitDocument}, and {@code oscarMDS/ViewSplit}.
+ * {@code documentManager/SplitDocumentPages}, {@code documentManager/RotateDocument},
+ * {@code documentManager/RemoveFirstDocumentPage}, and {@code oscarMDS/ViewSplit}.
  *
  * @since 2026-12-19
  */
@@ -80,7 +80,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     private static final String UPLOAD_ACTION = "documentManager/documentUpload";
     private static final String SAVE_DESTINATION = "documentManager/SaveUploadDestination";
     private static final String SAVE_FOLDER = "documentManager/SaveUploadIncomingFolder";
-    private static final String SPLIT_ACTION = "documentManager/SplitDocument";
+    private static final String SPLIT_PAGES_ACTION = "documentManager/SplitDocumentPages";
+    private static final String ROTATE_ACTION = "documentManager/RotateDocument";
+    private static final String REMOVE_FIRST_PAGE_ACTION = "documentManager/RemoveFirstDocumentPage";
     private static final String VIEW_SPLIT_ACTION = "oscarMDS/ViewSplit";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -136,7 +138,9 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         assertThat(PageRoutes.has("/" + UPLOAD_ACTION)).isTrue();
         assertThat(PageRoutes.has("/" + SAVE_DESTINATION)).isTrue();
         assertThat(PageRoutes.has("/" + SAVE_FOLDER)).isTrue();
-        assertThat(PageRoutes.has("/" + SPLIT_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + SPLIT_PAGES_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + ROTATE_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + REMOVE_FIRST_PAGE_ACTION)).isTrue();
         assertThat(PageRoutes.has("/" + VIEW_SPLIT_ACTION)).isTrue();
     }
 
@@ -258,26 +262,45 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturn405_whenSplitCalledWithGet() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("method", "split");
-        String result = answer(SPLIT_ACTION);
+        for (String action : List.of(SPLIT_PAGES_ACTION, ROTATE_ACTION, REMOVE_FIRST_PAGE_ACTION)) {
+            request.setMethod("GET");
+            response = new MockHttpServletResponse();
+            String result = answer(action);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        // The page refuses the method for the handler, so there is no JSON; the splitter only ever posts.
-        assertThat(response.getContentAsString()).isEmpty();
+            assertThat(result).isNull();
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            // The page refuses the method for the handler, so there is no JSON; the splitter only ever posts.
+            assertThat(response.getContentAsString()).isEmpty();
+        }
         verifyNoInteractions(securityInfoManager);
     }
 
     @Test
-    void shouldReturn400Json_whenSplitCalledWithUnknownMethod() throws Exception {
+    void shouldReturn400Json_whenRotateCalledWithUnknownDegrees() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "deleteAll");
+        request.setParameter("degrees", "45");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        String result = answer(SPLIT_ACTION);
+        String result = answer(ROTATE_ACTION);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("success").asBoolean()).isFalse();
+        assertThat(body.get("accepted").asBoolean()).isFalse();
+        assertThat(body.path("error").asText()).isNotBlank();
+    }
+
+    @Test
+    void shouldReturn400Json_whenRotateCalledWithDuplicateDegrees() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("degrees", "90");
+        request.addParameter("degrees", "180");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+        String result = answer(ROTATE_ACTION);
+
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -289,12 +312,11 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldReturn403Json_whenSplitLacksEdocWritePrivilege() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "split");
         request.setParameter("document", "42");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(false);
-        String result = answer(SPLIT_ACTION);
+        String result = answer(SPLIT_PAGES_ACTION);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -305,12 +327,11 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldReturn409SourceChangedJson_whenSplitSourceRevisionMissing() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "split");
         request.setParameter("document", "42");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        String result = answer(SPLIT_ACTION);
+        String result = answer(SPLIT_PAGES_ACTION);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -318,6 +339,65 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         assertThat(body.get("accepted").asBoolean()).isFalse();
         assertThat(body.get("retryable").asBoolean()).isFalse();
         assertThat(body.get("sourceChanged").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldReturn400Json_whenRotateCalledWithoutDegrees() throws Exception {
+        request.setMethod("POST");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+        String result = answer(ROTATE_ACTION);
+
+        assertThat(result).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("success").asBoolean()).isFalse();
+        assertThat(body.get("accepted").asBoolean()).isFalse();
+        assertThat(body.path("error").asText()).isNotBlank();
+    }
+
+    @Test
+    void shouldReturn403Json_whenRotateOrRemoveFirstPageLacksEdocWritePrivilege() throws Exception {
+        for (String action : List.of(ROTATE_ACTION, REMOVE_FIRST_PAGE_ACTION)) {
+            setUp();
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(false);
+            request.setMethod("POST");
+            request.setParameter("document", "42");
+            if (ROTATE_ACTION.equals(action)) {
+                request.setParameter("degrees", "90");
+            }
+            String result = answer(action);
+
+            assertThat(result).isNull();
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            JsonNode body = JSON.readTree(response.getContentAsString());
+            assertThat(body.get("success").asBoolean()).isFalse();
+            assertThat(body.get("accepted").asBoolean()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldReturn409SourceChangedJson_whenRotateOrRemoveFirstPageSourceRevisionMissing() throws Exception {
+        for (String action : List.of(ROTATE_ACTION, REMOVE_FIRST_PAGE_ACTION)) {
+            setUp();
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+            request.setMethod("POST");
+            request.setParameter("document", "42");
+            if (ROTATE_ACTION.equals(action)) {
+                request.setParameter("degrees", "90");
+            }
+            String result = answer(action);
+
+            assertThat(result).isNull();
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            JsonNode body = JSON.readTree(response.getContentAsString());
+            assertThat(body.get("success").asBoolean()).isFalse();
+            assertThat(body.get("accepted").asBoolean()).isFalse();
+            assertThat(body.get("retryable").asBoolean()).isFalse();
+            assertThat(body.get("sourceChanged").asBoolean()).isTrue();
+        }
     }
 
     @Test
