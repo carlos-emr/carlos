@@ -329,10 +329,15 @@ public class BillingmasterDAO {
     @Transactional(propagation = Propagation.REQUIRED)
     public void save(WCB wcb, FormSubmissionGuard.Claim claim) {
         claim.storageStarted();
-        save(wcb);
+        persistWcb(wcb);
     }
 
     public void save(WCB wcb) {
+        persistWcb(wcb);
+    }
+
+    // Each public entry point selects its transaction. The insert must not start a second one.
+    private void persistWcb(WCB wcb) {
         if (wcb.getId() == 0 && wcb.getW_doi() == null) {
             wcb.setW_doi(new Date()); //Fixes SF ID : 2962864
         }

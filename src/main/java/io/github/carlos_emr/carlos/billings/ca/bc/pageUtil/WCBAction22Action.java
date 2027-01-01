@@ -75,6 +75,7 @@ import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class WCBAction22Action extends ActionSupport {
+    private static final String BILLING_PRIVILEGE = "_billing";
     private enum Operation { SAVE, CLOSE, BILL }
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -82,7 +83,8 @@ public class WCBAction22Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    public String execute() throws Exception {        return save();
+    public String execute() throws Exception {
+        return save();
     }
 
     public String save() throws Exception {
@@ -97,48 +99,24 @@ public class WCBAction22Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, BILLING_PRIVILEGE, "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
         MiscUtils.getLogger().debug("In WCBAction22Action Jackson");
 
-        // A saved form opens for viewing only (#4947). Every save inserts a new row, so a post that names a
-        // saved form would store a second copy of it.
-        String[] ids = request.getParameterValues("wcbFormId");
-        if (ids != null && ids.length != 1) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        String postedFormId = request.getParameter("wcbFormId");
-        if (postedFormId != null && !postedFormId.isEmpty() && !"0".equals(postedFormId)) {
-            if (BillingCreateBilling2Action.positiveId(postedFormId) == 0) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            response.setContentType("text/plain;charset=UTF-8");
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            response.getWriter().write("This WCB form is already saved.");
-            return NONE;
-        }
+        if (!isNewReport()) return NONE;
 
-        // The guard, the Struts-bound report and the billing forward must see the same patient.
-        String[] patients = request.getParameterValues("demographic_no");
-        if (patients == null || patients.length != 1) {
+        int patient = postedPatient();
+        if (patient == 0) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        int patient = BillingCreateBilling2Action.positiveId(patients[0]);
-        if (patient == 0 || !patients[0].equals(demographic_no)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
+        String patientNumber = Integer.toString(patient);
         var attempt = FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
-                FormSubmissionGuard.Scope.WCB_REPORT_ADD, patients[0], FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+                FormSubmissionGuard.Scope.WCB_REPORT_ADD, patientNumber, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patients[0], "_billing", "r");
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patientNumber, BILLING_PRIVILEGE, "r");
             return replay(attempt.result(), patient);
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
@@ -149,7 +127,7 @@ public class WCBAction22Action extends ActionSupport {
         final Operation operation;
         final String handoff;
         try (var claim = attempt.claim()) {
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patients[0], "_billing", "w");
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patientNumber, BILLING_PRIVILEGE, "w");
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
             operation = operation();
@@ -179,6 +157,37 @@ public class WCBAction22Action extends ActionSupport {
         }
 
         return showResult(wcb, operation, handoff);
+    }
+
+    /** The submission token, bound report and billing forward must all identify the same patient. */
+    private int postedPatient() {
+        String[] patients = request.getParameterValues("demographic_no");
+        if (patients == null || patients.length != 1 || !java.util.Objects.equals(patients[0], demographic_no)) return 0;
+        return BillingCreateBilling2Action.positiveId(patients[0]);
+    }
+
+    private boolean isNewReport() throws IOException {
+        // A saved form opens for viewing only (#4947). Every save inserts a new row, so a post that names a
+        // saved form would store a second copy of it.
+        String[] ids = request.getParameterValues("wcbFormId");
+        if (ids != null && ids.length != 1) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        String postedFormId = request.getParameter("wcbFormId");
+        if (postedFormId != null && !postedFormId.isEmpty() && !"0".equals(postedFormId)) {
+            if (BillingCreateBilling2Action.positiveId(postedFormId) == 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return false;
+            }
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setContentType("text/plain;charset=UTF-8");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.getWriter().write("This WCB form is already saved.");
+            return false;
+        }
+        return true;
     }
 
     private Operation operation() {

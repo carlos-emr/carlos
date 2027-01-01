@@ -294,6 +294,22 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldKeepNewerChanges_whenAnotherBillFinishesAfterAConcurrentEdit() {
+        String key = open(bill("101"));
+        var save = request();
+        save.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean original = BcBillStaging.resume(save);
+        var edit = request();
+        edit.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean newer = BcBillStaging.resume(edit);
+        newer.setBillingProvider("222");
+        BcBillStaging.save(edit, newer);
+
+        assertThat(BcBillStaging.keepNewerDraftAfterSave(save, original)).isTrue();
+        assertThat(resume(key).getBillingProvider()).isEqualTo("222");
+    }
+
+    @Test
     void shouldNotReportDraftConflict_whenSessionDisappearsAfterCommit() {
         MockHttpServletRequest save = new MockHttpServletRequest();
         save.setAttribute(BcBillStaging.KEY_ATTRIBUTE, open(bill("101")));

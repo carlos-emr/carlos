@@ -79,6 +79,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public final class BillingBCSetup2Action extends ActionSupport {
 
+    private static final String BILLING_PRIVILEGE = "_billing";
     private static final Logger _log = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager =
@@ -101,7 +102,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, BILLING_PRIVILEGE, "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
@@ -121,7 +122,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 return NONE;
             }
             // A chart can lock between saving a report and opening the forwarded bill.
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), "_billing", "r");
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), BILLING_PRIVILEGE, "r");
             String newWCBClaim = request.getParameter("newWCBClaim");
             // If newWCBClaim == 1, this action was invoked from the WCB form,
             // so seed the form with the codes/diagnostic the WCB flow handed in.
@@ -223,7 +224,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
                 return NONE;
             }
             int patient = BillingCreateBilling2Action.billingPatientId(resumed.getPatientNo());
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), "_billing", "r");
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(patient), BILLING_PRIVILEGE, "r");
             if (!showHeldRefusal(request, resumed)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;

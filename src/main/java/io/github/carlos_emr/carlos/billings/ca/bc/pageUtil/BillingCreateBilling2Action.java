@@ -339,7 +339,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
 
     /** BC billing accepts short, zero-padded legacy patient numbers as well as canonical IDs. */
     static int billingPatientId(String raw) {
-        return raw != null && raw.matches("[0-9]{1,9}") ? Integer.parseInt(raw) : positiveId(raw);
+        return raw != null && raw.matches("\\d{1,9}") ? Integer.parseInt(raw) : positiveId(raw);
     }
 
     /** Canonical positive INT as stored for a WCB report or its patient, or zero if invalid. */

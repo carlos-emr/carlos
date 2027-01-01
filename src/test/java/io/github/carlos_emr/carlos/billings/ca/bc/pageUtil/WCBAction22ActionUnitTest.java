@@ -32,6 +32,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -86,7 +88,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     void wire() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
-        org.mockito.Mockito.lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("w"),
+        lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("w"),
                 org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
         lenient().when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("r"), org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
@@ -96,7 +98,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
             report.setId(55);
             return null;
         }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
-        originals = org.mockito.Mockito.spy(OriginalFormFixture.writableTables());
+        originals = spy(OriginalFormFixture.writableTables());
         registerMock(OriginalFormTable.class, originals);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
@@ -200,7 +202,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
 
         assertThatThrownBy(postedForm()::execute).isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
-        verify(billingmasterDao, org.mockito.Mockito.never()).getWCBForm(any());
+        verify(billingmasterDao, never()).getWCBForm(any());
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
 
@@ -221,7 +223,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPreserveAccessDenial_whenCheckingTheOriginalTable() throws Exception {
+    void shouldPreserveAccessDenial_whenCheckingTheOriginalTable() {
         request.setMethod("POST");
         doThrow(new SecurityException()).when(originals).requireWritable("wcb");
 
@@ -338,7 +340,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq("42"))).thenReturn(false);
 
         assertThatThrownBy(postedForm()::execute).isInstanceOf(SecurityException.class);
-        verify(billingmasterDao, org.mockito.Mockito.never()).getWCBForm(any());
+        verify(billingmasterDao, never()).getWCBForm(any());
     }
 
     @Test
@@ -444,10 +446,10 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPropagateDeniedAccess_fromTheGuardedInsert() throws Exception {
+    void shouldPropagateDeniedAccess_fromTheGuardedInsert() {
         request.setMethod("POST");
         doThrow(new SecurityException()).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
-        assertThatThrownBy(() -> postedForm().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(postedForm()::execute).isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("WCBFormId")).isNull();
     }
 

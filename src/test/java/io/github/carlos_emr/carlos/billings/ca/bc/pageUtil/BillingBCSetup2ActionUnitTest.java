@@ -463,10 +463,10 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         var repeat = new MockHttpServletRequest();
         repeat.setSession(shared);
         try (var pool = Executors.newSingleThreadExecutor()) {
-            var opened = pool.submit(() -> BillingBCSetup2Action.openReportBill(first, token, 7, BillingSessionBean::new));
+            var firstDraft = pool.submit(() -> BillingBCSetup2Action.openReportBill(first, token, 7, BillingSessionBean::new));
             assertThat(opening.await(10, TimeUnit.SECONDS)).isTrue();
             assertThat(BillingBCSetup2Action.openReportBill(repeat, token, 7, BillingSessionBean::new)).isTrue();
-            assertThat(opened.get()).isTrue();
+            assertThat(firstDraft.get()).isTrue();
             assertThat(repeat.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNotNull()
                     .isEqualTo(first.getAttribute(BcBillStaging.KEY_ATTRIBUTE));
         }

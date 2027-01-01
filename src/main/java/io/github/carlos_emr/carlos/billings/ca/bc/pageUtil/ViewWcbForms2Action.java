@@ -36,8 +36,6 @@ public final class ViewWcbForms2Action extends ActionSupport {
 
     public static final String PATIENT_ATTRIBUTE = "wcbPatientNo";
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
      * forwards to the JSP configured as the Struts {@code success} result. See the
@@ -50,6 +48,7 @@ public final class ViewWcbForms2Action extends ActionSupport {
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {

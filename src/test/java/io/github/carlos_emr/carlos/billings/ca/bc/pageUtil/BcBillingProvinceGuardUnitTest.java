@@ -189,7 +189,7 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "3459");
         when(security.hasPrivilege(loggedInInfo, "_billing", "r", "3459")).thenReturn(billingRead);
 
-        assertThatThrownBy(() -> new ViewWcbForms2Action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(new ViewWcbForms2Action()::execute).isInstanceOf(SecurityException.class);
         if (billingRead) verify(security).isAllowedAccessToPatientRecord(loggedInInfo, 3459);
         assertThat(request.getAttribute(ViewWcbForms2Action.PATIENT_ATTRIBUTE)).isNull();
         verifyNoInteractions(billingmasterDao);
