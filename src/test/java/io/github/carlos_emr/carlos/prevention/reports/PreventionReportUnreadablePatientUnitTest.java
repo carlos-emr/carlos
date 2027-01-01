@@ -352,6 +352,61 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT"})
+    void shouldReviewOverlappingProcedures_untilAnExactDayFollowsEveryPartialDate(
+            String reportName, String type) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            var year = partialEvent("2024-01-01", "YYYY", "0");
+            var month = partialEvent("2024-02-01", "YYYY-MM", "3");
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(year, event("2024-01-02", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(event("2024-02-29", "0"), month)));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(year, month, event("2024-03-01", "0"))));
+
+            var report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "3")
+                    .doesNotContainKeys("percent", "percentWithGrace", "inEligible");
+            for (int patient : List.of(UNREADABLE, NO_HISTORY, UP_TO_DATE)) {
+                var review = row(rows(report), patient);
+                assertThat(review.state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+                assertThat(review.nextSuggestedProcedure).isEqualTo("----");
+                assertThat(review.billStatus).isEqualTo("N");
+                assertThat(review.bonusStatus).isEqualTo("N");
+            }
+            assertThat(row(rows(report), UP_TO_DATE).numShots).isEqualTo("3");
+        }
+    }
+
+    @Test
+    void shouldUseAnExactProcedure_whenItFollowsEveryPartialInterval() throws Exception {
+        var year = partialEvent("2024-01-01", "YYYY", "0");
+        var month = partialEvent("2024-03-01", "YYYY-MM", "3");
+        var following = event("2025-01-01", "0");
+        var future = partialEvent("2027-01-01", "YYYY", "3");
+        assertThat(PreventionReportUtil.uncertainScreening(UP_TO_DATE,
+                List.of(following, year, future, month), List.of(following), day("2026-11-01"))).isNull();
+    }
+
+    @Test
+    void shouldKeepTheRefusalWithoutCredit_whenAProcedureMayOverlapItsDay() throws Exception {
+        var exact = event("2024-01-02", "0");
+        var refusal = event("2024-06-01", "1");
+        var partial = partialEvent("2024-01-01", "YYYY", "3");
+        var review = PreventionReportUtil.uncertainScreening(UP_TO_DATE,
+                List.of(partial, exact, refusal), List.of(exact, refusal), day("2026-11-01"));
+        assertThat(review.state).isEqualTo("Refused");
+        assertThat(review.lastDate).isEqualTo("2024-01-02");
+        assertThat(review.nextSuggestedProcedure).isEqualTo("----");
+        assertThat(review.billStatus).isEqualTo("N");
+        assertThat(review.bonusStatus).isEqualTo("N");
+    }
+
     @Test
     void shouldKeepPapRefusals_whenHpvHistoryIsAlsoPresent() throws Exception {
         try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {

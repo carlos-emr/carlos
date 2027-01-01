@@ -102,7 +102,7 @@ public final class PreventionReportUtil {
         return start != null && start.compareTo(through) > 0;
     }
 
-    /** Use the latest possible day for ordering a refusal against a confirmed procedure. */
+    /** Latest possible clinical day, including the last day of a partial month or year. */
     static String intervalEnd(Map<String, Object> event) {
         if (event.get("prevention_date_info") instanceof PreventionDateDTO info) return info.getIntervalEnd();
         String start = intervalStart(event);
@@ -129,6 +129,7 @@ public final class PreventionReportUtil {
         int count = 0;
         boolean undated = false;
         String latestStart = null;
+        String latestPartialEnd = null;
         Map<String, Object> latestProcedure = null;
         for (Map<String, Object> event : history) {
             if (!isRecordedDose(event)) continue;
@@ -139,6 +140,14 @@ public final class PreventionReportUtil {
                 undated = true;
                 continue;
             }
+            if (!hasClinicalDay(event)) {
+                String end = intervalEnd(event);
+                if (end == null) {
+                    undated = true;
+                } else if (latestPartialEnd == null || end.compareTo(latestPartialEnd) > 0) {
+                    latestPartialEnd = end;
+                }
+            }
             if (latestStart == null || start.compareTo(latestStart) > 0
                     || (start.equals(latestStart) && hasClinicalDay(event))) {
                 latestStart = start;
@@ -148,15 +157,16 @@ public final class PreventionReportUtil {
         String date = latestProcedure == null ? "------" : (String) latestProcedure.get("prevention_date");
         if (reviewRequired) return PreventionReportDisplay.eligibilityReview(patient, date, count);
 
+        // The latest start orders definitely later procedures, but only an exact day strictly
+        // after every partial interval can safely determine the billing and recall schedule.
+        boolean uncertainDate = undated || (latestPartialEnd != null && latestStart.compareTo(latestPartialEnd) <= 0);
         for (Map<String, Object> event : history) {
             if (!"1".equals(event.get("refused")) || startsAfter(event, through)) continue;
             String end = intervalEnd(event);
             if (end != null && latestStart != null && latestStart.compareTo(end) > 0) continue;
-            if (hasClinicalDay(event)) {
-                // The exact-day report already handles the most recent dated refusal.
-                if (undated || (latestProcedure != null && !hasClinicalDay(latestProcedure))) return null;
-                continue;
-            }
+            // Only defer to the exact-day report if it can order the whole relevant history.
+            // Otherwise a prior exact procedure can attract credit despite an unresolved refusal.
+            if (hasClinicalDay(event) && !uncertainDate) continue;
             PreventionReportDisplay row = new PreventionReportDisplay();
             row.demographicNo = patient;
             row.billStatus = "N";
@@ -168,9 +178,7 @@ public final class PreventionReportUtil {
             row.nextSuggestedProcedure = "----";
             return row;
         }
-        // An undated procedure cannot establish an interval or be safely ordered against a dated one.
-        if (!undated && (latestProcedure == null || hasClinicalDay(latestProcedure))) return null;
-        return PreventionReportDisplay.eligibilityReview(patient, date, count);
+        return uncertainDate ? PreventionReportDisplay.eligibilityReview(patient, date, count) : null;
     }
 
     /** A partial screening date can leave the cohort denominator unsettled even when all charts were read. */
