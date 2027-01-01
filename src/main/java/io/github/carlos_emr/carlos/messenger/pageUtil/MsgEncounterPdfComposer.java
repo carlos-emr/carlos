@@ -102,12 +102,14 @@ public class MsgEncounterPdfComposer {
      * ({@link CaseManagementPrint}) with locked and archived notes and hidden CPP entries left out,
      * printing only the notes and, when asked, the CPP.
      *
-     * @param projections CdsLegacyProjectionService used to validate legacy chart projection support
+     * @param projections        CdsLegacyProjectionService used to validate legacy chart projection support
+     * @param printCollaborators CaseManagementPrint.Collaborators injected Spring collaborators for chart printing
      */
-    public MsgEncounterPdfComposer(CdsLegacyProjectionService projections) {
+    public MsgEncounterPdfComposer(CdsLegacyProjectionService projections,
+                                   CaseManagementPrint.Collaborators printCollaborators) {
         this(projections,
                 (loggedInInfo, demographicNo, allNotes, cpp, request, out, maxBytes) -> {
-                    CaseManagementPrint print = new CaseManagementPrint();
+                    CaseManagementPrint print = new CaseManagementPrint(printCollaborators);
                     print.leaveOutLockedNotes();
                     // Sent to a third party as current notes: no archived note, no CPP entry the chart hides.
                     print.leaveOutArchivedAndHiddenNotes();
@@ -127,12 +129,15 @@ public class MsgEncounterPdfComposer {
 
     /**
      * {@link #compose} with the chart's own services, for {@link MsgAttachPdfConfiguration}: made when an
-     * encounter is printed, using the projection service injected by Spring.
+     * encounter is printed, using the projection service and print collaborators injected by Spring.
      */
-    static byte[] composeWithChartServices(CdsLegacyProjectionService projections, HttpServletRequest request,
+    static byte[] composeWithChartServices(CdsLegacyProjectionService projections,
+                                           CaseManagementPrint.Collaborators printCollaborators,
+                                           HttpServletRequest request,
                                            LoggedInInfo loggedInInfo, int demographicNo, long maxBytes)
             throws IOException, DocumentException {
-        return new MsgEncounterPdfComposer(projections).compose(request, loggedInInfo, demographicNo, maxBytes);
+        return new MsgEncounterPdfComposer(projections, printCollaborators)
+                .compose(request, loggedInInfo, demographicNo, maxBytes);
     }
 
     /**

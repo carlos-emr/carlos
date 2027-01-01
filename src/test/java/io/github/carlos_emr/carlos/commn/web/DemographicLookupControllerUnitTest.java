@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.demographic.service.AddressPhoneHistoryLoader;
 import io.github.carlos_emr.carlos.demographic.service.CountryProvinceLoader;
 import io.github.carlos_emr.carlos.demographic.service.PatientSearchLoader;
@@ -59,7 +60,8 @@ class DemographicLookupControllerUnitTest {
         CountryProvinceLoader provinces = new CountryProvinceLoader();
         pages = PageServletFixture.with(rights, DemographicLookupController.class,
                 () -> new DemographicLookupController(provinces, histories, patients,
-                        new PatientSearchLoader(patients, mock(DemographicCustDao.class), mock(ProviderDao.class)), rights));
+                        new PatientSearchLoader(patients, mock(DemographicCustDao.class), mock(ProviderDao.class),
+                                mock(OscarAppointmentDao.class)), rights));
         allow("r");
         allow("w");
         when(rights.isAllowedAccessToPatientRecord(any(), eq(7))).thenReturn(true);

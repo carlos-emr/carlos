@@ -16,8 +16,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportUtil;
 import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -61,7 +63,10 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
 
     private final FormsDao formsDao = mock(FormsDao.class);
     private final DemographicDao patients = mock(DemographicDao.class);
-    private final DemographicReportLoader reports = new DemographicReportLoader(formsDao, patients);
+    private final DemographicManager demographicManager = mock(DemographicManager.class);
+    private final DemographicArchiveDao demographicArchiveDao = mock(DemographicArchiveDao.class);
+    private final DemographicReportLoader reports = new DemographicReportLoader(
+            formsDao, patients, demographicManager, demographicArchiveDao);
     private MockedStatic<PreventionReportUtil> history;
 
     @BeforeEach
@@ -178,6 +183,7 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
         rows.add(new Object[] {"12", 12});
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(rows);
         history.when(() -> PreventionReportUtil.wasRosteredToAnyProvider(
+                        eq(demographicManager), eq(demographicArchiveDao),
                         any(), eq(11), any(Date.class), eq(Set.of(DR_A, DR_B))))
                 .thenReturn(true);
         RptDemographicReport2Form frm = form();
@@ -188,6 +194,7 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
         assertThat(result).singleElement().isEqualTo(List.of("11"));
         assertThat(capturedParams()).containsEntry("provider0", DR_A).containsEntry("provider1", DR_B);
         history.verify(() -> PreventionReportUtil.wasRosteredToAnyProvider(
+                eq(demographicManager), eq(demographicArchiveDao),
                 any(), eq(11), any(Date.class), eq(Set.of(DR_A, DR_B))));
     }
 
@@ -228,6 +235,7 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
                 .doesNotContain("( d.provider_no = p.provider_no )");
         assertThat(result).singleElement().isEqualTo(Arrays.asList("11", null));
         history.verify(() -> PreventionReportUtil.wasRosteredToAnyProvider(
+                eq(demographicManager), eq(demographicArchiveDao),
                 any(), eq(11), any(Date.class), eq(Set.of(DR_A))));
     }
 
@@ -470,6 +478,7 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
 
     private void rosteredToDrA(int demographicNo) {
         history.when(() -> PreventionReportUtil.wasRosteredToAnyProvider(
+                        eq(demographicManager), eq(demographicArchiveDao),
                         any(), eq(demographicNo), any(Date.class), eq(Set.of(DR_A))))
                 .thenReturn(true);
     }

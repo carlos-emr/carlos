@@ -34,6 +34,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -64,16 +65,17 @@ public class AppointmentUtil {
      *                      ignored, and anything that is not a positive {@code int} (null, blank,
      *                      the literal {@code "null"}, non-numeric text, a value too large for
      *                      {@code int}) is treated as no patient rather than as demographic 0
+     * @param dao OscarAppointmentDao used when {@code demographicNo} identifies a valid patient
      * @return the next appointment date as {@code yyyy-MM-dd}, or {@code "(none)"} when the input
      *         identifies no patient, the patient has no next appointment, or that appointment
      *         carries no date
      */
-    public static String getNextAppointment(String demographicNo) {
+    public static String getNextAppointment(String demographicNo, OscarAppointmentDao dao) {
         Integer demographicId = parseDemographicNo(demographicNo);
         if (demographicId == null) {
             return NONE;
         }
-        return getNextAppointments(Set.of(demographicId)).get(demographicId);
+        return getNextAppointments(Set.of(demographicId), dao).get(demographicId);
     }
 
     /**
@@ -81,17 +83,19 @@ public class AppointmentUtil {
      *
      * <p>One query for the whole set. A caller rendering a list -- the patient search returns up to
      * 100 rows per keystroke -- must use this rather than calling
-     * {@link #getNextAppointment(String)} per row.</p>
+     * {@link #getNextAppointment(String, OscarAppointmentDao)} per row.</p>
      *
      * @param demographicIds patients to look up; null entries are ignored, and an id that
      *                       identifies no patient (zero or negative) is answered with the sentinel
-     *                       rather than sent to the database, as {@link #getNextAppointment(String)}
-     *                       does for the same values
+     *                       rather than sent to the database, as
+     *                       {@link #getNextAppointment(String, OscarAppointmentDao)} does for the
+     *                       same values
+     * @param dao OscarAppointmentDao used when at least one valid positive patient ID is present
      * @return a map holding an entry for every non-null id passed: the next appointment date as
      *         {@code yyyy-MM-dd}, or {@code "(none)"} for an id that identifies no patient, a
      *         patient with no next appointment, or one whose next appointment carries no date
      */
-    public static Map<Integer, String> getNextAppointments(Collection<Integer> demographicIds) {
+    public static Map<Integer, String> getNextAppointments(Collection<Integer> demographicIds, OscarAppointmentDao dao) {
         Map<Integer, String> nextAppointments = new HashMap<>();
         if (demographicIds == null || demographicIds.isEmpty()) {
             return nextAppointments;
@@ -113,8 +117,8 @@ public class AppointmentUtil {
             return nextAppointments;
         }
 
-        OscarAppointmentDao dao = SpringUtils.getBean(OscarAppointmentDao.class);
-        Map<Integer, Date> dates = dao.findNextAppointmentDates(wanted);
+        Map<Integer, Date> dates = Objects.requireNonNull(dao, "OscarAppointmentDao is required")
+                .findNextAppointmentDates(wanted);
         for (Integer demographicId : wanted) {
             Date nextAppointmentDate = dates.get(demographicId);
             nextAppointments.put(demographicId,

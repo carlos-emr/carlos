@@ -28,15 +28,20 @@
 
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.OscarJobDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
 import io.github.carlos_emr.carlos.commn.model.Site;
+import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
@@ -44,6 +49,7 @@ import io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelper;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportRepairDeferredException;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -54,6 +60,7 @@ import javax.sql.DataSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -123,11 +130,23 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
         loadCaches();
         clinicalStartup.preloadFlowsheets(MeasurementTemplateFlowSheetConfig::getInstance);
         requireClinicalAccessOpen();
-        OscarJobUtils.initializeJobExecutionFramework();
+        OscarJobUtils.initializeJobExecutionFramework(
+                SpringUtils.getBean(OscarJobDao.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(TaskScheduler.class));
         requireClinicalAccessOpen();
         // Preserve the existing best-effort migration contract for genuine fixer errors.
         // An actual maintenance transition instead leaves initialization pending for retry.
-        try { new HRMFixMissingReportHelper().fixIt(); }
+        try {
+            new HRMFixMissingReportHelper(
+                    CarlosProperties.getInstance().getProperty("OMD_downloads"),
+                    CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"),
+                    SpringUtils.getBean(HRMDocumentDao.class),
+                    SpringUtils.getBean(PropertyDao.class),
+                    SpringUtils.getBean(PlatformTransactionManager.class),
+                    SpringUtils.getBean(CarlosDataSource.class),
+                    FileUtils::copyFileToDirectory).fixIt();
+        }
         catch (HrmReportRepairDeferredException deferred) { throw deferred; }
         catch (Exception failure) {
             requireClinicalAccessOpen();
@@ -213,7 +232,7 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
     public void loadCaches() {
         // ProgramAccessCache already loads each real access map on a cache miss.
         // Avoid eagerly materializing every Program entity/formula and access map here.
-        RoleCache.reload();
+        SpringUtils.getBean(RoleCache.class).reload();
     }
 
 

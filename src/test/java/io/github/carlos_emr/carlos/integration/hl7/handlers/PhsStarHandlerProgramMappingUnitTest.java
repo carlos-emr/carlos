@@ -98,7 +98,14 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
                                         ? appointmentId
                                         : providerId);
 
-        handler = spy(new PhsStarHandler());
+        handler = spy(new PhsStarHandler(demographicDao, appointmentDao, archiveDao, providerDao, programDao,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao.class)));
         doReturn(Map.of("TAN", new PatientId("FAKE-TAN", "FAKE", "TAN")))
                 .when(handler)
                 .extractInternalPatientIds();

@@ -134,7 +134,7 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
 test('#5837 formGrowth0_36.jsp encodes JS dateOfBirth and all persisted form inputs', () => {
   const source = read('src/main/webapp/WEB-INF/jsp/form/formGrowth0_36.jsp');
   assert.doesNotMatch(source, /\bproject_home\b/);
-  assert.match(source, /document\.forms\[0\]\.action\s*=\s*"<%=\s*request\.getContextPath\(\)\s*%>\/form\/formname";/);
+  assert.match(source, /document\.forms\[0\]\.action\s*=\s*"\$\{pageContext\.request\.contextPath\}\/form\/SaveForm";/);
   assert.match(source, /str_date\s*=\s*"<carlos:encode\s+value='<%=\s*props\.getProperty\("dateOfBirth",\s*""\)\s*%>'\s+context="javaScriptBlock"\s*\/>";/);
 
   const unencodedProps = source.replace(

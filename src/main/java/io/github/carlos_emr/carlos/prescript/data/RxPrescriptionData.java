@@ -31,11 +31,13 @@
 
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
@@ -182,7 +184,7 @@ public class RxPrescriptionData {
         if (ids.isEmpty()) return Map.of();
         var dao = SpringUtils.getBean(DrugDao.class);
         var selected = dao.findSelectedForPatient(patient, ids);
-        var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(selected, dao::findByDemographicId);
+        var evidence = resolveDispenseUnits(selected, dao::findByDemographicId);
         var byId = new HashMap<Integer, Prescription>();
         for (Drug drug : selected) {
             byId.put(drug.getId(), prescriptionFromDrug(drug, evidence.state(drug)));
@@ -199,8 +201,16 @@ public class RxPrescriptionData {
     }
 
     private static CdsImportedDispenseUnitResolver resolveDispenseUnits(Collection<Drug> drugs) {
-        return CdsImportedDispenseUnitResolver.resolveWithHistory(drugs,
+        return resolveDispenseUnits(drugs,
                 patient -> SpringUtils.getBean(DrugDao.class).findByDemographicId(patient));
+    }
+
+    private static CdsImportedDispenseUnitResolver resolveDispenseUnits(
+            Collection<Drug> orders, IntFunction<List<Drug>> patientHistory) {
+        return CdsImportedDispenseUnitResolver.resolveWithHistory(orders, patientHistory,
+                (patient, targets, rows) -> SpringUtils.getBean(CdsImportPreparationDao.class)
+                        .forEachMedicationReceipt(patient, targets, rows),
+                () -> SpringUtils.getBean(CdsImportConfigurationService.class).nativeBaselineKeys());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -445,7 +455,7 @@ public class RxPrescriptionData {
     public Prescription[] getPrescriptionsByPatientForExport(int demographicNo) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         var chart = dao.findByDemographicIdOrderByPositionForExport(demographicNo, null);
-        return toPatientPrescriptions(demographicNo, chart, CdsImportedDispenseUnitResolver.resolveWithHistory(chart, patient -> chart));
+        return toPatientPrescriptions(demographicNo, chart, resolveDispenseUnits(chart, patient -> chart));
     }
 
     private Prescription[] toPatientPrescriptions(int demographicNo, List<Drug> drugs) {
@@ -666,7 +676,7 @@ public class RxPrescriptionData {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
 
         var drugs = dao.findByDemographicId(demographicNo);
-        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
+        var dispensing = resolveDispenseUnits(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             if ((drug.isCurrent() && !drug.isArchived() && !drug.isDeleted() && !drug.isDiscontinued()) || drug.isLongTerm()) {
                 lst.add(toPrescription(drug, demographicNo, dispensing));
@@ -688,7 +698,7 @@ public class RxPrescriptionData {
 
     private Prescription[] activePrescriptions(int demographicNo, List<Drug> drugs) {
         List<Prescription> lst = new ArrayList<>();
-        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
+        var dispensing = resolveDispenseUnits(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             Prescription p = toPrescription(drug, demographicNo, dispensing);
             if (MedicationActivity.isActive(drug)) {
@@ -747,7 +757,7 @@ public class RxPrescriptionData {
         List<Prescription> result = new ArrayList<>();
         var chart = dao.findByDemographicId(demographicNo);
         var drugs = currentOnly ? UniqueMedicationList.currentForDisplay(chart) : UniqueMedicationList.select(chart);
-        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> chart);
+        var dispensing = resolveDispenseUnits(drugs, patient -> chart);
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
             prescription.setPosition(drug.getPosition());

@@ -62,11 +62,22 @@ public class SentFilesController {
 
     private static final String SHOWN_PAGE = "mcedtSentPage";
 
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public SentFilesController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
+
     @PostMapping("/mcedt/sentList")
     public String list(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
             PageMessages messages) {
         ResourceFilterForm shown = MailboxPage.shown(request, SHOWN_PAGE).filter();
-        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter.chosenFrom(shown), messages));
+        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter.chosenFrom(shown), messages, delegateFactory));
     }
 
     /** Shows the list again, with a dialog that has the details of one file. */
@@ -75,7 +86,7 @@ public class SentFilesController {
             Model model, PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
         try {
-            model.addAttribute("detail", DelegateFactory.getEDTDelegateInstance(serviceId).info(ids));
+            model.addAttribute("detail", delegateFactory.getEDTDelegateInstance(serviceId).info(ids));
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "updateAction.unspecified.errorLoading", e);
         }
@@ -88,14 +99,14 @@ public class SentFilesController {
             PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
         try {
-            EDTDelegate service = DelegateFactory.getEDTDelegateInstance(filter.serviceId());
+            EDTDelegate service = delegateFactory.getEDTDelegateInstance(filter.serviceId());
             for (ResponseResult answer : service.delete(ids).getResponse()) {
                 messages.addNote("resourceAction.delete.success", McedtMessageCreator.responseResultToString(answer));
             }
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "resourceAction.delete.fault", e);
         }
-        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter, messages));
+        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter, messages, delegateFactory));
     }
 
     /** Hands in a file that was only uploaded. */
@@ -105,7 +116,7 @@ public class SentFilesController {
             PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
         try {
-            EDTDelegate service = DelegateFactory.getEDTDelegateInstance(filter.serviceId());
+            EDTDelegate service = delegateFactory.getEDTDelegateInstance(filter.serviceId());
             for (ResponseResult answer : service.submit(ids).getResponse()) {
                 String text = McedtMessageCreator.responseResultToString(answer);
                 if (isAccepted(answer)) {
@@ -117,7 +128,7 @@ public class SentFilesController {
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "uploadAction.submit.failure", e);
         }
-        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter, messages));
+        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter, messages, delegateFactory));
     }
 
     private static String tab(Model model, MailboxPage page) {

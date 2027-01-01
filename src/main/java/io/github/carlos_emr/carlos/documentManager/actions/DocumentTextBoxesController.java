@@ -48,6 +48,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import java.io.File;
 import java.io.IOException;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -90,11 +94,21 @@ public class DocumentTextBoxesController {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlDocumentDao ctlDocumentDao;
+    private final transient PatientLabRoutingDao patientLabRoutingDao;
+    private final transient DocumentDao documentDao;
+    private final transient QueueDocumentLinkDao queueDocumentLinkDao;
+    private final transient ProgramManager2 programManager2;
     private final transient ObjectMapper objectMapper = new ObjectMapper();
 
-    public DocumentTextBoxesController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
+    public DocumentTextBoxesController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao,
+            PatientLabRoutingDao patientLabRoutingDao, DocumentDao documentDao,
+            QueueDocumentLinkDao queueDocumentLinkDao, ProgramManager2 programManager2) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.documentDao = documentDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.programManager2 = programManager2;
     }
 
     // XSS_SERVLET: the body is an application/json document serialised by Jackson, never HTML,
@@ -132,7 +146,8 @@ public class DocumentTextBoxesController {
 
         response.setHeader("Cache-Control", "no-store");
         try {
-            DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager, ctlDocumentDao);
+            DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager, ctlDocumentDao,
+                    patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         } catch (SecurityException denied) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             throw denied;

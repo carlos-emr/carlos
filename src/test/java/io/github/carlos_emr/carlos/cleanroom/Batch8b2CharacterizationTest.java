@@ -188,10 +188,10 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
         registerMock(EReferAttachmentDataDaoImpl.class, dataDao);
         registerMock(EReferAttachmentDao.class, attachmentDao);
 
-        OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D");
+        OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D", dataDao);
         verify(dataDao).removeRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class));
 
-        OceanEReferralAttachmentUtil.attachOceanEReferralConsult("555", 123, "D");
+        OceanEReferralAttachmentUtil.attachOceanEReferralConsult("555", 123, "D", attachmentDao);
         assertThat(mockingDetails(attachmentDao).getInvocations()).isNotEmpty();
     }
 

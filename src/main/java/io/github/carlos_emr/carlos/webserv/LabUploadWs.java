@@ -38,8 +38,12 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.springframework.stereotype.Component;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -89,12 +93,44 @@ public class LabUploadWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
 
     private PlatformTransactionManager transactionManager;
+    private FileUploadCheckDao fileUploadCheckDao;
+    private MessageUploader messageUploader;
+    private RepeatedLabReport repeatedLabReport;
+    private PhsStarHandlerFactory phsStarHandlerFactory;
 
     /** Keeps the framework's public no-argument endpoint lifecycle while injecting transactions. */
     @Autowired
     @WebMethod(exclude = true)
     public void setTransactionManager(PlatformTransactionManager transactionManager) {
         this.transactionManager = Objects.requireNonNull(transactionManager);
+    }
+
+    /** Injects the upload checksum DAO without exposing a SOAP operation. */
+    @Autowired
+    @WebMethod(exclude = true)
+    public void setFileUploadCheckDao(FileUploadCheckDao fileUploadCheckDao) {
+        this.fileUploadCheckDao = Objects.requireNonNull(fileUploadCheckDao);
+    }
+
+    /** Injects the report uploader without exposing a SOAP operation. */
+    @Autowired
+    @WebMethod(exclude = true)
+    public void setMessageUploader(MessageUploader messageUploader) {
+        this.messageUploader = Objects.requireNonNull(messageUploader);
+    }
+
+    /** Injects the duplicate detector without exposing a SOAP operation. */
+    @Autowired
+    @WebMethod(exclude = true)
+    public void setRepeatedLabReport(RepeatedLabReport repeatedLabReport) {
+        this.repeatedLabReport = Objects.requireNonNull(repeatedLabReport);
+    }
+
+    /** Injects the PHS/STAR handler factory without exposing a SOAP operation. */
+    @Autowired
+    @WebMethod(exclude = true)
+    public void setPhsStarHandlerFactory(PhsStarHandlerFactory phsStarHandlerFactory) {
+        this.phsStarHandlerFactory = Objects.requireNonNull(phsStarHandlerFactory);
     }
 
     public String uploadCLS(
@@ -322,7 +358,8 @@ public class LabUploadWs extends AbstractWs {
             return transaction.execute(status -> {
                 parseRan.set(true);
                 FileUploadCheck.discardOnRollback(saved, documentDir);
-                String parsed = handler.parse(info, provider, filePath, 0, ipAddr);
+                String parsed = handler.parse(info, provider, filePath, 0, ipAddr,
+                        messageUploader, repeatedLabReport, phsStarHandlerFactory);
                 if (parsed == null) status.setRollbackOnly();
                 return parsed;
             });
@@ -418,9 +455,10 @@ public class LabUploadWs extends AbstractWs {
         // sender's retries do not each leave an orphan in the labs folder.
         java.util.concurrent.atomic.AtomicReference<String> audit = new java.util.concurrent.atomic.AtomicReference<>();
         FileUploadCheck.StoreOutcome outcome = FileUploadCheck.storeSavedFileIfNew(labFile, labFolder,
-                sanitizedFileName, oscarProviderNo, checksumId -> {
+                sanitizedFileName, oscarProviderNo, fileUploadCheckDao, transactionManager, checksumId -> {
                     audit.set(msgHandler.parse(loggedInInfo, getClass().getSimpleName(),
-                            labFile.getPath(), checksumId, ipAddr));
+                            labFile.getPath(), checksumId, ipAddr,
+                            messageUploader, repeatedLabReport, phsStarHandlerFactory));
                     if (audit.get() == null) {
                         return false;
                     }

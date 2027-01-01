@@ -39,6 +39,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.report.ReportPdfResponse;
@@ -58,6 +59,15 @@ public class LabPrintoutComposer {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    private final Hl7TextMessageDao hl7TextMessageDao;
+
+    /**
+     * @param hl7TextMessageDao Hl7TextMessageDao used to look up lab receipt timestamps
+     */
+    public LabPrintoutComposer(Hl7TextMessageDao hl7TextMessageDao) {
+        this.hl7TextMessageDao = hl7TextMessageDao;
+    }
+
     /**
      * Writes the report as PDF, followed by the documents that came inside it. A report that the Vancouver Island
      * Health Authority sent as RTF (CELLPATHR) stays RTF. Without a report that can be read, the answer is 404.
@@ -74,7 +84,7 @@ public class LabPrintoutComposer {
         String file = message.getPatientName().replaceAll("[\\r\\n\"\\\\]", "").replaceAll("\\s", "_") + "_LabReport";
         if ("CELLPATHR".equals(message.getHeaders().getFirst())) {
             var content = new ByteArrayOutputStream();
-            new LabPDFCreator(content, number, null).printRtf();
+            new LabPDFCreator(content, number, null, hl7TextMessageDao).printRtf();
             response.setContentType("text/rtf");
             response.setHeader("Content-Disposition", "attachment; filename=\"" + file + ".rtf\"");
             response.setHeader("Cache-Control", "no-store");
@@ -85,12 +95,12 @@ public class LabPrintoutComposer {
         }
     }
 
-    private static void composePdf(String report, OutputStream output) throws IOException {
+    private void composePdf(String report, OutputStream output) throws IOException {
         File pages = PathValidationUtils.createSecureTempFile("labReport", ".pdf");
         try {
             LabPDFCreator printout;
             try (var file = new FileOutputStream(pages)) {
-                printout = new LabPDFCreator(file, report, null);
+                printout = new LabPDFCreator(file, report, null, hl7TextMessageDao);
                 printout.printPdf();
             }
             printout.addEmbeddedDocuments(pages, output);

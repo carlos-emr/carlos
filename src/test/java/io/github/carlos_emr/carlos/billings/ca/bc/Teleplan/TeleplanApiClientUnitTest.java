@@ -50,10 +50,11 @@ class TeleplanApiClientUnitTest {
     private static final String CONFIGURED_URL = "https://teleplan.synthetic.invalid/TeleplanBroker";
 
     static Stream<Arguments> constructors() {
+        io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao logDao =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao.class);
         return Stream.of(
-                Arguments.of("plain", (Supplier<TeleplanAPI>) TeleplanAPI::new),
-                Arguments.of("legacy with credentials", (Supplier<TeleplanAPI>) () -> new TeleplanAPI("fake-user", "fake-pass")),
-                Arguments.of("a Send's", (Supplier<TeleplanAPI>) () -> new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE)));
+                Arguments.of("plain", (Supplier<TeleplanAPI>) () -> new TeleplanAPI(logDao)),
+                Arguments.of("a Send's", (Supplier<TeleplanAPI>) () -> new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE, logDao)));
     }
 
     @ParameterizedTest(name = "{0}")

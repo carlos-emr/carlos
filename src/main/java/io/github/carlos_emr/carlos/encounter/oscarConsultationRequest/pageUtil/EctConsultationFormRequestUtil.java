@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.ConsultationRequestExt
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -335,7 +336,8 @@ public class EctConsultationFormRequestUtil {
 			if ((instructionLabel == null || instructionLabel.isEmpty())
 					&& cr.getAppointmentInstructions() != null
 					&& !cr.getAppointmentInstructions().isEmpty()) {
-				instructionLabel = ConsultationPreviewOverlay.appointmentInstructionLabelResolver(loggedInInfo)
+				instructionLabel = ConsultationPreviewOverlay.appointmentInstructionLabelResolver(
+						loggedInInfo, SpringUtils.getBean(LookupListManager.class))
 						.apply(cr.getAppointmentInstructions());
 			}
 			setAppointmentInstructionsLabel( instructionLabel );

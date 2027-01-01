@@ -66,12 +66,18 @@ import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintRegistry;
+import java.util.Map;
+import java.util.function.Supplier;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -111,11 +117,70 @@ public class CaseManagementPrint {
     private static Logger logger = MiscUtils.getLogger();
 
 
-    CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
+    /**
+     * Spring collaborators required to authorize and assemble a chart-notes PDF print.
+     *
+     * @param caseManagementManager CaseManagementManager used to load notes, CPP, and prescriptions
+     * @param preventionManager     PreventionManager used to load preventions
+     * @param allergyDao            AllergyDao used to load allergies
+     * @param securityInfoManager   SecurityInfoManager used for issue and extension privilege checks
+     * @param providerDao           ProviderDao used to resolve MRP provider details
+     * @param hl7TextMessageDao     Hl7TextMessageDao used when printing attached HL7 labs
+     * @param printExtensions       Map of registered {@link ExtPrint} beans keyed by bean name
+     * @param preventionDates       Supplier providing {@link PreventionDateService} when preventions are printed
+     * @param cdsTemporalReads      Supplier providing {@link CdsTemporalReadService} when temporal dates are printed
+     * @param programManager2       Supplier providing {@link ProgramManager2} when program headers are enabled
+     */
+    public record Collaborators(
+            CaseManagementManager caseManagementManager,
+            PreventionManager preventionManager,
+            AllergyDao allergyDao,
+            SecurityInfoManager securityInfoManager,
+            ProviderDao providerDao,
+            Hl7TextMessageDao hl7TextMessageDao,
+            Map<String, ExtPrint> printExtensions,
+            Supplier<PreventionDateService> preventionDates,
+            Supplier<CdsTemporalReadService> cdsTemporalReads,
+            Supplier<ProgramManager2> programManager2) {
+    }
 
-    private PreventionManager preventionManager = SpringUtils.getBean(PreventionManager.class);
+    CaseManagementManager caseManagementMgr;
 
-    private AllergyDao allergyDao = SpringUtils.getBean(AllergyDao.class);
+    private final PreventionManager preventionManager;
+
+    private final AllergyDao allergyDao;
+
+    private final SecurityInfoManager securityInfoManager;
+
+    private final ProviderDao providerDao;
+
+    private final Hl7TextMessageDao hl7TextMessageDao;
+
+    private final Map<String, ExtPrint> printExtensions;
+
+    private final Supplier<PreventionDateService> preventionDates;
+
+    private final Supplier<CdsTemporalReadService> cdsTemporalReads;
+
+    private final Supplier<ProgramManager2> programManager2;
+
+    /**
+     * Creates a chart-notes printer backed by the supplied Spring collaborators.
+     *
+     * @param collaborators Collaborators injected managers, DAOs, extensions, and lazy suppliers
+     */
+    public CaseManagementPrint(Collaborators collaborators) {
+        this.caseManagementMgr = collaborators.caseManagementManager();
+        this.preventionManager = collaborators.preventionManager();
+        this.allergyDao = collaborators.allergyDao();
+        this.securityInfoManager = collaborators.securityInfoManager();
+        this.providerDao = collaborators.providerDao();
+        this.hl7TextMessageDao = collaborators.hl7TextMessageDao();
+        this.printExtensions = collaborators.printExtensions();
+        this.preventionDates = collaborators.preventionDates();
+        this.cdsTemporalReads = collaborators.cdsTemporalReads();
+        this.programManager2 = collaborators.programManager2();
+    }
 
     /** Locked notes are left out of the notes body ({@link #leaveOutLockedNotes()}). */
     private boolean leaveOutLockedNotes;
@@ -384,7 +449,7 @@ public class CaseManagementPrint {
                     allCppIds.add(entry.getId());
                     allCppEntries.add(entry);
                 }
-                if (!ChartIssueAccess.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, issueCode)) {
+                if (!ChartIssueAccess.canReadIssueCode(securityInfoManager, loggedInInfo, demono, issueCode)) {
                     // The PDF renderer always visits all seven sections, including denied ones.
                     cpp.put(issueCode, new ArrayList<>());
                     notes.removeIf(note -> patientCppEntries.stream().anyMatch(entry -> entry.getId().equals(note.getId())
@@ -425,7 +490,7 @@ public class CaseManagementPrint {
                 List<Issue> issues = caseManagementMgr.getIssueInfoByCode(providerNo, "OMeds");
                 String[] issueIds = getIssueIds(issues); // new String[issues.size()];
                 List<CaseManagementNote> medicationEntries = caseManagementMgr.getNotes(demono, issueIds);
-                if (ChartIssueAccess.canReadIssueCode(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, demono, "OMeds")) {
+                if (ChartIssueAccess.canReadIssueCode(securityInfoManager, loggedInInfo, demono, "OMeds")) {
                     othermeds = readableNotes(loggedInInfo, medicationEntries, program).stream()
                             .filter(this::visibleCppEntry).toList();
                 }
@@ -466,7 +531,8 @@ public class CaseManagementPrint {
             file = PathValidationUtils.createSecureTempFile("chart-print-encounter-", ".pdf");
             out = new FileOutputStream(PathValidationUtils.resolveTrustedPath(file));
 
-            CaseManagementPrintPdf printer = new CaseManagementPrintPdf(request, out);
+            CaseManagementPrintPdf printer = new CaseManagementPrintPdf(
+                    request, out, preventionDates, cdsTemporalReads, programManager2);
             printer.printDocHeaderFooter();
             printer.printCPP(cpp);
             printer.printRx(demoNo, othermeds);
@@ -478,10 +544,13 @@ public class CaseManagementPrint {
 
             for (String beanName : selectedPrintExtensions(request, ExtPrintRegistry.getEntries())) {
                 if ("extPrintMeasurements".equals(beanName)
-                        && !SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedInInfo, "_measurement", "r", demono)) {
+                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", demono)) {
                     throw new NoteAccessDeniedException();
                 }
-                ExtPrint extension = (ExtPrint) SpringUtils.getBean(beanName);
+                ExtPrint extension = printExtensions == null ? null : printExtensions.get(beanName);
+                if (extension == null) {
+                    throw new IllegalStateException("Print extension bean not found: " + beanName);
+                }
                 extension.printExt(printer, request);
             }
             printer.finish();
@@ -524,7 +593,8 @@ public class CaseManagementPrint {
                     os2 = new FileOutputStream(PathValidationUtils.resolveTrustedPath(file2));
 
                     {
-                        LabPDFCreator pdfCreator = new LabPDFCreator(os2, segmentId, loggedInInfo.getLoggedInProviderNo());
+                        LabPDFCreator pdfCreator = new LabPDFCreator(
+                                os2, segmentId, loggedInInfo.getLoggedInProviderNo(), hl7TextMessageDao);
                         try {
                             pdfCreator.printPdf();
                         } catch (DocumentException documentException) {
@@ -791,7 +861,7 @@ public class CaseManagementPrint {
         String providerNo = caseManagementMgr.getDemoProviderNo(demoNo);
         if (providerNo == null || providerNo.isEmpty()) return "";
 
-        EctProviderData.Provider prov = new EctProviderData().getProvider(providerNo);
+        EctProviderData.Provider prov = new EctProviderData(providerDao).getProvider(providerNo);
         if (prov == null) return "";
         return (Objects.toString(prov.getFirstName(), "") + " " + Objects.toString(prov.getSurname(), "")).trim();
     }

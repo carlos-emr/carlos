@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public final class PreventionReportUtil {
     /** Both an administered dose and one documented as completed elsewhere are performed doses. */
@@ -86,25 +85,27 @@ public final class PreventionReportUtil {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    // Looked up on each use rather than kept in static fields: a bean cached when the class first
-    // loads would outlive a refreshed Spring context, or a unit test's mocks, for the rest of the JVM.
-    private static DemographicManager demographicManager() {
-        return SpringUtils.getBean(DemographicManager.class);
-    }
-
-    private static DemographicArchiveDao demographicArchiveDao() {
-        return SpringUtils.getBean(DemographicArchiveDao.class);
-    }
-
-    public static boolean wasRostered(LoggedInInfo loggedInInfo, Integer demographicId, Date onThisDate) {
+    /**
+     * Checks whether the patient was rostered on the requested date using current and archived records.
+     *
+     * @param demographicManager DemographicManager authorizing the demographic read
+     * @param demographicArchiveDao DemographicArchiveDao providing archived roster snapshots
+     * @param loggedInInfo LoggedInInfo authorizing the demographic read
+     * @param demographicId Integer patient whose periods are checked
+     * @param onThisDate Date requested by the report
+     * @return boolean true when the patient was rostered on that date
+     */
+    public static boolean wasRostered(DemographicManager demographicManager,
+                                      DemographicArchiveDao demographicArchiveDao,
+                                      LoggedInInfo loggedInInfo, Integer demographicId, Date onThisDate) {
         // Patient and provider numbers stay out of the log: report queries call this for every row.
         logger.debug("Checking roster history for one patient");
-        Demographic demographic = demographicManager().getDemographic(loggedInInfo, demographicId);
+        Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicId);
 
         if (rosteredDuringThisTimeDemographic(onThisDate, demographic.getRosterDate(), demographic.getRosterTerminationDate()))
             return (true);
 
-        List<DemographicArchive> archives = demographicArchiveDao().findByDemographicNo(demographicId);
+        List<DemographicArchive> archives = demographicArchiveDao.findByDemographicNo(demographicId);
         for (DemographicArchive archive : archives) {
             if (rosteredDuringThisTimeDemographicArchive(onThisDate, archive.getRosterDate(), archive.getRosterTerminationDate()))
                 return (true);
@@ -113,8 +114,21 @@ public final class PreventionReportUtil {
         return (false);
     }
 
-
-    public static boolean wasEnrolledToThisProvider(LoggedInInfo loggedInInfo, Integer demographicId, Date onThisDate, String providerNo) {
+    /**
+     * Checks whether the patient was enrolled to the given provider on the requested date.
+     *
+     * @param demographicManager DemographicManager authorizing the demographic read
+     * @param demographicArchiveDao DemographicArchiveDao providing archived roster snapshots
+     * @param loggedInInfo LoggedInInfo authorizing the demographic read
+     * @param demographicId Integer patient whose periods are checked
+     * @param onThisDate Date requested by the report
+     * @param providerNo String enrolled-to provider number to match
+     * @return boolean true when the patient was enrolled to that provider on that date
+     */
+    public static boolean wasEnrolledToThisProvider(DemographicManager demographicManager,
+                                                    DemographicArchiveDao demographicArchiveDao,
+                                                    LoggedInInfo loggedInInfo, Integer demographicId,
+                                                    Date onThisDate, String providerNo) {
         // Patient and provider numbers stay out of the log: report queries call this for every row.
         logger.debug("Checking roster history for one patient");
         if (providerNo == null) {
@@ -122,7 +136,7 @@ public final class PreventionReportUtil {
         }
 
 
-        Demographic demographic = demographicManager().getDemographic(loggedInInfo, demographicId);
+        Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicId);
 
         if (rosteredDuringThisTimeDemographic(onThisDate, demographic.getRosterDate(), demographic.getRosterTerminationDate()) && providerNo.equals(demographic.getRosterEnrolledTo()))
             return (true);
@@ -130,7 +144,7 @@ public final class PreventionReportUtil {
         // An archive row is a snapshot of the record, so its roster period and the provider the
         // patient was enrolled to in that period come from the same row. Comparing with today's
         // record dropped patients who have since moved and counted ones who were elsewhere (#5877).
-        List<DemographicArchive> archives = demographicArchiveDao().findByDemographicNo(demographicId);
+        List<DemographicArchive> archives = demographicArchiveDao.findByDemographicNo(demographicId);
         for (DemographicArchive archive : archives) {
             if (rosteredDuringThisTimeDemographicArchive(onThisDate, archive.getRosterDate(), archive.getRosterTerminationDate()) && providerNo.equals(archive.getRosterEnrolledTo()))
                 return (true);
@@ -139,20 +153,39 @@ public final class PreventionReportUtil {
         return (false);
     }
 
-    public static boolean wasRosteredToThisProvider(LoggedInInfo loggedInInfo, Integer demographicId, Date onThisDate, String providerNo) {
-        return providerNo != null && wasRosteredToAnyProvider(loggedInInfo, demographicId, onThisDate, Set.of(providerNo));
+    /**
+     * Checks whether the patient was rostered to the given provider on the requested date.
+     *
+     * @param demographicManager DemographicManager authorizing the demographic read
+     * @param demographicArchiveDao DemographicArchiveDao providing archived roster snapshots
+     * @param loggedInInfo LoggedInInfo authorizing the demographic read
+     * @param demographicId Integer patient whose periods are checked
+     * @param onThisDate Date requested by the report
+     * @param providerNo String provider number to match
+     * @return boolean true when the recorded roster identifies that provider on that date
+     */
+    public static boolean wasRosteredToThisProvider(DemographicManager demographicManager,
+                                                     DemographicArchiveDao demographicArchiveDao,
+                                                     LoggedInInfo loggedInInfo, Integer demographicId,
+                                                     Date onThisDate, String providerNo) {
+        return providerNo != null && wasRosteredToAnyProvider(demographicManager, demographicArchiveDao,
+                loggedInInfo, demographicId, onThisDate, Set.of(providerNo));
     }
 
     /**
      * Checks the patient's roster periods for any selected provider.
      *
+     * @param demographicManager DemographicManager authorizing the demographic read
+     * @param demographicArchiveDao DemographicArchiveDao providing archived roster snapshots
      * @param loggedInInfo LoggedInInfo authorizing the demographic read
      * @param demographicId Integer patient whose periods are checked
      * @param onThisDate Date requested by the report
      * @param providerNumbers Set of selected provider numbers
      * @return true when the recorded roster identifies one selected provider on that date
      */
-    public static boolean wasRosteredToAnyProvider(LoggedInInfo loggedInInfo, Integer demographicId, Date onThisDate,
+    public static boolean wasRosteredToAnyProvider(DemographicManager demographicManager,
+                                                    DemographicArchiveDao demographicArchiveDao,
+                                                    LoggedInInfo loggedInInfo, Integer demographicId, Date onThisDate,
                                                     Set<String> providerNumbers) {
         // Patient and provider numbers stay out of the log: report queries call this for every row.
         logger.debug("Checking roster history for one patient");
@@ -160,17 +193,18 @@ public final class PreventionReportUtil {
             return false;
         }
 
-        Demographic current = demographicManager().getDemographic(loggedInInfo, demographicId);
+        Demographic current = demographicManager.getDemographic(loggedInInfo, demographicId);
         Date currentRevision = current.getLastUpdateDate();
         if (currentRevision != null && !currentRevision.after(onThisDate)) {
             return matchesRoster(providerNumbers, current.getProviderNo(), onThisDate,
                     current.getRosterDate(), current.getRosterTerminationDate())
-                    && !hasCompetingProviderAtRevision(demographicId, current, currentRevision, onThisDate);
+                    && !hasCompetingProviderAtRevision(demographicArchiveDao, demographicId, current,
+                            currentRevision, onThisDate);
         }
 
         // A demographic save archives the previous version with its original lastUpdateDate.
         // Reassigning the MRP starts a new version even when the roster dates stay the same.
-        List<DemographicArchive> archives = demographicArchiveDao().findByDemographicNo(demographicId);
+        List<DemographicArchive> archives = demographicArchiveDao.findByDemographicNo(demographicId);
         var asOfRevision = archives.stream().map(DemographicArchive::getLastUpdateDate)
                 .filter(Objects::nonNull).mapToLong(Date::getTime)
                 .filter(revision -> revision <= onThisDate.getTime()).max();
@@ -205,11 +239,12 @@ public final class PreventionReportUtil {
         return provider != null && providers.contains(provider) && rosteredDuringThisTimeDemographic(date, start, end);
     }
 
-    private static boolean hasCompetingProviderAtRevision(Integer demographicId, Demographic current,
+    private static boolean hasCompetingProviderAtRevision(DemographicArchiveDao demographicArchiveDao,
+                                                          Integer demographicId, Demographic current,
                                                           Date currentRevision, Date reportDate) {
         // An older provider change could carry the same timestamp into both records. Competing
         // providers with that timestamp leave the assignment on the report date unresolved.
-        return demographicArchiveDao().findByDemographicNo(demographicId).stream()
+        return demographicArchiveDao.findByDemographicNo(demographicId).stream()
                 .anyMatch(archive -> archive.getLastUpdateDate() != null
                         && archive.getLastUpdateDate().getTime() == currentRevision.getTime()
                         && !Objects.equals(archive.getProviderNo(), current.getProviderNo())

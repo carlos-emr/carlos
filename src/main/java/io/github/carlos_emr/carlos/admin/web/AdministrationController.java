@@ -23,10 +23,12 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -43,9 +45,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class AdministrationController {
 
     private final SecurityInfoManager rights;
+    private final ObjectProvider<HrmAlertEventDao> hrmAlerts;
 
-    public AdministrationController(SecurityInfoManager rights) {
+    public AdministrationController(SecurityInfoManager rights, ObjectProvider<HrmAlertEventDao> hrmAlerts) {
         this.rights = rights;
+        this.hrmAlerts = hrmAlerts;
     }
 
     /** Users know the address of the directory, {@code /administration/}. */
@@ -54,7 +58,7 @@ public class AdministrationController {
             "_admin.misc", "_admin.flowsheet", "_admin.systemMessage", "_admin.issueEditor", "_admin.programs",
             "_admin.oneid.recovery"})
     public String show(HttpServletRequest request, LoggedInInfo user) {
-        new HrmPageNoticeLoader(rights).loadOpenAlerts(request, user);
+        new HrmPageNoticeLoader(rights, hrmAlerts.getIfAvailable(), null).loadOpenAlerts(request, user);
         return "administration/index";
     }
 

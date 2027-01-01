@@ -173,11 +173,11 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletRequest both = new MockHttpServletRequest("GET", "/" + APCACHE_LOOKUP_ACTION);
         both.setParameter("fid", "12");
         both.setParameter("efmfid", "99");
-        assertThat(ApCacheLookupParameterResolver.resolveFid(both)).isEqualTo("12");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(both, eFormDataDao)).isEqualTo("12");
 
         MockHttpServletRequest prefixedOnly = new MockHttpServletRequest("GET", "/" + APCACHE_LOOKUP_ACTION);
         prefixedOnly.setParameter("efmfid", "99");
-        assertThat(ApCacheLookupParameterResolver.resolveFid(prefixedOnly)).isEqualTo("99");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(prefixedOnly, eFormDataDao)).isEqualTo("99");
     }
 
     @Test
@@ -188,7 +188,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("fdid", "500");
 
         assertThat(ApCacheLookupParameterResolver.namesSavedForm(request)).isTrue();
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, eFormDataDao)).isNull();
     }
 
     @Test
@@ -202,8 +202,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("fdid", "501");
         request.setParameter("demographic_no", "999");
 
-        assertThat(ApCacheLookupParameterResolver.resolveFid(request)).isEqualTo("18");
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request)).isEqualTo("77");
+        assertThat(ApCacheLookupParameterResolver.resolveFid(request, eFormDataDao)).isEqualTo("18");
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(request, eFormDataDao)).isEqualTo("77");
     }
 
     @Test
@@ -211,7 +211,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletRequest noPatientReq = new MockHttpServletRequest("GET", "/" + APCACHE_LOOKUP_ACTION);
         noPatientReq.setParameter("fid", "10");
         noPatientReq.setParameter("demographic_no", "null");
-        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(noPatientReq)).isNull();
+        assertThat(ApCacheLookupParameterResolver.resolveDemographicNo(noPatientReq, eFormDataDao)).isNull();
 
         LoggedInInfo loggedInInfo = buildLoggedInInfo("999998");
         assertThat(ApCacheLookupParameterResolver.mayReadPatient(securityInfoManager, loggedInInfo, null)).isTrue();

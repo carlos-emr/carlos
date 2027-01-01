@@ -89,17 +89,18 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
         when(dao.findById(HRM_ID)).thenReturn(List.of(stored));
         registerMock(HRMDocumentDao.class, dao);
         // The creator decides patient access before it reads the report; this one is filed to no patient.
-        registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class,
-                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class));
-        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class,
-                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class));
+        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        var links = mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class);
+        registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
+        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class, links);
 
         var report = mock(HRMReport.class);
         when(report.isBinary()).thenReturn(true);
         when(report.getFileExtension()).thenReturn(extension);
         when(report.getBinaryContent()).thenReturn(content);
         parser.when(() -> HRMReportParser.parseReport(user, REPORT_FILE)).thenReturn(report);
-        return new HRMPDFCreator(target, HRM_ID, user);
+        return new HRMPDFCreator(target, HRM_ID, user,
+                new HRMPDFCreator.Collaborators(security, links, dao, null));
     }
 
     @Test
@@ -171,7 +172,7 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
     void shouldThrowPdfGenerationException_whenHtmlConversionReturnsNull() {
         try (var parser = mockStatic(HRMReportParser.class);
                 var edoc = mockStatic(ConvertToEdoc.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class))).thenReturn(null);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class), any())).thenReturn(null);
             HRMPDFCreator creator = creatorForHtmlReport(parser, output);
 
             assertThatThrownBy(creator::printPdf)
@@ -188,11 +189,12 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
         Path converted = Files.write(tempDir.resolve("temporaryPDF1.pdf"), new byte[] {'%', 'P', 'D', 'F'});
         try (var parser = mockStatic(HRMReportParser.class);
                 var edoc = mockStatic(ConvertToEdoc.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class))).thenReturn(converted);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class), any())).thenReturn(converted);
             creatorForHtmlReport(parser, output).printPdf();
 
             edoc.verify(() -> ConvertToEdoc.saveAsTempPDF(
-                    org.mockito.ArgumentMatchers.argThat((EFormData data) -> REPORT_HTML.equals(data.getFormData()))));
+                    org.mockito.ArgumentMatchers.argThat((EFormData data) -> REPORT_HTML.equals(data.getFormData())),
+                    any()));
         }
     }
 
@@ -204,7 +206,7 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
 
         try (var parser = mockStatic(HRMReportParser.class);
                 var edoc = mockStatic(ConvertToEdoc.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class))).thenReturn(converted);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class), any())).thenReturn(converted);
             creatorForHtmlReport(parser, output).printPdf();
         }
 
@@ -225,7 +227,7 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
 
         try (var parser = mockStatic(HRMReportParser.class);
                 var edoc = mockStatic(ConvertToEdoc.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class))).thenReturn(converted);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class), any())).thenReturn(converted);
             HRMPDFCreator creator = creatorForHtmlReport(parser, failing);
 
             // A failed copy must be visible to the packet that requested this report.
@@ -245,7 +247,7 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
         try (var parser = mockStatic(HRMReportParser.class);
                 var edoc = mockStatic(ConvertToEdoc.class);
                 LogCapture capture = LogCapture.forLogger(HRMPDFCreator.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class))).thenReturn(undeletable);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EFormData.class), any())).thenReturn(undeletable);
             HRMPDFCreator creator = creatorForHtmlReport(parser, output);
 
             assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class);

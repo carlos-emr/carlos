@@ -7,8 +7,8 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_UPLOAD_DETAILS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ca.ontario.health.edt.Detail;
@@ -29,29 +29,32 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @Tag("mcedt")
 class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
 
+    private DelegateFactory factory;
+
     private PageServletFixture pages() {
         createAndRegisterMock(UserPropertyDAO.class);
+        factory = createAndRegisterMock(DelegateFactory.class);
         authorizeEndpoint("r", "_admin.billing");
         return PageServletFixture.withRegisteredMocks(ResourceController.class, UpdateController.class, McedtFailures.class);
     }
 
     @Test
     void shouldRequireAResource_beforeLookingUpDetails() throws Exception {
-        try (var pages = pages(); var factory = mockStatic(DelegateFactory.class)) {
-            factory.when(DelegateFactory::getEDTDelegateInstance).thenThrow(new IllegalStateException("FAKE missing service"));
+        try (var pages = pages()) {
+            when(factory.getEDTDelegateInstance()).thenThrow(new IllegalStateException("FAKE missing service"));
 
             MockHttpServletResponse reply = pages.send(pages.signedIn("GET", "/mcedt/info"));
 
             assertThat(reply.getStatus()).isEqualTo(400);
             assertThat(reply.getForwardedUrl()).isNull();
-            factory.verifyNoInteractions();
+            verifyNoInteractions(factory);
         }
     }
 
     @Test
     void shouldShowAnEmptyUpdateList_withoutAskingForFilesWhenNothingIsSelected() throws Exception {
-        try (var pages = pages(); var factory = mockStatic(DelegateFactory.class)) {
-            factory.when(DelegateFactory::getEDTDelegateInstance).thenThrow(new IllegalStateException("FAKE missing service"));
+        try (var pages = pages()) {
+            when(factory.getEDTDelegateInstance()).thenThrow(new IllegalStateException("FAKE missing service"));
             var request = pages.signedIn("GET", "/mcedt/update");
 
             MockHttpServletResponse reply = pages.send(request);
@@ -59,13 +62,13 @@ class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
             assertThat(reply.getStatus()).isEqualTo(200);
             assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/update.jsp");
             assertThat(request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS)).isNull();
-            factory.verifyNoInteractions();
+            verifyNoInteractions(factory);
         }
     }
 
     @Test
     void shouldKeepTheList_whenReturningFromTheFileForm() throws Exception {
-        try (var pages = pages(); var factory = mockStatic(DelegateFactory.class)) {
+        try (var pages = pages()) {
             var request = pages.signedIn("GET", "/mcedt/update");
             Detail existing = new Detail();
             request.getSession().setAttribute(SESSION_KEY_UPLOAD_DETAILS, existing);
@@ -75,16 +78,16 @@ class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
             assertThat(reply.getStatus()).isEqualTo(200);
             assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/update.jsp");
             assertThat(request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS)).isSameAs(existing);
-            factory.verifyNoInteractions();
+            verifyNoInteractions(factory);
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"info", "update"})
     void shouldAskForTheSelectedResources_whenOpeningThePage(String page) throws Exception {
-        try (var pages = pages(); var factory = mockStatic(DelegateFactory.class)) {
+        try (var pages = pages()) {
             var service = mock(EDTDelegate.class);
-            factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(service);
+            when(factory.getEDTDelegateInstance()).thenReturn(service);
             List<BigInteger> ids = List.of(BigInteger.valueOf(42), new BigInteger("4294967306"));
             Detail detail = new Detail();
             when(service.info(ids)).thenReturn(detail);

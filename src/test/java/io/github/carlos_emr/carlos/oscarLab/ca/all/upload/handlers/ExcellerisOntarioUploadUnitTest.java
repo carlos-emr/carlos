@@ -156,20 +156,22 @@ class ExcellerisOntarioUploadUnitTest {
         var props = CarlosProperties.getInstance();
         String old = props.getProperty("DOCUMENT_DIR");
         var handler = new ExcellerisOntarioHandler();
-        try (var route = mockStatic(MessageUploader.class)) {
+        MessageUploader route = mock(MessageUploader.class);
+        try {
             Path documents = Files.createDirectory(dir.resolve("documents"));
             Path outside = Files.writeString(dir.resolve("outside.xml"), "<HL7Messages/>");
             Path malformed = Files.writeString(documents.resolve("malformed.xml"), "<HL7Messages><Message>");
             Path folder = Files.createDirectory(documents.resolve("folder.xml"));
             props.setProperty("DOCUMENT_DIR", dir.resolve("missing").toString());
-            assertThat(handler.parse(null, "qa", malformed.toString(), 1, "")).isNull();
+            assertThat(handler.parse(null, "qa", malformed.toString(), 1, "", route, null, null)).isNull();
             props.setProperty("DOCUMENT_DIR", documents.toString());
             for (Path refused : List.of(outside, documents.resolve("absent.xml"), folder, malformed)) {
-                assertThat(handler.parse(null, "qa", refused.toString(), 1, "")).as(refused.getFileName().toString()).isNull();
+                assertThat(handler.parse(null, "qa", refused.toString(), 1, "", route, null, null))
+                        .as(refused.getFileName().toString()).isNull();
                 assertThat(handler.getLastLabNo()).isNull();
                 assertThat(handler.getRejectionReason()).isEqualTo("Invalid ExcellerisON message envelope.");
             }
-            route.verifyNoInteractions();
+            verifyNoInteractions(route);
         } finally {
             if (old == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", old);
         }
@@ -182,9 +184,10 @@ class ExcellerisOntarioUploadUnitTest {
         props.setProperty("DOCUMENT_DIR", dir.toString());
         var handler = new ExcellerisOntarioHandler();
         Path file = dir.resolve("batch.xml");
-        try (var spring = mockStatic(SpringUtils.class); var route = mockStatic(MessageUploader.class)) {
+        MessageUploader route = mock(MessageUploader.class);
+        try {
             var calls = new AtomicInteger();
-            route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq(FEED), anyString(), eq(1), any(RouteReportResults.class)))
+            when(route.routeReport(isNull(), eq("qa"), eq(FEED), anyString(), eq(1), any(RouteReportResults.class)))
                     .thenAnswer(inv -> {
                         var result = inv.getArgument(5, RouteReportResults.class);
                         result.segmentId = "reject".equals(inv.getArgument(3)) ? 0 : calls.incrementAndGet();
@@ -192,13 +195,13 @@ class ExcellerisOntarioUploadUnitTest {
                     });
             String valid = "<Message>valid</Message>";
             Files.writeString(file, "<!-- meta --><HL7Messages>\n  " + valid + "\n  " + valid + "</HL7Messages>");
-            assertThat(handler.parse(null, "qa", file.toString(), 1, "")).isEqualTo("success");
+            assertThat(handler.parse(null, "qa", file.toString(), 1, "", route, null, null)).isEqualTo("success");
             assertThat(handler.getLastLabNo()).isEqualTo(2);
             for (String invalid : List.of("<Wrong/>", "<HL7Messages/>", "<HL7Messages><Message> </Message></HL7Messages>",
                     "<HL7Messages><Message><Nested/></Message></HL7Messages>",
                     "<HL7Messages>" + valid + "<Message>reject</Message></HL7Messages>")) {
                 Files.writeString(file, invalid);
-                assertThat(handler.parse(null, "qa", file.toString(), 1, "")).isNull();
+                assertThat(handler.parse(null, "qa", file.toString(), 1, "", route, null, null)).isNull();
                 assertThat(handler.getLastLabNo()).isNull();
                 assertThat(handler.getRejectionReason()).isNotBlank();
             }

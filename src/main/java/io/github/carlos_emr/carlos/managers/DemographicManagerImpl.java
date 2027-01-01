@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import org.apache.logging.log4j.Logger;
@@ -110,6 +111,18 @@ public class DemographicManagerImpl implements DemographicManager {
 
     @Autowired
     private ContactSpecialtyDao contactSpecialtyDao;
+
+    @Autowired
+    private ContactDao contactDao;
+
+    @Autowired
+    private CtlRelationshipsDao ctlRelationshipsDao;
+
+    @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
+    private ProfessionalSpecialistDao professionalSpecialistDao;
 
     @Autowired
     PatientConsentManager patientConsentManager;
@@ -1422,7 +1435,8 @@ public class DemographicManagerImpl implements DemographicManager {
                 DemographicContact.CATEGORY_PROFESSIONAL);
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getHealthCareTeam", demographicNo + "");
 
-        return DemographicContactCreator.addContactDetailsToDemographicContact(demographicContacts);
+        return DemographicContactCreator.addContactDetailsToDemographicContact(demographicContacts, contactDao,
+                contactSpecialtyDao, ctlRelationshipsDao, providerDao, professionalSpecialistDao);
     }
 
     @Override
@@ -1472,7 +1486,8 @@ public class DemographicManagerImpl implements DemographicManager {
             }
         }
 
-        return DemographicContactCreator.addContactDetailsToDemographicContact(mrp);
+        return DemographicContactCreator.addContactDetailsToDemographicContact(mrp, contactDao,
+                contactSpecialtyDao, ctlRelationshipsDao, providerDao, professionalSpecialistDao);
     }
 
     /**
@@ -1522,7 +1537,8 @@ public class DemographicManagerImpl implements DemographicManager {
             }
         }
 
-        return DemographicContactCreator.addContactDetailsToDemographicContact(contact);
+        return DemographicContactCreator.addContactDetailsToDemographicContact(contact, contactDao,
+                contactSpecialtyDao, ctlRelationshipsDao, providerDao, professionalSpecialistDao);
     }
 
     @Override
@@ -1535,7 +1551,8 @@ public class DemographicManagerImpl implements DemographicManager {
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getHealthCareMemberbyId",
                 demographicContactId + "");
         MiscUtils.getLogger().debug("Health Care Contact found." + contact);
-        return DemographicContactCreator.addContactDetailsToDemographicContact(contact);
+        return DemographicContactCreator.addContactDetailsToDemographicContact(contact, contactDao,
+                contactSpecialtyDao, ctlRelationshipsDao, providerDao, professionalSpecialistDao);
     }
 
     /**
@@ -1554,7 +1571,8 @@ public class DemographicManagerImpl implements DemographicManager {
         List<DemographicContact> demographicContacts = getDemographicContacts(loggedInInfo, demographicNo,
                 DemographicContact.CATEGORY_PERSONAL);
 
-        return DemographicContactCreator.addContactDetailsToDemographicContact(demographicContacts);
+        return DemographicContactCreator.addContactDetailsToDemographicContact(demographicContacts, contactDao,
+                contactSpecialtyDao, ctlRelationshipsDao, providerDao, professionalSpecialistDao);
     }
 
     /**
@@ -1573,7 +1591,8 @@ public class DemographicManagerImpl implements DemographicManager {
         DemographicContact contact = demographicContactDao.find(demographicContactId);
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getPersonalEmergencyContactById",
                 demographicContactId + "");
-        return DemographicContactCreator.addContactDetailsToDemographicContact(contact);
+        return DemographicContactCreator.addContactDetailsToDemographicContact(contact, contactDao,
+                contactSpecialtyDao, ctlRelationshipsDao, providerDao, professionalSpecialistDao);
     }
 
     /**
@@ -1594,7 +1613,9 @@ public class DemographicManagerImpl implements DemographicManager {
         for (DemographicContact demographicContact : demographicContacts) {
             if (Boolean.parseBoolean(demographicContact.getEc())) {
                 emergencyContacts
-                        .add(DemographicContactCreator.addContactDetailsToDemographicContact(demographicContact));
+                        .add(DemographicContactCreator.addContactDetailsToDemographicContact(demographicContact,
+                                contactDao, contactSpecialtyDao, ctlRelationshipsDao, providerDao,
+                                professionalSpecialistDao));
             }
         }
         return emergencyContacts;

@@ -96,7 +96,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         String password = "WRONGPASS";
         when(securityDao.findByUserName(username)).thenReturn(Collections.emptyList());
 
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
         bean.ini(username, password, "", "127.0.0.1");
 
         String[] result = bean.authenticate();
@@ -114,7 +114,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         String username = "nonexistentUser";
         when(securityDao.findByUserName(username)).thenReturn(Collections.emptyList());
 
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
         bean.ini(username, null, "", "127.0.0.1");
 
         String[] result = bean.authenticate();
@@ -151,7 +151,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
         when(secUserRoleDao.getUserRoles(providerNo)).thenReturn(Collections.emptyList());
 
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
         bean.ini(username, "wrongPassword", "", "127.0.0.1");
 
         String[] result = bean.authenticate();
@@ -185,7 +185,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         when(secUserRoleDao.getUserRoles(providerNo))
                 .thenReturn(Arrays.asList(activeDoctor, inactiveAdmin));
 
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
         bean.ini(username, legacyPassword, "", "127.0.0.1");
 
         String[] result = bean.authenticate();
@@ -240,7 +240,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         }
 
         private String[] login(String pin, String ip) {
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             bean.ini(USER, PASSWORD, pin, ip);
             return bean.authenticate();
         }
@@ -366,7 +366,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         void shouldDeferPinMigrationUntilEligible_andAcceptTheTaggedHashOnNextLogin() {
             account.setBRemotelockset(1);
             when(securityManager.matchesPassword(PASSWORD, account.getPassword())).thenReturn(false, true);
-            var check = new LoginCheckLoginBean();
+            var check = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             check.ini(USER, PASSWORD, "1234", WAN_IP);
             assertThat(check.authenticate()).isNull();
             assertThat(check.isPinHashUpgradeNeeded()).isFalse();
@@ -449,7 +449,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
             account.setPassword(legacySha);
             when(securityManager.matchesPassword(PASSWORD, legacySha)).thenReturn(true);
 
-            LoginCheckLogin check = new LoginCheckLogin();
+            LoginCheckLogin check = new LoginCheckLogin(securityManager, securityDao, providerDao, secUserRoleDao);
             assertThat(check.isPasswordHashUpgradeNeeded()).isFalse();
             assertThat(check.getVerifiedStoredPassword()).isNull();
             String[] result = check.auth(USER, PASSWORD, "", WAN_IP);
@@ -464,7 +464,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
             String currentBcrypt = io.github.carlos_emr.carlos.utility.password.PasswordHashHelper.encodePassword(PASSWORD);
             account.setPassword(currentBcrypt);
             when(securityManager.matchesPassword(PASSWORD, currentBcrypt)).thenReturn(true);
-            LoginCheckLogin currentCheck = new LoginCheckLogin();
+            LoginCheckLogin currentCheck = new LoginCheckLogin(securityManager, securityDao, providerDao, secUserRoleDao);
             assertThat(currentCheck.auth(USER, PASSWORD, "", WAN_IP)).isNotNull();
             assertThat(currentCheck.isPasswordHashUpgradeNeeded()).isFalse();
             assertThat(currentCheck.getVerifiedStoredPassword()).isEqualTo(currentBcrypt);
@@ -480,7 +480,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         void shouldRefuseAndSpendDecoy_whenStoredPasswordIsNull() {
             account.setPassword(null);
 
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             bean.ini(USER, PASSWORD, "", WAN_IP);
             assertThat(bean.authenticate()).isNull();
             assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
@@ -493,7 +493,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         void shouldRefuseAndSpendDecoy_whenStoredPasswordIsBlankAndSubmittedIsEmpty(String stored) {
             account.setPassword(stored);
 
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             bean.ini(USER, "", "", WAN_IP);
 
             assertThat(bean.authenticate()).isNull();
@@ -520,7 +520,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         void shouldRefuseWithoutChecking_whenSubmittedPasswordIsEmpty() {
             when(securityManager.matchesPassword("", account.getPassword())).thenReturn(true);
 
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             bean.ini(USER, "", "", WAN_IP);
 
             assertThat(bean.authenticate()).isNull();
@@ -534,7 +534,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         void shouldRefuse_whenSubmittedPasswordIsEmptyForLegacyAccount() {
             account.setPassword("legacyPass");
 
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             bean.ini(USER, null, "", WAN_IP);
 
             assertThat(bean.authenticate()).isNull();
@@ -544,7 +544,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should refuse a second attempt on a bean whose failed attempt dropped its password (#7055)")
         void shouldRefuseAndSpendDecoy_whenTheBeanIsReusedAfterAFailedAttempt() {
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             bean.ini(USER, PASSWORD, "", WAN_IP);
             assertThat(bean.authenticate()).isNull();
             clearInvocations(securityManager);
@@ -593,7 +593,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
             account.setPin(bcryptPin);
             when(securityManager.matchesPassword("9999", bcryptPin)).thenReturn(false);
 
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            LoginCheckLoginBean bean = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
             bean.ini(USER, "WRONG PASS", "9999", WAN_IP);
             assertThat(bean.authenticate()).isNull();
 

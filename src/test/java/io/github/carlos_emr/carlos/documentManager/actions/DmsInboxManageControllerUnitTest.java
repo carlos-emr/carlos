@@ -241,6 +241,15 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @SuppressWarnings("unchecked")
+    private static <T> T registeredOrMock(Class<T> type) {
+        try {
+            return io.github.carlos_emr.carlos.utility.SpringUtils.getBean(type);
+        } catch (IllegalStateException _) {
+            return mock(type);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     private DocumentInboxLoader documentInboxLoader() {
         return new DocumentInboxLoader(
                 securityInfoManager,
@@ -248,7 +257,12 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
                 inboxResultsDao,
                 new InboxViewModelAssembler(),
                 olisFeatureAvailability,
-                mock(ObjectProvider.class));
+                mock(ObjectProvider.class),
+                registeredOrMock(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                registeredOrMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class),
+                registeredOrMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                registeredOrMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class),
+                registeredOrMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
     }
 
     private DocumentInboxController documentInboxController() {

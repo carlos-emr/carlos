@@ -16,11 +16,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
 import io.github.carlos_emr.carlos.integration.fhir.builder.FhirBundleBuilder;
+import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirResourceManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,8 +39,10 @@ class DhirReviewServiceUnitTest {
 
     private final CVCImmunizationDao immunizations = mock(CVCImmunizationDao.class);
     private final ConsentDao consents = mock(ConsentDao.class);
+    private final OscarFhirResourceManager resourceManager = mock(OscarFhirResourceManager.class);
+    private final ClinicDAO clinicDao = mock(ClinicDAO.class);
     private final LoggedInInfo user = new LoggedInInfo();
-    private final DhirReviewService service = new DhirReviewService(immunizations, consents);
+    private final DhirReviewService service = new DhirReviewService(immunizations, consents, resourceManager, clinicDao);
 
     private static PreventionCommand prevention(String given) {
         return new PreventionCommand("42", null, "Flu", "2026-09-01", "999998", null, given, null, false, "123", null, null, Map.of());
@@ -61,7 +65,7 @@ class DhirReviewServiceUnitTest {
         FhirBundleBuilder builder = mock(FhirBundleBuilder.class);
         when(builder.getBundle()).thenReturn(bundle);
         try (MockedStatic<DHIR> dhir = mockStatic(DHIR.class)) {
-            dhir.when(() -> DHIR.getFhirBundleBuilder(user, 42, 100)).thenReturn(builder);
+            dhir.when(() -> DHIR.getFhirBundleBuilder(user, 42, 100, resourceManager, clinicDao)).thenReturn(builder);
             return service.prepare(user, prevention(given), 100).orElse(null);
         }
     }

@@ -82,9 +82,11 @@ class CaseManagementPrintLockedNotesUnitTest extends CarlosUnitTestBase {
         return note;
     }
 
+    private CaseManagementManager notes;
+
     @BeforeEach
     void setUp() {
-        CaseManagementManager notes = createAndRegisterMock(CaseManagementManager.class);
+        notes = createAndRegisterMock(CaseManagementManager.class);
         createAndRegisterMock(AllergyDao.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(ProgramManager2.class);
@@ -129,7 +131,9 @@ class CaseManagementPrintLockedNotesUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should leave locked notes out of the notes body when asked")
     void shouldLeaveOutLockedNotes_whenAsked() throws Exception {
-        CaseManagementPrint print = new CaseManagementPrint();
+        CaseManagementPrint print = new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                notes, null, null, null, null, null, java.util.Map.of(),
+                () -> null, () -> null, () -> null));
         print.leaveOutLockedNotes();
 
         assertThat(printedNotes(print)).containsExactly(open);

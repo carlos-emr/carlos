@@ -118,7 +118,9 @@ class ProfessionalContactControllerUnitTest extends CarlosUnitTestBase {
         ProviderDao providers = mock(ProviderDao.class);
         return new ProfessionalContactController(
                 new ContactDirectoryService(contacts, professionals, links, patients, providers, specialists, specialties),
-                new ContactDirectoryPersister(contacts, professionals, specialists, specialistEdits),
+                new ContactDirectoryPersister(contacts, professionals, specialists, specialistEdits, rights,
+                        mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                        mock(org.springframework.transaction.PlatformTransactionManager.class)),
                 new PatientContactService(links, patients, contacts, providers, specialists, rights),
                 professionals, specialists, specialties);
     }
@@ -550,7 +552,9 @@ class ProfessionalContactControllerUnitTest extends CarlosUnitTestBase {
         ProfessionalSpecialist row = new ProfessionalSpecialist(ENTRY);
         row.setSpecialtyType(specialty);
         when(entityManager.find(eq(ProfessionalSpecialist.class), any(), eq(LockModeType.PESSIMISTIC_WRITE))).thenReturn(row);
-        specialistEdits = new SpecialistContactEditPersister(rights);
+        specialistEdits = new SpecialistContactEditPersister(rights, specialists,
+                mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
         ReflectionTestUtils.setField(specialistEdits, "entityManager", entityManager);
         return row;
     }

@@ -81,6 +81,9 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ConsultResponseDocDao.class);
         createAndRegisterMock(Hl7TextInfoDao.class);
         createAndRegisterMock(EFormDocsDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class);
     }
 
     @ParameterizedTest
@@ -255,7 +258,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             when(logs.hasRead("74", "hrm", "10")).thenThrow(new IllegalStateException());
         }
 
-        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(lab, doc, hrm, lab), "74"))
+        var assembler = new InboxViewModelAssembler(logs, null);
+        assertThat(assembler.unreadMarkers(List.of(lab, doc, hrm, lab), "74"))
                 .containsExactly("", "*", retrySucceeds ? "" : "*", "");
         verify(logs).findReadContentIds("74", "lab", Set.of("10"));
         verify(logs).findReadContentIds("74", "document", Set.of("10"));
@@ -270,14 +274,15 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         var missing = new LabResultData(LabResultData.MDS);
         var valid = new LabResultData(LabResultData.HRM);
         valid.setSegmentID("24");
-        assertThat(InboxViewModelAssembler.unreadMarkers(null, "74")).isEmpty();
-        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(), "74")).isEmpty();
-        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(missing), "74")).containsExactly("*");
-        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(valid), " ")).containsExactly("*");
-        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(valid), null)).containsExactly("*");
+        var assembler = new InboxViewModelAssembler(logs, null);
+        assertThat(assembler.unreadMarkers(null, "74")).isEmpty();
+        assertThat(assembler.unreadMarkers(List.of(), "74")).isEmpty();
+        assertThat(assembler.unreadMarkers(List.of(missing), "74")).containsExactly("*");
+        assertThat(assembler.unreadMarkers(List.of(valid), " ")).containsExactly("*");
+        assertThat(assembler.unreadMarkers(List.of(valid), null)).containsExactly("*");
         verifyNoInteractions(logs);
         when(logs.findReadContentIds("74", "hrm", Set.of("24"))).thenReturn(Set.of("24"));
-        assertThat(InboxViewModelAssembler.unreadMarkers(java.util.Arrays.asList(missing, null, valid), "74"))
+        assertThat(assembler.unreadMarkers(java.util.Arrays.asList(missing, null, valid), "74"))
                 .containsExactly("*", "*", "");
         verify(logs).findReadContentIds("74", "hrm", Set.of("24"));
     }
@@ -315,7 +320,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             when(reader.getMatchingLabs("2", "MDS")).thenReturn("2,invalid");
             when(reader.getMatchingLabs("3", "MDS")).thenThrow(new IllegalStateException("offline"));
         })) {
-            InboxViewModelAssembler.preloadListFlags(items);
+            var assembler = new InboxViewModelAssembler(null, null, null, null, routes);
+            assembler.preloadListFlags(items);
             assertThat(items).noneMatch(LabResultData::hasPreloadedAckCount);
             assertThat(items.get(3).hasPreloadedMultipleAckCount()).isTrue();
             assertThat(items.get(3).getMultipleAckCount()).isEqualTo(-1);
@@ -323,7 +329,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             assertThat(items.get(5).hasPreloadedMultipleAckCount()).isFalse();
             assertThat(items.get(6).hasPreloadedMultipleAckCount()).isFalse();
             verify(routes).countByLabNosAndTypeAndStatus(Set.of(1, 2, 3, 4), "MDS", "A");
-            InboxViewModelAssembler.preloadListFlags(items.subList(0, 3));
+            assembler.preloadListFlags(items.subList(0, 3));
             org.mockito.Mockito.verifyNoMoreInteractions(routes);
         }
     }

@@ -187,7 +187,7 @@ class SignedLabImportServiceUnitTest extends CarlosUnitTestBase {
         transactions = new RecordingTransactionManager();
         registerMock(PlatformTransactionManager.class, transactions);
         handler = mock(MessageHandler.class);
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenReturn(AUDIT);
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), any(), any(), any(), any())).thenReturn(AUDIT);
         config = mock(CarlosProperties.class);
         when(config.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(config.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -280,17 +280,17 @@ class SignedLabImportServiceUnitTest extends CarlosUnitTestBase {
         switch (testCase) {
             case DUPLICATE -> when(uploadDao.findByMd5Sum(anyString())).thenReturn(
                     List.of(new io.github.carlos_emr.carlos.commn.model.FileUploadCheck()));
-            case PARSE_NULL -> when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenReturn(null);
+            case PARSE_NULL -> when(handler.parse(any(), anyString(), anyString(), anyInt(), any(), any(), any(), any())).thenReturn(null);
             case PARSE_REJECTED -> {
-                when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenReturn(null);
+                when(handler.parse(any(), anyString(), anyString(), anyInt(), any(), any(), any(), any())).thenReturn(null);
                 when(handler.getRejectionReason()).thenReturn(REJECTION);
             }
             case NOT_APPLIED -> {
-                when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenReturn(null);
+                when(handler.parse(any(), anyString(), anyString(), anyInt(), any(), any(), any(), any())).thenReturn(null);
                 when(handler.isNotApplied()).thenReturn(true);
                 when(handler.getRejectionReason()).thenReturn(REJECTION);
             }
-            case PARSE_THROW -> when(handler.parse(any(), anyString(), anyString(), anyInt(), any()))
+            case PARSE_THROW -> when(handler.parse(any(), anyString(), anyString(), anyInt(), any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("synthetic parser fault"));
             case LOOKUP_FAILED -> when(uploadDao.findByMd5Sum(anyString()))
                     .thenThrow(new IllegalStateException("synthetic lookup fault"));
@@ -417,7 +417,7 @@ class SignedLabImportServiceUnitTest extends CarlosUnitTestBase {
             boolean parses = EnumSet.of(Case.ACCEPTED, Case.PARSE_NULL, Case.PARSE_REJECTED, Case.NOT_APPLIED, Case.PARSE_THROW,
                     Case.UNKNOWN_COMMIT, Case.CONFIRMED_ROLLBACK).contains(testCase);
             if (parses) {
-                verify(handler).parse(any(), eq(SERVICE), anyString(), eq(7), any());
+                verify(handler).parse(any(), eq(SERVICE), anyString(), eq(7), any(), any(), any(), any());
                 verify(uploadDao).persist(any());
             } else {
                 verifyNoInteractions(handler);
@@ -459,7 +459,7 @@ class SignedLabImportServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLogTheFailureWithoutItsText_whenTheReportCannotBeStored() throws Exception {
         currentCase = Case.PARSE_THROW;
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenThrow(new IllegalStateException(
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), any(), any(), any(), any())).thenThrow(new IllegalStateException(
                 "FAKE^RESULT", new java.sql.SQLException("Incorrect string value: 'FAKE^RESULT'")));
         runRealMethods = true;
         try (LogCapture log = LogCapture.forLogger("io.github.carlos_emr.carlos")) {
@@ -515,7 +515,12 @@ class SignedLabImportServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private String receive() throws IOException {
-        var reports = new SignedLabImportService(new LabSenderLoader(publicKeyDao, oscarKeyDao));
+        var reports = new SignedLabImportService(
+                new LabSenderLoader(publicKeyDao, oscarKeyDao),
+                uploadDao, transactions,
+                mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class),
+                mock(io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport.class),
+                mock(io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory.class));
         return new SignedLabUploadController(reports).receive(sent, request.getParameter("service"), request.getParameter("key"),
                 request.getParameter("signature"), request.getParameter("use_http_response_code"), user, request, response, model);
     }

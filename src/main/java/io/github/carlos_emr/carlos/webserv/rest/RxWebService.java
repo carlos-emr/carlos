@@ -32,6 +32,8 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static io.github.carlos_emr.carlos.managers.PrescriptionWriteException.RENEWAL_END_DATE_PROMPT;
 
 import com.google.common.base.Ascii;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.webserv.rest.to.*;
 import org.apache.commons.io.IOUtils;
@@ -139,6 +141,12 @@ public class RxWebService extends AbstractServiceImpl {
     @Autowired
     protected PrescriptionManager prescriptionManager;
 
+    @Autowired
+    protected CdsImportPreparationDao cdsImportPreparationDao;
+
+    @Autowired
+    protected CdsImportConfigurationService cdsImportConfigurationService;
+
     /** Query opt-in keeps legacy XML and JSON response shapes unchanged. Clients echo the
      * returned rowVersion on edits; omitting it retains the legacy write contract. */
     private boolean includeRowVersion() {
@@ -178,7 +186,9 @@ public class RxWebService extends AbstractServiceImpl {
     }
 
     private CdsImportedDispenseUnitResolver resolveDispenseUnits(LoggedInInfo info, List<Drug> orders) {
-        return CdsImportedDispenseUnitResolver.resolveWithHistory(orders, patient -> rxManager.getDrugs(info, patient, RxStatus.ALL));
+        return CdsImportedDispenseUnitResolver.resolveWithHistory(orders,
+                patient -> rxManager.getDrugs(info, patient, RxStatus.ALL),
+                cdsImportPreparationDao, cdsImportConfigurationService);
     }
 
     private DrugTo1 transferDrug(LoggedInInfo info, Drug drug) {
@@ -209,7 +219,8 @@ public class RxWebService extends AbstractServiceImpl {
     private List<DrugTo1> transferDrugs(LoggedInInfo info, List<Drug> drugs, boolean includesEntireChart) {
         boolean details = includeMedicationDetails();
         var dispensing = details ? CdsImportedDispenseUnitResolver.resolveWithHistory(drugs,
-                patient -> includesEntireChart ? drugs : rxManager.getDrugs(info, patient, RxStatus.ALL)) : null;
+                patient -> includesEntireChart ? drugs : rxManager.getDrugs(info, patient, RxStatus.ALL),
+                cdsImportPreparationDao, cdsImportConfigurationService) : null;
         if (details && drugs.stream().anyMatch(drug -> drug.getCdsCurrentness() != null)) {
             return drugs.stream().map(drug -> transferDrug(info, drug, dispensing.state(drug), true)).toList();
         }

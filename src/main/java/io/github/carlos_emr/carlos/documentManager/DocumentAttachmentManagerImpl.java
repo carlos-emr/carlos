@@ -31,8 +31,14 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -138,6 +144,27 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     private SecurityInfoManager securityInfoManager;
     @Autowired
     private AttachmentOwnershipService attachmentOwnershipService;
+    @Autowired
+    private AttachmentSelectionAccess attachmentSelectionAccess;
+    @Autowired
+    private DemographicDao demographicDao;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+    @Autowired
+    private ConsultationRequestDao consultationRequestDao;
+    @Autowired
+    private PatientLabRoutingDao patientLabRoutingDao;
+    @Autowired
+    private EReferAttachmentDao eReferAttachmentDao;
+    @Autowired
+    private EReferAttachmentDataDao eReferAttachmentDataDao;
+
+    private DocumentAttach.Collaborators documentAttachCollaborators() {
+        return new DocumentAttach.Collaborators(
+                consultDocsDao, eFormDocsDao, attachmentSelectionAccess, demographicDao,
+                transactionManager, consultationRequestDao, consultationManager, securityInfoManager,
+                eFormDataDao, patientLabRoutingDao, eReferAttachmentDao, eReferAttachmentDataDao);
+    }
 
     // @Autowired
     // public void setEformDataManager(EformDataManager eformDataManager) {
@@ -514,7 +541,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     public void attachToConsult(LoggedInInfo loggedInInfo, DocumentType documentType, String[] attachments, String providerNo, Integer requestId, Integer demographicNo) {
         requireConsultAttachAccess(loggedInInfo, demographicNo, hasAttachmentIds(attachments));
 
-        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false);
+        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false, documentAttachCollaborators());
         documentAttach.attachToConsult(attachments, documentType, providerNo, requestId);
     }
 
@@ -541,7 +568,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     public void attachToConsult(LoggedInInfo loggedInInfo, DocumentType documentType, String[] attachments, String providerNo, Integer requestId, Integer demographicNo, Boolean editOnOcean) {
         requireConsultAttachAccess(loggedInInfo, demographicNo, hasAttachmentIds(attachments));
 
-        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, editOnOcean);
+        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, editOnOcean, documentAttachCollaborators());
         documentAttach.attachToConsult(attachments, documentType, providerNo, requestId);
     }
 
@@ -564,7 +591,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (attachmentsByType == null) {
             return;
         }
-        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, editOnOcean);
+        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, editOnOcean, documentAttachCollaborators());
         for (Map.Entry<DocumentType, String[]> entry : attachmentsByType.entrySet()) {
             documentAttach.verifyConsultAttachments(entry.getValue(), entry.getKey(), requestId);
         }
@@ -651,7 +678,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
-        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false);
+        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false, documentAttachCollaborators());
         documentAttach.attachToEForm(attachments, documentType, providerNo, fdid);
     }
 

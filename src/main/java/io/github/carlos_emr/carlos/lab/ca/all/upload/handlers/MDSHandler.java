@@ -46,7 +46,9 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
@@ -61,7 +63,15 @@ public class MDSHandler implements MessageHandler {
         return labNo;
     }
 
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
 
         int i = 0;
         RouteReportResults routeResults;
@@ -75,11 +85,11 @@ public class MDSHandler implements MessageHandler {
 					continue;
 				}*/
                 routeResults = new RouteReportResults();
-                String auditLine = MessageUploader.routeReport(loggedInInfo, serviceName, "MDS", msg, fileId, routeResults) + "\n";
+                String auditLine = messageUploader.routeReport(loggedInInfo, serviceName, "MDS", msg, fileId, routeResults) + "\n";
 
                 io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler msgHandler = Factory.getHandler(String.valueOf(routeResults.segmentId));
                 if (msgHandler == null) {
-                    MessageUploader.clean(fileId);
+                    messageUploader.clean(fileId);
                     logger.error("Saved lab but could not parse base64 value");
                     return null;
                 }
@@ -97,7 +107,7 @@ public class MDSHandler implements MessageHandler {
             return (audit.toString());
 
         } catch (Exception e) {
-            MessageUploader.clean(fileId);
+            messageUploader.clean(fileId);
             logger.error("Could not parse message: {}", LogSafe.exceptionTrace(e));
             return null;
         }

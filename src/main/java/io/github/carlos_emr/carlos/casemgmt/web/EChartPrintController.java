@@ -40,15 +40,25 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.print.OscarChartPrinter;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,6 +70,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 import org.openpdf.text.DocumentException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -105,12 +116,27 @@ public class EChartPrintController {
     private final CdsLegacyProjectionService cdsLegacyProjectionService;
     private final DemographicDao demographicDao;
     private final CaseManagementIssueDAO caseManagementIssueDAO;
+    private final ProviderDao providerDao;
+    private final DemographicCustDao demographicCustDao;
+    private final OscarAppointmentDao appointmentDao;
+    private final PreventionDao preventionDao;
+    private final DemographicExtDao demographicExtDao;
+    private final TicklerManager ticklerManager;
+    private final DxresearchDAO dxresearchDao;
+    private final IssueDAO issueDao;
+    private final ObjectProvider<PreventionDateService> preventionDates;
+    private final ObjectProvider<CdsTemporalReadService> cdsTemporalReads;
 
     public EChartPrintController(@Qualifier("caseManagementNoteDAO") CaseManagementNoteDAO caseManagementNoteDao,
             @Qualifier("allergyDao") AllergyDao allergyDao, SecurityInfoManager securityInfoManager,
             CaseManagementManager caseManagementManager, CdsLegacyProjectionService cdsLegacyProjectionService,
             DemographicDao demographicDao,
-            @Qualifier("caseManagementIssueDAO") CaseManagementIssueDAO caseManagementIssueDAO) {
+            @Qualifier("caseManagementIssueDAO") CaseManagementIssueDAO caseManagementIssueDAO,
+            ProviderDao providerDao, DemographicCustDao demographicCustDao, OscarAppointmentDao appointmentDao,
+            PreventionDao preventionDao, DemographicExtDao demographicExtDao, TicklerManager ticklerManager,
+            DxresearchDAO dxresearchDao, IssueDAO issueDao,
+            ObjectProvider<PreventionDateService> preventionDates,
+            ObjectProvider<CdsTemporalReadService> cdsTemporalReads) {
         this.caseManagementNoteDao = caseManagementNoteDao;
         this.allergyDao = allergyDao;
         this.securityInfoManager = securityInfoManager;
@@ -118,6 +144,16 @@ public class EChartPrintController {
         this.cdsLegacyProjectionService = cdsLegacyProjectionService;
         this.demographicDao = demographicDao;
         this.caseManagementIssueDAO = caseManagementIssueDAO;
+        this.providerDao = providerDao;
+        this.demographicCustDao = demographicCustDao;
+        this.appointmentDao = appointmentDao;
+        this.preventionDao = preventionDao;
+        this.demographicExtDao = demographicExtDao;
+        this.ticklerManager = ticklerManager;
+        this.dxresearchDao = dxresearchDao;
+        this.issueDao = issueDao;
+        this.preventionDates = preventionDates;
+        this.cdsTemporalReads = cdsTemporalReads;
     }
 
     /** Sends nothing before the print is complete and entered in the log. */
@@ -149,7 +185,11 @@ public class EChartPrintController {
         }
 
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
-        try (OscarChartPrinter printer = new OscarChartPrinter(request, pdf)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(request, pdf, new OscarChartPrinter.Collaborators(
+                providerDao, demographicCustDao, demographicDao, appointmentDao, preventionDao,
+                demographicExtDao, ticklerManager, dxresearchDao, issueDao,
+                () -> preventionDates == null ? null : preventionDates.getObject(),
+                () -> cdsTemporalReads == null ? null : cdsTemporalReads.getObject()))) {
             printChart(printer, demographic, user, program);
         }
         LogAction.addLogSynchronous(user, "print echart", demographicNo);

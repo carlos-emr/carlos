@@ -28,8 +28,19 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
+import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.util.Doc2PDF;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.ServletException;
@@ -43,6 +54,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Map;
 import org.openpdf.text.DocumentException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -74,9 +86,24 @@ class MsgAttachPdfConfiguration {
     }
 
     @Bean
-    EncounterPrinter messageEncounterPrinter(CdsLegacyProjectionService projections) {
+    EncounterPrinter messageEncounterPrinter(
+            CdsLegacyProjectionService projections,
+            CaseManagementManager caseManagementManager,
+            PreventionManager preventionManager,
+            @org.springframework.beans.factory.annotation.Qualifier("allergyDao") AllergyDao allergyDao,
+            SecurityInfoManager securityInfoManager,
+            ProviderDao providerDao,
+            Hl7TextMessageDao hl7TextMessageDao,
+            java.util.Optional<Map<String, ExtPrint>> printExtensions,
+            ObjectProvider<PreventionDateService> preventionDates,
+            ObjectProvider<CdsTemporalReadService> cdsTemporalReads,
+            ObjectProvider<ProgramManager2> programManager2) {
+        CaseManagementPrint.Collaborators collaborators = new CaseManagementPrint.Collaborators(
+                caseManagementManager, preventionManager, allergyDao, securityInfoManager,
+                providerDao, hl7TextMessageDao, printExtensions.orElse(Map.of()),
+                preventionDates::getObject, cdsTemporalReads::getObject, programManager2::getObject);
         return (req, login, demo, maxBytes) ->
-                MsgEncounterPdfComposer.composeWithChartServices(projections, req, login, demo, maxBytes);
+                MsgEncounterPdfComposer.composeWithChartServices(projections, collaborators, req, login, demo, maxBytes);
     }
 
     @Bean

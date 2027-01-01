@@ -1868,7 +1868,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         void shouldMoveConsultationResponse_whenRevisingThroughTheReleaseConstructor() {
             registerMock(ConsultResponseDocDao.class, consultResponseDocDao);
             var compatible = new EFormInstanceService(securityInfoManager, eformDataManager, eFormDao, eFormDataDao,
-                    eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, ectProgramManager);
+                    eFormValueDao, demographicDao, eFormDocsDao, consultDocsDao, consultResponseDocDao, ectProgramManager);
             EFormData original = instance(5, true);
             original.setRoleType("doctor");
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(original);

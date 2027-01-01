@@ -41,14 +41,20 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.stereotype.Service;
 
 
+@Service
 public class TicklerCreator {
-    TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
+    private final TicklerManager ticklerManager;
 
-
-    public TicklerCreator() {
+    /**
+     * Creates a tickler helper backed by the supplied manager.
+     *
+     * @param ticklerManager TicklerManager the tickler manager service
+     */
+    public TicklerCreator(TicklerManager ticklerManager) {
+        this.ticklerManager = ticklerManager;
     }
 
     /**

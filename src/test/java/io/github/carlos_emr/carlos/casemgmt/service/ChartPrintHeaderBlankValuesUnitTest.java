@@ -72,7 +72,7 @@ class ChartPrintHeaderBlankValuesUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        CaseManagementPrintPdf pdf = new CaseManagementPrintPdf(request, output);
+        CaseManagementPrintPdf pdf = new CaseManagementPrintPdf(request, output, () -> null, () -> null, () -> null);
         pdf.printDocHeaderFooter();
         pdf.finish();
 
@@ -103,7 +103,7 @@ class ChartPrintHeaderBlankValuesUnitTest extends CarlosUnitTestBase {
         when(createAndRegisterMock(ClinicDAO.class).getClinic()).thenReturn(clinic);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        CaseManagementPrintPdf pdf = new CaseManagementPrintPdf(new MockHttpServletRequest(), output);
+        CaseManagementPrintPdf pdf = new CaseManagementPrintPdf(new MockHttpServletRequest(), output, () -> null, () -> null, () -> null);
         pdf.printDocHeaderFooter();
         pdf.finish();
 

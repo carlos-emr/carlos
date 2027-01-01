@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.merge.MergedDemographicTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -42,13 +43,25 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 @Repository("documentResultsDao")
 public class DocumentResultsMergedDemographicDaoImpl extends DocumentResultsDaoImpl implements DocumentResultsMergedDemographicDao {
 
+    private DemographicDao demographicDao;
+
+    /**
+     * Injects the demographic DAO used to resolve merged patient records.
+     *
+     * @param demographicDao DemographicDao used for merge lookups
+     */
+    @Autowired
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
+
     @Override
     public ArrayList<LabResultData> populateDocumentResultsDataOfAllProviders(final String providerNo, String demographicNo, final String status) {
         ArrayList<LabResultData> result = super.populateDocumentResultsDataOfAllProviders(providerNo, demographicNo, status);
         if (false)
             return result;
 
-        MergedDemographicTemplate<LabResultData> template = new MergedDemographicTemplate<LabResultData>() {
+        MergedDemographicTemplate<LabResultData> template = new MergedDemographicTemplate<LabResultData>(demographicDao) {
             @Override
             protected List<LabResultData> findById(Integer demographic_no) {
                 return DocumentResultsMergedDemographicDaoImpl.super.populateDocumentResultsDataOfAllProviders(providerNo, demographic_no.toString(), status);
@@ -63,7 +76,7 @@ public class DocumentResultsMergedDemographicDaoImpl extends DocumentResultsDaoI
         if (false)
             return result;
 
-        MergedDemographicTemplate<LabResultData> template = new MergedDemographicTemplate<LabResultData>() {
+        MergedDemographicTemplate<LabResultData> template = new MergedDemographicTemplate<LabResultData>(demographicDao) {
             @Override
             protected List<LabResultData> findById(Integer demographic_no) {
                 return DocumentResultsMergedDemographicDaoImpl.super.populateDocumentResultsDataLinkToProvider(providerNo, demographic_no.toString(), status);
@@ -77,7 +90,7 @@ public class DocumentResultsMergedDemographicDaoImpl extends DocumentResultsDaoI
         ArrayList<LabResultData> result = super.populateDocumentResultsData(providerNo, demographicNo, status);
         if (false)
             return result;
-        MergedDemographicTemplate<LabResultData> template = new MergedDemographicTemplate<LabResultData>() {
+        MergedDemographicTemplate<LabResultData> template = new MergedDemographicTemplate<LabResultData>(demographicDao) {
             @Override
             protected List<LabResultData> findById(Integer demographic_no) {
                 return DocumentResultsMergedDemographicDaoImpl.super.populateDocumentResultsData(providerNo, demographic_no.toString(), status);

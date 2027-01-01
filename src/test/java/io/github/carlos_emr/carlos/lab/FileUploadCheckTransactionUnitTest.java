@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.lab;
 
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -36,7 +35,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -155,9 +153,7 @@ class FileUploadCheckTransactionUnitTest extends CarlosUnitTestBase {
             assertThat(store(id -> {
                 jdbc.update("insert into lab values (?)", id);
                 Thread thread = new Thread(() -> {
-                    try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-                        spring.when(() -> SpringUtils.getBean(FileUploadCheckDao.class)).thenReturn(dao);
-                        spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
+                    try {
                         future.complete(store(secondId -> { jdbc.update("insert into lab values (?)", secondId); return true; }));
                     } catch (Throwable failure) {
                         future.completeExceptionally(failure);
@@ -181,7 +177,8 @@ class FileUploadCheckTransactionUnitTest extends CarlosUnitTestBase {
     }
 
     private FileUploadCheck.StoreOutcome store(FileUploadCheck.ContentStore callback) throws Exception {
-        return FileUploadCheck.storeIfNew("synthetic.hl7", () -> new ByteArrayInputStream(CONTENT), "999998", callback);
+        return FileUploadCheck.storeIfNew("synthetic.hl7", () -> new ByteArrayInputStream(CONTENT), "999998",
+                dao, transactions, callback);
     }
 
     private int rows(String table) {

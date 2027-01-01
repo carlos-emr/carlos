@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import javax.sql.DataSource;
@@ -41,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManagerFactory;
 
 /** The rules for the values are in {@code DemographicExtensionControllerUnitTest}. */
@@ -63,13 +61,7 @@ class DemographicExtensionServiceIntegrationTest {
 
     @Test
     void shouldStoreNeitherNumberNorPreference_whenTheTypedTextCannotBeArchived() {
-        PhoneOriginalDao archive = mock(PhoneOriginalDao.class);
-        doThrow(new IllegalStateException("FAKE failure")).when(archive).save(any(), any());
-        try (var beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(PhoneOriginalDao.class)).thenReturn(archive);
-
-            assertThatThrownBy(() -> service.save(42, "demo_cell", "416-555-0101*", "999998")).hasMessage("FAKE failure");
-        }
+        assertThatThrownBy(() -> service.save(42, "demo_cell", "416-555-0101*", "999998")).hasMessage("FAKE failure");
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM demographicExt", Integer.class)).isZero();
     }
@@ -124,7 +116,9 @@ class DemographicExtensionServiceIntegrationTest {
         DemographicExtensionService service(DemographicExtDao extensions) {
             DemographicDao patients = mock(DemographicDao.class);
             when(patients.findForUpdate(42)).thenReturn(new Demographic());
-            return new DemographicExtensionService(patients, extensions);
+            PhoneOriginalDao archive = mock(PhoneOriginalDao.class);
+            doThrow(new IllegalStateException("FAKE failure")).when(archive).save(any(), any());
+            return new DemographicExtensionService(patients, extensions, archive);
         }
     }
 }

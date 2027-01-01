@@ -26,6 +26,8 @@ import java.math.BigDecimal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,13 +74,19 @@ public class BillingThirdPartyService {
     private final Billing3rdPartyAddressDao dao;
     private final BillingONExtDao extDao;
     private final BillingPaymentTypeDao typeDao;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
     /** Test-friendly constructor — package-private, takes DAO mocks directly. */
-    BillingThirdPartyService(ClinicDAO clinicDao, Billing3rdPartyAddressDao dao, BillingONExtDao extDao, BillingPaymentTypeDao typeDao) {
+    BillingThirdPartyService(ClinicDAO clinicDao, Billing3rdPartyAddressDao dao, BillingONExtDao extDao,
+            BillingPaymentTypeDao typeDao, PhoneOriginalDao phoneOriginals,
+            PlatformTransactionManager transactionManager) {
         this.clinicDao = clinicDao;
         this.dao = dao;
         this.extDao = extDao;
         this.typeDao = typeDao;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
     }
 
     public static final String ACTIVE = "1";
@@ -217,7 +225,7 @@ public class BillingThirdPartyService {
             } else {
                 dao.merge(row);
             }
-        }, row::getId);
+        }, row::getId, phoneOriginals, transactionManager);
         return row.getId();
     }
 

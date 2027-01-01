@@ -135,6 +135,8 @@ class DemographicLabJspIntegrationTest {
                 // Looked up per instance on the page's path: MDSResultsData's and LabResultData's
                 // fields, the merged-patient list, the heading's provider name and the CDS link.
                 .bean(LabPatientPhysicianInfoDao.class, mock(LabPatientPhysicianInfoDao.class))
+                .bean(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class, mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class))
+                .bean(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class, mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class))
                 .bean(OscarLogDao.class, mock(OscarLogDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))

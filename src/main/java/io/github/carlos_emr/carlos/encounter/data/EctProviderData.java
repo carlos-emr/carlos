@@ -30,12 +30,22 @@
 package io.github.carlos_emr.carlos.encounter.data;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 
 public class EctProviderData {
+    private final ProviderDao providerDao;
+
+    /**
+     * Creates a provider data reader backed by the supplied DAO.
+     *
+     * @param providerDao ProviderDao used to look up provider records
+     */
+    public EctProviderData(ProviderDao providerDao) {
+        this.providerDao = providerDao;
+    }
+
     public class Provider {
         String providerNo;
         String surname;
@@ -100,8 +110,7 @@ public class EctProviderData {
 
     public Provider getProvider(String providerNo) {
         Provider provider = null;
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        io.github.carlos_emr.carlos.commn.model.Provider p = dao.getProvider(providerNo);
+        io.github.carlos_emr.carlos.commn.model.Provider p = providerDao.getProvider(providerNo);
         if (p != null) {
             String surname = p.getLastName();
             String firstName = p.getFirstName();

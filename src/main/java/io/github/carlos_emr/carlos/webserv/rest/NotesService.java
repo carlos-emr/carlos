@@ -181,6 +181,9 @@ public class NotesService extends AbstractServiceImpl {
     @Autowired
     private ProgramProviderDAO programProviderDao;
 
+    @Autowired
+    private CaseManagementNoteProgramResolver noteProgramResolver;
+
 
     @PostMapping(value = "/{demographicNo}/all",
             produces = MediaType.APPLICATION_JSON_VALUE,
@@ -1829,8 +1832,7 @@ public class NotesService extends AbstractServiceImpl {
         }
 
         if (!programSet) {
-            programSet = CaseManagementNoteProgramResolver.resolve()
-                    .assignDefaultProgram(note, providerNo, demographicNo);
+            programSet = noteProgramResolver.assignDefaultProgram(note, providerNo, demographicNo);
         }
         return programSet;
     }

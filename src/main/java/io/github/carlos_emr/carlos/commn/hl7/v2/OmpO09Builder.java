@@ -39,6 +39,8 @@ import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import java.util.Base64;
@@ -47,19 +49,21 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.adapter.XtnPhoneComposer;
 import io.github.carlos_emr.carlos.commn.Gender;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineKeys;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import ca.uhn.hl7v2.HL7Exception;
@@ -112,6 +116,43 @@ public final class OmpO09Builder {
     }
 
     /**
+     * Collaborators used lazily when building prescription QR messages.
+     *
+     * @param patientHistory      IntFunction returning chart orders for a patient id
+     * @param drugReferenceLookup Supplier returning the DrugRef lookup service when verifying a DIN
+     * @param receipts            ReceiptReader reading sealed CDS medication receipts when needed
+     * @param baselineKeys        Supplier returning baseline verification keys when needed
+     */
+    public record Dependencies(
+            IntFunction<List<Drug>> patientHistory,
+            Supplier<CdsExportDrugReferenceLookupService> drugReferenceLookup,
+            CdsImportedDispenseUnitResolver.ReceiptReader receipts,
+            Supplier<CdsNativeBaselineKeys> baselineKeys) {
+
+        /**
+         * Builds lazy dependency providers backed by the supplied Spring beans.
+         *
+         * @param drugDao             DrugDao returning chart orders
+         * @param drugReferenceLookup CdsExportDrugReferenceLookupService verifying DIN entries
+         * @param preparations        CdsImportPreparationDao reading sealed receipts
+         * @param configuration       CdsImportConfigurationService supplying baseline keys
+         * @return Dependencies provider bundle
+         */
+        public static Dependencies of(
+                DrugDao drugDao,
+                CdsExportDrugReferenceLookupService drugReferenceLookup,
+                CdsImportPreparationDao preparations,
+                CdsImportConfigurationService configuration) {
+            return new Dependencies(
+                    drugDao::findByDemographicId,
+                    () -> drugReferenceLookup,
+                    (patient, targets, rows) ->
+                            preparations.forEachMedicationReceipt(patient, targets, rows),
+                    () -> configuration.nativeBaselineKeys());
+        }
+    }
+
+    /**
      * Builds an OMP_O09 HL7 message from a prescription with its associated drugs.
      *
      * @param clinic       Clinic the clinic issuing the prescription
@@ -119,17 +160,32 @@ public final class OmpO09Builder {
      * @param demographic  Demographic the patient
      * @param prescription Prescription the prescription record
      * @param drugs        List of Drug objects in this prescription
+     * @param dependencies Dependencies lazy collaborators for DIN and dispense-unit verification
      * @return OMP_O09 the constructed HL7 message
      * @throws HL7Exception if HL7 message construction fails
      * @throws UnsupportedEncodingException if encoding fails
      */
-    public static OMP_O09 makeOmpO09(Clinic clinic, Provider provider, Demographic demographic, Prescription prescription, List<Drug> drugs) throws HL7Exception, UnsupportedEncodingException {
-        return makeOmpO09(clinic, provider, demographic, prescription, drugs, Map.of());
+    public static OMP_O09 makeOmpO09(Clinic clinic, Provider provider, Demographic demographic, Prescription prescription, List<Drug> drugs, Dependencies dependencies) throws HL7Exception, UnsupportedEncodingException {
+        return makeOmpO09(clinic, provider, demographic, prescription, drugs, Map.of(), dependencies);
     }
 
-    /** Build the message with the chart's separate phone extensions. */
+    /**
+     * Build the message with the chart's separate phone extensions.
+     *
+     * @param clinic            Clinic the clinic issuing the prescription
+     * @param provider          Provider the prescribing provider
+     * @param demographic       Demographic the patient
+     * @param prescription      Prescription the prescription record
+     * @param drugs             List of Drug objects in this prescription
+     * @param patientExtensions Map of chart phone extensions
+     * @param dependencies      Dependencies lazy collaborators for DIN and dispense-unit verification
+     * @return OMP_O09 the constructed HL7 message
+     * @throws HL7Exception if HL7 message construction fails
+     * @throws UnsupportedEncodingException if encoding fails
+     */
     public static OMP_O09 makeOmpO09(Clinic clinic, Provider provider, Demographic demographic,
-                                     Prescription prescription, List<Drug> drugs, Map<String, String> patientExtensions)
+                                     Prescription prescription, List<Drug> drugs, Map<String, String> patientExtensions,
+                                     Dependencies dependencies)
             throws HL7Exception, UnsupportedEncodingException {
         OMP_O09 prescriptionMsg = new OMP_O09();
 
@@ -145,12 +201,12 @@ public final class OmpO09Builder {
 
         int drugCounter = 0;
         Map<String, Boolean> verifiedDins = new HashMap<>();
-        var dispensing = resolveDispenseUnits(drugs);
+        var dispensing = resolveDispenseUnits(drugs, dependencies);
         for (Drug drug : drugs) {
             OMP_O09_ORDER order = prescriptionMsg.getORDER(drugCounter);
             fillOrc(order, prescription, provider, clinic);
             fillTq1(order, drug);
-            fillRxo(order.getRXO(), drug, verifiedDins, dispensing.state(drug));
+            fillRxo(order.getRXO(), drug, verifiedDins, dispensing.state(drug), dependencies);
 
             String special = drug.getSpecial();
             if (special != null) fillNte(order.getNTE(0), "Prescription Text", null, special.getBytes());
@@ -161,17 +217,17 @@ public final class OmpO09Builder {
         return (prescriptionMsg);
     }
 
-    static void fillRxo(RXO rxo, Drug drug) throws HL7Exception {
-        fillRxo(rxo, drug, new HashMap<>(), resolveDispenseUnits(List.of(drug)).state(drug));
+    static void fillRxo(RXO rxo, Drug drug, Dependencies dependencies) throws HL7Exception {
+        fillRxo(rxo, drug, new HashMap<>(), resolveDispenseUnits(List.of(drug), dependencies).state(drug), dependencies);
     }
 
-    private static CdsImportedDispenseUnitResolver resolveDispenseUnits(List<Drug> drugs) {
+    private static CdsImportedDispenseUnitResolver resolveDispenseUnits(List<Drug> drugs, Dependencies dependencies) {
         var recorded = drugs.stream().filter(drug -> RxUtil.hasUnitName(drug.getUnitName())).toList();
         return CdsImportedDispenseUnitResolver.resolveWithHistory(recorded,
-                patient -> SpringUtils.getBean(DrugDao.class).findByDemographicId(patient));
+                dependencies.patientHistory(), dependencies.receipts(), dependencies.baselineKeys());
     }
 
-    private static String verifiedDin(Drug drug, Map<String, Boolean> verifiedDins) {
+    private static String verifiedDin(Drug drug, Map<String, Boolean> verifiedDins, Dependencies dependencies) {
         String din = drug.getRegionalIdentifier();
         String catalogue = drug.getGcnSeqNo();
         if (din == null || !din.matches("[0-9]{8}") || catalogue == null || !catalogue.matches("[0-9]{1,10}")
@@ -179,7 +235,7 @@ public final class OmpO09Builder {
         Boolean verified = verifiedDins.get(din);
         if (verified == null) {
             try {
-                var reference = SpringUtils.getBean(CdsExportDrugReferenceLookupService.class).read(din);
+                var reference = dependencies.drugReferenceLookup().get().read(din);
                 verified = reference != null && din.equals(reference.din());
             } catch (java.io.IOException unavailable) {
                 logger.warn("DrugRef could not verify a product identifier for the prescription QR. {}",
@@ -192,7 +248,7 @@ public final class OmpO09Builder {
     }
 
     private static void fillRxo(RXO rxo, Drug drug, Map<String, Boolean> verifiedDins,
-            CdsImportedDispenseUnitResolver.State dispenseState) throws HL7Exception {
+            CdsImportedDispenseUnitResolver.State dispenseState, Dependencies dependencies) throws HL7Exception {
         boolean unconfirmedDispenseUnit = RxUtil.hasUnitName(drug.getUnitName())
                 && dispenseState != CdsImportedDispenseUnitResolver.State.CONFIRMED;
         CWE drugType = rxo.getRequestedGiveCode();
@@ -208,7 +264,7 @@ public final class OmpO09Builder {
             drugTypeSb.append(drug.getCustomName());
         }
         drugType.getText().setValue(wireText(drugTypeSb.toString()));
-        String din = verifiedDin(drug, verifiedDins);
+        String din = verifiedDin(drug, verifiedDins, dependencies);
         if (din != null) {
             drugType.getIdentifier().setValue(din);
             drugType.getNameOfCodingSystem().setValue("DIN");

@@ -23,8 +23,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -47,14 +45,12 @@ import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
-import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.encounter.pageUtil.InvalidPatientException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -193,7 +189,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         allergies = createAndRegisterMock(AllergyDao.class);
         request = new MockHttpServletRequest("POST", PRINT);
         response = new MockHttpServletResponse();
-        selectedNotes = newController(ChartNotePrintController.class);
+        selectedNotes = newController(ChartNotePrintController.class,
+                new io.github.carlos_emr.carlos.casemgmt.util.ExtPrintLoader(java.util.Map.of()));
         fullChart = newController(EChartPrintController.class);
         request.setParameter("demographicNo", "101");
         request.setParameter("notes2print", "501");
@@ -852,22 +849,18 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
 
     /** Uses the real role filter; only persisted memberships, grants and caches are test doubles. */
     private final class RealVisibility implements AutoCloseable {
-        private final MockedStatic<RoleCache> roles;
-        private final MockedStatic<ProgramAccessCache> access;
         private final MockedStatic<CarlosProperties> properties;
 
         RealVisibility(String grant) {
-            createAndRegisterMock(SecroleDao.class);
-            createAndRegisterMock(DefaultRoleAccessDAO.class);
-            createAndRegisterMock(CaisiAccessTypeDao.class);
-            createAndRegisterMock(ProgramAccessDAO.class);
-            roles = mockStatic(RoleCache.class);
-            access = mockStatic(ProgramAccessCache.class);
+            RoleCache roles = mock(RoleCache.class);
+            ProgramAccessCache access = mock(ProgramAccessCache.class);
             properties = mockStatic(CarlosProperties.class);
             CarlosProperties settings = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
             when(settings.isProgramsEnabled()).thenReturn(true);
             CaseManagementManagerImpl actual = new CaseManagementManagerImpl();
+            actual.setRoleCache(roles);
+            actual.setProgramAccessCache(access);
             ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
             RoleProgramAccessDAO defaults = mock(RoleProgramAccessDAO.class);
             actual.setProgramProviderDao(memberships);
@@ -875,9 +868,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             ProgramProvider membership = new ProgramProvider();
             membership.setRole(role(7L, "Doctor"));
             when(memberships.getProgramProviderByProviderProgramId("4249", 7L)).thenReturn(List.of(membership));
-            roles.when(() -> RoleCache.getRole(7L)).thenReturn(membership.getRole());
-            roles.when(() -> RoleCache.getRole(8L)).thenReturn(role(8L, "Nurse"));
-            roles.when(() -> RoleCache.getRole(9L)).thenReturn(role(9L, "Restricted"));
+            when(roles.getRole(7L)).thenReturn(membership.getRole());
+            when(roles.getRole(8L)).thenReturn(role(8L, "Nurse"));
+            when(roles.getRole(9L)).thenReturn(role(9L, "Restricted"));
             var permissions = new HashMap<String, ProgramAccess>();
             if ("program-grant".equals(grant)) {
                 ProgramAccess permission = new ProgramAccess();
@@ -885,7 +878,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 permissions.put("read nurse notes", permission);
             }
             if ("default-grant".equals(grant)) when(defaults.hasAccess("read nurse notes", 7L)).thenReturn(true);
-            access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(permissions);
+            when(access.getAccessMap(7L)).thenReturn(permissions);
             when(manager.filterNotes(eq(login), eq("4249"), anyCollection(), anyString())).thenAnswer(call ->
                     actual.filterNotes(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
         }
@@ -893,8 +886,6 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         @Override
         public void close() {
             properties.close();
-            access.close();
-            roles.close();
         }
     }
 

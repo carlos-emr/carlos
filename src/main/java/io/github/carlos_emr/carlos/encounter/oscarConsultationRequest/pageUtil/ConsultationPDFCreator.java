@@ -56,6 +56,7 @@ public class ConsultationPDFCreator {
     private final ConsultationLetterDto dtoLetter;
     private final HttpServletRequest request;
     private final OutputStream outputStream;
+    private final ConsultationLetterDataAssembler.Dependencies letterDependencies;
     private final boolean dtoMode;
 
     /**
@@ -68,19 +69,24 @@ public class ConsultationPDFCreator {
         this.dtoLetter = Objects.requireNonNull(letter, "letter must not be null");
         this.outputStream = Objects.requireNonNull(os, "outputStream must not be null");
         this.request = null;
+        this.letterDependencies = null;
         this.dtoMode = true;
     }
 
     /**
      * Constructs a request-bound consultation letter PDF creator.
      *
-     * @param request HttpServletRequest carrying consultation attributes and locale
-     * @param os      OutputStream destination stream for the generated PDF
+     * @param request            HttpServletRequest carrying consultation attributes and locale
+     * @param os                 OutputStream destination stream for the generated PDF
+     * @param letterDependencies Dependencies injected Spring DAOs and managers for letter assembly
      */
-    public ConsultationPDFCreator(HttpServletRequest request, OutputStream os) {
+    public ConsultationPDFCreator(
+            HttpServletRequest request, OutputStream os,
+            ConsultationLetterDataAssembler.Dependencies letterDependencies) {
         this.request = request;
         this.outputStream = os;
         this.dtoLetter = null;
+        this.letterDependencies = letterDependencies;
         this.dtoMode = false;
     }
 
@@ -113,7 +119,7 @@ public class ConsultationPDFCreator {
             throw new IllegalStateException("printPdf(LoggedInInfo) requires a request-constructed instance");
         }
         ConsultationLetterDataAssembler.AssembledLetter assembled =
-                ConsultationLetterDataAssembler.assembleFromRequest(request, loggedInInfo);
+                ConsultationLetterDataAssembler.assembleFromRequest(request, loggedInInfo, letterDependencies);
         ConsultationLetterPdfRenderer.render(
                 assembled.letter(),
                 outputStream,

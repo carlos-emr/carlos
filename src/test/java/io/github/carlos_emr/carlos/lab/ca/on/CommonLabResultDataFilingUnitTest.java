@@ -101,7 +101,8 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
 
     private CommonLabResultWriteService writeService(PlatformTransactionManager txManager) {
         return new CommonLabResultWriteService(patientRoutingDao, routingDao, queues, documents, ctlDocuments,
-                hrmDocuments, hrmPatientLinks, hrmProviderLinks, hrmRouting, security, txManager);
+                hrmDocuments, hrmPatientLinks, hrmProviderLinks, hrmRouting, security,
+                mock(io.github.carlos_emr.carlos.commn.dao.TableModificationDao.class), txManager);
     }
 
     @AfterEach void release() {

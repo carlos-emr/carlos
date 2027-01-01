@@ -14,10 +14,10 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.SpireHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import org.springframework.stereotype.Service;
 
 /**
  * Recognizes a report that a laboratory sends again in a new message.
@@ -28,9 +28,25 @@ import java.util.List;
  *
  * @since 2026-12-24
  */
-public final class RepeatedLabReport {
+@Service
+public class RepeatedLabReport {
 
-    private RepeatedLabReport() {
+    private final Hl7TextMessageDao hl7TextMessageDao;
+    private final Hl7TextInfoDao hl7TextInfoDao;
+    private final OscarAuditLogger auditLogger;
+
+    /**
+     * Creates a repeated-report detector backed by the supplied DAOs and audit logger.
+     *
+     * @param hl7TextMessageDao Hl7TextMessageDao stored HL7 message DAO
+     * @param hl7TextInfoDao Hl7TextInfoDao stored HL7 metadata DAO
+     * @param auditLogger OscarAuditLogger audit logger used to record skipped duplicates
+     */
+    public RepeatedLabReport(Hl7TextMessageDao hl7TextMessageDao, Hl7TextInfoDao hl7TextInfoDao,
+                             OscarAuditLogger auditLogger) {
+        this.hl7TextMessageDao = hl7TextMessageDao;
+        this.hl7TextInfoDao = hl7TextInfoDao;
+        this.auditLogger = auditLogger;
     }
 
     /**
@@ -43,13 +59,12 @@ public final class RepeatedLabReport {
      * @return {@code true} when a stored report of any version has the same contents
      * @throws Exception when the time of the report cannot be read, which refuses the message as filing it would
      */
-    public static boolean isStored(LoggedInInfo loggedInInfo, String type, String hl7Body) throws Exception {
+    public boolean isStored(LoggedInInfo loggedInInfo, String type, String hl7Body) throws Exception {
         MessageHandler report = Factory.getHandler(type, hl7Body);
         if (report == null) return false; // MessageUploader refuses it.
         String content = Hl7Utils.reportContentIdentity(hl7Body);
-        Hl7TextMessageDao messages = SpringUtils.getBean(Hl7TextMessageDao.class);
         for (Hl7TextInfo earlier : possibleRepeats(report)) {
-            Hl7TextMessage message = messages.find(earlier.getLabNumber());
+            Hl7TextMessage message = hl7TextMessageDao.find(earlier.getLabNumber());
             if (message == null || !type.equals(message.getType())) continue;
             String encoded = message.getBase64EncodedeMessage();
             if (encoded == null || encoded.isBlank()) continue;
@@ -60,7 +75,7 @@ public final class RepeatedLabReport {
                 continue;
             }
             if (content.equals(Hl7Utils.reportContentIdentity(stored))) {
-                OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip",
+                auditLogger.log(loggedInInfo, "Lab", "Skip",
                         "Duplicate lab skipped - already stored as lab " + message.getId());
                 return true;
             }
@@ -68,13 +83,12 @@ public final class RepeatedLabReport {
         return false;
     }
 
-    private static List<Hl7TextInfo> possibleRepeats(MessageHandler report) throws Exception {
-        Hl7TextInfoDao reports = SpringUtils.getBean(Hl7TextInfoDao.class);
+    private List<Hl7TextInfo> possibleRepeats(MessageHandler report) throws Exception {
         if (report instanceof SpireHandler) {
             // A Spire report is stored under its message number, which is new in every message.
-            return reports.findByObrDateAndLastName(MessageUploader.observationDateForStorage(report), report.getLastName());
+            return hl7TextInfoDao.findByObrDateAndLastName(MessageUploader.observationDateForStorage(report), report.getLastName());
         }
         String accession = report.getAccessionNum();
-        return accession == null || accession.isBlank() ? List.of() : reports.searchByAccessionNumber(accession);
+        return accession == null || accession.isBlank() ? List.of() : hl7TextInfoDao.searchByAccessionNumber(accession);
     }
 }

@@ -67,6 +67,9 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
     private DrugDao drugDao;
 
     @Autowired
+    private DemographicDao demographicDao;
+
+    @Autowired
     private DrugReasonDao drugReasonDao;
 
     @Autowired
@@ -164,6 +167,7 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         var merged = new DrugMergedDemographicDaoImpl();
         merged.entityManager = entityManager;
+        merged.setDemographicDao(demographicDao);
         assertThat(merged.findByDemographicId(head)).containsExactlyInAnyOrder(first, second);
         assertThat(merged.getPrescriptions(String.valueOf(head))).containsExactlyInAnyOrder(first, second);
         assertThat(merged.getPrescriptions(String.valueOf(head), true)).containsExactlyInAnyOrder(first, second);

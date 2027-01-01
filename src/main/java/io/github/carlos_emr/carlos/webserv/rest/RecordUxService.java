@@ -48,16 +48,24 @@ import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorExce
 import io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingOutput;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
+import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManagerImpl;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,6 +76,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.EncounterTemplateResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EncounterTemplateTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MenuItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -109,6 +118,31 @@ public class RecordUxService extends AbstractServiceImpl {
 
     @Autowired
     private CaseManagementManager caseManagementManager;
+
+    @Autowired
+    private PreventionManager preventionManager;
+
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("allergyDao")
+    private AllergyDao allergyDao;
+
+    @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
+    private Hl7TextMessageDao hl7TextMessageDao;
+
+    @Autowired(required = false)
+    private Map<String, ExtPrint> printExtensions;
+
+    @Autowired
+    private ObjectProvider<PreventionDateService> preventionDates;
+
+    @Autowired
+    private ObjectProvider<CdsTemporalReadService> cdsTemporalReads;
+
+    @Autowired
+    private ObjectProvider<ProgramManager2> programManager2;
 
     private CdsLegacyProjectionService cdsLegacyProjectionService;
 
@@ -564,7 +598,12 @@ public class RecordUxService extends AbstractServiceImpl {
         if (unreadableSection != null) {
             throw new RestForbiddenException("missing required sec object (" + unreadableSection + ")");
         }
-        final CaseManagementPrint cmp = new CaseManagementPrint();
+        final CaseManagementPrint cmp = new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                caseManagementManager, preventionManager, allergyDao, securityInfoManager,
+                providerDao, hl7TextMessageDao, printExtensions,
+                () -> preventionDates == null ? null : preventionDates.getObject(),
+                () -> cdsTemporalReads == null ? null : cdsTemporalReads.getObject(),
+                () -> programManager2 == null ? null : programManager2.getObject()));
         try {
             cmp.requirePrintable(loggedInInfo, demographicNof, printAllNotes, noteIds, requestf);
             requireCdsPrintable(demographicNof, CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,

@@ -63,7 +63,6 @@ import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDefaultProgramDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.ProviderDefaultProgram;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -104,27 +103,6 @@ public class CaseManagementNoteProgramResolver {
         this.admissionDao = admissionDao;
         this.programProviderDao = programProviderDao;
         this.providerDefaultProgramDao = providerDefaultProgramDao;
-    }
-
-    /**
-     * Resolves the Spring-managed bean when registered, or falls back to constructing a resolver
-     * backed by the active {@link SpringUtils} DAO beans for static callers and isolated unit tests.
-     *
-     * @return CaseManagementNoteProgramResolver ready for use
-     */
-    public static CaseManagementNoteProgramResolver resolve() {
-        try {
-            CaseManagementNoteProgramResolver bean = SpringUtils.getBean(CaseManagementNoteProgramResolver.class);
-            if (bean != null) {
-                return bean;
-            }
-        } catch (RuntimeException ignored) {
-            // Fall back to direct DAO lookups when only DAOs are registered in a test context.
-        }
-        return new CaseManagementNoteProgramResolver(
-                SpringUtils.getBean(AdmissionDao.class),
-                SpringUtils.getBean(ProgramProviderDAO.class),
-                SpringUtils.getBean(ProviderDefaultProgramDao.class));
     }
 
     /**

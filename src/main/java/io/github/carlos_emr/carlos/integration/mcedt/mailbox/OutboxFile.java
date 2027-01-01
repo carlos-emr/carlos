@@ -104,7 +104,7 @@ final class OutboxFile {
      * The answer to the upload. If the Ministry accepts the file, the answer has the id to submit. Nothing is sent
      * without a folder for the sent files, because the file would stay in the outbox and could be sent again.
      */
-    ResponseResult upload(String resourceType) throws IOException, Faultexception {
+    ResponseResult upload(String resourceType, DelegateFactory delegateFactory) throws IOException, Faultexception {
         sentFolder();
         if (!file.isFile()) {
             throw new McedtNoticeException(name() + " is not in the outbox any more");
@@ -113,7 +113,7 @@ final class OutboxFile {
         upload.setDescription(name());
         upload.setResourceType(resourceType);
         upload.setContent(Files.readAllBytes(file.toPath()));
-        ResponseResult answer = onlyAnswer(service().upload(List.of(upload)));
+        ResponseResult answer = onlyAnswer(service(delegateFactory).upload(List.of(upload)));
         if (isAccepted(answer) && answer.getResourceID() == null) {
             throw new McedtNoticeException("MCEDT returned an incomplete upload receipt");
         }
@@ -121,8 +121,8 @@ final class OutboxFile {
     }
 
     /** The answer to the submission of the uploaded file. */
-    ResponseResult submit(BigInteger id) throws Faultexception {
-        ResponseResult answer = onlyAnswer(service().submit(List.of(id)));
+    ResponseResult submit(BigInteger id, DelegateFactory delegateFactory) throws Faultexception {
+        ResponseResult answer = onlyAnswer(service(delegateFactory).submit(List.of(id)));
         if (!id.equals(answer.getResourceID())) {
             throw new McedtNoticeException("MCEDT did not confirm the submitted resource ID");
         }
@@ -185,8 +185,8 @@ final class OutboxFile {
     }
 
     /** The connection for the billing number in the name of the file. */
-    private EDTDelegate service() {
-        return DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(name()));
+    private EDTDelegate service(DelegateFactory delegateFactory) {
+        return delegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(name()));
     }
 
     /** Only a single answer says what has become of the file. The Ministry leaves out the name of a file it refuses. */

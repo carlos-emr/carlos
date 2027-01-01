@@ -16,6 +16,7 @@
  */
 package io.github.carlos_emr.carlos.integration.fhir.api;
 
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.integration.fhir.builder.FhirBundleBuilder;
 import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirConfigurationManager;
 import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirResourceManager;
@@ -38,22 +39,23 @@ class DHIRSettingsIsolationUnitTest {
         LoggedInInfo login = mock(LoggedInInfo.class);
         Patient patient = mock(Patient.class);
         List<Settings> observed = new ArrayList<>();
-        try (var resources = mockStatic(OscarFhirResourceManager.class);
-             var configuration = mockConstruction(OscarFhirConfigurationManager.class, (mock, context) -> {
+        OscarFhirResourceManager resources = mock(OscarFhirResourceManager.class);
+        ClinicDAO clinicDao = mock(ClinicDAO.class);
+        try (var configuration = mockConstruction(OscarFhirConfigurationManager.class, (mock, context) -> {
                  observed.add((Settings) context.arguments().get(1));
                  when(mock.getLoggedInInfo()).thenReturn(login);
              });
              var bundles = mockConstruction(FhirBundleBuilder.class);
              var practitioner = mockConstruction(SubmittingPractitioner.class)) {
-            resources.when(() -> OscarFhirResourceManager.getPatientByDemographicNumber(any(), eq(1))).thenReturn(patient);
+            when(resources.getPatientByDemographicNumber(any(), eq(1))).thenReturn(patient);
             var phu = new org.hl7.fhir.dstu3.model.Organization();
             phu.setId("synthetic");
-            resources.when(() -> OscarFhirResourceManager.getPublicHealthUnit(any(), eq(1)))
+            when(resources.getPublicHealthUnit(any(), eq(1)))
                     .thenReturn(phu, phu, null, null);
-            DHIR.getFhirBundleBuilder(login, 1, 100);
-            DHIR.getFhirBundleBuilder(login, 1);
-            DHIR.getFhirBundleBuilder(login, 1, 101);
-            DHIR.getFhirBundleBuilder(login, 1);
+            DHIR.getFhirBundleBuilder(login, 1, 100, resources, clinicDao);
+            DHIR.getFhirBundleBuilder(login, 1, resources, clinicDao);
+            DHIR.getFhirBundleBuilder(login, 1, 101, resources, clinicDao);
+            DHIR.getFhirBundleBuilder(login, 1, resources, clinicDao);
             verify(bundles.constructed().get(0)).addResource(phu);
             verify(bundles.constructed().get(1)).addResource(phu);
         }

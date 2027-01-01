@@ -29,6 +29,22 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
+import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
+import io.github.carlos_emr.carlos.commn.dao.FormBPMHDao;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.Icd9SynonymDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
@@ -57,6 +73,22 @@ public class BpmhSubmissionService {
 
     private final SecurityInfoManager securityInfoManager;
     private final TransactionTemplate reviewTransaction;
+    private final DemographicDao demographicDao;
+    private final AllergyDao allergyDao;
+    private final DemographicCustDao demographicCustDao;
+    private final DrugDao drugDao;
+    private final DrugReasonDao drugReasonDao;
+    private final ProviderDao providerDao;
+    private final Icd9Dao icd9Dao;
+    private final Icd9SynonymDao dxCodeTranslationsDao;
+    private final FormBPMHDao formBPMHDao;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final ContactSpecialtyDao specialtyDao;
+    private final ProfessionalContactDao proContactDao;
+    private final DemographicContactDao demographicContactDao;
+    private final OriginalFormTable originalFormTable;
+    private final CdsImportPreparationDao cdsImportPreparationDao;
+    private final CdsImportConfigurationService cdsImportConfigurationService;
 
     /**
      * Outcome of attempting to validate and persist a reviewed BPMH snapshot.
@@ -129,18 +161,68 @@ public class BpmhSubmissionService {
     }
 
     /**
-     * Creates the service with a serializable {@link TransactionTemplate}.
+     * Creates the service with a serializable {@link TransactionTemplate} and the collaborators
+     * passed to each per-request {@link BpmhForm2Handler}.
      *
-     * @param securityInfoManager SecurityInfoManager used to re-check patient privileges inside the transaction
-     * @param platformTransactionManager PlatformTransactionManager backing the serializable review transaction
+     * @param securityInfoManager           SecurityInfoManager used to re-check patient privileges inside the transaction
+     * @param platformTransactionManager    PlatformTransactionManager backing the serializable review transaction
+     * @param demographicDao                DemographicDao loading patient demographics
+     * @param allergyDao                    AllergyDao loading active allergies
+     * @param demographicCustDao            DemographicCustDao loading family doctor fallback notes
+     * @param drugDao                       DrugDao loading medications and renewal history
+     * @param drugReasonDao                 DrugReasonDao loading drug indications
+     * @param providerDao                   ProviderDao loading provider details
+     * @param icd9Dao                       Icd9Dao loading ICD-9 descriptions
+     * @param dxCodeTranslationsDao         Icd9SynonymDao loading patient-friendly ICD-9 translations
+     * @param formBPMHDao                   FormBPMHDao loading and persisting BPMH snapshots
+     * @param professionalSpecialistDao     ProfessionalSpecialistDao loading specialist family doctors
+     * @param specialtyDao                  ContactSpecialtyDao resolving numeric contact roles
+     * @param proContactDao                 ProfessionalContactDao loading professional contact family doctors
+     * @param demographicContactDao         DemographicContactDao loading patient professional contacts
+     * @param originalFormTable             OriginalFormTable guarding legacy table writes
+     * @param cdsImportPreparationDao       CdsImportPreparationDao reading sealed CDS medication receipts
+     * @param cdsImportConfigurationService CdsImportConfigurationService supplying baseline verification keys
      */
-    public BpmhSubmissionService(SecurityInfoManager securityInfoManager,
-            PlatformTransactionManager platformTransactionManager) {
+    public BpmhSubmissionService(
+            SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager,
+            DemographicDao demographicDao,
+            AllergyDao allergyDao,
+            DemographicCustDao demographicCustDao,
+            DrugDao drugDao,
+            DrugReasonDao drugReasonDao,
+            ProviderDao providerDao,
+            Icd9Dao icd9Dao,
+            Icd9SynonymDao dxCodeTranslationsDao,
+            FormBPMHDao formBPMHDao,
+            ProfessionalSpecialistDao professionalSpecialistDao,
+            ContactSpecialtyDao specialtyDao,
+            ProfessionalContactDao proContactDao,
+            DemographicContactDao demographicContactDao,
+            OriginalFormTable originalFormTable,
+            CdsImportPreparationDao cdsImportPreparationDao,
+            CdsImportConfigurationService cdsImportConfigurationService) {
         this.securityInfoManager = securityInfoManager;
         this.reviewTransaction = new TransactionTemplate(platformTransactionManager);
         // MariaDB serializable reads hold the patient medication and indication
         // ranges through snapshot persistence, including inserts into either range.
         this.reviewTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        this.demographicDao = demographicDao;
+        this.allergyDao = allergyDao;
+        this.demographicCustDao = demographicCustDao;
+        this.drugDao = drugDao;
+        this.drugReasonDao = drugReasonDao;
+        this.providerDao = providerDao;
+        this.icd9Dao = icd9Dao;
+        this.dxCodeTranslationsDao = dxCodeTranslationsDao;
+        this.formBPMHDao = formBPMHDao;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+        this.specialtyDao = specialtyDao;
+        this.proContactDao = proContactDao;
+        this.demographicContactDao = demographicContactDao;
+        this.originalFormTable = originalFormTable;
+        this.cdsImportPreparationDao = cdsImportPreparationDao;
+        this.cdsImportConfigurationService = cdsImportConfigurationService;
     }
 
     /**
@@ -150,7 +232,24 @@ public class BpmhSubmissionService {
      * @return BpmhForm2Handler new handler instance bound to {@code bean}
      */
     public BpmhForm2Handler newHandler(BpmhForm2Bean bean) {
-        return new BpmhForm2Handler(bean);
+        return new BpmhForm2Handler(
+                bean,
+                demographicDao,
+                allergyDao,
+                demographicCustDao,
+                drugDao,
+                drugReasonDao,
+                providerDao,
+                icd9Dao,
+                dxCodeTranslationsDao,
+                formBPMHDao,
+                professionalSpecialistDao,
+                specialtyDao,
+                proContactDao,
+                demographicContactDao,
+                originalFormTable,
+                cdsImportPreparationDao,
+                cdsImportConfigurationService);
     }
 
     /**

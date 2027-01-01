@@ -21,14 +21,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
@@ -40,7 +38,6 @@ import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -56,23 +53,17 @@ class UpdateControllerUnitTest extends CarlosUnitTestBase {
     /** Larger than an {@code int}. */
     private static final long OTHER = 4294967306L;
 
-    private final UpdateController controller = new UpdateController();
+    private final DelegateFactory factory = mock(DelegateFactory.class);
+    private final UpdateController controller = new UpdateController(factory);
     private final EDTDelegate service = mock(EDTDelegate.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ExtendedModelMap model = new ExtendedModelMap();
     private final PageMessages messages = PageRequests.messages();
-    private MockedStatic<DelegateFactory> factory;
 
     @BeforeEach
     void connect() throws Exception {
-        factory = mockStatic(DelegateFactory.class);
-        factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(service);
+        when(factory.getEDTDelegateInstance()).thenReturn(service);
         when(service.info(any())).thenAnswer(call -> list(call.<List<BigInteger>>getArgument(0)));
-    }
-
-    @AfterEach
-    void disconnect() {
-        factory.close();
     }
 
     @Test
@@ -284,8 +275,8 @@ class UpdateControllerUnitTest extends CarlosUnitTestBase {
         return rights;
     }
 
-    private static PageServletFixture pages(SecurityInfoManager rights) {
-        return PageServletFixture.with(rights, UpdateController.class, UpdateController::new);
+    private PageServletFixture pages(SecurityInfoManager rights) {
+        return PageServletFixture.with(rights, UpdateController.class, () -> new UpdateController(factory));
     }
 
     /** What the browser sends for the form of {@code updateUpload.jsp}, for a file that is on the list. */

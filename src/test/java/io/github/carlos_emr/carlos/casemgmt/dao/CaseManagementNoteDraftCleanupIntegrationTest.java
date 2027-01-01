@@ -495,13 +495,16 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         String expectedRoleName = belongsToStoredProgram ? "Stored doctor" : "Origin nurse";
         List<Draft> before = snapshot();
 
-        try (MockedStatic<RoleCache> roles = mockStatic(RoleCache.class);
-             MockedStatic<ProgramAccessCache> access = mockStatic(ProgramAccessCache.class)) {
-            roles.when(() -> RoleCache.getRole(801L)).thenReturn(storedMembership.getRole());
-            roles.when(() -> RoleCache.getRole(701L)).thenReturn(originMembership.getRole());
-            ProgramAccess sharedRead = new ProgramAccess();
-            sharedRead.setAllRoles(true);
-            access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(Map.of("read stored doctor notes", sharedRead));
+        RoleCache roles = mock(RoleCache.class);
+        ProgramAccessCache access = mock(ProgramAccessCache.class);
+        when(roles.getRole(801L)).thenReturn(storedMembership.getRole());
+        when(roles.getRole(701L)).thenReturn(originMembership.getRole());
+        ProgramAccess sharedRead = new ProgramAccess();
+        sharedRead.setAllRoles(true);
+        when(access.getAccessMap(7L)).thenReturn(Map.of("read stored doctor notes", sharedRead));
+        target.setRoleCache(roles);
+        target.setProgramAccessCache(access);
+        try {
             // The Y-only provider can already read this explicitly selected X note.
             CaseManagementNote original = tx().execute(status -> caseManagementNoteDAO.getNote(submitted.getId()));
             assertThat(service.filterNotes(null, "999998", List.of(original), "7")).containsExactly(original);
@@ -517,6 +520,9 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
                     : "Revised shared assessment\n" + ("verify".equals(operation) ? "Verified as " : "Signed as ") + expectedRoleName);
             if (!"save".equals(operation)) verify(target).getSignature(eq("999998"), eq("Doctor"), eq(expectedRoleName),
                     eq(Locale.ENGLISH), eq("verify".equals(operation) ? target.SIGNATURE_VERIFY : target.SIGNATURE_SIGNED));
+        } finally {
+            target.setProgramAccessCache(null);
+            target.setRoleCache(null);
         }
         assertThat(snapshot()).containsExactlyElementsOf(before.stream().filter(d -> !ownedBy(d, "7")).toList());
         assertThat(noteTexts()).hasSize(2);

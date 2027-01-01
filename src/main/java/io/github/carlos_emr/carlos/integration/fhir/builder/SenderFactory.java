@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.integration.fhir.model.Sender;
 import io.github.carlos_emr.carlos.integration.fhir.resources.Settings;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -41,20 +40,31 @@ public final class SenderFactory {
 
     private static String buildName = CarlosProperties.getInstance().getProperty("buildtag", "UNKNOWN");
     private static String senderEndpoint = CarlosProperties.getInstance().getProperty("ws_endpoint_url_base", "UNKNOWN");
-    private static ClinicDAO clinicDao = SpringUtils.getBean(ClinicDAO.class);
     private static String vendorName = "Oscar EMR";
     private static String softwareName = "Oscar";
 
-
-    public static final Sender getSender() {
-        return init(null);
+    /**
+     * Builds a default sender populated from the supplied clinic DAO.
+     *
+     * @param clinicDao ClinicDAO DAO used to load clinic metadata, or {@code null} to omit clinic data
+     * @return Sender configured sender instance
+     */
+    public static final Sender getSender(ClinicDAO clinicDao) {
+        return init(null, clinicDao);
     }
 
-    public static final Sender getSender(Settings settings) {
-        return init(settings);
+    /**
+     * Builds a sender using the supplied settings and clinic DAO.
+     *
+     * @param settings Settings optional FHIR transport settings
+     * @param clinicDao ClinicDAO DAO used to load clinic metadata, or {@code null} to omit clinic data
+     * @return Sender configured sender instance
+     */
+    public static final Sender getSender(Settings settings, ClinicDAO clinicDao) {
+        return init(settings, clinicDao);
     }
 
-    private static Sender init(Settings settings) {
+    private static Sender init(Settings settings, ClinicDAO clinicDao) {
         Sender sender = null;
 
         if (settings != null && !settings.isIncludeSenderEndpoint()) {

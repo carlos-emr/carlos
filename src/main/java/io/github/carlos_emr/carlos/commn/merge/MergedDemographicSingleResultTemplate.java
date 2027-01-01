@@ -30,7 +30,18 @@ package io.github.carlos_emr.carlos.commn.merge;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+
 public abstract class MergedDemographicSingleResultTemplate<T> extends AbstractTemplate {
+
+    /**
+     * Creates a single-result merged demographic template backed by the supplied demographic DAO.
+     *
+     * @param demographicDao DemographicDao used to resolve merged demographic IDs
+     */
+    protected MergedDemographicSingleResultTemplate(DemographicDao demographicDao) {
+        super(demographicDao);
+    }
 
     protected abstract T findById(Integer demographic_no);
 

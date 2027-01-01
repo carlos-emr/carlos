@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,21 +36,23 @@ class PasswordControllerUnitTest extends CarlosUnitTestBase {
     private final ExtendedModelMap model = new ExtendedModelMap();
     private final PageMessages messages = PageRequests.messages();
     private UserPropertyDAO properties;
+    private DelegateFactory factory;
 
     @BeforeEach
     void createDao() {
         properties = createAndRegisterMock(UserPropertyDAO.class);
+        factory = mock(DelegateFactory.class);
     }
 
     @Test
     void shouldStoreTheEncryptedPassword_andSignInWithItFromNowOn() throws Exception {
-        try (var encryption = mockStatic(EncryptionUtils.class); var factory = mockStatic(DelegateFactory.class)) {
+        try (var encryption = mockStatic(EncryptionUtils.class)) {
             encryption.when(() -> EncryptionUtils.encrypt("FAKE-secret ")).thenReturn("FAKE-encrypted");
 
             change("FAKE-secret ", "FAKE-secret ");
 
             verify(properties).replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + "FAKE-encrypted");
-            factory.verify(DelegateFactory::refreshDelegates);
+            verify(factory).refreshDelegates();
         }
         assertThat(messages.errors()).isEmpty();
         assertThat(model).containsEntry("passwordChanged", true);
@@ -70,7 +73,7 @@ class PasswordControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private void change(String password, String confirmation) throws Exception {
-        assertThat(new PasswordController(new McedtPasswordService(properties)).change(password, confirmation, model, messages))
+        assertThat(new PasswordController(new McedtPasswordService(properties), factory).change(password, confirmation, model, messages))
                 .isEqualTo("mcedt/mailbox/changepass");
     }
 }

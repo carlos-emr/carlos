@@ -46,6 +46,7 @@ class DemographicExtensionControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private DemographicExtDao dao;
     private DemographicDao demographics;
+    private io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao archive;
 
     @BeforeEach
     void setUp() {
@@ -54,6 +55,7 @@ class DemographicExtensionControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         dao = createAndRegisterMock(DemographicExtDao.class);
         demographics = createAndRegisterMock(DemographicDao.class);
+        archive = mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
         org.mockito.Mockito.lenient().when(demographics.findForUpdate(42))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
         when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(true);
@@ -65,7 +67,7 @@ class DemographicExtensionControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private DemographicExtensionController controller() {
-        return new DemographicExtensionController(new DemographicExtensionService(demographics, dao), security);
+        return new DemographicExtensionController(new DemographicExtensionService(demographics, dao, archive), security);
     }
 
     private void save() throws Exception {
@@ -239,7 +241,6 @@ class DemographicExtensionControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("key", "demo_cell");
         request.setParameter("value", "416-555-0101*");
-        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
         var cell = new java.util.concurrent.atomic.AtomicReference<DemographicExt>();
         doAnswer(call -> {
             DemographicExt submitted = call.getArgument(0);
@@ -304,7 +305,6 @@ class DemographicExtensionControllerUnitTest extends CarlosUnitTestBase {
         var cell = postCell("416-555-0101*");
         var preference = new DemographicExt(8, PROVIDER, 42, "phone_preference", "home");
         when(dao.getLatestDemographicExt(42, "phone_preference")).thenReturn(preference);
-        createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
 
         save();
         assertThat(cell.storedValue()).isEqualTo("+14165550101");
@@ -315,7 +315,6 @@ class DemographicExtensionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRecordTheOriginalAndFix_whenCorrectingACellTypo() throws Exception {
         var cell = postCell("604=555-0123");
-        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
 
         save();
         assertThat(cell.storedValue()).isEqualTo("+16045550123");
@@ -329,7 +328,6 @@ class DemographicExtensionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldMoveUnparsedCellTextToTheCommentAndArchiveBothPhysicalRows() throws Exception {
         var cell = postCell("contact via office");
-        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
         var note = new DemographicExt(12, PROVIDER, 42, "phoneComment", "Existing");
         when(dao.getLatestDemographicExt(42, "phoneComment")).thenReturn(note);
         save();

@@ -118,7 +118,7 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class)))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any()))
                     .thenAnswer(invocation -> {
                         InputStream hashStream = invocation.getArgument(0);
                         assertThat(hashStream.readAllBytes()).isEqualTo("MSH|fixture PathNet content".getBytes(StandardCharsets.UTF_8));
@@ -126,7 +126,7 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
                         Files.writeString(uploaded, "MSH|replaced after duplicate check");
                         return false;
                     });
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenAnswer(invocation -> {
                         InputStream recordStream = invocation.getArgument(1);
                         assertThat(recordStream.readAllBytes()).isEqualTo("MSH|fixture PathNet content".getBytes(StandardCharsets.UTF_8));
@@ -162,7 +162,7 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class)))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any()))
                     .thenThrow(new IllegalStateException("synthetic checksum outage"));
 
             String outcome = execute(uploaded, "original.hl7");
@@ -171,7 +171,7 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             assertThat(connections.constructed()).isEmpty();
             assertThat(transactions.commits).isZero();
             assertThat(transactions.rollbacks).isEqualTo(1);
-            duplicateCheck.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), anyString()), never());
+            duplicateCheck.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), anyString(), any()), never());
             try (var children = Files.list(documentDir)) {
                 var archived = children.toList();
                 assertThat(archived).hasSize(1);
@@ -193,7 +193,7 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(true);
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(true);
 
             String outcome = execute(uploaded);
 
@@ -224,8 +224,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenReturn(1);
 
             String outcome = execute(uploaded);
@@ -253,8 +253,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenReturn(1);
 
             String outcome = execute(uploaded);
@@ -279,8 +279,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenReturn(1);
 
             String outcome = execute(uploaded);
@@ -306,8 +306,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(notADirectory.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenReturn(1);
 
             String outcome = execute(uploaded);
@@ -345,8 +345,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
                     });
             files.when(() -> Files.deleteIfExists(any(Path.class)))
                     .thenThrow(new java.nio.file.AccessDeniedException("synthetic cleanup failure"));
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenReturn(1);
 
             String outcome = execute(uploaded);
@@ -378,8 +378,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenReturn(1);
 
             String outcome = execute(uploaded);
@@ -406,8 +406,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
-            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenReturn(1);
 
             String outcome = execute(uploaded);
@@ -434,7 +434,14 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
         return newService().receive("999998", sent);
     }
 
-    private static PathNetLabImportService newService() {
+    private PathNetLabImportService newService() {
+        io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao checksumDao;
+        try {
+            checksumDao = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class);
+        } catch (IllegalStateException _) {
+            checksumDao = mock(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class);
+        }
         return new PathNetLabImportService(
                 mock(Hl7MessageDao.class),
                 mock(Hl7MshDao.class),
@@ -447,6 +454,8 @@ class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
                 mock(ProviderLabRoutingDao.class),
                 mock(ProviderDao.class),
                 mock(DemographicDao.class),
-                mock(MrpRoutingService.class));
+                mock(MrpRoutingService.class),
+                checksumDao,
+                transactions);
     }
 }

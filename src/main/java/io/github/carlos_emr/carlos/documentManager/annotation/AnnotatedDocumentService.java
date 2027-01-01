@@ -103,6 +103,10 @@ public class AnnotatedDocumentService {
     private final AnnotatedDocumentComposer composer;
     private final AnnotatedDocumentPersister persister;
     private final CtlDocumentDao ctlDocumentDao;
+    private final io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao patientLabRoutingDao;
+    private final io.github.carlos_emr.carlos.commn.dao.DocumentDao documentDao;
+    private final io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao queueDocumentLinkDao;
+    private final io.github.carlos_emr.carlos.managers.ProgramManager2 programManager2;
     private final NioFileManager nioFileManager;
     private final String webappRoot;
 
@@ -120,12 +124,20 @@ public class AnnotatedDocumentService {
                                     AnnotatedDocumentComposer composer,
                                     AnnotatedDocumentPersister persister,
                                     CtlDocumentDao ctlDocumentDao,
+                                    io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao patientLabRoutingDao,
+                                    io.github.carlos_emr.carlos.commn.dao.DocumentDao documentDao,
+                                    io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao queueDocumentLinkDao,
+                                    io.github.carlos_emr.carlos.managers.ProgramManager2 programManager2,
                                     NioFileManager nioFileManager,
                                     String webappRoot) {
         this.securityInfoManager = securityInfoManager;
         this.composer = composer;
         this.persister = persister;
         this.ctlDocumentDao = ctlDocumentDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.documentDao = documentDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.programManager2 = programManager2;
         this.nioFileManager = nioFileManager;
         this.webappRoot = webappRoot;
     }
@@ -157,7 +169,8 @@ public class AnnotatedDocumentService {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
-        DocumentPatientLink.requireAccess(loggedInInfo, sourceDocNo, securityInfoManager, ctlDocumentDao);
+        DocumentPatientLink.requireAccess(loggedInInfo, sourceDocNo, securityInfoManager, ctlDocumentDao,
+                patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         EDoc source = EDocUtil.getDoc(String.valueOf(sourceDocNo));
         if (source == null || StringUtils.isBlank(source.getFileName())) {
             throw new IllegalArgumentException("The document could not be found.");

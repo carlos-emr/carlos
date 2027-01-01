@@ -130,8 +130,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private MockedStatic<SpringUtils> beans;
     private MockedStatic<CarlosProperties> configuration;
     private CarlosProperties properties;
-    private MockedStatic<RoleCache> roles;
-    private MockedStatic<ProgramAccessCache> access;
+    private RoleCache roles;
+    private ProgramAccessCache access;
     private final Map<String, ProgramAccess> readGrants = new HashMap<>();
 
     @BeforeEach
@@ -233,14 +233,16 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         beans.when(() -> SpringUtils.getBean(ProgramProviderDAO.class)).thenReturn(memberships);
         beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class)).thenReturn(issueAccess);
         beans.when(() -> SpringUtils.getBean(RoleProgramAccessDAO.class)).thenReturn(issueRoleAccess);
-        roles = mockStatic(RoleCache.class);
-        roles.when(() -> RoleCache.getRole(701L)).thenReturn(originRole.getRole());
-        roles.when(() -> RoleCache.getRole(801L)).thenReturn(storedRole.getRole());
-        access = mockStatic(ProgramAccessCache.class);
+        roles = mock(RoleCache.class);
+        when(roles.getRole(701L)).thenReturn(originRole.getRole());
+        when(roles.getRole(801L)).thenReturn(storedRole.getRole());
+        access = mock(ProgramAccessCache.class);
         ProgramAccess allowed = new ProgramAccess();
         allowed.setAllRoles(true);
         readGrants.put("read stored doctor notes", allowed);
-        access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(readGrants);
+        when(access.getAccessMap(7L)).thenReturn(readGrants);
+        target.setRoleCache(roles);
+        target.setProgramAccessCache(access);
 
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
@@ -320,8 +322,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     @AfterEach
     void removeOnlyOwnedFixtures() {
         if (configuration != null) configuration.close();
-        if (access != null) access.close();
-        if (roles != null) roles.close();
         if (beans != null) beans.close();
         tx().executeWithoutResult(status -> {
             if (!ownedLockIds.isEmpty()) entityManager.createQuery("delete CasemgmtNoteLock l where l.id in :ids")
@@ -396,7 +396,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         doReturn(false).when(properties).isProgramsEnabled();
         doReturn(false).when(properties).isFacilityFilteringEnabled();
         ChartProgramContext.remember(request, "0");
-        access.when(() -> ProgramAccessCache.getAccessMap(0L)).thenReturn(readGrants);
+        when(access.getAccessMap(0L)).thenReturn(readGrants);
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
         List<List<String>> otherDrafts = snapshot().drafts();
         request.setParameter("note_id", originalId.toString());

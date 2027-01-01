@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.form.model.FormRourke2009;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
@@ -174,11 +173,19 @@ public final class Rourke2009ChoiceHistory {
         }
     }
 
-    /** Append on the locked chart. The SQL identifiers come exclusively from the fixed table's physical schema. */
-    public static int append(EntityManager em, Properties posted) throws SQLException {
+    /**
+     * Append on the locked chart. The SQL identifiers come exclusively from the fixed table's physical schema.
+     *
+     * @param em                EntityManager bound to the active writable transaction
+     * @param posted            Properties submitted form values
+     * @param originalFormTable OriginalFormTable guard ensuring the engine does not own this table
+     * @return int generated row id
+     * @throws SQLException if the table is not writable or insert fails
+     */
+    public static int append(EntityManager em, Properties posted, OriginalFormTable originalFormTable) throws SQLException {
         var columns = LegacyFormColumns.read(em, TABLE);
         var retained = retained(em, columns, posted);
-        SpringUtils.getBean(OriginalFormTable.class).requireWritable(TABLE);
+        originalFormTable.requireWritable(TABLE);
         int patient = identifier(posted.getProperty("demographic_no"));
         NativeFormArchive archive = NativeFormArchive.enabled() ? reserve(em, patient) : null;
         boolean durable = archive != null && !canRollBackInsert(em);

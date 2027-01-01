@@ -172,9 +172,12 @@ class ContactDirectoryPersisterIntegrationTest extends CarlosUnitTestBase {
         }
 
         @Bean
-        ContactDirectoryPersister contactDirectoryPersister(ContactDao people, ProfessionalContactDao professionals) {
+        ContactDirectoryPersister contactDirectoryPersister(ContactDao people, ProfessionalContactDao professionals,
+                PlatformTransactionManager transactionManager) {
             return new ContactDirectoryPersister(people, professionals, mock(ProfessionalSpecialistDao.class),
-                    mock(SpecialistContactEditPersister.class));
+                    mock(SpecialistContactEditPersister.class),
+                    mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                    mock(PhoneOriginalDao.class), transactionManager);
         }
     }
 }

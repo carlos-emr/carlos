@@ -48,6 +48,7 @@ class McedtOlderUploadJspIntegrationTest {
     private static final String SETTINGS = McedtOlderUploadJspIntegrationTest.class.getName() + ".settings";
     private static final String CLAIM = "HA1234.001";
     private static final String CONTENT = "FAKE claim\r\nFAKE end";
+    private static final DelegateFactory FACTORY = mock(DelegateFactory.class);
     private static JspRenderServer server;
 
     @TempDir
@@ -61,9 +62,10 @@ class McedtOlderUploadJspIntegrationTest {
         server = JspRenderServer.builder(base)
                 .bean(SecurityInfoManager.class, rights)
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .controller(UploadController.class, UploadController::new)
+                .bean(DelegateFactory.class, FACTORY)
+                .controller(UploadController.class, () -> new UploadController(FACTORY))
                 .controller(io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController.class,
-                        io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController::new)
+                        () -> new io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController(FACTORY))
                 .servlet(OFFLINE + "/*", new OfflineMailbox())
                 .start();
     }
@@ -73,16 +75,14 @@ class McedtOlderUploadJspIntegrationTest {
         if (server != null) server.close();
     }
 
-    /** Mockito static mocks are local to a thread. Scope both to the whole forward on Tomcat's request thread. */
+    /** Mockito static mocks are local to a thread. Scope CarlosProperties to the whole forward on Tomcat's request thread. */
     private static final class OfflineMailbox extends HttpServlet {
         @Override
         protected void service(HttpServletRequest request, HttpServletResponse response)
                 throws ServletException, IOException {
             var delegate = (EDTDelegate) request.getAttribute(DELEGATE);
-            try (var factory = mockStatic(DelegateFactory.class); var settings = mockStatic(CarlosProperties.class)) {
+            try (var settings = mockStatic(CarlosProperties.class)) {
                 settings.when(CarlosProperties::getInstance).thenReturn((CarlosProperties) request.getAttribute(SETTINGS));
-                factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(delegate);
-                factory.when(() -> DelegateFactory.getEDTDelegateInstance(any())).thenReturn(delegate);
                 switch (request.getPathInfo()) {
                     case LIST -> request.getRequestDispatcher(LIST).forward(request, response);
                     case FORM -> request.getRequestDispatcher(FORM).forward(request, response);
@@ -90,7 +90,7 @@ class McedtOlderUploadJspIntegrationTest {
                     case OUTBOX -> request.getRequestDispatcher(OUTBOX).forward(request, response);
                     default -> throw new ServletException("Unexpected mailbox address");
                 }
-                factory.verifyNoInteractions();
+                verifyNoInteractions(FACTORY);
                 verifyNoInteractions(delegate);
             }
         }

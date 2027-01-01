@@ -44,7 +44,7 @@ public class McedtPasswordService {
         this.properties = properties;
     }
 
-    /** Connections that are open keep the old password until {@code DelegateFactory.refreshDelegates()}. */
+    /** Connections that are open keep the old password until {@code DelegateFactory#refreshDelegates()}. */
     @Transactional
     public void replace(String password) {
         properties.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + encrypted(password));

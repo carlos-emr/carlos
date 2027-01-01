@@ -50,15 +50,25 @@ class ABCDParserUnitTest extends CarlosUnitTestBase {
         registerMock(LabTestResultsDao.class, mock(LabTestResultsDao.class));
     }
 
+    private ABCDParser parser(LabRoutingLookupDao lookup) {
+        return new ABCDParser(
+                routing,
+                mock(LabReportInformationDao.class),
+                mock(LabPatientPhysicianInfoDao.class),
+                mock(LabTestResultsDao.class),
+                lookup != null ? lookup : mock(LabRoutingLookupDao.class),
+                mock(io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting.class));
+    }
+
     @Test
     void shouldRejectEmptyUpload_whenNoReportsPresent() {
-        assertThatThrownBy(() -> new ABCDParser().parse(new BufferedReader(new StringReader(""))))
+        assertThatThrownBy(() -> parser(null).parse(new BufferedReader(new StringReader(""))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("CML upload contains no patient reports");
     }
 
     @Test
     void shouldRejectHeaderOnlyUpload_whenNoPatientsPresent() {
-        assertThatThrownBy(() -> new ABCDParser().parse(new BufferedReader(
+        assertThatThrownBy(() -> parser(null).parse(new BufferedReader(
                 new StringReader("A^1^20260925^12:00^0^0^0^"))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("CML upload contains no patient reports");
     }
@@ -66,19 +76,17 @@ class ABCDParserUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPropagateProviderLookupFailure_whenDatabaseUnavailable() throws Exception {
         LabRoutingLookupDao lookup = mock(LabRoutingLookupDao.class);
-        registerMock(LabRoutingLookupDao.class, lookup);
         when(lookup.findCmlProviderIdentifiers()).thenThrow(new jakarta.persistence.PersistenceException("synthetic failure"));
-        assertThatThrownBy(() -> new ABCDParser().save()).isInstanceOf(jakarta.persistence.PersistenceException.class);
+        assertThatThrownBy(() -> parser(lookup).save()).isInstanceOf(jakarta.persistence.PersistenceException.class);
         verifyNoInteractions(routing);
     }
 
     @Test
     void shouldAvoidUnmatchedPatientRouting_whenPatientLookupFails() throws Exception {
         LabRoutingLookupDao lookup = mock(LabRoutingLookupDao.class);
-        registerMock(LabRoutingLookupDao.class, lookup);
         when(lookup.findCmlPatients(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean()))
                 .thenThrow(new jakarta.persistence.PersistenceException("synthetic failure"));
-        assertThatThrownBy(() -> new ABCDParser().patientRouteReport("1", "Synthetic", "Test", "F", "20000101", "1234567890"))
+        assertThatThrownBy(() -> parser(lookup).patientRouteReport("1", "Synthetic", "Test", "F", "20000101", "1234567890"))
                 .isInstanceOf(jakarta.persistence.PersistenceException.class);
         verifyNoInteractions(routing);
     }
@@ -86,9 +94,8 @@ class ABCDParserUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLeaveMissingHinUnmatched_withoutCandidateLookup() {
         LabRoutingLookupDao lookup = mock(LabRoutingLookupDao.class);
-        registerMock(LabRoutingLookupDao.class, lookup);
         for (String hin : new String[] {null, "", "  ", "UNKNOWN", "unknown"}) {
-            new ABCDParser().patientRouteReport("1", "Synthetic", "Test", "F", "20000101", hin);
+            parser(lookup).patientRouteReport("1", "Synthetic", "Test", "F", "20000101", hin);
         }
         verifyNoInteractions(lookup);
         verify(routing, times(5)).persist(argThat(row -> row instanceof io.github.carlos_emr.carlos.commn.model.PatientLabRouting route && route.getDemographicNo() == 0));
@@ -109,7 +116,7 @@ class ABCDParserUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectMalformedPatientRecord_beforeAnyPersistence() {
-        assertThatThrownBy(() -> new ABCDParser().parse(new BufferedReader(
+        assertThatThrownBy(() -> parser(null).parse(new BufferedReader(
                 new StringReader("A^1^20260925^12:00^1^0^0^\nB^truncated^"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("CML B record must contain exactly 22 fields");

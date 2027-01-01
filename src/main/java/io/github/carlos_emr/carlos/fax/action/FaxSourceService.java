@@ -43,13 +43,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink;
 import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -68,13 +72,23 @@ public class FaxSourceService {
     private final SecurityInfoManager rights;
     private final EFormDataDao eforms;
     private final CtlDocumentDao documentLinks;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final DocumentDao documentDao;
+    private final QueueDocumentLinkDao queueDocumentLinkDao;
+    private final ProgramManager2 programManager2;
     private final NioFileManager files;
 
     public FaxSourceService(SecurityInfoManager rights, EFormDataDao eforms, CtlDocumentDao documentLinks,
+            PatientLabRoutingDao patientLabRoutingDao, DocumentDao documentDao,
+            QueueDocumentLinkDao queueDocumentLinkDao, ProgramManager2 programManager2,
             NioFileManager files) {
         this.rights = rights;
         this.eforms = eforms;
         this.documentLinks = documentLinks;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.documentDao = documentDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.programManager2 = programManager2;
         this.files = files;
     }
 
@@ -119,7 +133,8 @@ public class FaxSourceService {
             return Optional.of(NOT_PERMITTED);
         }
         try {
-            DocumentPatientLink.requireAccess(user, claim.number(), rights, documentLinks);
+            DocumentPatientLink.requireAccess(user, claim.number(), rights, documentLinks,
+                    patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         } catch (SecurityException _) {
             return Optional.of(NOT_PERMITTED);
         }
@@ -155,7 +170,8 @@ public class FaxSourceService {
         if (!rights.hasPrivilege(user, "_edoc", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
-        DocumentPatientLink.requireAccess(user, number, rights, documentLinks);
+        DocumentPatientLink.requireAccess(user, number, rights, documentLinks,
+                patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         EDoc document = EDocUtil.getDoc(String.valueOf(number));
         if (!isStored(document) || !Strings.CI.equals(StringUtils.trim(document.getContentType()), "application/pdf")) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);

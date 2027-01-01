@@ -75,7 +75,11 @@ public final class IncomingDocumentCapacityResponse {
     public static void requireRefileSourceAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
                                                  io.github.carlos_emr.carlos.utility.LoggedInInfo info, int documentNo) {
         io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink.requireAccess(info, documentNo, security,
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class));
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
     }
 
     /** Authorize stored-view metadata and revision bytes without requiring edit permission. */

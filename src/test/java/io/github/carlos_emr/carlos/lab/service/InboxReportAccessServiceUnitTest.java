@@ -68,7 +68,7 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         var docs = mock(DocumentResultsDao.class);
         var queues = mock(QueueDocumentLinkDao.class);
         var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class),
-                docs, queues, links);
+                docs, queues, links, mock(ProgramManager2.class));
         var ids = List.of(60, 61, 62, 63, 64, 65, 66, 67, 68);
         var docsInStore = ids.stream().filter(id -> id != 68).map(id -> new InboxDocument(id, null, false)).toList();
         when(docs.findInboxAccess(ids)).thenReturn(docsInStore);
@@ -122,9 +122,9 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         var links = mock(CtlDocumentDao.class);
         var docs = mock(DocumentResultsDao.class);
         var queues = mock(QueueDocumentLinkDao.class);
-        var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class),
-                docs, queues, links);
         var programs = createAndRegisterMock(ProgramManager2.class);
+        var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class),
+                docs, queues, links, programs);
         var membership = new ProgramProvider();
         membership.setProgramId(2L);
         when(programs.getProgramDomain(user, "74")).thenReturn(List.of(membership));
@@ -165,7 +165,7 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         var docs = mock(DocumentResultsDao.class);
         var queues = mock(QueueDocumentLinkDao.class);
         var access = new InboxReportAccessService(security, mock(PatientLabRoutingDao.class),
-                mock(HRMDocumentToDemographicDao.class), docs, queues, links);
+                mock(HRMDocumentToDemographicDao.class), docs, queues, links, mock(ProgramManager2.class));
         when(docs.findInboxAccess(List.of(60))).thenReturn(List.of(new InboxDocument(60, null, false)));
         var pending = new ProviderLabRoutingModel();
         pending.setLabType("DOC");
@@ -193,7 +193,7 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         var queues = mock(QueueDocumentLinkDao.class);
         var docs = mock(DocumentResultsDao.class);
         var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class),
-                docs, queues, links);
+                docs, queues, links, mock(ProgramManager2.class));
         var backlog = java.util.stream.IntStream.rangeClosed(1, 501).mapToObj(id -> {
             var route = new ProviderLabRoutingModel();
             route.setLabType("DOC");

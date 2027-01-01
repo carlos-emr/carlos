@@ -16,7 +16,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -129,7 +128,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         Map<Class<?>, Object> beans = new HashMap<>();
         beans.put(SecurityInfoManager.class, security);
         beans.put(SiteDao.class, sites);
-        beans.put(SitePersister.class, new SitePersister(sites));
+        beans.put(SitePersister.class, new SitePersister(sites, archive, transactions));
         beans.put(ProviderSiteDao.class, applicationContext.getBean(ProviderSiteDao.class));
         beans.put(ProviderDao.class, applicationContext.getBean(ProviderDao.class));
         beans.put(PlatformTransactionManager.class, transactions);
@@ -139,8 +138,8 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         var programWrites = mock(ProgramManager.class);
         doAnswer(i -> { programs.saveProgram(i.getArgument(0)); return null; }).when(programWrites).saveProgram(any());
         beans.put(ProgramManager.class, programWrites);
-        try (var spring = mockStatic(SpringUtils.class); var session = mockStatic(LoggedInInfo.class); var audit = mockStatic(LogAction.class);
-                var cache = mockStatic(ProgramAccessCache.class)) {
+        try (var spring = mockStatic(SpringUtils.class); var session = mockStatic(LoggedInInfo.class);
+                var audit = mockStatic(LogAction.class)) {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(i -> beans.computeIfAbsent(
                     i.getArgument(0, Class.class), k -> mock(k)));
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(req)).thenReturn(actor);

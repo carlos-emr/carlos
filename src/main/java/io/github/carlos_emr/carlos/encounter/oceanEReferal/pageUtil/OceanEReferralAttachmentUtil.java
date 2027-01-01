@@ -29,7 +29,6 @@ import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Static utility for queueing and removing pending Ocean eReferral consultation attachments
@@ -50,11 +49,12 @@ public final class OceanEReferralAttachmentUtil {
      * @param documentId string numeric identifier of the attachment record
      * @param demographicNo patient demographic number
      * @param type single-letter attachment type code ({@code D}, {@code L}, {@code E}, {@code H})
+     * @param attachmentDao EReferAttachmentDao used to append the pending queue item
      */
-    public static void attachOceanEReferralConsult(String documentId, Integer demographicNo, String type) {
+    public static void attachOceanEReferralConsult(String documentId, Integer demographicNo, String type,
+                                                   EReferAttachmentDao attachmentDao) {
         Date expiry = Date.from(Instant.now().minus(QUEUE_EXPIRY_WINDOW));
         int parsedDocId = Integer.parseInt(documentId);
-        EReferAttachmentDao attachmentDao = SpringUtils.getBean(EReferAttachmentDao.class);
         attachmentDao.appendRecent(demographicNo, expiry, parsedDocId, type);
     }
 
@@ -65,15 +65,16 @@ public final class OceanEReferralAttachmentUtil {
      * @param docId string numeric identifier of the attachment record
      * @param demographicNo patient demographic number
      * @param type single-letter attachment type code
+     * @param attachmentDataDao EReferAttachmentDataDao used to remove matching pending items
      */
-    public static void detachOceanEReferralConsult(String docId, Integer demographicNo, String type) {
+    public static void detachOceanEReferralConsult(String docId, Integer demographicNo, String type,
+                                                   EReferAttachmentDataDao attachmentDataDao) {
         Date expiry = Date.from(Instant.now().minus(QUEUE_EXPIRY_WINDOW));
         int parsedDocId = Integer.parseInt(docId);
         if (parsedDocId <= 0 || demographicNo == null || demographicNo <= 0) {
             // Such a relationship can still be taken off a consultation, but it never waited for Ocean.
             return;
         }
-        SpringUtils.getBean(EReferAttachmentDataDao.class)
-                .removeRecentByDocumentId(parsedDocId, type, demographicNo, expiry);
+        attachmentDataDao.removeRecentByDocumentId(parsedDocId, type, demographicNo, expiry);
     }
 }

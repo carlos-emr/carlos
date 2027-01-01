@@ -13,7 +13,6 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsPreparationSeal;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineKeys;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.mockito.Mockito;
 
 import org.junit.jupiter.api.Tag;
@@ -63,12 +62,9 @@ class CdsImportedDispenseUnitResolverUnitTest {
         }
         var config = Mockito.mock(CdsImportConfigurationService.class);
         Mockito.when(config.nativeBaselineKeys()).thenReturn(KEYS);
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
-            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
-            var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(List.of(statusCopy), patient -> history);
-            assertThat(evidence.state(statusCopy)).isEqualTo(expected);
-        }
+        var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(
+                List.of(statusCopy), patient -> history, receipts, config);
+        assertThat(evidence.state(statusCopy)).isEqualTo(expected);
     }
 
     @ParameterizedTest
@@ -96,14 +92,10 @@ class CdsImportedDispenseUnitResolverUnitTest {
         }).when(receipts).forEachMedicationReceipt(Mockito.eq(27), Mockito.anySet(), Mockito.any());
         var config = Mockito.mock(CdsImportConfigurationService.class);
         Mockito.when(config.nativeBaselineKeys()).thenReturn(KEYS);
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
-            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
-            var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(
-                    List.of(renewal, intervening), patient -> List.of(intervening, original));
-            assertThat(evidence.state(renewal)).isEqualTo(expected);
-            assertThat(evidence.state(intervening)).isEqualTo(CONFIRMED);
-        }
+        var evidence = CdsImportedDispenseUnitResolver.resolveWithHistory(
+                List.of(renewal, intervening), patient -> List.of(intervening, original), receipts, config);
+        assertThat(evidence.state(renewal)).isEqualTo(expected);
+        assertThat(evidence.state(intervening)).isEqualTo(CONFIRMED);
     }
 
     @Test
@@ -146,11 +138,7 @@ class CdsImportedDispenseUnitResolverUnitTest {
         }).when(receipts).forEachMedicationReceipt(Mockito.eq(27), Mockito.anySet(), Mockito.any());
         var config = Mockito.mock(CdsImportConfigurationService.class);
         Mockito.when(config.nativeBaselineKeys()).thenReturn(KEYS);
-        try (var beans = Mockito.mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
-            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
-            return CdsImportedDispenseUnitResolver.resolveWithHistory(selected, patient -> chart);
-        }
+        return CdsImportedDispenseUnitResolver.resolveWithHistory(selected, patient -> chart, receipts, config);
     }
 
     /** Issue #6480: the insert and the archive of one renewal are separate clock reads. */

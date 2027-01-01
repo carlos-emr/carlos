@@ -257,9 +257,28 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         assertThat(MessageUploader.mergeLabLabels(null, " AST | ALT ")).isEqualTo("AST | ALT");
     }
 
+    private static MessageUploader uploader(ProviderDao providers) {
+        return new MessageUploader(
+                mock(PatientLabRoutingDao.class),
+                mock(ProviderLabRoutingDao.class),
+                mock(RecycleBinDao.class),
+                mock(Hl7TextInfoDao.class),
+                mock(Hl7TextMessageDao.class),
+                mock(MeasurementsExtDao.class),
+                mock(MeasurementDao.class),
+                mock(FileUploadCheckDao.class),
+                mock(DemographicManager.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                mock(MrpRoutingService.class),
+                providers,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                mock(org.springframework.transaction.PlatformTransactionManager.class),
+                mock(io.github.carlos_emr.carlos.utility.OscarAuditLogger.class));
+    }
+
     @Test
     void shouldResolveEachSpireRecipientSeparately_whenNamesIncludeTitlesAndDegrees() {
-        var providers = createAndRegisterMock(ProviderDao.class);
+        var providers = mock(ProviderDao.class);
         Provider first = new Provider();
         first.setProviderNo("101");
         first.setFirstName("Alice");
@@ -269,15 +288,16 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         when(providers.getProviderLikeFirstLastName("%Alice%", "First")).thenReturn(List.of(first));
         when(providers.getProviderLikeFirstLastName("%Bob%", "Second")).thenReturn(List.of(second));
 
-        assertThat(MessageUploader.findProvidersForSpireLab(null)).isEmpty();
-        assertThat(MessageUploader.findProvidersForSpireLab(List.of(
+        var uploader = uploader(providers);
+        assertThat(uploader.findProvidersForSpireLab(null)).isEmpty();
+        assertThat(uploader.findProvidersForSpireLab(List.of(
                 "Dr. Alice A First MD, Dr Bob Second M.D.", "Alice First"))).containsExactly("101", "102");
         verify(providers, never()).getProviderLikeFirstLastName("%Alice%", "Second");
     }
 
     @Test
     void shouldUseTheLegacyTitleLookupOnlyForAUniqueProvider_whenSpireNamesHaveNoDirectMatch() {
-        var dao = createAndRegisterMock(ProviderDao.class);
+        var dao = mock(ProviderDao.class);
         Provider recipient = new Provider();
         recipient.setProviderNo("101");
         Provider another = new Provider();
@@ -286,7 +306,7 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         when(dao.getProviderLikeFirstLastName("dr Bob", "Second")).thenReturn(List.of(recipient, another));
 
         var names = java.util.Arrays.asList(null, "Dr. Alice First MD, Bob Second, Dr.");
-        assertThat(MessageUploader.findProvidersForSpireLab(names)).containsExactly("101");
+        assertThat(uploader(dao).findProvidersForSpireLab(names)).containsExactly("101");
         verify(dao).getProviderLikeFirstLastName("dr Bob", "Second");
     }
 }

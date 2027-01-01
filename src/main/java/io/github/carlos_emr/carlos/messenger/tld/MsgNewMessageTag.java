@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 /**
  * Enhanced JSP tag for displaying detailed new message counts with categorization.
  *
- * <p>This tag provides a more sophisticated message indicator than MsgNewMessagesTag,
+ * <p>This tag provides a detailed message indicator,
  * showing separate counts for demographic messages and total new messages. It displays
  * the counts as a superscript notification badge with hover tooltips explaining each count.</p>
  *
@@ -75,7 +75,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @version 3.0
  * @since 2003
- * @see MsgNewMessagesTag
  * @see MessagingManager
  */
 public class MsgNewMessageTag extends TagSupport {
@@ -171,8 +170,7 @@ public class MsgNewMessageTag extends TagSupport {
      * <p>The 'tabalert' CSS class is applied to highlight the wrapped content
      * when new messages are present, providing visual notification to the user.</p>
      * 
-     * <p>Note: Returns EVAL_BODY_INCLUDE to process the tag's body content,
-     * which differs from MsgNewMessagesTag that returns SKIP_BODY.</p>
+     * <p>Note: Returns EVAL_BODY_INCLUDE to process the tag's body content.</p>
      * 
      * @return int EVAL_BODY_INCLUDE to process body content
      * @throws JspException if there's an error during processing

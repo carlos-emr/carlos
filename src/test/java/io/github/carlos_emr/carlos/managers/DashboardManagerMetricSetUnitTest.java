@@ -54,11 +54,10 @@ class DashboardManagerMetricSetUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final DashboardManagerImpl manager = spy(new DashboardManagerImpl());
 
-    /** Reading a template makes the objects that look for its excluded patients. */
+    /** Reading a template creates an exclusion handler backed by the manager's DAO. */
     @BeforeEach
     void setUp() {
-        createAndRegisterMock(DashboardManager.class);
-        createAndRegisterMock(DemographicExtDao.class);
+        ReflectionTestUtils.setField(manager, "demographicExtDao", mock(DemographicExtDao.class));
     }
 
     @Test

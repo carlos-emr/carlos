@@ -91,6 +91,9 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
         injectDependency(emailManager, "demographicManager", demographicManager);
         injectDependency(emailManager, "providerManager", providerManager);
         injectDependency(emailManager, "programManager", programManager);
+        injectDependency(emailManager, "eformDataManager", mock(EformDataManager.class));
+        injectDependency(emailManager, "formsManager", mock(FormsManager.class));
+        injectDependency(emailManager, "providerExtDao", mock(ProviderExtDao.class));
 
         Provider provider = new Provider(PROVIDER);
         provider.setFirstName("FAKE");

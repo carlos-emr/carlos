@@ -58,9 +58,9 @@ class DemographicContactCreatorUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
 
     @BeforeEach
-    void registerCollaborators() {
-        specialistDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-        security = createAndRegisterMock(SecurityInfoManager.class);
+    void createCollaborators() {
+        specialistDao = org.mockito.Mockito.mock(ProfessionalSpecialistDao.class);
+        security = org.mockito.Mockito.mock(SecurityInfoManager.class);
     }
 
     @Test
@@ -139,7 +139,7 @@ class DemographicContactCreatorUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(
-                info, new ProfessionalContact()))
+                info, new ProfessionalContact(), security, specialistDao))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }
@@ -154,7 +154,7 @@ class DemographicContactCreatorUnitTest extends CarlosUnitTestBase {
         form.setCpso("  987654  ");
 
         ProfessionalSpecialist result = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(
-                new LoggedInInfo(), form);
+                new LoggedInInfo(), form, security, specialistDao);
 
         assertThat(result.getPhoneNumber()).isEqualTo("555-0100 ext 22");
         assertThat(result.getReferralNo()).isEqualTo("987654");
@@ -179,14 +179,14 @@ class DemographicContactCreatorUnitTest extends CarlosUnitTestBase {
         form.setCpso(null);
 
         ProfessionalSpecialist bare = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(
-                new LoggedInInfo(), form);
+                new LoggedInInfo(), form, security, specialistDao);
         assertThat(bare.getPhoneNumber()).isEqualTo("555-0100");
         assertThat(bare.getReferralNo()).isNull();
 
         form.setWorkPhone("  ");
         form.setWorkPhoneExtension("22");
         ProfessionalSpecialist none = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(
-                new LoggedInInfo(), form);
+                new LoggedInInfo(), form, security, specialistDao);
         assertThat(none.getPhoneNumber()).isNull();
     }
 
@@ -200,7 +200,7 @@ class DemographicContactCreatorUnitTest extends CarlosUnitTestBase {
         when(specialistDao.find((Object) 9)).thenReturn(stored);
 
         ProfessionalSpecialist result = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(
-                new LoggedInInfo(), editorContact(9));
+                new LoggedInInfo(), editorContact(9), security, specialistDao);
 
         assertThat(result).isSameAs(stored);
         assertThat(result.getStreetAddress()).isEqualTo(legacy);
@@ -216,7 +216,7 @@ class DemographicContactCreatorUnitTest extends CarlosUnitTestBase {
         when(specialistDao.find((Object) 9)).thenReturn(stored);
 
         ProfessionalSpecialist result = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(
-                new LoggedInInfo(), editorContact(9));
+                new LoggedInInfo(), editorContact(9), security, specialistDao);
 
         assertThat(result.getStreetAddress()).isEqualTo("1 FAKE St, Faketown, A1A 1A1, ON, Canada,");
     }

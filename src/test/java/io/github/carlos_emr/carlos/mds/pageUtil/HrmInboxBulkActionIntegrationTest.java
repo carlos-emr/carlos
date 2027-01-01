@@ -156,7 +156,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         });
         reportWrites = new CommonLabResultWriteService(
                 patientRoutes, labRoutes, documentQueues, documentDao, ctlDocumentDao,
-                documents, patientLinks, routes, hrmProviderRoutingService, security, transactions);
+                documents, patientLinks, routes, hrmProviderRoutingService, security,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.TableModificationDao.class),
+                transactions);
 
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);

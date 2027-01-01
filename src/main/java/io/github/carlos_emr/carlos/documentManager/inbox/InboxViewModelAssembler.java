@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.mds.data.PatientInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -52,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -74,23 +74,48 @@ public class InboxViewModelAssembler {
 
     private final OscarLogDao injectedOscarLogDao;
     private final SystemPreferencesDao injectedSystemPreferencesDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final HRMDocumentToProviderDao hrmDocumentToProviderDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
 
     /**
-     * The constructor Spring uses: the collaborators are looked up when they are needed.
+     * No-arg constructor for focused unit tests that do not need DAO collaborators.
      */
     public InboxViewModelAssembler() {
-        this(null, null);
+        this(null, null, null, null, null);
     }
 
     /**
-     * Constructor accepting optional explicit collaborators for focused unit testing.
+     * Constructor accepting optional explicit read-status and preference collaborators for unit testing.
      *
      * @param oscarLogDao          OscarLogDao optional read-status DAO
      * @param systemPreferencesDao SystemPreferencesDao optional preference DAO
      */
     public InboxViewModelAssembler(OscarLogDao oscarLogDao, SystemPreferencesDao systemPreferencesDao) {
+        this(oscarLogDao, systemPreferencesDao, null, null, null);
+    }
+
+    /**
+     * Primary Spring constructor accepting all inbox assembler collaborators.
+     *
+     * @param oscarLogDao              OscarLogDao read-status DAO
+     * @param systemPreferencesDao     SystemPreferencesDao preference DAO
+     * @param patientLabRoutingDao     PatientLabRoutingDao HL7 patient match DAO
+     * @param hrmDocumentToProviderDao HRMDocumentToProviderDao HRM acknowledgement count DAO
+     * @param providerLabRoutingDao    ProviderLabRoutingDao lab acknowledgement count DAO
+     */
+    @Autowired
+    public InboxViewModelAssembler(
+            OscarLogDao oscarLogDao,
+            SystemPreferencesDao systemPreferencesDao,
+            PatientLabRoutingDao patientLabRoutingDao,
+            HRMDocumentToProviderDao hrmDocumentToProviderDao,
+            ProviderLabRoutingDao providerLabRoutingDao) {
         this.injectedOscarLogDao = oscarLogDao;
         this.injectedSystemPreferencesDao = systemPreferencesDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
     }
 
     /**
@@ -343,13 +368,13 @@ public class InboxViewModelAssembler {
      *
      * @param rows visible results, which can include documents and other lab sources
      */
-    public static void preloadListFlags(List<LabResultData> rows) {
+    public void preloadListFlags(List<LabResultData> rows) {
         if (rows == null || rows.isEmpty()) return;
         preloadHl7PatientMatches(rows);
         preloadAckCounts(rows);
     }
 
-    private static void preloadHl7PatientMatches(List<LabResultData> rows) {
+    private void preloadHl7PatientMatches(List<LabResultData> rows) {
         Map<Integer, List<LabResultData>> pending = new LinkedHashMap<>();
         for (LabResultData row : rows) {
             if (row == null || row.isMatchedToPatient != null || !LabResultData.HL7TEXT.equals(row.getLabType())) {
@@ -358,10 +383,10 @@ public class InboxViewModelAssembler {
             Integer id = parseIntOrNull(row.getSegmentID());
             if (id != null) pending.computeIfAbsent(id, ignored -> new ArrayList<>()).add(row);
         }
-        if (pending.isEmpty()) return;
+        if (pending.isEmpty() || patientLabRoutingDao == null) return;
         Map<Integer, Integer> matches;
         try {
-            matches = SpringUtils.getBean(PatientLabRoutingDao.class)
+            matches = patientLabRoutingDao
                     .findFirstDemographicNosByLabTypeAndLabNos(LabResultData.HL7TEXT, pending.keySet());
         } catch (RuntimeException failure) {
             logger.warn("Unable to preload HL7 patient matches, retrying per report: {}",
@@ -377,10 +402,10 @@ public class InboxViewModelAssembler {
     }
 
     /** Read markers in the same order as the Inbox Hub links, using the signed-in provider. */
-    public static List<String> unreadMarkers(List<LabResultData> items, String providerNo) {
+    public List<String> unreadMarkers(List<LabResultData> items, String providerNo) {
         if (items == null || items.isEmpty()) return List.of();
         // Hub marks an item unread until a successful audit lookup confirms it was read.
-        return unreadMarkers(items, providerNo, SpringUtils.getBean(OscarLogDao.class), "*");
+        return unreadMarkers(items, providerNo, injectedOscarLogDao, "*");
     }
 
     private static List<String> unreadMarkers(List<LabResultData> items, String providerNo,
@@ -437,7 +462,7 @@ public class InboxViewModelAssembler {
         return readByType;
     }
 
-    private static void preloadAckCounts(List<LabResultData> labdocs) {
+    private void preloadAckCounts(List<LabResultData> labdocs) {
         Map<String, List<LabResultData>> pending = new LinkedHashMap<>();
         for (LabResultData row : labdocs) {
             if (row != null && row.getLabType() != null
@@ -445,10 +470,10 @@ public class InboxViewModelAssembler {
                 pending.computeIfAbsent(row.getLabType(), key -> new ArrayList<>()).add(row);
             }
         }
-        pending.forEach(InboxViewModelAssembler::preloadAckCountsForType);
+        pending.forEach(this::preloadAckCountsForType);
     }
 
-    private static void preloadAckCountsForType(String type, List<LabResultData> rows) {
+    private void preloadAckCountsForType(String type, List<LabResultData> rows) {
         Set<Integer> ids = new LinkedHashSet<>();
         ListingVersions hl7Versions = preloadHl7Versions(type, rows);
         Map<LabResultData, List<Integer>> versions = new IdentityHashMap<>();
@@ -537,17 +562,15 @@ public class InboxViewModelAssembler {
         return List.of();
     }
 
-    private static Map<Integer, Integer> loadAckCounts(String type, Set<Integer> ids) {
+    private Map<Integer, Integer> loadAckCounts(String type, Set<Integer> ids) {
         if (ids.isEmpty()) {
             return null;
         }
         try {
             if (LabResultData.HRM.equals(type)) {
-                HRMDocumentToProviderDao dao = SpringUtils.getBean(HRMDocumentToProviderDao.class);
-                return dao == null ? null : dao.countSignedByHrmDocumentIds(ids);
+                return hrmDocumentToProviderDao == null ? null : hrmDocumentToProviderDao.countSignedByHrmDocumentIds(ids);
             }
-            ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-            return dao == null ? null : dao.countByLabNosAndTypeAndStatus(ids, type, "A");
+            return providerLabRoutingDao == null ? null : providerLabRoutingDao.countByLabNosAndTypeAndStatus(ids, type, "A");
         } catch (RuntimeException failure) {
             logger.warn("Unable to preload inbox acknowledgement counts, retrying per item: {}",
                     LogSafe.exceptionTrace(failure));
@@ -628,26 +651,11 @@ public class InboxViewModelAssembler {
     }
 
     private OscarLogDao resolveOptionalOscarLogDao() {
-        if (injectedOscarLogDao != null) {
-            return injectedOscarLogDao;
-        }
-        try {
-            return SpringUtils.getBean(OscarLogDao.class);
-        } catch (RuntimeException failure) {
-            logger.warn("Inbox read status is unavailable ({})", failure.getClass().getSimpleName());
-            return null;
-        }
+        return injectedOscarLogDao;
     }
 
     private SystemPreferencesDao resolveOptionalSystemPreferencesDao() {
-        if (injectedSystemPreferencesDao != null) {
-            return injectedSystemPreferencesDao;
-        }
-        try {
-            return SpringUtils.getBean(SystemPreferencesDao.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return injectedSystemPreferencesDao;
     }
 
     private static int resolveSelectedCategory(String abnormalStatus) {

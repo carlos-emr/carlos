@@ -207,7 +207,8 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         when(resolved.state(source)).thenReturn(state);
         try (var resolver = mockStatic(CdsImportedDispenseUnitResolver.class)) {
             resolver.when(() -> CdsImportedDispenseUnitResolver.resolveWithHistory(
-                    eq(java.util.List.of(source)), any())).thenReturn(resolved);
+                    eq(java.util.List.of(source)), any(),
+                    any(CdsImportedDispenseUnitResolver.ReceiptReader.class), any())).thenReturn(resolved);
             if (state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED) {
                 assertThatThrownBy(() -> RxPrescriptionData.addToFavorites("999998", "Reviewed", source))
                         .isInstanceOf(ConflictingInstructionsException.class);

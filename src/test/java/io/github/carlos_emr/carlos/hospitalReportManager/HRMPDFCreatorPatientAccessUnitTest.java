@@ -85,6 +85,10 @@ class HRMPDFCreatorPatientAccessUnitTest extends CarlosUnitTestBase {
         when(links.findByHrmDocumentId(REPORT)).thenReturn(List.of(link));
     }
 
+    private HRMPDFCreator.Collaborators collaborators() {
+        return new HRMPDFCreator.Collaborators(security, links, documents, null);
+    }
+
     @Test
     @DisplayName("should print a report filed to a patient the provider may read")
     void shouldPrint_whenPatientIsReadable() throws Exception {
@@ -97,7 +101,7 @@ class HRMPDFCreatorPatientAccessUnitTest extends CarlosUnitTestBase {
 
         try (var parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(user, "FAKE-report.xml")).thenReturn(report);
-            new HRMPDFCreator(output, REPORT, user).printPdf();
+            new HRMPDFCreator(output, REPORT, user, collaborators()).printPdf();
         }
 
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
@@ -109,7 +113,7 @@ class HRMPDFCreatorPatientAccessUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a report filed to a patient the provider is locked out of, before reading it")
     void shouldRefuse_whenPatientIsLocked() {
         try (var parser = mockStatic(HRMReportParser.class)) {
-            assertThatThrownBy(() -> new HRMPDFCreator(output, REPORT, user))
+            assertThatThrownBy(() -> new HRMPDFCreator(output, REPORT, user, collaborators()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required patient read access");
 
@@ -128,7 +132,7 @@ class HRMPDFCreatorPatientAccessUnitTest extends CarlosUnitTestBase {
 
         try (var parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(user, "FAKE-report.xml")).thenReturn(report);
-            new HRMPDFCreator(output, REPORT, user).printPdf();
+            new HRMPDFCreator(output, REPORT, user, collaborators()).printPdf();
         }
 
         assertThat(output.size()).isPositive();

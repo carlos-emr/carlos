@@ -113,7 +113,9 @@ class CaseManagementPrintSelectedNotesUnitTest extends CarlosUnitTestBase {
              var _ = mockStatic(ConcatPDF.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
 
-            new CaseManagementPrint().doPrint(loggedInInfo, PATIENT, false, new String[]{"11", "12"},
+            new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                    notes, null, null, null, null, null, java.util.Map.of(),
+                    () -> null, () -> null, () -> null)).doPrint(loggedInInfo, PATIENT, false, new String[]{"11", "12"},
                     false, false, false, false, false, false, null, null,
                     request, new ByteArrayOutputStream());
 
@@ -166,7 +168,10 @@ class CaseManagementPrintSelectedNotesUnitTest extends CarlosUnitTestBase {
              });
              var _ = mockStatic(ConcatPDF.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            new CaseManagementPrint().doPrint(login, PATIENT, false, new String[0],
+            new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                    createAndRegisterMock(CaseManagementManager.class), null, null, security, null, null,
+                    java.util.Map.of("extPrintMeasurements", extension),
+                    () -> null, () -> null, () -> null)).doPrint(login, PATIENT, false, new String[0],
                     false, false, false, false, false, false, null, null, request, new ByteArrayOutputStream());
             verify(measurements).findByDemographicId(PATIENT);
             verify(measurements, never()).findByDemographicId(OTHER_PATIENT);
@@ -202,7 +207,9 @@ class CaseManagementPrintSelectedNotesUnitTest extends CarlosUnitTestBase {
 
         // Another patient's note, notes with no provider or the system provider, a missing note and
         // ids that are not positive numbers are left out, as doPrint leaves them out; none is refused.
-        new CaseManagementPrint().requirePrintable(login, PATIENT, false,
+        new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                notes, null, null, null, null, null, java.util.Map.of(),
+                () -> null, () -> null, () -> null)).requirePrintable(login, PATIENT, false,
                 new String[]{"11", "12", "13", "14", "15", "16", "0", "FAKE"}, request);
 
         @SuppressWarnings("unchecked")

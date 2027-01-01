@@ -54,23 +54,38 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
     private OscarAppointmentDao appointments;
     private PreventionDao preventions;
     private TicklerManager ticklers;
+    private DemographicCustDao custs;
+    private DemographicDao demographics;
+    private DemographicExtDao exts;
+    private PreventionDateService preventionDateService;
 
     @BeforeEach
     void setUpPrinter() {
         patient.setDemographicNo(7316);
         providers = createAndRegisterMock(ProviderDao.class);
-        createAndRegisterMock(DemographicCustDao.class);
-        createAndRegisterMock(DemographicDao.class);
-        createAndRegisterMock(DemographicExtDao.class);
+        custs = createAndRegisterMock(DemographicCustDao.class);
+        demographics = createAndRegisterMock(DemographicDao.class);
+        exts = createAndRegisterMock(DemographicExtDao.class);
         createAndRegisterMock(RelationshipsDao.class);
         appointments = createAndRegisterMock(OscarAppointmentDao.class);
         preventions = createAndRegisterMock(PreventionDao.class);
         ticklers = createAndRegisterMock(TicklerManager.class);
-        registerMock(PreventionDateService.class, new PreventionDateService(mock(PartialDateDao.class)));
+        preventionDateService = new PreventionDateService(mock(PartialDateDao.class));
+        registerMock(PreventionDateService.class, preventionDateService);
         Clinic clinic = new Clinic();
         clinic.setId(1);
         clinic.setClinicName("Synthetic clinic");
         when(createAndRegisterMock(ClinicDAO.class).getClinic()).thenReturn(clinic);
+    }
+
+    private OscarChartPrinter.Collaborators collaborators() {
+        return new OscarChartPrinter.Collaborators(
+                providers, custs, demographics, appointments, preventions, exts, ticklers,
+                null, null, () -> preventionDateService, () -> null);
+    }
+
+    private CaseManagementPrintPdf newPrintPdf(ByteArrayOutputStream chart) {
+        return new CaseManagementPrintPdf(request, chart, () -> preventionDateService, () -> null, () -> null);
     }
 
     private static List<String> pages(ByteArrayOutputStream out) throws Exception {
@@ -93,11 +108,11 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         var chart = new ByteArrayOutputStream();
         try (var site = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
             site.when(CarlosProperties::getConfidentialityStatement).thenReturn(notice);
-            try (var printer = new OscarChartPrinter(request, whole)) {
+            try (var printer = new OscarChartPrinter(request, whole, collaborators())) {
                 printer.setDemographic(patient);
                 printer.printDocHeaderFooter();
             }
-            var selected = new CaseManagementPrintPdf(request, chart);
+            var selected = newPrintPdf(chart);
             selected.printDocHeaderFooter();
             selected.finish();
         }
@@ -119,7 +134,7 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         active.setReaction("Long reaction\n".repeat(90) + "REACTION-END");
         active.setSeverityOfReaction("3");
         var output = new ByteArrayOutputStream();
-        try (var printer = new OscarChartPrinter(request, output)) {
+        try (var printer = new OscarChartPrinter(request, output, collaborators())) {
             var filler = new org.openpdf.text.Paragraph("Preceding section", printer.getFont());
             filler.setLeading(printer.getDocument().top() - printer.getDocument().bottom() - 40);
             printer.getDocument().add(filler);
@@ -146,7 +161,7 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         provider.setLastName("FAKE-DOCTOR");
         when(providers.getProvider("999998")).thenReturn(provider);
         var output = new ByteArrayOutputStream();
-        try (var printer = new OscarChartPrinter(request, output)) {
+        try (var printer = new OscarChartPrinter(request, output, collaborators())) {
             printer.setDemographic(patient);
             printer.printAppointmentHistory();
         }
@@ -169,7 +184,7 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         task.setMessage("Follow up");
         when(ticklers.getTicklers(any(), any())).thenReturn(List.of(task));
         var output = new ByteArrayOutputStream();
-        try (var printer = new OscarChartPrinter(request, output)) {
+        try (var printer = new OscarChartPrinter(request, output, collaborators())) {
             printer.setDemographic(patient);
             printer.printMasterRecord();
             printer.printAppointmentHistory();
@@ -198,12 +213,12 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         var rows = List.of(flu, td, mmr, smoking);
         when(preventions.findNotDeletedByDemographicId(7316)).thenReturn(rows);
         var whole = new ByteArrayOutputStream();
-        try (var printer = new OscarChartPrinter(request, whole)) {
+        try (var printer = new OscarChartPrinter(request, whole, collaborators())) {
             printer.setDemographic(patient);
             printer.printPreventions();
         }
         var chart = new ByteArrayOutputStream();
-        var selected = new CaseManagementPrintPdf(request, chart);
+        var selected = newPrintPdf(chart);
         selected.printDocHeaderFooter();
         selected.printPreventions(rows);
         selected.finish();
@@ -227,10 +242,10 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         try (var _ = mockConstruction(RxPrescriptionData.class, (dao, context) ->
                 when(dao.getUniquePrescriptionsByPatient(7316)).thenReturn(
                         new RxPrescriptionData.Prescription[]{expired, archived}))) {
-            try (var printer = new OscarChartPrinter(request, whole)) {
+            try (var printer = new OscarChartPrinter(request, whole, collaborators())) {
                 printer.printRx("7316");
             }
-            var selected = new CaseManagementPrintPdf(request, chart);
+            var selected = newPrintPdf(chart);
             selected.printDocHeaderFooter();
             selected.setNewPage(true);
             selected.printRx("7316");

@@ -11,6 +11,7 @@ const globalScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js
 const script = jsp.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)[1]
   .replace(/<fmt:message\b[^>]*\/>/g, 'Confirm save')
   .replace(/<%=[\s\S]*?%>/g, 'null')
+  .replaceAll('${pageContext.request.contextPath}', '/carlos')
   .replace(/\$\{[^}]*}/g, 'null');
 const eyeTypes = ['iDia', 'iHyp', 'iOth', 'iRef'];
 const footTypes = ['FTEx', 'FTNe', 'FTIs', 'FTUl', 'FTIn', 'FTOt', 'FTRe'];
@@ -226,7 +227,7 @@ for (const mode of ['onSave', 'onSaveExit']) {
     p.form['value(WCValue)'].value = '090.50';
     p.form['value(HCValue)'].value = '100.25';
     const result = p.context[mode]();
-    assert.equal(p.form.submit.value, mode === 'onSave' ? 'save' : 'exit');
+    assert.equal(p.form.action, mode === 'onSave' ? '/carlos/form/SubmitForm' : '/carlos/form/SubmitFormAndExit');
     if (mode === 'onSaveExit') assert.equal(result, true);
     const posted = p.submitted();
     for (const type of ['iEx', 'WHR']) {
@@ -415,7 +416,7 @@ test('affected VT controls have unique IDs and contextual labels without changin
   assert.equal(p.form.FTDate.attrs.id, 'FTDate', 'Keep the existing ID used by callers');
   assert.equal(labelled.length, 42);
   assert(labelled.every(field => field.type !== 'hidden'));
-  assert.equal(p.form.elements.length, 186, 'Accessibility must not introduce clinical controls');
+  assert.equal(p.form.elements.length, 185, 'Accessibility must not introduce clinical controls');
 });
 
 test('medication comments follow natural DOM order without positive tab indices', () => {

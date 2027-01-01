@@ -53,7 +53,9 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.DefaultGenericHandler;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.CarlosProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -122,6 +124,13 @@ public class IHAHandler extends DefaultGenericHandler implements MessageHandler 
 
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
         Document xmlDoc = getXML(fileName);
         Node node;
         Element element;
@@ -156,7 +165,7 @@ public class IHAHandler extends DefaultGenericHandler implements MessageHandler 
 
                         if (hl7Body != null && hl7Body.indexOf("\nPID|") > 0) {
                             logger.info("using xml HL7 Type {}", LogSafe.sanitize(getHl7Type())); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                            MessageUploader.routeReport(loggedInInfo, serviceName, "IHA", hl7Body, fileId);
+                            messageUploader.routeReport(loggedInInfo, serviceName, "IHA", hl7Body, fileId);
                             result += "success:" + msgId + ",";
                         }
 
@@ -173,7 +182,7 @@ public class IHAHandler extends DefaultGenericHandler implements MessageHandler 
 
                 logger.debug("EXCEPTION RESULT: " + result);
 
-                MessageUploader.clean(fileId);
+                messageUploader.clean(fileId);
                 logger.error("ERROR: {}", LogSafe.exceptionTrace(e));
                 return null;
             }

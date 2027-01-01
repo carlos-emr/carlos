@@ -8,7 +8,6 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import java.util.List;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,7 +16,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,19 +37,15 @@ import static org.mockito.Mockito.verify;
 @Tag("upload")
 class RepeatedLabReportUploadIntegrationTest extends LabUploadPageTestBase {
     private OscarAuditLogger auditLog;
-    private MockedStatic<OscarAuditLogger> auditLogs;
 
     @BeforeEach
     void captureAuditLog() {
-        // Loading this class asks Spring for a DAO, which works only once the context of the test is there.
         auditLog = mock(OscarAuditLogger.class);
-        auditLogs = mockStatic(OscarAuditLogger.class);
-        auditLogs.when(OscarAuditLogger::getInstance).thenReturn(auditLog);
     }
 
-    @AfterEach
-    void releaseAuditLog() {
-        auditLogs.close();
+    @Override
+    protected OscarAuditLogger auditLogger() {
+        return auditLog;
     }
 
     /** A final report with the accession number, health number and dates where each of the four readers looks. */

@@ -94,6 +94,7 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
         when(visibility.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
         injectDependency(ws, "demographicManager", demographicManager);
         injectDependency(ws, "patientConsentManager", patientConsentManager);
+        injectDependency(ws, "securityInfoManager", visibility);
     }
 
     @Test

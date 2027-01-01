@@ -22,6 +22,7 @@ function handlerSource(page) {
   return [...jsp.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)]
     .map(match => match[1]).find(script => script.includes('function onPrint('))
     .replace(/<%--[\s\S]*?--%>/g, '')
+    .replaceAll('${pageContext.request.contextPath}', '/carlos')
     .replace(/<%=[\s\S]*?%>/g, '/carlos')
     .replace(/<%[\s\S]*?%>/g, '')
     .replace(/<fmt:message\b[^>]*\/>/g, 'Localized message');

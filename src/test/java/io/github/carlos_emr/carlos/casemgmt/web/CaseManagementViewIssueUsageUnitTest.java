@@ -85,8 +85,8 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         when(manager.getIssues(101, null)).thenReturn(List.of(used, unused, used));
         // The editor shares the chart loader. Resolve each distinct issue role once for this provider.
         when(manager.writableIssueIdsForDisplay(actor, 3, List.of(used, unused, used))).thenCallRealMethod();
-        when(used.isWriteAccess(provider, 3)).thenReturn(writable);
-        when(unused.isWriteAccess(provider, 3)).thenReturn(writable);
+        when(manager.hasIssueWriteAccess(used, provider, 3)).thenReturn(writable);
+        when(manager.hasIssueWriteAccess(unused, provider, 3)).thenReturn(writable);
 
         var rows = new ArrayList<CheckBoxBean>();
         load(() -> loader.addLocalIssues(actor, provider, rows, 101, false, 3));
@@ -94,8 +94,8 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         assertRows(rows, used, unused, writable);
         assertThat(rows.get(1).getIssueDisplay().getResolved()).isEqualTo("resolved");
         verify(manager).writableIssueIdsForDisplay(actor, 3, List.of(used, unused, used));
-        verify(used).isWriteAccess(provider, 3);
-        verify(unused).isWriteAccess(provider, 3);
+        verify(manager).hasIssueWriteAccess(used, provider, 3);
+        verify(manager).hasIssueWriteAccess(unused, provider, 3);
     }
 
     @ParameterizedTest
@@ -109,8 +109,8 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         var local = List.of(used, unused, used);
         when(manager.getIssues(101, false)).thenReturn(local);
         when(manager.writableIssueIdsForDisplay(actor, 3, local)).thenCallRealMethod();
-        when(used.isWriteAccess("4249", 3)).thenReturn(usedWritable);
-        when(unused.isWriteAccess("4249", 3)).thenReturn(unusedWritable);
+        when(manager.hasIssueWriteAccess(used, "4249", 3)).thenReturn(usedWritable);
+        when(manager.hasIssueWriteAccess(unused, "4249", 3)).thenReturn(unusedWritable);
 
         var rows = new ArrayList<CheckBoxBean>();
         load(() -> loader.addLocalIssues(actor, "4249", rows, 101, true, 3));
@@ -121,8 +121,8 @@ class CaseManagementViewIssueUsageUnitTest extends CarlosUnitTestBase {
         assertThat(rows).extracting(row -> row.getIssueDisplay().isWriteAccess())
                 .containsExactly(usedWritable, unusedWritable, usedWritable);
         verify(manager).writableIssueIdsForDisplay(actor, 3, local);
-        verify(used).isWriteAccess("4249", 3);
-        verify(unused).isWriteAccess("4249", 3);
+        verify(manager).hasIssueWriteAccess(used, "4249", 3);
+        verify(manager).hasIssueWriteAccess(unused, "4249", 3);
     }
 
     @ParameterizedTest

@@ -34,10 +34,12 @@ import org.hl7.fhir.dstu3.model.Bundle;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
+import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirResourceManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /** Prepares what a clinician reviews before an immunization is sent to the Digital Health Immunization Repository. */
@@ -46,10 +48,23 @@ public class DhirReviewService {
 
     private final CVCImmunizationDao immunizations;
     private final ConsentDao consents;
+    private final OscarFhirResourceManager resourceManager;
+    private final ClinicDAO clinicDao;
 
-    public DhirReviewService(CVCImmunizationDao immunizations, ConsentDao consents) {
+    /**
+     * Creates the DHIR review preparation service with its required collaborators.
+     *
+     * @param immunizations CVCImmunizationDao immunization catalogue DAO
+     * @param consents ConsentDao patient consent DAO
+     * @param resourceManager OscarFhirResourceManager FHIR resource lookup service
+     * @param clinicDao ClinicDAO clinic metadata DAO
+     */
+    public DhirReviewService(CVCImmunizationDao immunizations, ConsentDao consents,
+            OscarFhirResourceManager resourceManager, ClinicDAO clinicDao) {
         this.immunizations = immunizations;
         this.consents = consents;
+        this.resourceManager = resourceManager;
+        this.clinicDao = clinicDao;
     }
 
     /**
@@ -65,7 +80,7 @@ public class DhirReviewService {
         if (!given || !hasConsent(patient, command.snomedId())) {
             return Optional.empty();
         }
-        return Optional.of(DHIR.getFhirBundleBuilder(user, patient, number).getBundle());
+        return Optional.of(DHIR.getFhirBundleBuilder(user, patient, number, resourceManager, clinicDao).getBundle());
     }
 
     /** Immunizations under the Immunization of School Pupils Act have a consent of their own. */

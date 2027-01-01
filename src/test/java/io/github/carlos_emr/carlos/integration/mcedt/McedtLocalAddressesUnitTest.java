@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -59,7 +60,8 @@ class McedtLocalAddressesUnitTest extends CarlosUnitTestBase {
         for (String setting : List.of("ONEDT_OUTBOX", "ONEDT_SENT", "HOME_DIR")) {
             when(settings.getProperty(setting, "")).thenReturn(folder.toString());
         }
-        try (var properties = mockStatic(CarlosProperties.class); var factory = mockStatic(DelegateFactory.class);
+        DelegateFactory factory = createAndRegisterMock(DelegateFactory.class);
+        try (var properties = mockStatic(CarlosProperties.class);
              var encryption = mockStatic(EncryptionUtils.class);
              var pages = PageServletFixture.withRegisteredMocks(PageRoutes.of(address).controllerType())) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
@@ -72,8 +74,8 @@ class McedtLocalAddressesUnitTest extends CarlosUnitTestBase {
 
             assertThat(pages.send(request).getStatus()).isEqualTo(200);
 
-            factory.verify(DelegateFactory::getEDTDelegateInstance, never());
-            factory.verify(() -> DelegateFactory.getEDTDelegateInstance(any()), never());
+            verify(factory, never()).getEDTDelegateInstance();
+            verify(factory, never()).getEDTDelegateInstance(any());
         }
     }
 }

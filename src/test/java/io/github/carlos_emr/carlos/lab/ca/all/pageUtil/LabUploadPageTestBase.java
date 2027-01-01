@@ -15,15 +15,11 @@ import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.io.IOException;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +50,6 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
     @TempDir Path documentDir;
     @PersistenceContext(unitName = "entityManagerFactory") protected EntityManager em;
     @Autowired private PlatformTransactionManager transactions;
-    private final Map<Field, Object> originalBeans = new LinkedHashMap<>();
     protected final String fileName = "fake-" + UUID.randomUUID() + ".hl7";
     private String originalDocumentDir;
     protected TransactionTemplate tx;
@@ -67,17 +62,6 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         // Provider routing takes a MySQL-only advisory-lock row that the H2 schema does not create.
         tx.executeWithoutResult(status -> em.createNativeQuery(
                 "CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate());
-        // A unit test may have initialized these legacy classes first with mocked Spring beans.
-        for (Class<?> legacy : List.of(MessageUploader.class, OscarAuditLogger.class)) {
-            for (Field field : legacy.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())
-                        && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
-                    field.setAccessible(true);
-                    originalBeans.put(field, field.get(null));
-                    field.set(null, applicationContext.getBean(field.getType()));
-                }
-            }
-        }
         originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
     }
@@ -112,7 +96,6 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
                         .setParameter("name", "%" + fileName + "%").executeUpdate();
             });
         } finally {
-            for (var entry : originalBeans.entrySet()) entry.getKey().set(null, entry.getValue());
             if (originalDocumentDir == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
             else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
         }
@@ -122,9 +105,55 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         return upload(type, content, StandardCharsets.UTF_8);
     }
 
+    protected OscarAuditLogger auditLogger() {
+        return new OscarAuditLogger(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class));
+    }
+
     protected String upload(String type, String content, Charset charset) {
-        result = new LabFileImportService().importFile(new ByteArrayResource(content.getBytes(charset)), fileName,
-                "OTHER".equals(type) ? null : type, AuthUtils.initLoginContext(), "192.0.2.10");
+        OscarAuditLogger auditLogger = auditLogger();
+        MessageUploader uploader = new MessageUploader(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.RecycleBinDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                transactions,
+                auditLogger);
+        var repeated = new io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                auditLogger);
+        var phsFactory = new io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao.class),
+                transactions,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao.class));
+        result = new LabFileImportService(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                transactions,
+                uploader,
+                repeated,
+                phsFactory)
+                .importFile(new ByteArrayResource(content.getBytes(charset)), fileName,
+                        "OTHER".equals(type) ? null : type, AuthUtils.initLoginContext(), "192.0.2.10");
         return result.outcome().name();
     }
 

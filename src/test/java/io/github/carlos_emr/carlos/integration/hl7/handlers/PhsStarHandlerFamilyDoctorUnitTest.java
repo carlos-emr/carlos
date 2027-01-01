@@ -80,18 +80,22 @@ class PhsStarHandlerFamilyDoctorUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() throws Exception {
         demographicDao = createAndRegisterMock(DemographicDao.class);
-        createAndRegisterMock(OscarAppointmentDao.class);
-        createAndRegisterMock(AppointmentArchiveDao.class);
-        createAndRegisterMock(ProviderDao.class);
-        createAndRegisterMock(ProgramDao.class);
+        OscarAppointmentDao appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
+        AppointmentArchiveDao appointmentArchiveDao = createAndRegisterMock(AppointmentArchiveDao.class);
+        ProviderDao providerDao = createAndRegisterMock(ProviderDao.class);
+        ProgramDao programDao = createAndRegisterMock(ProgramDao.class);
         createAndRegisterMock(AdmissionDao.class);
-        createAndRegisterMock(DemographicExtDao.class);
-        createAndRegisterMock(DemographicArchiveDao.class);
-        createAndRegisterMock(DemographicExtArchiveDao.class);
-        createAndRegisterMock(PhoneOriginalDao.class);
+        DemographicExtDao demographicExtDao = createAndRegisterMock(DemographicExtDao.class);
+        DemographicArchiveDao demographicArchiveDao = createAndRegisterMock(DemographicArchiveDao.class);
+        DemographicExtArchiveDao demographicExtArchiveDao = createAndRegisterMock(DemographicExtArchiveDao.class);
+        PhoneOriginalDao phoneOriginalDao = createAndRegisterMock(PhoneOriginalDao.class);
         PlatformTransactionManager transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        handler = spy(new PhsStarHandler());
+        handler = spy(new PhsStarHandler(demographicDao, appointmentDao, appointmentArchiveDao, providerDao,
+                programDao, transactions, demographicExtDao, demographicArchiveDao, demographicExtArchiveDao,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                phoneOriginalDao,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao.class)));
         doReturn(PATIENT).when(handler).doKeyMatching(anyMap());
     }
 

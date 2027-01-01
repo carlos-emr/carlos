@@ -142,6 +142,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         ReflectionTestUtils.setField(writer, "entityManager", jpa.em);
         spring.when(() -> SpringUtils.getBean(Rourke2009DAO.class)).thenReturn(writer);
         var originals = mock(OriginalFormTable.class);
+        ReflectionTestUtils.setField(writer, "originalFormTable", originals);
         spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
         var manager = mock(DemographicManager.class);

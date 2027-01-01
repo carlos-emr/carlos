@@ -69,11 +69,11 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(EFormDao.class);
+        EFormDao eFormDao = createAndRegisterMock(EFormDao.class);
         eFormDataDao = createAndRegisterMock(EFormDataDao.class);
         eFormValueDao = createAndRegisterMock(EFormValueDao.class);
         createAndRegisterMock(NioFileManager.class);
-        controller = new EFormBrowserRenderPageController(eFormDataDao, securityInfoManager);
+        controller = new EFormBrowserRenderPageController(eFormDataDao, securityInfoManager, eFormValueDao, eFormDao);
     }
 
     @Test

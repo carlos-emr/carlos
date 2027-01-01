@@ -243,8 +243,10 @@ class ClinicInformationServiceIntegrationTest {
         }
 
         @Bean
-        ClinicInformationService clinicInformationService(InterruptedClinics clinics, RefusingPreferences preferences) {
-            return new ClinicInformationService(clinics, preferences);
+        ClinicInformationService clinicInformationService(InterruptedClinics clinics, RefusingPreferences preferences,
+                PlatformTransactionManager transactionManager) {
+            return new ClinicInformationService(clinics, preferences,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class), transactionManager);
         }
     }
 }

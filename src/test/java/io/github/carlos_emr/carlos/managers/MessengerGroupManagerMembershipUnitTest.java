@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,7 +47,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -62,7 +60,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -230,13 +227,7 @@ class MessengerGroupManagerMembershipUnitTest {
         OscarCommLocations clinic = new OscarCommLocations();
         when(oscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(clinic));
 
-        try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(GroupsDao.class)).thenReturn(groupsDao);
-            beans.when(() -> SpringUtils.getBean(GroupMembersDao.class)).thenReturn(groupMembersDao);
-            beans.when(() -> SpringUtils.getBean(OscarCommLocationsDao.class)).thenReturn(oscarCommLocationsDao);
-
-            manager.renameGroup(loggedInInfo, GROUP_ID, " FAKE nurses ");
-        }
+        manager.renameGroup(loggedInInfo, GROUP_ID, " FAKE nurses ");
 
         assertThat(group.getGroupDesc()).isEqualTo("FAKE nurses");
         verify(groupsDao).merge(group);

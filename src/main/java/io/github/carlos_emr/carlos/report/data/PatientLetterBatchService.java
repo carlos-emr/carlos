@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -50,6 +51,7 @@ public class PatientLetterBatchService {
     private final TransactionTemplate transaction;
     private final PatientLetterTokenLoader tokens;
     private final PatientLetterPdfService pdfs;
+    private final MeasurementDao measurementDao;
 
     /**
      * Creates the renderer and transaction boundary for complete patient-letter batches.
@@ -61,13 +63,15 @@ public class PatientLetterBatchService {
      * @param transactionManager manager coordinating document, log and follow-up writes
      * @param tokens loader for allowed template placeholders and per-patient values
      * @param pdfs HTML-to-PDF print boundary for rendered patient letters
+     * @param measurementDao DAO used to record follow-up measurements
      */
     @Autowired
     public PatientLetterBatchService(SecurityInfoManager security, DemographicManager demographics,
                                      PatientLetterTemplateService templates, ProgramManager2 programs,
                                      PlatformTransactionManager transactionManager,
                                      PatientLetterTokenLoader tokens,
-                                     PatientLetterPdfService pdfs) {
+                                     PatientLetterPdfService pdfs,
+                                     MeasurementDao measurementDao) {
         this.security = security;
         this.demographics = demographics;
         this.templates = templates;
@@ -75,6 +79,7 @@ public class PatientLetterBatchService {
         this.transaction = new TransactionTemplate(transactionManager);
         this.tokens = tokens;
         this.pdfs = pdfs;
+        this.measurementDao = measurementDao;
     }
 
     /**
@@ -158,7 +163,7 @@ public class PatientLetterBatchService {
                     String[] ids = patients.toArray(String[]::new);
                     templates.recordLetters(provider, id, List.of(ids));
                     if (followUp) {
-                        new FollowupManagement().markFollowupProcedure(followUpType, followUpValue, ids,
+                        new FollowupManagement(measurementDao).markFollowupProcedure(followUpType, followUpValue, ids,
                                 provider, new Date(), comment);
                     }
                 });

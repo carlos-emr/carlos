@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
@@ -149,7 +150,8 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
             }
         };
         return new PatientLetterBatchService(security, demographics,
-                new PatientLetterTemplateService(reports, logs, tokenLoader), programs, transactions, tokenLoader, pdfService) {
+                new PatientLetterTemplateService(reports, logs, tokenLoader), programs, transactions, tokenLoader,
+                pdfService, mock(MeasurementDao.class)) {
             @Override Path documentDirectory() { return failFile ? directory.resolve("missing") : directory; }
             @Override byte[] merge(List<Path> files) {
                 if (failMerge) throw new IllegalStateException("injected merge failure");

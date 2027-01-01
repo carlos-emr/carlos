@@ -41,7 +41,12 @@ class AnnotatedDocumentAuthorizationUnitTest {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             AnnotatedDocumentPersister persister = mock(AnnotatedDocumentPersister.class);
             AnnotatedDocumentService service = new AnnotatedDocumentService(
-                    security, composer, persister, links, mock(NioFileManager.class), "/unused");
+                    security, composer, persister, links,
+                    mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                    mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class),
+                    mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class),
+                    mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class),
+                    mock(NioFileManager.class), "/unused");
             assertThatThrownBy(() -> service.save(info, 42, List.of(), "unused"))
                     .isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions();

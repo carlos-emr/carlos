@@ -38,12 +38,18 @@ import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.FirstUpload;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.StoreOutcome;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -61,6 +67,37 @@ public class LabFileImportService {
      * Stored with every report. The reports of earlier years carry the same name, so that a search finds all of them.
      */
     private static final String SERVICE_NAME = "InsideLabUpload2Action";
+
+    private final FileUploadCheckDao fileUploadCheckDao;
+    private final Hl7TextMessageDao hl7TextMessageDao;
+    private final PlatformTransactionManager transactionManager;
+    private final MessageUploader messageUploader;
+    private final RepeatedLabReport repeatedLabReport;
+    private final PhsStarHandlerFactory phsStarHandlerFactory;
+
+    /**
+     * Creates the file import service backed by Spring-managed upload dependencies.
+     *
+     * @param fileUploadCheckDao FileUploadCheckDao upload checksum DAO
+     * @param hl7TextMessageDao Hl7TextMessageDao stored HL7 message DAO
+     * @param transactionManager PlatformTransactionManager transaction manager
+     * @param messageUploader MessageUploader report uploader and cleaner
+     * @param repeatedLabReport RepeatedLabReport duplicate detector
+     * @param phsStarHandlerFactory PhsStarHandlerFactory PHS/STAR handler factory
+     */
+    public LabFileImportService(FileUploadCheckDao fileUploadCheckDao,
+                                Hl7TextMessageDao hl7TextMessageDao,
+                                PlatformTransactionManager transactionManager,
+                                MessageUploader messageUploader,
+                                RepeatedLabReport repeatedLabReport,
+                                PhsStarHandlerFactory phsStarHandlerFactory) {
+        this.fileUploadCheckDao = fileUploadCheckDao;
+        this.hl7TextMessageDao = hl7TextMessageDao;
+        this.transactionManager = transactionManager;
+        this.messageUploader = messageUploader;
+        this.repeatedLabReport = repeatedLabReport;
+        this.phsStarHandlerFactory = phsStarHandlerFactory;
+    }
 
     public enum Outcome {
         COMPLETED,
@@ -109,7 +146,9 @@ public class LabFileImportService {
             MessageHandler reader = HandlerClassFactory.getHandler(type);
             StoreOutcome stored = FileUploadCheck.storeSavedFileIfNew(saved,
                     PathValidationUtils.getRequiredDocumentDirectory(), saved.getName(), user.getLoggedInProviderNo(),
-                    checksum -> reader.parse(user, SERVICE_NAME, path, checksum, address) != null);
+                    fileUploadCheckDao, transactionManager,
+                    checksum -> reader.parse(user, SERVICE_NAME, path, checksum, address,
+                            messageUploader, repeatedLabReport, phsStarHandlerFactory) != null);
             return switch (stored) {
                 case STORED -> Result.of(Outcome.COMPLETED);
                 case ALREADY_RECORDED -> new Result(Outcome.EXISTS, null, findFirstUpload(content));
@@ -128,9 +167,10 @@ public class LabFileImportService {
      * Names the type only if it is one of the list: for a typed one, and for those the general reader takes, an
      * internal name is stored.
      */
-    private static FirstUpload findFirstUpload(InputStreamSource content) {
+    private FirstUpload findFirstUpload(InputStreamSource content) {
         try (InputStream stream = content.getInputStream()) {
-            return FileUploadCheck.findFirstUpload(stream).filter(first -> first.uploadedOn() != null)
+            return FileUploadCheck.findFirstUpload(stream, fileUploadCheckDao, hl7TextMessageDao)
+                    .filter(first -> first.uploadedOn() != null)
                     .map(first -> new FirstUpload(first.uploadedOn(),
                             listedTypes().filter(type -> type.equals(first.labType())).findFirst().orElse(null)))
                     .orElse(null);

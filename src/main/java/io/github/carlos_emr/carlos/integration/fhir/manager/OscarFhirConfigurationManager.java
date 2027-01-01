@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.integration.fhir.manager;
  */
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.integration.fhir.builder.DestinationFactory;
 import io.github.carlos_emr.carlos.integration.fhir.builder.ResourceAttributeFilterFactory;
 import io.github.carlos_emr.carlos.integration.fhir.builder.SenderFactory;
@@ -52,8 +53,12 @@ public final class OscarFhirConfigurationManager {
     /**
      * Inject a Settings Object and all the configuration Objects will be instantiated automatically.
      * Including the Sender and Destination Objects.
+     *
+     * @param loggedInInfo LoggedInInfo current user context
+     * @param settings Settings FHIR transport settings
+     * @param clinicDao ClinicDAO DAO used to populate sender clinic metadata
      */
-    public OscarFhirConfigurationManager(LoggedInInfo loggedInInfo, Settings settings) {
+    public OscarFhirConfigurationManager(LoggedInInfo loggedInInfo, Settings settings, ClinicDAO clinicDao) {
 
         logger.debug("Setting Oscar FHIR Configuration Manager with settings file: " + settings);
 
@@ -63,7 +68,7 @@ public final class OscarFhirConfigurationManager {
 
         logger.debug("Destination settings: " + this.destination);
 
-        this.sender = SenderFactory.getSender(settings);
+        this.sender = SenderFactory.getSender(settings, clinicDao);
 
         logger.debug("Sender settings: " + this.sender);
 

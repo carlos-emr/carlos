@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarJobDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -36,6 +38,7 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -65,6 +68,9 @@ class ContextStartupListenerUnitTest {
         var coordinator = mock(ClinicalStartupCoordinator.class);
         var fax = mock(FaxSchedulerJob.class);
         var transactionManager = mock(PlatformTransactionManager.class);
+        var oscarJobDao = mock(OscarJobDao.class);
+        var providerDao = mock(ProviderDao.class);
+        var taskScheduler = mock(TaskScheduler.class);
         var listener = spy(new ContextStartupListener());
         doNothing().when(listener).initializeDefaultData(transactionManager);
         doNothing().when(listener).loadCaches();
@@ -74,11 +80,14 @@ class ContextStartupListenerUnitTest {
                 var jobs = mockStatic(OscarJobUtils.class);
                 var hrm = mockConstruction(HRMFixMissingReportHelper.class)) {
             spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactionManager);
+            spring.when(() -> SpringUtils.getBean(OscarJobDao.class)).thenReturn(oscarJobDao);
+            spring.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(providerDao);
+            spring.when(() -> SpringUtils.getBean(TaskScheduler.class)).thenReturn(taskScheduler);
             spring.when(() -> SpringUtils.getBean(FaxSchedulerJob.class)).thenReturn(fax);
             ReflectionTestUtils.invokeMethod(listener, "initializeClinicalProcesses");
             verify(fax).retryDeferredInitialization();
             verify(hrm.constructed().getFirst()).fixIt();
-            jobs.verify(OscarJobUtils::initializeJobExecutionFramework);
+            jobs.verify(() -> OscarJobUtils.initializeJobExecutionFramework(oscarJobDao, providerDao, taskScheduler));
         }
     }
 
@@ -86,6 +95,9 @@ class ContextStartupListenerUnitTest {
         var maintenance = mock(CdsImportMaintenanceService.class);
         when(maintenance.isClinicalAccessBlocked()).thenReturn(false, false, false, false, true);
         var transactionManager = mock(PlatformTransactionManager.class);
+        var oscarJobDao = mock(OscarJobDao.class);
+        var providerDao = mock(ProviderDao.class);
+        var taskScheduler = mock(TaskScheduler.class);
         var listener = spy(new ContextStartupListener());
         doNothing().when(listener).initializeDefaultData(transactionManager);
         doNothing().when(listener).loadCaches();
@@ -95,10 +107,13 @@ class ContextStartupListenerUnitTest {
                 var jobs = mockStatic(OscarJobUtils.class);
                 var hrm = mockConstruction(HRMFixMissingReportHelper.class)) {
             spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactionManager);
+            spring.when(() -> SpringUtils.getBean(OscarJobDao.class)).thenReturn(oscarJobDao);
+            spring.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(providerDao);
+            spring.when(() -> SpringUtils.getBean(TaskScheduler.class)).thenReturn(taskScheduler);
             assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(listener, "initializeClinicalProcesses"))
                     .isInstanceOf(IllegalStateException.class).hasMessage("Clinical startup deferred");
             spring.verify(() -> SpringUtils.getBean(FaxSchedulerJob.class), never());
-            jobs.verify(OscarJobUtils::initializeJobExecutionFramework);
+            jobs.verify(() -> OscarJobUtils.initializeJobExecutionFramework(oscarJobDao, providerDao, taskScheduler));
             verify(hrm.constructed().getFirst()).fixIt();
         }
     }

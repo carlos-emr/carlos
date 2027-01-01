@@ -321,7 +321,9 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(realSecurity, "secUserRoleDao", secUserRoleDao);
         ReflectionTestUtils.setField(realSecurity, "secRoleDao", secRoleDao);
         ReflectionTestUtils.setField(realSecurity, "secobjprivilegeDao", secobjprivilegeDao);
-        SpecialistContactEditPersister enforcedPersister = new SpecialistContactEditPersister(realSecurity);
+        SpecialistContactEditPersister enforcedPersister = new SpecialistContactEditPersister(realSecurity,
+                specialistDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                transactionManager);
         ReflectionTestUtils.setField(enforcedPersister, "entityManager", entityManager);
 
         ProfessionalContact submitted = editedContact(initial.getId(), "999 Blocked Rd", "Toronto", "M5V 9Z9", "ON", "CA");

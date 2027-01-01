@@ -48,6 +48,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import java.io.BufferedReader;
 import java.io.IOException;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
@@ -84,15 +88,25 @@ public class SaveAnnotatedDocumentController {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlDocumentDao ctlDocumentDao;
+    private final transient PatientLabRoutingDao patientLabRoutingDao;
+    private final transient DocumentDao documentDao;
+    private final transient QueueDocumentLinkDao queueDocumentLinkDao;
+    private final transient ProgramManager2 programManager2;
     private final transient DocumentAnnotationParser parser;
     private final transient AnnotatedDocumentPersister persister;
     private final transient NioFileManager nioFileManager;
     private final transient ObjectMapper objectMapper = new ObjectMapper();
 
     public SaveAnnotatedDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao,
+            PatientLabRoutingDao patientLabRoutingDao, DocumentDao documentDao,
+            QueueDocumentLinkDao queueDocumentLinkDao, ProgramManager2 programManager2,
             DocumentAnnotationParser parser, AnnotatedDocumentPersister persister, NioFileManager nioFileManager) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.documentDao = documentDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.programManager2 = programManager2;
         this.parser = parser;
         this.persister = persister;
         this.nioFileManager = nioFileManager;
@@ -101,7 +115,8 @@ public class SaveAnnotatedDocumentController {
     /** Built per request from the servlet context, so that it can locate the bundled font. */
     AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
         return new AnnotatedDocumentService(securityInfoManager, new AnnotatedDocumentComposer(), persister,
-                ctlDocumentDao, nioFileManager, request.getServletContext().getRealPath("/"));
+                ctlDocumentDao, patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2,
+                nioFileManager, request.getServletContext().getRealPath("/"));
     }
 
     @PostMapping("/documentManager/SaveAnnotatedDocument")
@@ -134,7 +149,8 @@ public class SaveAnnotatedDocumentController {
 
         response.setHeader("Cache-Control", "no-store");
         try {
-            DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager, ctlDocumentDao);
+            DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager, ctlDocumentDao,
+                    patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         } catch (SecurityException denied) {
             json(response, HttpServletResponse.SC_FORBIDDEN,
                     error("You do not have access to this patient's records."));

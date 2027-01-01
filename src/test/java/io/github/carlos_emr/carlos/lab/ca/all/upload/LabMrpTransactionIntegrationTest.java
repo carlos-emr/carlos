@@ -57,7 +57,7 @@ class LabMrpTransactionIntegrationTest extends CarlosTestBase {
                 return recipients;
             });
         });
-        router = new ProviderLabRouting();
+        router = new ProviderLabRouting(routes, transactions);
     }
 
     @AfterEach

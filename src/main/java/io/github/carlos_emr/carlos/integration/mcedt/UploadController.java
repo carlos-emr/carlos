@@ -55,6 +55,17 @@ public class UploadController {
     private static final String PAGE = "mcedt/uploads";
     private static final String RESOURCES = "forward:/mcedt/mcedt";
 
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public UploadController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
+
     @GetMapping(value = "/mcedt/uploads", params = "!method")
     public String show() {
         return PAGE;
@@ -79,7 +90,7 @@ public class UploadController {
     public String send(HttpServletRequest request, PageMessages messages) {
         HttpSession session = request.getSession();
         try {
-            ResourceResult result = DelegateFactory.getEDTDelegateInstance().upload(getUploadList(session));
+            ResourceResult result = delegateFactory.getEDTDelegateInstance().upload(getUploadList(session));
             messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "resourceAction.submit.failure", e);

@@ -95,7 +95,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRollBackManualSubmission_whenParserReturnsNoLabNumber() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("success");
         assertThat(runManualForm(false, false)).isEqualTo(NOT_STORED);
         assertThat(transactions.rollbacks).isEqualTo(1);
         assertThat(transactions.commits).isZero();
@@ -103,7 +103,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRollBackManualSubmission_whenProviderRoutingFails() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         assertThat(runManualForm(true, true)).isEqualTo(NOT_STORED);
         assertThat(transactions.rollbacks).isEqualTo(1);
@@ -131,7 +131,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReportRetryableError_whenManualCommitIsRolledBack() throws Exception {
         transactions.rollBackOnCommit = true;
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         assertThat(runManualForm(false, true)).isEqualTo(NOT_STORED);
         assertThat(transactions.commits).isZero();
@@ -140,7 +140,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReportStoredLab_whenAfterCommitCallbackFails() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenAnswer(invocation -> {
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
@@ -157,7 +157,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStoreManualSubmission_whenLabAndRoutingCommit() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         assertThat(runManualForm(false, true)).isEqualTo(new Result(Outcome.STORED, null));
         assertThat(transactions.commits).isEqualTo(1);
@@ -177,7 +177,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReportUncertainty_whenManualCommitAcknowledgementFails() throws Exception {
         transactions.failCommit = true;
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         assertThat(runManualForm(false, true)).isEqualTo(new Result(Outcome.UNKNOWN, null));
         assertThat(transactions.commits).isZero();
@@ -186,7 +186,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAllowRetry_whenPreviousManualParseWasRejected() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn(null, "success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn(null, "success");
         when(handler.getLastLabNo()).thenReturn(42);
         assertThat(runManualForm(false, false)).isEqualTo(NOT_STORED);
         assertThat(runManualForm(false, true)).isEqualTo(new Result(Outcome.STORED, null));
@@ -222,7 +222,14 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
                     .thenReturn(file.toFile());
             utilities.when(() -> Utilities.saveFile(any(InputStream.class), anyString())).thenReturn(file.toString());
             handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
-            Result result = new ManualLabEntryService().submit(lab, user, "192.0.2.1");
+            Result result = new ManualLabEntryService(
+                    dao,
+                    mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                    transactions,
+                    mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class),
+                    mock(io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport.class),
+                    mock(io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory.class))
+                    .submit(lab, user, "192.0.2.1");
             // The file stays only where a stored report may name it.
             assertThat(Files.exists(file)).isEqualTo(
                     result.outcome() == Outcome.STORED || result.outcome() == Outcome.UNKNOWN);

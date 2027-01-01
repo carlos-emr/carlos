@@ -209,8 +209,9 @@ class ReferralDoctorServiceIntegrationTest {
         }
 
         @Bean
-        ReferralDoctorService service(InterruptedDoctors doctors) {
-            return new ReferralDoctorService(doctors);
+        ReferralDoctorService service(InterruptedDoctors doctors, PlatformTransactionManager transactionManager) {
+            return new ReferralDoctorService(doctors,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class), transactionManager);
         }
     }
 }

@@ -52,7 +52,6 @@ import java.io.Serializable;
  * @version 1.0
  * @since 2002
  * @see MsgProviderData
- * @see MsgAddressBook
  */
 public class ContactIdentifier implements Serializable {
 

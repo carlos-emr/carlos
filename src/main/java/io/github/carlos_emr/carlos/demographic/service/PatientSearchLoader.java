@@ -47,6 +47,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
@@ -78,11 +79,14 @@ public class PatientSearchLoader {
     private final DemographicDao patients;
     private final DemographicCustDao charts;
     private final ProviderDao providers;
+    private final OscarAppointmentDao appointmentDao;
 
-    public PatientSearchLoader(DemographicDao patients, DemographicCustDao charts, ProviderDao providers) {
+    public PatientSearchLoader(DemographicDao patients, DemographicCustDao charts, ProviderDao providers,
+                               OscarAppointmentDao appointmentDao) {
         this.patients = patients;
         this.charts = charts;
         this.providers = providers;
+        this.appointmentDao = appointmentDao;
     }
 
     /**
@@ -97,7 +101,9 @@ public class PatientSearchLoader {
         Map<Integer, DemographicCust> notes = Objects.requireNonNullElse(charts.findByDemographicNos(new ArrayList<>(numbers)), Map.of());
         boolean withTeam = CarlosProperties.getInstance().isPropertyActive("workflow_enhance");
         Map<String, ProviderSummaryDTO> names = names(found, withTeam ? notes.values() : List.of());
-        Map<Integer, String> appointments = withTeam ? AppointmentUtil.getNextAppointments(new ArrayList<>(numbers)) : Map.of();
+        Map<Integer, String> appointments = withTeam
+                ? AppointmentUtil.getNextAppointments(new ArrayList<>(numbers), appointmentDao)
+                : Map.of();
 
         List<Map<String, String>> rows = new ArrayList<>();
         for (Demographic patient : found) {

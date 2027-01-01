@@ -124,7 +124,7 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
             assertThat(display.numItems()).isEqualTo(1);
             String cpp = display.getItem(0).getLinkTitle();
             var output = new ByteArrayOutputStream();
-            var pdf = new CaseManagementPrintPdf(request, output);
+            var pdf = new CaseManagementPrintPdf(request, output, () -> null, () -> temporal, () -> null);
             pdf.printDocHeaderFooter(); pdf.printRx("11"); pdf.finish();
             try (var document = Loader.loadPDF(output.toByteArray())) {
                 String text = new PDFTextStripper().getText(document);

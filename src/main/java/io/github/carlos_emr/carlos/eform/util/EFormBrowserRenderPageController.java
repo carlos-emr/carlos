@@ -26,7 +26,9 @@ package io.github.carlos_emr.carlos.eform.util;
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
 import io.github.carlos_emr.carlos.app.mvc.NoHead;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
@@ -71,17 +73,24 @@ public final class EFormBrowserRenderPageController {
 
     private final EFormDataDao eFormDataDao;
     private final SecurityInfoManager securityInfoManager;
+    private final EFormValueDao eFormValueDao;
+    private final EFormDao eFormDao;
 
     /**
      * Constructs a new {@link EFormBrowserRenderPageController}.
      *
      * @param eFormDataDao EFormDataDao used to load stored eForm metadata for session authorization
      * @param securityInfoManager SecurityInfoManager used to verify patient, {@code _eform}, and role privileges
+     * @param eFormValueDao EFormValueDao used to load stored field values during PDF HTML composition
+     * @param eFormDao EFormDao used to load the blank eForm template during PDF HTML composition
      */
     public EFormBrowserRenderPageController(
-            EFormDataDao eFormDataDao, SecurityInfoManager securityInfoManager) {
+            EFormDataDao eFormDataDao, SecurityInfoManager securityInfoManager,
+            EFormValueDao eFormValueDao, EFormDao eFormDao) {
         this.eFormDataDao = eFormDataDao;
         this.securityInfoManager = securityInfoManager;
+        this.eFormValueDao = eFormValueDao;
+        this.eFormDao = eFormDao;
     }
 
     /**
@@ -147,7 +156,7 @@ public final class EFormBrowserRenderPageController {
             String effectiveContextPath =
                     EFormRenderLoopbackSupport.resolveEffectiveContextPath(request.getContextPath());
             String html = EFormPdfHtmlPipeline.compose(
-                    formDataId, request.getContextPath(), renderToken);
+                    formDataId, request.getContextPath(), renderToken, eFormValueDao, eFormDao);
 
             if (renderGrant != null) {
                 EFormRendererRequestAuthorization.authorizeReferencedStaticResources(

@@ -40,13 +40,14 @@ class CDMReminderHlpUnitTest extends CarlosUnitTestBase {
 
     private final LoggedInInfo system = mock(LoggedInInfo.class);
     private final TicklerManager ticklers = mock(TicklerManager.class);
+    private DxresearchDAO diagnoses;
 
     @BeforeEach
     void setUp() {
         BillingCdmServiceCodesDao codes = mock(BillingCdmServiceCodesDao.class);
         when(codes.findAll()).thenReturn(List.of(new BillingCdmServiceCodes("401", "14052"),
                 new BillingCdmServiceCodes("250", "14050"), new BillingCdmServiceCodes("428", "14051")));
-        DxresearchDAO diagnoses = mock(DxresearchDAO.class);
+        diagnoses = mock(DxresearchDAO.class);
         List<CdmPatientRow> registered = List.of(new CdmPatientRow("101", "999998", "250"),
                 new CdmPatientRow("102", "999998", "401"), new CdmPatientRow("103", "999997", "428"));
         when(diagnoses.findActiveCdmPatients(anyList())).thenAnswer(call -> {
@@ -54,16 +55,15 @@ class CDMReminderHlpUnitTest extends CarlosUnitTestBase {
             return registered.stream().filter(row -> asked.contains(row.diagnosisCode())).toList();
         });
         registerMock(BillingCdmServiceCodesDao.class, codes);
-        registerMock(DxresearchDAO.class, diagnoses);
         registerMock(BillingmasterDAO.class, mock(BillingmasterDAO.class));
-        registerMock(TicklerManager.class, ticklers);
         when(ticklers.getTicklers(any(LoggedInInfo.class), any(CustomFilter.class))).thenReturn(List.of());
     }
 
     @Test
     @DisplayName("reminders are made for the configured codes only")
     void shouldRemindOfTheConfiguredCodesOnly_whenOthersAreRegisteredToo() throws Exception {
-        new CDMReminderHlp().manageCDMTicklers(system, "-1", new String[] {"250", " 428 ", "4280"});
+        new CDMReminderHlp(diagnoses, new io.github.carlos_emr.carlos.tickler.TicklerCreator(ticklers))
+                .manageCDMTicklers(system, "-1", new String[] {"250", " 428 ", "4280"});
 
         ArgumentCaptor<Tickler> made = ArgumentCaptor.forClass(Tickler.class);
         verify(ticklers, times(2)).addTickler(eq(system), made.capture());
@@ -77,7 +77,8 @@ class CDMReminderHlpUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("a setting that names no known code makes no reminder")
     void shouldMakeNoReminder_whenNoConfiguredCodeIsKnown() throws Exception {
-        new CDMReminderHlp().manageCDMTicklers(system, "-1", new String[] {"999"});
+        new CDMReminderHlp(diagnoses, new io.github.carlos_emr.carlos.tickler.TicklerCreator(ticklers))
+                .manageCDMTicklers(system, "-1", new String[] {"999"});
 
         verify(ticklers, never()).addTickler(any(LoggedInInfo.class), any(Tickler.class));
         verify(ticklers, never()).addTickler(anyString(), anyString(), any(), anyString(), anyString(), any(),

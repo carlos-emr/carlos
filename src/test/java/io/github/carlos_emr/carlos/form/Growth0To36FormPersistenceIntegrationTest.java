@@ -438,7 +438,8 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
                 Path file = saved.getFirst();
                 JDBCUtil.FormImportRequest request;
                 try (var input = Files.newInputStream(file)) {
-                    request = JDBCUtil.readImportRequest(input, file.getFileName().toString());
+                    request = JDBCUtil.readImportRequest(input, file.getFileName().toString(),
+                            org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EncounterFormDao.class));
                 }
                 assertThat(request.explicitNulls()).isTrue();
                 assertThat(request.values()).containsEntry("comment_20", "  Écho ' <&>  ");

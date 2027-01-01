@@ -125,6 +125,10 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
     private InboxCategoryDao inboxCategoryDao;
     private HrmVersionService hrmVersionService;
     private OlisFeatureAvailability olisFeatureAvailability;
+    private DemographicManager demographicManager;
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao hrmDocumentDao;
+    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private InboxDateSearchTypeResolver dateSearchTypeResolver;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -150,16 +154,20 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         registerMock(InboxResultsDao.class, inboxResultsDao);
         registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
         registerMock(InboxDateSearchService.class, new InboxDateSearchService(systemPreferencesDao));
-        registerMock(InboxDateSearchTypeResolver.class, new InboxDateSearchTypeResolver(systemPreferencesDao));
+        dateSearchTypeResolver = new InboxDateSearchTypeResolver(systemPreferencesDao);
+        registerMock(InboxDateSearchTypeResolver.class, dateSearchTypeResolver);
         registerMock(InboxCategoryDao.class, inboxCategoryDao);
         registerMock(DocumentDao.class, mock(DocumentDao.class));
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
         registerMock(OscarLogDao.class, mock(OscarLogDao.class));
         registerMock(SystemPreferencesDao.class, systemPreferencesDao);
-        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        demographicManager = mock(DemographicManager.class);
+        registerMock(DemographicManager.class, demographicManager);
+        hrmDocumentDao = mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class);
+        hrmDocumentToDemographicDao = mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class);
         hrmVersionService = new HrmVersionService(
-                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class),
-                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                hrmDocumentDao,
+                hrmDocumentToDemographicDao,
                 securityInfoManager);
         registerMock(HrmVersionService.class, hrmVersionService);
 
@@ -176,7 +184,12 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                 inboxResultsDao,
                 new InboxViewModelAssembler(),
                 olisFeatureAvailability,
-                mock(ObjectProvider.class)));
+                mock(ObjectProvider.class),
+                demographicManager,
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class),
+                hrmDocumentToDemographicDao,
+                hrmDocumentDao,
+                dateSearchTypeResolver));
     }
 
     private static LoggedInInfo signedInUser(String providerNo) {

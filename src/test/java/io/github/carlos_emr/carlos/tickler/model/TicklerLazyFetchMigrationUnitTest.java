@@ -160,7 +160,9 @@ class TicklerLazyFetchMigrationUnitTest extends CarlosUnitTestBase {
         when(ticklerManager.getTicklers(any(), any(CustomFilter.class))).thenReturn(List.of(tickler));
 
         try (OscarChartPrinter printer = new OscarChartPrinter(mock(jakarta.servlet.http.HttpServletRequest.class),
-                new ByteArrayOutputStream())) {
+                new ByteArrayOutputStream(),
+                new OscarChartPrinter.Collaborators(providerDao, null, null, null, null, null,
+                        ticklerManager, null, null, () -> null, () -> null))) {
             printer.setDemographic(demographic);
             printer.printTicklers(null);
         }

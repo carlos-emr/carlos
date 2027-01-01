@@ -186,7 +186,7 @@ public class MrpRoutingService {
     private boolean reconcileLabVersions(List<Integer> versions, String labType, Integer demographicNo, String actorProviderNo) {
         String mrp = providerLinkingRulesService.isEnabled() ? resolveRoutableMrp(demographicNo) : null;
         boolean created = false;
-        ProviderLabRouting router = new ProviderLabRouting();
+        ProviderLabRouting router = new ProviderLabRouting(providerLabRoutingDao, transactions);
         for (int version : versions) {
             if (router.reconcileMrpRouting(version, labType, demographicNo, mrp)) {
                 audit(actorProviderNo, labType, Integer.toString(version), mrp, demographicNo);
@@ -333,7 +333,8 @@ public class MrpRoutingService {
         Integer patient = uploadedPatient(reportId);
         if (patient == null) return false;
         String mrp = providerLinkingRulesService.isEnabled() ? resolveRoutableMrp(patient) : null;
-        boolean created = new ProviderLabRouting().reconcileMrpRouting(reportId, "HL7", patient, mrp);
+        boolean created = new ProviderLabRouting(providerLabRoutingDao, transactions)
+                .reconcileMrpRouting(reportId, "HL7", patient, mrp);
         if (created) audit(actorProviderNo, "HL7", labNo, mrp, patient);
         return created;
     }
@@ -351,7 +352,8 @@ public class MrpRoutingService {
         Integer patient = uploadedPatient(reportId);
         String mrp = resolveRoutableMrp(patient);
         if (mrp == null) return false;
-        if (new ProviderLabRouting().reconcileMrpRouting(reportId, "HL7", patient, mrp)) {
+        if (new ProviderLabRouting(providerLabRoutingDao, transactions)
+                .reconcileMrpRouting(reportId, "HL7", patient, mrp)) {
             CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, AUDIT_ACTION, "labPatientFallback",
                     "HL7:" + labNo, null, patient.toString(), "mrp=" + mrp));
         }

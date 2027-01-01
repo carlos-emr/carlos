@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -52,15 +51,52 @@ import java.util.*;
  * @author Jay Gallagher
  */
 public class PathnetResultsData {
-    private ConsultDocsDao consultDocsDao = SpringUtils.getBean(ConsultDocsDao.class);
-    private ConsultResponseDocDao consultResponseDocDao = SpringUtils.getBean(ConsultResponseDocDao.class);
-    private Hl7MessageDao hl7MsgDao = SpringUtils.getBean(Hl7MessageDao.class);
-    private Hl7MshDao hl7MshDao = SpringUtils.getBean(Hl7MshDao.class);
-    private Hl7ObrDao hl7ObrDao = SpringUtils.getBean(Hl7ObrDao.class);
-    private Hl7ObxDao hl7ObxDao = SpringUtils.getBean(Hl7ObxDao.class);
-    private Hl7OrcDao hl7OrcDao = SpringUtils.getBean(Hl7OrcDao.class);
-    private Hl7PidDao hl7PidDao = SpringUtils.getBean(Hl7PidDao.class);
-    private EFormDocsDao eformDocsDao = SpringUtils.getBean(EFormDocsDao.class);
+    private final ConsultDocsDao consultDocsDao;
+    private final ConsultResponseDocDao consultResponseDocDao;
+    private final Hl7MessageDao hl7MsgDao;
+    private final Hl7MshDao hl7MshDao;
+    private final Hl7ObrDao hl7ObrDao;
+    private final Hl7ObxDao hl7ObxDao;
+    private final Hl7OrcDao hl7OrcDao;
+    private final Hl7PidDao hl7PidDao;
+    private final EFormDocsDao eformDocsDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+
+    /**
+     * Creates a PathnetResultsData helper backed by the supplied DAOs.
+     *
+     * @param consultDocsDao ConsultDocsDao consultation request attachment DAO
+     * @param consultResponseDocDao ConsultResponseDocDao consultation response attachment DAO
+     * @param hl7MsgDao Hl7MessageDao PathNet HL7 message DAO
+     * @param hl7MshDao Hl7MshDao PathNet MSH DAO
+     * @param hl7ObrDao Hl7ObrDao PathNet OBR DAO
+     * @param hl7ObxDao Hl7ObxDao PathNet OBX DAO
+     * @param hl7OrcDao Hl7OrcDao PathNet ORC DAO
+     * @param hl7PidDao Hl7PidDao PathNet PID DAO
+     * @param eformDocsDao EFormDocsDao eForm attachment DAO
+     * @param patientLabRoutingDao PatientLabRoutingDao patient lab routing DAO
+     */
+    public PathnetResultsData(ConsultDocsDao consultDocsDao,
+                              ConsultResponseDocDao consultResponseDocDao,
+                              Hl7MessageDao hl7MsgDao,
+                              Hl7MshDao hl7MshDao,
+                              Hl7ObrDao hl7ObrDao,
+                              Hl7ObxDao hl7ObxDao,
+                              Hl7OrcDao hl7OrcDao,
+                              Hl7PidDao hl7PidDao,
+                              EFormDocsDao eformDocsDao,
+                              PatientLabRoutingDao patientLabRoutingDao) {
+        this.consultDocsDao = consultDocsDao;
+        this.consultResponseDocDao = consultResponseDocDao;
+        this.hl7MsgDao = hl7MsgDao;
+        this.hl7MshDao = hl7MshDao;
+        this.hl7ObrDao = hl7ObrDao;
+        this.hl7ObxDao = hl7ObxDao;
+        this.hl7OrcDao = hl7OrcDao;
+        this.hl7PidDao = hl7PidDao;
+        this.eformDocsDao = eformDocsDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+    }
 
     Logger logger = MiscUtils.getLogger();
 
@@ -205,13 +241,11 @@ public class PathnetResultsData {
     }
 
     public int findNumOfFinalResults(String labId) {
-        Hl7PidDao dao = SpringUtils.getBean(Hl7PidDao.class);
-        return dao.findByObservationResultStatusAndMessageId("F", ConversionUtils.fromIntString(labId)).size();
+        return hl7PidDao.findByObservationResultStatusAndMessageId("F", ConversionUtils.fromIntString(labId)).size();
     }
 
     public boolean isLabLinkedWithPatient(String labId) {
-        PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-        for (PatientLabRouting p : dao.findByLabNoAndLabType(ConversionUtils.fromIntString(labId), "BCP")) {
+        for (PatientLabRouting p : patientLabRoutingDao.findByLabNoAndLabType(ConversionUtils.fromIntString(labId), "BCP")) {
             String demo = "" + p.getDemographicNo();
             if (demo != null && !demo.trim().equals("0")) {
                 return true;
@@ -266,9 +300,8 @@ public class PathnetResultsData {
                 return labId;
             }
 
-            Hl7PidDao pidDao = SpringUtils.getBean(Hl7PidDao.class);
             Set<String> versions = new LinkedHashSet<>();
-            for (Object[] o : pidDao.findByFillerOrderNumber("%" + accessionNum + "%")) {
+            for (Object[] o : hl7PidDao.findByFillerOrderNumber("%" + accessionNum + "%")) {
                 // LIKE is only a prefilter: substring and wildcard hits are never version identity.
                 if (accessionNum.equals(justGetAccessionNumber((String) o[2]))
                         && withinVersionWindow((Date) o[1], labDate)) {
@@ -301,8 +334,7 @@ public class PathnetResultsData {
     }
 
     public String findPathnetOrderingProvider(String labId) {
-        Hl7OrcDao dao = SpringUtils.getBean(Hl7OrcDao.class);
-        for (Object[] o : dao.findOrcAndPidByMessageId(ConversionUtils.fromIntString(labId))) {
+        for (Object[] o : hl7OrcDao.findOrcAndPidByMessageId(ConversionUtils.fromIntString(labId))) {
             Hl7Orc orc = (Hl7Orc) o[0];
             return justGetDocName(orc.getOrderingProvider());
         }
@@ -320,9 +352,8 @@ public class PathnetResultsData {
     public String findPathnetDisipline(String labId) {
         StringBuilder ret = new StringBuilder();
         try {
-            Hl7ObrDao dao = SpringUtils.getBean(Hl7ObrDao.class);
             boolean first = true;
-            for (Object[] o : dao.findByMessageId(ConversionUtils.fromIntString(labId))) {
+            for (Object[] o : hl7ObrDao.findByMessageId(ConversionUtils.fromIntString(labId))) {
                 Hl7Obr obr = (Hl7Obr) o[1];
                 if (!first) {
                     ret.append("/");

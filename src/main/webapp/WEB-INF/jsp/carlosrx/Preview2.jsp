@@ -458,7 +458,7 @@
         }
         String printReview = previewSnapshot == null ? "" : previewSnapshot.printReview();
     %>
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" id="preview2Form"
+    <form action="${pageContext.request.contextPath}/carlosrx/ViewPreview2" method="post" id="preview2Form"
           data-print-review="<carlos:encode value='<%= printReview %>' context="htmlAttribute"/>"
           data-script-id="<carlos:encode value='<%= bean.getStashSize() > 0 ? bean.getStashItem(0).getScript_no() : "" %>' context="htmlAttribute"/>">
         <input type="hidden" name="demographic_no" value="<%=bean.getDemographicNo()%>"/>

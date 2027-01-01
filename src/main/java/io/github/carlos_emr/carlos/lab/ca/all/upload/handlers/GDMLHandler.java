@@ -48,7 +48,9 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
@@ -63,7 +65,15 @@ public class GDMLHandler implements MessageHandler {
         return labNo;
     }
 
+    @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
 
         int i = 0;
         // The labs this file stored.
@@ -79,12 +89,12 @@ public class GDMLHandler implements MessageHandler {
 				}*/
 
                 routeResults = new RouteReportResults();
-                MessageUploader.routeReport(loggedInInfo, serviceName, "GDML", msg, fileId, routeResults);
+                messageUploader.routeReport(loggedInInfo, serviceName, "GDML", msg, fileId, routeResults);
 
                 io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler msgHandler = Factory.getHandler(String.valueOf(routeResults.segmentId));
 
                 if (msgHandler == null) {
-                    MessageUploader.clean(fileId);
+                    messageUploader.clean(fileId);
                     logger.error("Saved lab but could not parse base64 value");
                     return null;
                 }
@@ -106,7 +116,7 @@ public class GDMLHandler implements MessageHandler {
 
             logger.debug("Parsed OK");
         } catch (Exception e) {
-            MessageUploader.clean(fileId);
+            messageUploader.clean(fileId);
             logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }

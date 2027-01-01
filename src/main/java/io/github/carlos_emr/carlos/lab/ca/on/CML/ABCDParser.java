@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.commn.model.LabTestResults;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMerged;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
@@ -57,15 +56,35 @@ public class ABCDParser {
     Atype reportFile = null;
     ArrayList<Atype> atypes = new ArrayList<Atype>();
 
-    private PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private LabReportInformationDao labReportInformationDao = SpringUtils.getBean(LabReportInformationDao.class);
-    private LabPatientPhysicianInfoDao labPatientPhysicianInfoDao = SpringUtils.getBean(LabPatientPhysicianInfoDao.class);
-    private LabTestResultsDao labTestResultsDao = SpringUtils.getBean(LabTestResultsDao.class);
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final LabReportInformationDao labReportInformationDao;
+    private final LabPatientPhysicianInfoDao labPatientPhysicianInfoDao;
+    private final LabTestResultsDao labTestResultsDao;
+    private final LabRoutingLookupDao labRoutingLookupDao;
+    private final ProviderLabRouting providerLabRouting;
 
     /**
-     * Creates a new instance of ABCDParse
+     * Creates a new instance of ABCDParser backed by the supplied DAOs and router.
+     *
+     * @param patientLabRoutingDao PatientLabRoutingDao patient routing DAO
+     * @param labReportInformationDao LabReportInformationDao report header DAO
+     * @param labPatientPhysicianInfoDao LabPatientPhysicianInfoDao patient/physician info DAO
+     * @param labTestResultsDao LabTestResultsDao test results DAO
+     * @param labRoutingLookupDao LabRoutingLookupDao patient and provider lookup DAO
+     * @param providerLabRouting ProviderLabRouting provider routing helper
      */
-    public ABCDParser() {
+    public ABCDParser(PatientLabRoutingDao patientLabRoutingDao,
+                      LabReportInformationDao labReportInformationDao,
+                      LabPatientPhysicianInfoDao labPatientPhysicianInfoDao,
+                      LabTestResultsDao labTestResultsDao,
+                      LabRoutingLookupDao labRoutingLookupDao,
+                      ProviderLabRouting providerLabRouting) {
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.labReportInformationDao = labReportInformationDao;
+        this.labPatientPhysicianInfoDao = labPatientPhysicianInfoDao;
+        this.labTestResultsDao = labTestResultsDao;
+        this.labRoutingLookupDao = labRoutingLookupDao;
+        this.providerLabRouting = providerLabRouting;
     }
 
     public void save() throws SQLException {
@@ -105,8 +124,7 @@ public class ABCDParser {
 
         String providerNo = resolveProvider(docNum, htable);
 
-        ProviderLabRouting router = new ProviderLabRouting();
-        router.route(labId, providerNo, "CML");
+        providerLabRouting.route(labId, providerNo, "CML");
     }
 
     /** Preserve exact short identifiers; strip a check digit only from longer identifiers. */
@@ -151,7 +169,7 @@ public class ABCDParser {
 
         int[] countHolder = new int[] { 0 };
         java.util.List<LabRoutingLookupDao.Patient> matches = LabRoutingLookupDao.isMissingCmlHin(hinMod)
-                ? java.util.List.of() : SpringUtils.getBean(LabRoutingLookupDao.class)
+                ? java.util.List.of() : labRoutingLookupDao
                 .findCmlPatients(hinMod, dobYear, dobMonth, dobDay, sex, lastName, firstName,
                         CarlosProperties.getInstance().getBooleanProperty("LAB_NOMATCH_NAMES", "yes"));
         demo = executePatientLookup(matches, countHolder);
@@ -193,7 +211,7 @@ public class ABCDParser {
 
     private HashMap<String, String> getProviderHash() {
         HashMap<String, String> providers = new HashMap<>();
-        for (LabRoutingLookupDao.ProviderIdentifier provider : SpringUtils.getBean(LabRoutingLookupDao.class)
+        for (LabRoutingLookupDao.ProviderIdentifier provider : labRoutingLookupDao
                 .findCmlProviderIdentifiers()) {
             if (!provider.ohipNo().equals("null") && !provider.providerNo().equals("null")) {
                 providers.put(provider.ohipNo(), provider.providerNo());

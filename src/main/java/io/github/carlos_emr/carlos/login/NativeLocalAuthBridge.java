@@ -165,10 +165,7 @@ public final class NativeLocalAuthBridge {
         if (!localPin && !remotePin) {
             return false;
         }
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
-        bean.ini(security.getUserName() != null ? security.getUserName() : "", "", "",
-                remoteIp != null ? remoteIp : "");
-        boolean isWan = bean.isWAN();
+        boolean isWan = !LoginCheckLogin.ipFound(remoteIp != null ? remoteIp : "");
         return isWan ? remotePin : localPin;
     }
 

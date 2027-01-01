@@ -52,8 +52,19 @@ class InboxResultsLoaderUnitTest extends CarlosUnitTestBase {
 
     /** With the rights and hospital reports that the test registered, or none. */
     private InboxResultsLoader loader(Clock clock) {
-        return new InboxResultsLoader(documents, registered(SecurityInfoManager.class),
+        InboxResultsLoader loader = new InboxResultsLoader(documents, registered(SecurityInfoManager.class),
                 registered(HrmVersionService.class), clock);
+        org.springframework.test.util.ReflectionTestUtils.setField(loader, "demographicManager",
+                registered(io.github.carlos_emr.carlos.managers.DemographicManager.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(loader, "hrmDocumentToProviderDao",
+                registered(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(loader, "hrmDocumentToDemographicDao",
+                registered(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(loader, "hrmDocumentDao",
+                registered(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(loader, "inboxDateSearchTypeResolver",
+                registered(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
+        return loader;
     }
 
     private static <T> T registered(Class<T> type) {

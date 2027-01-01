@@ -726,17 +726,22 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
 
     /**
      * Everything else here overrides {@code getSecurityInfoManager()}, which leaves the real
-     * SpringUtils-backed resolution path untested. This drives it through the registry instead.
+     * injected field path untested. Verify both injection and fail-closed refusal when uninjected.
      */
     @Test
-    @DisplayName("privilege checks resolve the security manager through Spring wiring")
-    void shouldResolveSecurityManager_throughSpringWiring() {
+    @DisplayName("privilege checks use injected security manager and fail closed when uninjected")
+    void shouldUseInjectedSecurityManager_andFailClosedWhenUninjected() {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
         LoggedInInfo loggedInInfo = loggedInInfo("101");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)).thenReturn(false);
 
+        SpringWiredWs uninjected = new SpringWiredWs(loggedInInfo);
+        assertThatThrownBy(() -> uninjected.enforce("_appointment", "r"))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("SecurityInfoManager has not been injected");
+
         SpringWiredWs service = new SpringWiredWs(loggedInInfo);
+        ReflectionTestUtils.setField(service, "securityInfoManager", securityInfoManager);
 
         assertThatThrownBy(() -> service.enforce("_appointment", "r"))
                 .isInstanceOf(SecurityException.class)
@@ -1082,7 +1087,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** Exercises the real SpringUtils-backed resolution rather than overriding it. */
+    /** Exercises the real injected field resolution rather than overriding it. */
     private static class SpringWiredWs extends AbstractWs {
         private final LoggedInInfo loggedInInfo;
 

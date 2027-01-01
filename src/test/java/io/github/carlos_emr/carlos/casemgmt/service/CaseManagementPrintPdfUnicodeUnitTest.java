@@ -64,7 +64,7 @@ class CaseManagementPrintPdfUnicodeUnitTest extends CarlosUnitTestBase {
         Prevention unknown = new Prevention();
         unknown.setPreventionType("MMR");
         CaseManagementPrintPdf pdf = new CaseManagementPrintPdf(request, output,
-                () -> new PreventionDateService(partialDates));
+                () -> new PreventionDateService(partialDates), () -> null, () -> null);
         pdf.printDocHeaderFooter();
         pdf.printPreventions(List.of(partial, unknown));
         pdf.printAllergies(List.of(allergy));

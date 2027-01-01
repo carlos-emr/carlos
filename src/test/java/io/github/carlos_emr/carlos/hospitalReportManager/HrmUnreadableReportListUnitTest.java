@@ -375,7 +375,11 @@ class HrmUnreadableReportListUnitTest {
     }
 
     private Collection<LabResultData> inboxRows() {
-        return new HRMResultsData().populateHRMdocumentsResultsData(user, "999998", "N", null, null, false, 0, 20);
+        return new HRMResultsData(new HRMResultsData.Collaborators(
+                demographics, providers, patients, documents, security,
+                new HrmVersionService(documents, patients, security),
+                new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class))))
+                .populateHRMdocumentsResultsData(user, "999998", "N", null, null, false, 0, 20);
     }
 
     private void report(int id, String description, Integer patient, boolean fileExists) throws Exception {

@@ -12,7 +12,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -36,10 +35,12 @@ public final class HrmPageNoticeLoader {
 
     /**
      * @param securityInfoManager SecurityInfoManager decides who administers HRM
+     * @param alertEventDao       HrmAlertEventDao optional alert counter DAO (nullable when HRM is disabled)
+     * @param configDao           HrmSftpConfigDao optional configuration DAO (nullable when HRM is disabled)
      */
-    public HrmPageNoticeLoader(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, new HrmFeatureAvailability(), optionalBean(HrmAlertEventDao.class),
-                optionalBean(HrmSftpConfigDao.class));
+    public HrmPageNoticeLoader(SecurityInfoManager securityInfoManager, HrmAlertEventDao alertEventDao,
+            HrmSftpConfigDao configDao) {
+        this(securityInfoManager, new HrmFeatureAvailability(), alertEventDao, configDao);
     }
 
     HrmPageNoticeLoader(
@@ -89,14 +90,4 @@ public final class HrmPageNoticeLoader {
         }
     }
 
-    /** The bean, or {@code null} on a server that cannot create it. */
-    private static <T> T optionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException notAvailable) {
-            MiscUtils.getLogger().warn("The notices of HRM do without {}{}", type.getSimpleName(),
-                    LogSafe.exceptionTrace(notAvailable));
-            return null;
-        }
-    }
 }

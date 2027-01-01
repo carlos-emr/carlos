@@ -33,6 +33,7 @@ import java.util.HashSet;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.util.RawValue;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.integration.fhir.builder.AbstractFhirMessageBuilder;
 import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import io.github.carlos_emr.carlos.integration.fhir.model.Patient;
@@ -77,20 +78,23 @@ public class DHIR {
     /**
      * Get the FhirBundleBuilder Object for all immunizations
      * Useful for adding additional resources or adjusting the message structure.
+     * @param resourceManager OscarFhirResourceManager FHIR resource lookup service
+     * @param clinicDao ClinicDAO DAO used to populate sender clinic metadata
      */
-    public static FhirBundleBuilder getFhirBundleBuilder(LoggedInInfo loggedInInfo, int demographicNo) {
+    public static FhirBundleBuilder getFhirBundleBuilder(LoggedInInfo loggedInInfo, int demographicNo,
+            OscarFhirResourceManager resourceManager, ClinicDAO clinicDao) {
         synchronized (BUILDER_LOCK) {
             Settings settings = new Settings(FhirDestination.DHIR, Region.ON);
-            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings);
+            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings, clinicDao);
             HashSet<AbstractOscarFhirResource<?, ?>> resourceList = new HashSet<AbstractOscarFhirResource<?, ?>>();
-            Patient patient = OscarFhirResourceManager.getPatientByDemographicNumber(configurationManager, demographicNo);
+            Patient patient = resourceManager.getPatientByDemographicNumber(configurationManager, demographicNo);
 
             // The patient is the focus resource for this type of bundle. A reference link will be inserted into the MessageHeader.focus
             patient.setFocusResource(Boolean.TRUE);
 
-            org.hl7.fhir.dstu3.model.Organization publicHealthUnit = OscarFhirResourceManager.getPublicHealthUnit(configurationManager, demographicNo);
+            org.hl7.fhir.dstu3.model.Organization publicHealthUnit = resourceManager.getPublicHealthUnit(configurationManager, demographicNo);
 
-            OscarFhirResourceManager.getImmunizationResourceBundle(configurationManager, patient, resourceList);
+            resourceManager.getImmunizationResourceBundle(configurationManager, patient, resourceList);
             FhirBundleBuilder fhirBundleBuilder = new FhirBundleBuilder(configurationManager);
 
             if (publicHealthUnit != null) {
@@ -112,28 +116,31 @@ public class DHIR {
     /**
      * Get the FhirBundleBuilder Object for a specific immunization
      * Useful for adding additional resources or adjusting the message structure.
+     * @param resourceManager OscarFhirResourceManager FHIR resource lookup service
+     * @param clinicDao ClinicDAO DAO used to populate sender clinic metadata
      */
-    public static FhirBundleBuilder getFhirBundleBuilder(LoggedInInfo loggedInInfo, int demographicNo, int preventionId) {
+    public static FhirBundleBuilder getFhirBundleBuilder(LoggedInInfo loggedInInfo, int demographicNo, int preventionId,
+            OscarFhirResourceManager resourceManager, ClinicDAO clinicDao) {
         synchronized (BUILDER_LOCK) {
 
             //TODO this will be set in a properties file later. The default is false anyway.
             Settings settings = new Settings(FhirDestination.DHIR, Region.ON);
             settings.setIncludeSenderEndpoint(Boolean.TRUE);
 
-            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings);
+            OscarFhirConfigurationManager configurationManager = new OscarFhirConfigurationManager(loggedInInfo, settings, clinicDao);
             HashSet<AbstractOscarFhirResource<?, ?>> resourceList = new HashSet<AbstractOscarFhirResource<?, ?>>();
-            Patient patient = OscarFhirResourceManager.getPatientByDemographicNumber(configurationManager, demographicNo);
+            Patient patient = resourceManager.getPatientByDemographicNumber(configurationManager, demographicNo);
             SubmittingPractitioner submittingPractitioner = new SubmittingPractitioner(configurationManager.getLoggedInInfo().getLoggedInProvider(), configurationManager);
             FhirBundleBuilder fhirBundleBuilder = new FhirBundleBuilder(configurationManager);
 
             // Public Health Unit requirement for Ontario submissions.
-            org.hl7.fhir.dstu3.model.Organization publicHealthUnit = OscarFhirResourceManager.getPublicHealthUnit(configurationManager, demographicNo);
+            org.hl7.fhir.dstu3.model.Organization publicHealthUnit = resourceManager.getPublicHealthUnit(configurationManager, demographicNo);
 
             // the patient is the focus resource for this type of bundle. A reference link will be inserted into the MessageHeader.focus
             patient.setFocusResource(Boolean.TRUE);
 
             // set the immunizations into the resource list
-            OscarFhirResourceManager.getImmunizationResourceBundle(configurationManager, patient, preventionId, resourceList);
+            resourceManager.getImmunizationResourceBundle(configurationManager, patient, preventionId, resourceList);
 
             if (publicHealthUnit != null) {
                 Reference reference = new Reference();
@@ -157,25 +164,36 @@ public class DHIR {
      * Get the FHIR Resource Bundle.
      * Useful if needing to extract and send specific resources separately from the bundle.
      * ie: send the MessageHeader as a reference back to this bundle resource.
+     * @param resourceManager OscarFhirResourceManager FHIR resource lookup service
+     * @param clinicDao ClinicDAO DAO used to populate sender clinic metadata
      */
-    public static Bundle getBundleResource(LoggedInInfo loggedInInfo, int demographicNo, int preventionId) {
-        return DHIR.getFhirBundleBuilder(loggedInInfo, demographicNo, preventionId).getBundle();
+    public static Bundle getBundleResource(LoggedInInfo loggedInInfo, int demographicNo, int preventionId,
+            OscarFhirResourceManager resourceManager, ClinicDAO clinicDao) {
+        return DHIR.getFhirBundleBuilder(loggedInInfo, demographicNo, preventionId, resourceManager, clinicDao).getBundle();
     }
 
     /**
      * Get the raw JSON string of the entire Bundle message.
      * For a single transmission payload.
+     *
+     * @param resourceManager OscarFhirResourceManager FHIR resource lookup service
+     * @param clinicDao ClinicDAO DAO used to populate sender clinic metadata
      */
-    public static String getMessageJSON(LoggedInInfo loggedInInfo, int demographicNo, int preventionId) {
-        return DHIR.getFhirBundleBuilder(loggedInInfo, demographicNo, preventionId).getMessageJson();
+    public static String getMessageJSON(LoggedInInfo loggedInInfo, int demographicNo, int preventionId,
+            OscarFhirResourceManager resourceManager, ClinicDAO clinicDao) {
+        return DHIR.getFhirBundleBuilder(loggedInInfo, demographicNo, preventionId, resourceManager, clinicDao).getMessageJson();
     }
 
     /**
      * The Message Header from this bundle message.
      * This is useful for retrieving the destination endpoint, etc...
+     *
+     * @param resourceManager OscarFhirResourceManager FHIR resource lookup service
+     * @param clinicDao ClinicDAO DAO used to populate sender clinic metadata
      */
-    public static MessageHeader getMessageHeader(LoggedInInfo loggedInInfo, int demographicNo, int preventionId) {
-        return DHIR.getFhirBundleBuilder(loggedInInfo, demographicNo, preventionId).getMessageHeader();
+    public static MessageHeader getMessageHeader(LoggedInInfo loggedInInfo, int demographicNo, int preventionId,
+            OscarFhirResourceManager resourceManager, ClinicDAO clinicDao) {
+        return DHIR.getFhirBundleBuilder(loggedInInfo, demographicNo, preventionId, resourceManager, clinicDao).getMessageHeader();
     }
 
 }

@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Core email sending service for OpenO EMR that handles healthcare-related email communications.
@@ -71,7 +70,7 @@ public class EmailSender {
     private final Logger logger = MiscUtils.getLogger();
     private LoggedInInfo loggedInInfo;
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private SecurityInfoManager securityInfoManager;
 
     private EmailConfig emailConfig;
     private String[] recipients = new String[0];
@@ -99,8 +98,9 @@ public class EmailSender {
      * @param loggedInInfo LoggedInInfo containing the current user's session information and provider context
      * @param emailConfig EmailConfig defining the email provider and delivery method (SMTP or API)
      * @param emailData EmailData containing all email content and recipient information
+     * @param securityInfoManager SecurityInfoManager used for security privilege checks
      */
-    public EmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, EmailData emailData) {
+    public EmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, EmailData emailData, SecurityInfoManager securityInfoManager) {
         this.loggedInInfo = loggedInInfo;
         this.emailConfig = emailConfig;
         this.recipients = emailData.getRecipients();
@@ -108,6 +108,7 @@ public class EmailSender {
         this.body = emailData.getBody();
         this.attachments = emailData.getAttachments();
         this.additionalParams = emailData.getAdditionalParams();
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -123,14 +124,16 @@ public class EmailSender {
      * @param subject String containing the email subject line
      * @param body String containing the email body content (supports HTML and plain text)
      * @param attachments List of EmailAttachment objects to include with the email, or null if no attachments
+     * @param securityInfoManager SecurityInfoManager used for security privilege checks
      */
-    public EmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, List<EmailAttachment> attachments) {
+    public EmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, List<EmailAttachment> attachments, SecurityInfoManager securityInfoManager) {
         this.loggedInInfo = loggedInInfo;
         this.emailConfig = emailConfig;
         this.recipients = recipients;
         this.subject = subject;
         this.body = body;
         this.attachments = attachments;
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -148,8 +151,9 @@ public class EmailSender {
      * @param body String containing the email body content (supports HTML and plain text)
      * @param additionalParams String containing provider-specific additional parameters, or null if not needed
      * @param attachments List of EmailAttachment objects to include with the email, or null if no attachments
+     * @param securityInfoManager SecurityInfoManager used for security privilege checks
      */
-    public EmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, String additionalParams, List<EmailAttachment> attachments) {
+    public EmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, String additionalParams, List<EmailAttachment> attachments, SecurityInfoManager securityInfoManager) {
         this.loggedInInfo = loggedInInfo;
         this.emailConfig = emailConfig;
         this.recipients = recipients;
@@ -157,6 +161,7 @@ public class EmailSender {
         this.body = body;
         this.attachments = attachments;
         this.additionalParams = additionalParams;
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -193,9 +198,9 @@ public class EmailSender {
 
                 // Use specialized sender for a LOCAL provider
                 if (emailConfig.getEmailProvider() == EmailConfig.EmailProvider.LOCAL) {
-                    smtpSendHelper = new LocalSMTPEmailSender(loggedInInfo, emailConfig, recipients, subject, body, attachments);
+                    smtpSendHelper = new LocalSMTPEmailSender(loggedInInfo, emailConfig, recipients, subject, body, attachments, securityInfoManager);
                 } else {
-                    smtpSendHelper = new SMTPEmailSender(loggedInInfo, emailConfig, recipients, subject, body, attachments);
+                    smtpSendHelper = new SMTPEmailSender(loggedInInfo, emailConfig, recipients, subject, body, attachments, securityInfoManager);
                 }
 
                 smtpSendHelper.send();
@@ -230,7 +235,7 @@ public class EmailSender {
     private void sendAPIMail() throws EmailSendingException {
         switch (emailConfig.getEmailProvider()) {
             case SENDGRID:
-                APISendGridEmailSender apiSendGridSendHelper = new APISendGridEmailSender(loggedInInfo, emailConfig, recipients, subject, body, additionalParams, attachments);
+                APISendGridEmailSender apiSendGridSendHelper = new APISendGridEmailSender(loggedInInfo, emailConfig, recipients, subject, body, additionalParams, attachments, securityInfoManager);
                 apiSendGridSendHelper.send();
                 break;
             default:

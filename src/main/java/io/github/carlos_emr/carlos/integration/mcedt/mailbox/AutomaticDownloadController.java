@@ -69,6 +69,17 @@ public class AutomaticDownloadController {
     private static final String PAGE = "mcedt/mailbox/autoDownload";
     private static final String SESSION_KEY = "mcedtAutomaticDownload";
 
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public AutomaticDownloadController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
+
     /** Lists the files. The numbers that the Ministry gives them say in which order they are fetched. */
     @PostMapping(value = "/mcedt/kaiautodl", params = "!method")
     public String start(HttpServletRequest request, PageMessages messages) {
@@ -101,9 +112,9 @@ public class AutomaticDownloadController {
      *
      * @throws McedtNoticeException when the Ministry refuses a page of the list or sends none
      */
-    private static List<MailboxFile> newFiles(HttpServletRequest request, String serviceId,
+    private List<MailboxFile> newFiles(HttpServletRequest request, String serviceId,
             PageMessages messages) throws IOException, Faultexception {
-        EDTDelegate service = DelegateFactory.getEDTDelegateInstance(serviceId);
+        EDTDelegate service = delegateFactory.getEDTDelegateInstance(serviceId);
         BigInteger newestFetched = MailboxCheckpoint.newest(serviceId);
         // By file number: a file that arrives while the pages are read moves others to the next page.
         Map<BigInteger, DetailData> files = new TreeMap<>();
@@ -149,7 +160,7 @@ public class AutomaticDownloadController {
         return page(download, messages);
     }
 
-    private static void fetch(MailboxFile file, AutomaticDownload download, PageMessages messages) {
+    private void fetch(MailboxFile file, AutomaticDownload download, PageMessages messages) {
         try {
             save(file, download, messages);
             // The file is in the inbox now, whatever becomes of the checkpoint.
@@ -162,9 +173,9 @@ public class AutomaticDownloadController {
         }
     }
 
-    private static void save(MailboxFile file, AutomaticDownload download, PageMessages messages)
+    private void save(MailboxFile file, AutomaticDownload download, PageMessages messages)
             throws IOException, Faultexception {
-        DownloadResult result = DelegateFactory.getEDTDelegateInstance(file.serviceId()).download(List.of(file.id()));
+        DownloadResult result = delegateFactory.getEDTDelegateInstance(file.serviceId()).download(List.of(file.id()));
         boolean received = false;
         for (DownloadData content : result.getData()) {
             // Only the requested file: the checkpoint says nothing about another one, so that would be saved again later.

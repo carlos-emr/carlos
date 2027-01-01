@@ -67,32 +67,36 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     private ConsultationRequestDao parents;
     private EFormDataDao forms;
     private DocumentDao documents;
+    private io.github.carlos_emr.carlos.commn.dao.DemographicDao patients;
 
     @BeforeEach
     void setUp() {
         docs = createAndRegisterMock(ConsultDocsDao.class);
-        createAndRegisterMock(EFormDocsDao.class);
+        var eformDocs = createAndRegisterMock(EFormDocsDao.class);
         manager = createAndRegisterMock(ConsultationManager.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(info), anyString(), eq("r"), eq("1"))).thenReturn(true);
         forms = createAndRegisterMock(EFormDataDao.class);
         documents = mock(DocumentDao.class);
-        registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security,
-                documents, forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
+        var access = new AttachmentSelectionAccess(security,
+                documents, forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class));
+        registerMock(AttachmentSelectionAccess.class, access);
         var transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         var parent = new ConsultationRequest();
         parent.setDemographicId(1);
         parents = createAndRegisterMock(ConsultationRequestDao.class);
+        patients = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         lenient().when(parents.find((Object) 42)).thenReturn(parent);
         lenient().when(parents.lockForAttachmentSync(42)).thenReturn(parent);
-        attach = new DocumentAttach(info, 1, false);
+        attach = new DocumentAttach(info, 1, false, new DocumentAttach.Collaborators(
+                docs, eformDocs, access, patients, transactions, parents, manager, security, forms,
+                null, null, null));
     }
 
     @Test
     void shouldStopBeforeLockingTheParent_whenTheAttachmentPatientIsMissing() {
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         assertThatThrownBy(() -> attach.attachToConsult(new String[]{"7"}, DocumentType.EFORM, "999998", 42))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Missing attachment patient");
         verify(parents, never()).lockForAttachmentSync(42);
@@ -101,7 +105,6 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLockPatientBeforeParentAndLinks_whenSynchronizingEForms() {
-        var patients = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
         when(patients.findForUpdate(1)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
         var form = new io.github.carlos_emr.carlos.commn.model.EFormData();
         form.setDemographicId(1);
@@ -132,7 +135,7 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     /** Record 7 is stored and its record is gone: a deleted document, or an eForm that no longer exists. */
     private ConsultDocs storedWithoutRecord(DocumentType type) {
         document(7, 1, 'D');
-        when(createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class).findForUpdate(1))
+        when(patients.findForUpdate(1))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
         return stored(type);
     }

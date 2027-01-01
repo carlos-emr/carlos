@@ -138,7 +138,23 @@ class BpmhFormRetrieveControllerUnitTest extends CarlosUnitTestBase {
                 FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BPMH_REVIEW, "1001/001"));
 
         submissionService = new BpmhSubmissionService(registered(SecurityInfoManager.class),
-                registered(PlatformTransactionManager.class)) {
+                registered(PlatformTransactionManager.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.AllergyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicCustDao.class),
+                mock(DrugDao.class),
+                mock(DrugReasonDao.class),
+                mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9Dao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9SynonymDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicContactDao.class),
+                mock(io.github.carlos_emr.carlos.form.OriginalFormTable.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class),
+                mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService.class)) {
             @Override
             protected <T> T inReviewTransaction(Supplier<T> work) {
                 assertThat(reviewTransactionActive).isFalse();
@@ -541,7 +557,23 @@ class BpmhFormRetrieveControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepRequestStateIsolated_whenOneControllerServesTwoDifferentPatients() throws Exception {
         var seenBeans = new ArrayList<BpmhForm2Bean>();
         var isolatedService = new BpmhSubmissionService(registered(SecurityInfoManager.class),
-                registered(PlatformTransactionManager.class)) {
+                registered(PlatformTransactionManager.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.AllergyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicCustDao.class),
+                mock(DrugDao.class),
+                mock(DrugReasonDao.class),
+                mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9Dao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9SynonymDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicContactDao.class),
+                mock(io.github.carlos_emr.carlos.form.OriginalFormTable.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class),
+                mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService.class)) {
             @Override
             protected <T> T inReviewTransaction(Supplier<T> work) {
                 return work.get();
@@ -932,7 +964,23 @@ class BpmhFormRetrieveControllerUnitTest extends CarlosUnitTestBase {
         posted.setDrugs(List.of(reported));
         var conflict = new PersistenceException(new SQLException("lock", "40001", 1213));
         var lockedService = new BpmhSubmissionService(registered(SecurityInfoManager.class),
-                registered(PlatformTransactionManager.class)) {
+                registered(PlatformTransactionManager.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.AllergyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicCustDao.class),
+                mock(DrugDao.class),
+                mock(DrugReasonDao.class),
+                mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9Dao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9SynonymDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicContactDao.class),
+                mock(io.github.carlos_emr.carlos.form.OriginalFormTable.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class),
+                mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService.class)) {
             @Override
             protected <T> T inReviewTransaction(Supplier<T> work) {
                 throw conflict;

@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
@@ -115,7 +115,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     private static final String SHIPPED_FLOWSHEETS = "/oscar/encounter/oscarMeasurements/flowsheets/";
 
     private MeasurementTemplateFlowSheetConfig configuration;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
+    private MeasurementTypeImportService importService;
     private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
 
     @BeforeEach
@@ -123,23 +123,21 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         configuration = constructor.newInstance();
-        var importService = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class);
-        when(importService.importMeasurementsIsolatingFailures(org.mockito.ArgumentMatchers.anyList(), any(Boolean.class)))
-                .thenReturn(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.BatchImportResult(List.of(), false));
+        importService = mock(MeasurementTypeImportService.class);
+        when(importService.importMeasurementsIsolatingFailures(anyList(), any(Boolean.class)))
+                .thenReturn(new MeasurementTypeImportService.BatchImportResult(List.of(), false));
         configuration.setMeasurementTypeImportService(importService);
         configuration.setFlowsheetDao(mock(FlowsheetDao.class));
         configuration.setFlowSheetUserCreatedDao(mock(FlowSheetUserCreatedDao.class));
         // MeasurementInfo looks the manager up when it is constructed; the rules under test only
         // ask it about recorded measurements, never about the patient.
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
         measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
     }
 
     @AfterEach
     void closeConstructionMocks() {
         measurementTypeLookups.close();
-        importMeasurementTypes.close();
     }
 
     @Test
@@ -829,7 +827,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseUpload_beforeImportingMeasurementsWhenRuleIsInvalid() {
         assertThat(configuration.validateFlowsheet(invalidRecommendation())).isNull();
-        assertThat(importMeasurementTypes.constructed()).isEmpty();
+        assertThat(Mockito.mockingDetails(importService).getInvocations()).isEmpty();
     }
 
     @Test
@@ -1115,14 +1113,14 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 + "<ruleset><rule indicationColor='HIGH'>"
                 + "<condition type='getDataAsDouble' value='&gt;= 7'/></rule></ruleset>"
                 + "</item></flowsheet>");
-        int importsBeforeCopy = importMeasurementTypes.constructed().size();
+        int importsBeforeCopy = Mockito.mockingDetails(importService).getInvocations().size();
         int handlerLookupsBeforeCopy = measurementTypeLookups.constructed().size();
 
         try (var ruleCreators = mockConstruction(RuleBaseCreator.class);
                 MockedStatic<DroolsHelper> drools = mockStatic(DroolsHelper.class, Mockito.CALLS_REAL_METHODS)) {
             MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
-            assertThat(importMeasurementTypes.constructed()).hasSize(importsBeforeCopy);
+            assertThat(Mockito.mockingDetails(importService).getInvocations()).hasSize(importsBeforeCopy);
             assertThat(measurementTypeLookups.constructed()).hasSize(handlerLookupsBeforeCopy);
             assertThat(ruleCreators.constructed()).isEmpty();
             drools.verifyNoInteractions();

@@ -71,6 +71,7 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     @Autowired private ProviderLabRoutingDao providerRouting;
     @Autowired private ProviderDao providers;
     @Autowired private MrpRoutingService mrpRouting;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
     private Object previousPatientRoutingDao;
 
@@ -121,7 +122,7 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         for (int field : new int[]{6, 7, 14, 22}) obr[field] = "20261023090000";
         obr[24] = "CH"; obr[25] = "F"; obr[16] = orderedBy; obr[28] = copiedTo;
         Message message = new Message("now", hl7Messages, hl7Mshs, pids, hl7Orcs, obrs, obxs, links,
-                routing, providerRouting, providers, demographics, mrpRouting);
+                routing, providerRouting, providers, demographics, mrpRouting, transactionManager);
         message.Parse("MSH|^~\\&|FAKE|PATHNET|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3\n"
                 + "PID|1|" + phn + "|||O'BRIEN^NAME||" + dob + "|F\n"
                 + "NTE|1|L|First patient comment. O'Brien \\F\\. \n"

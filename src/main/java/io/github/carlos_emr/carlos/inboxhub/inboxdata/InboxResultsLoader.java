@@ -41,14 +41,19 @@ import org.springframework.stereotype.Component;
 
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery.ProviderSearchFilter;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery.StatusFilter;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -74,6 +79,17 @@ public class InboxResultsLoader {
     private final HrmVersionService hrmVersions;
     /** "Today" of the toolbar's Acknowledged list is the clinic's day. */
     private final Clock clock;
+
+    @Autowired
+    private DemographicManager demographicManager;
+    @Autowired
+    private HRMDocumentToProviderDao hrmDocumentToProviderDao;
+    @Autowired
+    private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    @Autowired
+    private HRMDocumentDao hrmDocumentDao;
+    @Autowired
+    private InboxDateSearchTypeResolver inboxDateSearchTypeResolver;
 
     @Autowired
     public InboxResultsLoader(InboxResultsDao documentResults, SecurityInfoManager rights, HrmVersionService hrmVersions) {
@@ -291,7 +307,9 @@ public class InboxResultsLoader {
 
     /** Whether the database page had rows, seen or not. */
     private boolean addHospitalReports(LoggedInInfo user, InboxhubQuery query, List<LabResultData> shown) {
-        HRMResultsData reports = new HRMResultsData();
+        HRMResultsData reports = new HRMResultsData(new HRMResultsData.Collaborators(
+                demographicManager, hrmDocumentToProviderDao, hrmDocumentToDemographicDao,
+                hrmDocumentDao, rights, hrmVersions, inboxDateSearchTypeResolver));
         String provider = query.getProviderSearchFilter() == ProviderSearchFilter.ANY_PROVIDER ? ""
                 : query.getSearchProviderNo();
         shown.addAll(reports.populateHRMdocumentsResultsData(user, provider, query.getPatientFirstName(),

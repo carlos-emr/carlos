@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
@@ -355,7 +356,8 @@ class EctSaveEncounterPatientIsolationUnitTest {
     private String execute() throws Exception {
         try (var _ = mockStatic(LogAction.class)) {
             return PageRequests.answer(
-                    new EctSaveEncounterController(security, persister, layouts, eChartDao, encounterWindowDao),
+                    new EctSaveEncounterController(security, persister, layouts, eChartDao, encounterWindowDao,
+                            mock(ProviderDao.class)),
                     "save", security, request, response);
         } catch (ResponseStatusException refused) {
             response.setStatus(refused.getStatusCode().value());

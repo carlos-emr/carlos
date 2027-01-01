@@ -193,7 +193,7 @@ public class LabResultData implements Comparable<LabResultData> {
         // For labs, we calculate abnormal status on-demand based on lab type.
         if (EXCELLERIS.equals(this.labType)) {
             //logger.debug("excelleris is doc type");
-            PathnetResultsData prd = new PathnetResultsData();
+            PathnetResultsData prd = newPathnetResultsData();
             if (prd.findPathnetAdnormalResults(this.segmentID) > 0) {
                 this.abn = true;
             }
@@ -328,13 +328,32 @@ public class LabResultData implements Comparable<LabResultData> {
             CMLLabTest cml = new CMLLabTest();
             this.discipline = cml.getDiscipline(this.segmentID);
         } else if (EXCELLERIS.equals(this.labType)) {
-            PathnetResultsData prd = new PathnetResultsData();
+            PathnetResultsData prd = newPathnetResultsData();
             this.discipline = prd.findPathnetDisipline(this.segmentID);
         } else if (Spire.equals(this.labType)) {
-            SpireLabTest spire = new SpireLabTest();
+            SpireLabTest spire = new SpireLabTest(
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.LabReportInformationDao.class),
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class));
             this.discipline = spire.getDiscipline(this.segmentID);
         }
         return this.discipline;
+    }
+
+    private static PathnetResultsData newPathnetResultsData() {
+        return new PathnetResultsData(
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
     }
 
     public String getPatientName() {

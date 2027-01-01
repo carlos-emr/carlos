@@ -61,7 +61,14 @@ class LabDisplayControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final PatientLabRoutingDao routings = mock(PatientLabRoutingDao.class);
     private final LabPrintoutComposer printouts = mock(LabPrintoutComposer.class);
-    private final LabDisplayController controller = new LabDisplayController(rights, routings, printouts);
+    private final LabDisplayController controller = new LabDisplayController(rights, routings, printouts,
+            mock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"show", "showInInbox", "print", "showCml", "showPathNet", "showMds"})

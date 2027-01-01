@@ -36,6 +36,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
@@ -45,7 +46,9 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister;
@@ -71,13 +74,21 @@ public class ContactDirectoryPersister {
     private final ProfessionalContactDao professionalDao;
     private final ProfessionalSpecialistDao specialistDao;
     private final SpecialistContactEditPersister specialistEdits;
+    private final SecurityInfoManager security;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
     public ContactDirectoryPersister(ContactDao contactDao, ProfessionalContactDao professionalDao,
-            ProfessionalSpecialistDao specialistDao, SpecialistContactEditPersister specialistEdits) {
+            ProfessionalSpecialistDao specialistDao, SpecialistContactEditPersister specialistEdits,
+            SecurityInfoManager security, PhoneOriginalDao phoneOriginals,
+            PlatformTransactionManager transactionManager) {
         this.contactDao = contactDao;
         this.professionalDao = professionalDao;
         this.specialistDao = specialistDao;
         this.specialistEdits = specialistEdits;
+        this.security = security;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
     }
 
     /** @throws OptimisticLockingFailureException when the directory has no such person any more */
@@ -106,7 +117,7 @@ public class ContactDirectoryPersister {
             } else {
                 contactDao.mergeActive(row);
             }
-        }, row::getId);
+        }, row::getId, phoneOriginals, transactionManager);
         return row;
     }
 
@@ -149,9 +160,9 @@ public class ContactDirectoryPersister {
         ProfessionalSpecialist row = new ProfessionalSpecialist();
         PhoneColumnForm phones = DemographicContactCreator.specialistPhones(request, row);
         phones.save(phones.requireValid(), () -> {
-            DemographicContactCreator.copySpecialistDetails(user, entered, row);
+            DemographicContactCreator.copySpecialistDetails(user, entered, row, security);
             specialistDao.persist(row);
-        }, row::getId);
+        }, row::getId, phoneOriginals, transactionManager);
         return row;
     }
 }

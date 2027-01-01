@@ -21,4 +21,9 @@ public class ExtPrintLoader {
     public boolean knows(String bean) {
         return sections.containsKey(bean);
     }
+
+    /** All registered print-section beans, keyed by bean name. */
+    public Map<String, ExtPrint> sections() {
+        return sections;
+    }
 }

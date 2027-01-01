@@ -47,6 +47,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.commons.codec.binary.Base32;
 import javax.crypto.spec.SecretKeySpec;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -226,6 +227,12 @@ public final class Login2Action extends PageSupport {
     /** Service coordinating session, SOAP token, and OAuth revocation on credential events */
     private final transient AccountAccessRevocationService accountAccessRevocationService;
 
+    /** Service managing BC chronic-disease alert polling */
+    private final transient AlertTimer alertTimer;
+
+    /** DAO for active provider role assignments */
+    private final transient SecUserRoleDao secUserRoleDao;
+
     /** Jackson ObjectMapper for JSON response serialization */
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -241,6 +248,8 @@ public final class Login2Action extends PageSupport {
      * @param userSessionManager UserSessionManager for active session tracking
      * @param mfaManager MfaManager for multi-factor authentication checks
      * @param accountAccessRevocationService AccountAccessRevocationService for revoking access on password changes
+     * @param alertTimer AlertTimer service for starting BC chronic-disease alerts
+     * @param secUserRoleDao SecUserRoleDao for active provider role lookups during credential authentication
      */
     @SuppressWarnings("java:S107")
     public Login2Action(ProviderManager providerManager,
@@ -251,7 +260,9 @@ public final class Login2Action extends PageSupport {
             SecurityDao securityDao,
             UserSessionManager userSessionManager,
             MfaManager mfaManager,
-            AccountAccessRevocationService accountAccessRevocationService) {
+            AccountAccessRevocationService accountAccessRevocationService,
+            AlertTimer alertTimer,
+            SecUserRoleDao secUserRoleDao) {
         this.providerManager = providerManager;
         this.providerPreferenceDao = providerPreferenceDao;
         this.providerDao = providerDao;
@@ -261,6 +272,8 @@ public final class Login2Action extends PageSupport {
         this.userSessionManager = userSessionManager;
         this.mfaManager = mfaManager;
         this.accountAccessRevocationService = accountAccessRevocationService;
+        this.alertTimer = alertTimer;
+        this.secUserRoleDao = secUserRoleDao;
     }
 
     /**
@@ -396,7 +409,7 @@ public final class Login2Action extends PageSupport {
 
         LoginCheckLogin cl;
 
-        cl = new LoginCheckLogin();
+        cl = new LoginCheckLogin(securityManager, securityDao, providerDao, secUserRoleDao);
         String userName = "";
         String password = "";
         String pin = "";
@@ -1320,9 +1333,14 @@ public final class Login2Action extends PageSupport {
             return;
         }
 
+        if (alertTimer == null) {
+            logger.warn("Skipping BC alert timer setup because AlertTimer is not configured");
+            return;
+        }
+
         try {
             Long longFreq = Long.valueOf(alertFreq);
-            AlertTimer.getInstance(configuredAlerts.split(","), longFreq.longValue());
+            alertTimer.startIfNeeded(configuredAlerts.split(","), longFreq.longValue());
         } catch (NumberFormatException e) {
             logger.warn("Skipping BC alert timer setup because ALERT_POLL_FREQUENCY is invalid: value={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(alertFreq), e);
@@ -1421,6 +1439,7 @@ public final class Login2Action extends PageSupport {
                         providerDao,
                         propDao,
                         userSessionManager);
+        completionService.setAlertTimer(alertTimer);
 
         io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest completionRequest =
                 io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest

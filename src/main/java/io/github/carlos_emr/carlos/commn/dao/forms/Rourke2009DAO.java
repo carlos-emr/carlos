@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.Rourke2009ChoiceHistory;
 import io.github.carlos_emr.carlos.form.model.FormRourke2009;
 import jakarta.persistence.Query;
@@ -40,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -47,6 +49,9 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
+
+    @Autowired
+    private OriginalFormTable originalFormTable;
 
     public Rourke2009DAO() {
         super(FormRourke2009.class);
@@ -57,7 +62,7 @@ public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
     }
 
     public int appendVisit(Properties submitted) throws SQLException {
-        return Rourke2009ChoiceHistory.append(entityManager, submitted);
+        return Rourke2009ChoiceHistory.append(entityManager, submitted, originalFormTable);
     }
 
     /** Resolve the latest revision on this chart without hydrating nullable historical flags. */

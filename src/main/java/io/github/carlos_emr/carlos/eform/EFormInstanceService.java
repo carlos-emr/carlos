@@ -144,16 +144,6 @@ public class EFormInstanceService {
     private final ConsultResponseDocDao consultResponseDocDao;
     private final EctProgramManager ectProgramManager;
 
-    /** Retain the release constructor for callers that construct this service directly. */
-    public EFormInstanceService(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
-                                EFormDao eFormDao, EFormDataDao eFormDataDao, EFormValueDao eFormValueDao,
-                                DemographicDao demographicDao, EFormDocsDao eFormDocsDao,
-                                ConsultDocsDao consultDocsDao, EctProgramManager ectProgramManager) {
-        this(securityInfoManager, eformDataManager, eFormDao, eFormDataDao, eFormValueDao, demographicDao,
-                eFormDocsDao, consultDocsDao,
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ConsultResponseDocDao.class), ectProgramManager);
-    }
-
     @Autowired
     public EFormInstanceService(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
                                 EFormDao eFormDao, EFormDataDao eFormDataDao, EFormValueDao eFormValueDao,

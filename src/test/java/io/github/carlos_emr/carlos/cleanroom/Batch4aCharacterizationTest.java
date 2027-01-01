@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -80,6 +81,7 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
     private static final String EFORM_IMAGES_DIR_PROP = "EFORM_IMAGES_DIR";
 
     private SecurityInfoManager securityInfoManager;
+    private EFormDao eFormDao;
     private EFormDataDao eFormDataDao;
     private EFormValueDao eFormValueDao;
     private DigitalSignatureManager digitalSignatureManager;
@@ -87,13 +89,14 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUpBatch4aMocks() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        eFormDao = createAndRegisterMock(EFormDao.class);
         eFormDataDao = createAndRegisterMock(EFormDataDao.class);
         eFormValueDao = createAndRegisterMock(EFormValueDao.class);
         digitalSignatureManager = createAndRegisterMock(DigitalSignatureManager.class);
     }
 
     private EFormBrowserRenderPageController renderPageController() {
-        return new EFormBrowserRenderPageController(eFormDataDao, securityInfoManager);
+        return new EFormBrowserRenderPageController(eFormDataDao, securityInfoManager, eFormValueDao, eFormDao);
     }
 
     private EFormRenderAssetController renderAssetController() {
@@ -108,7 +111,7 @@ class Batch4aCharacterizationTest extends CarlosUnitTestBase {
     void shouldPreserveBrowserRenderServletContract_forExternalCallers() throws NoSuchMethodException {
         assertThat(Modifier.isFinal(EFormBrowserRenderPageController.class.getModifiers())).isTrue();
         assertThat(EFormBrowserRenderPageController.class.getConstructor(
-                EFormDataDao.class, SecurityInfoManager.class)).isNotNull();
+                EFormDataDao.class, SecurityInfoManager.class, EFormValueDao.class, EFormDao.class)).isNotNull();
     }
 
     @Test

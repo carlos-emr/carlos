@@ -32,10 +32,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.dashboard.display.beans.IndicatorBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.IndicatorPanelBean;
+import io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -51,8 +53,22 @@ public class IndicatorPanelBeanFactory {
     private List<IndicatorTemplateXML> indicatorTemplateXMLList;
     private List<IndicatorPanelBean> indicatorPanelBeans;
     private HashSet<String> subcategories;
+    private final Supplier<IndicatorQueryHandler> indicatorQueryHandlerSupplier;
 
     public IndicatorPanelBeanFactory(String category, List<IndicatorTemplateXML> indicatorTemplateXMLList) {
+        this(category, indicatorTemplateXMLList, null);
+    }
+
+    /**
+     * Builds indicator panels for a category, using the supplier to obtain fresh per-query handlers when needed.
+     *
+     * @param category String the panel category
+     * @param indicatorTemplateXMLList List&lt;IndicatorTemplateXML&gt; parsed templates to group into panels
+     * @param indicatorQueryHandlerSupplier Supplier&lt;IndicatorQueryHandler&gt; supplier for prototype query handlers, or {@code null} in multi-threaded mode
+     */
+    public IndicatorPanelBeanFactory(String category, List<IndicatorTemplateXML> indicatorTemplateXMLList,
+                                     Supplier<IndicatorQueryHandler> indicatorQueryHandlerSupplier) {
+        this.indicatorQueryHandlerSupplier = indicatorQueryHandlerSupplier;
 
         logger.info("Building Indicator Panels for category " + category);
 
@@ -214,7 +230,11 @@ public class IndicatorPanelBeanFactory {
                     indicatorBeans = new ArrayList<IndicatorBean>();
                 }
 
-                IndicatorBeanFactory indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML);
+                if (indicatorQueryHandlerSupplier == null) {
+                    throw new IllegalStateException("IndicatorQueryHandler supplier is required to build indicator beans");
+                }
+                IndicatorBeanFactory indicatorBeanFactory = new IndicatorBeanFactory(
+                        indicatorTemplateXML, indicatorQueryHandlerSupplier.get());
                 indicatorBeans.add(indicatorBeanFactory.getIndicatorBean());
 
                 if (indicatorPanelBean == null) {

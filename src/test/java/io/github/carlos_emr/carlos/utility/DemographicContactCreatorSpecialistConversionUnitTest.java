@@ -49,16 +49,19 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
     void shouldUseCurrentCollaborators_whenTheSpringContextChanges() {
         var original = new ProfessionalSpecialist(7);
         when(specialists.find((Object) 7)).thenReturn(original);
-        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7),
+                security, specialists))
                 .isSameAs(original);
 
-        var currentDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-        var currentSecurity = createAndRegisterMock(SecurityInfoManager.class);
-        assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+        var currentDao = mock(ProfessionalSpecialistDao.class);
+        var currentSecurity = mock(SecurityInfoManager.class);
+        assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user,
+                contact(7), currentSecurity, currentDao))
                 .isInstanceOf(SecurityException.class);
         var unchanged = new ProfessionalSpecialist(7);
         unchanged.setLastName("Original");
-        assertThatThrownBy(() -> DemographicContactCreator.copySpecialistDetails(user, contact(7), unchanged))
+        assertThatThrownBy(() -> DemographicContactCreator.copySpecialistDetails(user, contact(7), unchanged,
+                currentSecurity))
                 .isInstanceOf(SecurityException.class);
         assertThat(unchanged.getLastName()).isEqualTo("Original");
         verifyNoInteractions(currentDao);
@@ -67,7 +70,8 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
                 .thenReturn(true);
         var current = new ProfessionalSpecialist(7);
         when(currentDao.find((Object) 7)).thenReturn(current);
-        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7),
+                currentSecurity, currentDao))
                 .isSameAs(current);
     }
 
@@ -101,7 +105,9 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         var form = DemographicContactCreator.specialistPhones(request, row);
         var checked = form.check();
         assertThat(checked.toStore()).containsEntry("workPhone", "+16045550100;ext=33");
-        form.save(checked, () -> {}, row::getId);
+        form.save(checked, () -> {}, row::getId,
+                mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
         assertThat(row.phoneNumberAsNumber().stored()).isEqualTo("+16045550100;ext=33");
     }
 
@@ -119,9 +125,9 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
             assertThat(fix.before()).isEqualTo("604=555-0100 ext 22");
             assertThat(fix.after()).isEqualTo("+16045550100;ext=22");
         });
-        var tx = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
-        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
-        form.save(checked, () -> {}, row::getId);
+        var tx = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var archive = mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        form.save(checked, () -> {}, row::getId, archive, tx);
         var records = org.mockito.ArgumentCaptor.<java.util.List<io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow>>captor();
         var writes = org.mockito.Mockito.inOrder(tx, archive);
         writes.verify(tx).getTransaction(any());
@@ -144,14 +150,14 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         request.setParameter("cellPhone", "604=555-0103");
         var form = DemographicContactCreator.specialistPhones(request, row);
         var checked = form.requireValid();
-        createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
-        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        var tx = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var archive = mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
         form.save(checked, () -> {
             if (clearedByWriter) {
                 row.setPhoneNumber(null);
                 row.setFaxNumber(null);
             }
-        }, row::getId);
+        }, row::getId, archive, tx);
 
         var records = org.mockito.ArgumentCaptor.<java.util.List<io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow>>captor();
         org.mockito.Mockito.verify(archive).save(records.capture(), eq("37"));
@@ -184,7 +190,8 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
 
         ProfessionalContact submitted = contact(7);
 
-        assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, submitted))
+        assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user,
+                submitted, security, specialists))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(specialists);
@@ -199,7 +206,8 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         submitted.setCpso(" 999998 ");
 
         ProfessionalSpecialist converted =
-                DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, submitted);
+                DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, submitted,
+                        security, specialists);
 
         verifyNoInteractions(specialists);
         assertThat(converted.getId()).isNull();
@@ -222,7 +230,8 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         submitted.setWorkPhoneExtension("12");
 
         ProfessionalSpecialist converted =
-                DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, submitted);
+                DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, submitted,
+                        security, specialists);
 
         assertThat(converted).isSameAs(existing);
         assertThat(converted.getStreetAddress()).contains("1 FAKE Street").doesNotContain("Old Road");
@@ -243,7 +252,8 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         submitted.setWorkPhone("555-0100");
 
         ProfessionalSpecialist converted =
-                DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, submitted);
+                DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, submitted,
+                        security, specialists);
 
         assertThat(converted.getStreetAddress()).isSameAs(stored);
         assertThat(converted.getPhoneNumber()).isEqualTo("555-0100");

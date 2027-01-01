@@ -244,6 +244,7 @@ class OriginalWritersMariaDbIntegrationTest {
     @Test
     void shouldRoundTripThePhysicalRourke2009ColumnsAndRefuseAnEngineOwnedTable() throws Exception {
         var visits = entity(new Rourke2009DAO());
+        ReflectionTestUtils.setField(visits, "originalFormTable", SpringUtils.getBean(OriginalFormTable.class));
         bean(Rourke2009DAO.class, visits);
         bean(PlatformTransactionManager.class, transactions);
         bean(DemographicManager.class, mock(DemographicManager.class));

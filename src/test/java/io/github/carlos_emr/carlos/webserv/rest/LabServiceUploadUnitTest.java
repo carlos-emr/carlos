@@ -80,6 +80,11 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
         registerMock(FileUploadCheckDao.class, dao);
         transactions = new RecordingTransactionManager();
         registerMock(PlatformTransactionManager.class, transactions);
+        ReflectionTestUtils.setField(service, "fileUploadCheckDao", dao);
+        ReflectionTestUtils.setField(service, "transactionManager", transactions);
+        ReflectionTestUtils.setField(service, "messageUploader", mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class));
+        ReflectionTestUtils.setField(service, "repeatedLabReport", mock(io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport.class));
+        ReflectionTestUtils.setField(service, "phsStarHandlerFactory", mock(io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory.class));
         handler = mock(MessageHandler.class);
         upload = new Hl7TextMessageTo1();
         upload.setFileName("synthetic.hl7");
@@ -89,7 +94,7 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRollBackChecksum_whenParserRejectsFile() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenAnswer(invocation -> {
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             return null;
         });
@@ -116,7 +121,7 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldCommitChecksum_whenParserSucceeds() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("success");
         assertThat(upload()).isEqualTo(200);
         assertThat(transactions.commits).isEqualTo(1);
         assertThat(transactions.rollbacks).isZero();
@@ -124,7 +129,7 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRollBackInsteadOfClaimingContent_whenResponseLookupFails() throws Exception {
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         var manager = mock(io.github.carlos_emr.carlos.managers.LabManager.class);
         ReflectionTestUtils.setField(service, "labManager", manager);

@@ -68,13 +68,24 @@ import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.setDetai
 @RequiresPrivilege("_admin.billing")
 public class ResourceController {
 
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public ResourceController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
+
     /** Shows the list of this session. The Ministry is asked only if there is none. */
     @GetOrPostMapping(value = "/mcedt/mcedt", params = "!method")
     public String show(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
             PageMessages messages) {
         ResourcePage list = getDetails(request);
         try {
-            EDTDelegate service = DelegateFactory.getEDTDelegateInstance();
+            EDTDelegate service = delegateFactory.getEDTDelegateInstance();
             getTypeList(request, service, messages);
             if (list == null) {
                 Detail answer = service.list(filter.resourceType(), filter.status(), BigInteger.valueOf(filter.pageNo()));
@@ -102,7 +113,7 @@ public class ResourceController {
             PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
         try {
-            for (ResponseResult answer : DelegateFactory.getEDTDelegateInstance().delete(ids).getResponse()) {
+            for (ResponseResult answer : delegateFactory.getEDTDelegateInstance().delete(ids).getResponse()) {
                 messages.addNote("resourceAction.delete.success", McedtMessageCreator.responseResultToString(answer));
             }
         } catch (Exception e) {
@@ -117,7 +128,7 @@ public class ResourceController {
             PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
         try {
-            ResourceResult result = DelegateFactory.getEDTDelegateInstance().submit(ids);
+            ResourceResult result = delegateFactory.getEDTDelegateInstance().submit(ids);
             messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "resourceAction.submit.failure", e);
@@ -133,7 +144,7 @@ public class ResourceController {
         List<BigInteger> ids = getResourceIds(request);
         byte[] archive;
         try {
-            archive = archive(DelegateFactory.getEDTDelegateInstance().download(ids));
+            archive = archive(delegateFactory.getEDTDelegateInstance().download(ids));
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "resourceAction.download.fault", e);
             return show(request, filter, model, messages);
@@ -168,7 +179,7 @@ public class ResourceController {
         if (ids.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        model.addAttribute("detail", DelegateFactory.getEDTDelegateInstance().info(ids));
+        model.addAttribute("detail", delegateFactory.getEDTDelegateInstance().info(ids));
         return "mcedt/info";
     }
 }

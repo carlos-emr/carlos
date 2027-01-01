@@ -109,7 +109,7 @@ class ProviderLabRoutingCreationUnitTest {
                  })) {
                 spring.when(() -> SpringUtils.getBean(ProviderLabRoutingDao.class)).thenReturn(dao);
                 spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(manager);
-                var router = new ProviderLabRouting();
+                var router = new ProviderLabRouting(dao, manager);
                 switch (entrypoint) {
                     case 0 -> router.routeMagic(170, "999998", "HL7");
                     case 1 -> router.route("170", "999998", "HL7");

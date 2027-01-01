@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.dao.TableModificationDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
@@ -118,6 +119,8 @@ public class CommonLabResultWriteService {
     private final HRMDocumentToProviderDao hrmDocumentToProviderDao;
     private final HrmProviderRoutingService hrmProviderRoutingService;
     private final SecurityInfoManager securityInfoManager;
+    private final TableModificationDao tableModificationDao;
+    private final PlatformTransactionManager transactionManager;
     private final TransactionTemplate readCommittedTransaction;
     private final TransactionTemplate requiresNewReadCommittedTransaction;
 
@@ -134,6 +137,7 @@ public class CommonLabResultWriteService {
      * @param hrmDocumentToProviderDao HRMDocumentToProviderDao hospital report provider link DAO
      * @param hrmProviderRoutingService HrmProviderRoutingService hospital report routing service
      * @param securityInfoManager SecurityInfoManager privilege and chart access checker
+     * @param tableModificationDao TableModificationDao DAO used when archiving deleted routing rows
      * @param transactionManager PlatformTransactionManager transaction manager
      */
     public CommonLabResultWriteService(
@@ -147,6 +151,7 @@ public class CommonLabResultWriteService {
             HRMDocumentToProviderDao hrmDocumentToProviderDao,
             HrmProviderRoutingService hrmProviderRoutingService,
             SecurityInfoManager securityInfoManager,
+            TableModificationDao tableModificationDao,
             PlatformTransactionManager transactionManager) {
         this.patientLabRoutingDao = patientLabRoutingDao;
         this.providerLabRoutingDao = providerLabRoutingDao;
@@ -158,6 +163,8 @@ public class CommonLabResultWriteService {
         this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
         this.hrmProviderRoutingService = hrmProviderRoutingService;
         this.securityInfoManager = securityInfoManager;
+        this.tableModificationDao = tableModificationDao;
+        this.transactionManager = transactionManager;
         this.readCommittedTransaction = new TransactionTemplate(transactionManager);
         this.readCommittedTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.requiresNewReadCommittedTransaction = new TransactionTemplate(transactionManager);
@@ -410,7 +417,7 @@ public class CommonLabResultWriteService {
             List<ProviderLabRoutingModel> rowsToDelete =
                     providerLabRoutingDao.findRoutingForUpdate(labNo, labType, "0");
             if (rowsToDelete != null && !rowsToDelete.isEmpty()) {
-                ArchiveDeletedRecords adr = new ArchiveDeletedRecords();
+                ArchiveDeletedRecords adr = new ArchiveDeletedRecords(tableModificationDao);
                 int archived = adr.recordRowsToBeDeleted(rowsToDelete, "0", "providerLabRouting");
                 if (archived < 0) {
                     // Fail closed on cleanup only: preserve the audit trail without failing the review.
@@ -465,7 +472,7 @@ public class CommonLabResultWriteService {
                     for (Integer report : hospitalReports) {
                         forwardHrmReport(report, providersArray, actor, expectedPatient);
                     }
-                    ProviderLabRouting routing = new ProviderLabRouting();
+                    ProviderLabRouting routing = new ProviderLabRouting(providerLabRoutingDao, transactionManager);
                     for (ForwardVersion version : versions) {
                         if (LabResultData.HRM.equals(version.type())) {
                             continue;

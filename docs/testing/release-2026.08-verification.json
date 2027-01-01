@@ -406,7 +406,6 @@
         "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValuesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/web/LabDisplayHelperUnitTest.java",
         "scripts/lab-qualified-results-playwright-checks.js",
         "scripts/lib/qualified-lab-oracle.js",
         "scripts/qualified-lab-oracle.test.js",
@@ -15688,18 +15687,6 @@
       "reason": "Body equivalence ignores first HL7 line and returns first matching prior position.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparatorUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T14"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/web/LabDisplayHelper.java": {
-      "reason": "New Base64 encoder output is compared byte-for-byte with independent legacy encoder and decoded provenance.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/web/LabDisplayHelperUnitTest.java"
       ],
       "checks": [
         "java-all"

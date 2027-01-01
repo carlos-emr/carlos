@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -267,7 +268,12 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
                 assertThat(issued.getUnitName()).isEqualTo(index == 2 ? "tablet" : null);
                 var message =
                         OmpO09Builder.makeOmpO09(
-                                clinic, prescriber, receiver, script, List.of(issued));
+                                clinic, prescriber, receiver, script, List.of(issued),
+                                OmpO09Builder.Dependencies.of(
+                                        drugs,
+                                        Mockito.mock(CdsExportDrugReferenceLookupService.class),
+                                        receiptDao,
+                                        configuration));
                 var parser = new PipeParser();
                 var received = ((OMP_O09) parser.parse(parser.encode(message))).getORDER().getRXO();
                 assertThat(received.getRequestedGiveUnits().getText().getValue())

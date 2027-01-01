@@ -96,7 +96,23 @@ class BpmhIndexedRowsUnitTest extends CarlosUnitTestBase {
 
     private BpmhFormRetrieveController controller() {
         BpmhSubmissionService service = new BpmhSubmissionService(
-                registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class)) {
+                registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.AllergyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicCustDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class),
+                mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9Dao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.Icd9SynonymDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.FormBPMHDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicContactDao.class),
+                mock(io.github.carlos_emr.carlos.form.OriginalFormTable.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class),
+                mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService.class)) {
             @Override
             protected <T> T inReviewTransaction(Supplier<T> work) {
                 return work.get();

@@ -34,7 +34,13 @@ import static org.mockito.Mockito.when;
 @DisplayName("Reading in laboratory files")
 class LabFileImportServiceUnitTest {
 
-    private final LabFileImportService labFiles = new LabFileImportService();
+    private final LabFileImportService labFiles = new LabFileImportService(
+            mock(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+            mock(org.springframework.transaction.PlatformTransactionManager.class),
+            mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class),
+            mock(io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport.class),
+            mock(io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory.class));
 
     @ParameterizedTest
     @CsvSource({"PHS,PHS", "phs,PHS", "' Pdfdoc ',PDFDOC", "iha,IHA",
@@ -56,9 +62,9 @@ class LabFileImportServiceUnitTest {
         when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documents.toString());
         try (var configuration = mockStatic(CarlosProperties.class); var uploads = mockStatic(FileUploadCheck.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            uploads.when(() -> FileUploadCheck.storeSavedFileIfNew(any(), any(), any(), any(), any()))
+            uploads.when(() -> FileUploadCheck.storeSavedFileIfNew(any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(StoreOutcome.ALREADY_RECORDED);
-            uploads.when(() -> FileUploadCheck.findFirstUpload(any()))
+            uploads.when(() -> FileUploadCheck.findFirstUpload(any(), any(), any()))
                     .thenThrow(new IllegalStateException("FAKE failure"));
 
             assertThat(labFiles.importFile(new ByteArrayResource(new byte[] {1}), "fake.hl7", "CML",

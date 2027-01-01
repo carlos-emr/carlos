@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyForm;
 
 /**
@@ -70,13 +71,18 @@ public class RxPharmacyService {
     private final PharmacyInfoDao pharmacyInfoDao;
     private final DemographicPharmacyDao demographicPharmacyDao;
     private final DemographicDao demographicDao;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
     private final TransactionTemplate readCommitted;
 
     public RxPharmacyService(PharmacyInfoDao pharmacyInfoDao, DemographicPharmacyDao demographicPharmacyDao,
-            DemographicDao demographicDao, PlatformTransactionManager transactionManager) {
+            DemographicDao demographicDao, PhoneOriginalDao phoneOriginals,
+            PlatformTransactionManager transactionManager) {
         this.pharmacyInfoDao = pharmacyInfoDao;
         this.demographicPharmacyDao = demographicPharmacyDao;
         this.demographicDao = demographicDao;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
         this.readCommitted = new TransactionTemplate(transactionManager);
         this.readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -138,7 +144,7 @@ public class RxPharmacyService {
             pharmacy.setServiceLocationIdentifier(form.pharmacyServiceLocationId());
             pharmacy.setNotes(form.pharmacyNotes());
             persistPharmacy(pharmacy);
-        }, pharmacy::getId);
+        }, pharmacy::getId, phoneOriginals, transactionManager);
     }
 
     private void persistPharmacy(PharmacyInfo pharmacy) {

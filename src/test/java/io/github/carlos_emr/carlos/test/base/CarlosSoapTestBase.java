@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.AbstractWs;
 import io.github.carlos_emr.carlos.webserv.SoapServlet;
 import io.github.carlos_emr.carlos.webserv.SoapRequestContext;
 import jakarta.xml.ws.BindingProvider;
@@ -142,6 +143,10 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
         when(policy.isAllowedAccessToPatientRecord(same(mockLoggedInInfo), anyInt())).thenReturn(true);
 
         Object service = getServiceBean();
+        if (service instanceof AbstractWs
+                && org.springframework.test.util.ReflectionTestUtils.getField(service, "securityInfoManager") == null) {
+            injectDependency(service, "securityInfoManager", policy);
+        }
         var invoker = new Invoker() {
             @Override public void start(com.sun.xml.ws.api.server.WSWebServiceContext context, WSEndpoint owner) { }
 

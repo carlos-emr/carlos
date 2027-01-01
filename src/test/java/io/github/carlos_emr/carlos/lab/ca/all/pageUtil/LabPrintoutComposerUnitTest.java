@@ -65,7 +65,8 @@ class LabPrintoutComposerUnitTest {
 
     private static final int REPORT = 77;
 
-    private final LabPrintoutComposer printouts = new LabPrintoutComposer();
+    private final LabPrintoutComposer printouts = new LabPrintoutComposer(
+            org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class));
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final MessageHandler message = mock(MessageHandler.class);
     private final List<File> temporary = new ArrayList<>();

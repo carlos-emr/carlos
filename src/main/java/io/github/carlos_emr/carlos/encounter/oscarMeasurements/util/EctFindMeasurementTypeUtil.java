@@ -34,15 +34,10 @@ import java.util.Vector;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.Unmarshaller;
 import javax.xml.transform.sax.SAXSource;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBean;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.prop.EctFormProp;
 
 //import com.ibatis.commons.resources.Resources;
@@ -53,8 +48,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.prop.EctFormProp;
  */
 
 public class EctFindMeasurementTypeUtil {
-
-    private static MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
 
     public EctFindMeasurementTypeUtil() {
     }
@@ -90,66 +83,6 @@ public class EctFindMeasurementTypeUtil {
             throw new IllegalStateException("form definition could not be read");
         }
         return formProp.getMeasurements() == null ? new Vector<>() : formProp.getMeasurements();
-    }
-
-    /**
-     * Compare the form definition xml file with the measurementtype table in the database.
-     * If a measurment type found in the definition file but not in the database, add a new type to the measurementtype table
-     */
-    static public Vector checkMeasurmentTypes(InputStream is, String formName) {
-
-        Vector<EctMeasurementTypesBean> measurementTypes = loadMeasurementTypes(is);
-
-        for (int i = 0; i < measurementTypes.size(); i++) {
-            EctMeasurementTypesBean mt = measurementTypes.elementAt(i);
-
-            if (!measurementTypeIsFound(mt, formName)) {
-                addMeasurementType(mt, formName);
-            }
-        }
-        return measurementTypes;
-    }
-
-    static public boolean measurementTypeIsFound(EctMeasurementTypesBean mt, String formName) {
-        boolean verdict = true;
-        if (dao.findByTypeAndMeasuringInstruction(mt.getType(), mt.getMeasuringInstrc()).size() == 0) {
-            verdict = false;
-        }
-
-        return verdict;
-    }
-
-    static public boolean measurementTypeKeyIsFound(EctMeasurementTypesBean mt) {
-        boolean verdict = true;
-        if (dao.findByType(mt.getType()).size() == 0) {
-            verdict = false;
-        }
-
-        return verdict;
-    }
-
-
-    static public void addMeasurementType(EctMeasurementTypesBean mt, String formName) {
-
-        //Find validation if not found add validation
-        Vector validations = mt.getValidationRules();
-        if (validations.size() > 0) {
-            EctValidationsBean validation = (EctValidationsBean) validations.elementAt(0);
-            EctValidationsBeanHandler vHd = new EctValidationsBeanHandler();
-            int validationId = vHd.findValidation(validation);
-            if (validationId < 0) {
-                validationId = vHd.addValidation(validation);
-            }
-            MeasurementType m = new MeasurementType();
-            m.setType(mt.getType());
-            m.setTypeDisplayName(mt.getTypeDisplayName());
-            m.setTypeDescription(mt.getTypeDesc());
-            m.setMeasuringInstruction(mt.getMeasuringInstrc());
-            m.setValidation(String.valueOf(validationId));
-            dao.persist(m);
-
-        }
-
     }
 
 }

@@ -100,7 +100,15 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     }
     @AfterEach void closeMocks(){factory.close();versions.close();sessions.close();}
     private LabDisplayController reports() {
-        return new LabDisplayController(security, routings, new LabPrintoutComposer());
+        return new LabDisplayController(security, routings,
+                new LabPrintoutComposer(mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class)),
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
     }
     private String print() throws Exception {
         return PageRequests.answer(reports(), "print", security, request, response);
@@ -341,7 +349,14 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         LabPrintoutComposer printouts = mock(LabPrintoutComposer.class);
 
-        PageRequests.answer(new LabDisplayController(security, routings, printouts), "print", security, request, response);
+        PageRequests.answer(new LabDisplayController(security, routings, printouts,
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class)), "print", security, request, response);
 
         verify(printouts).write(77, response);
 

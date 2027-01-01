@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
 import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
 import io.github.carlos_emr.carlos.phone.PhoneField;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 
 /** Stores one of the values that the master record of a patient has beside its fixed fields. */
 @Service
@@ -52,10 +53,13 @@ public class DemographicExtensionService {
 
     private final DemographicDao patients;
     private final DemographicExtDao extensions;
+    private final PhoneOriginalDao phoneOriginals;
 
-    public DemographicExtensionService(DemographicDao patients, DemographicExtDao extensions) {
+    public DemographicExtensionService(DemographicDao patients, DemographicExtDao extensions,
+                                       PhoneOriginalDao phoneOriginals) {
         this.patients = patients;
         this.extensions = extensions;
+        this.phoneOriginals = phoneOriginals;
     }
 
     /**
@@ -94,7 +98,9 @@ public class DemographicExtensionService {
             row.setValue(stored);
             extensions.merge(row);
         }
-        if (input != null) PatientPhoneCompanions.record(extensions, patient, providerNo, row, List.of(input));
+        if (input != null) {
+            PatientPhoneCompanions.record(extensions, phoneOriginals, patient, providerNo, row, List.of(input));
+        }
         LogAction.addLog(providerNo, "write", row.getId().toString(), auditDetail(contact, key, value));
         return row;
     }

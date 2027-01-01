@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -78,8 +77,6 @@ class RoleJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static Object previousLogDao;
-    private static AtomicReference<Object> cache;
-    private static Object previousCache;
 
     @BeforeAll
     @SuppressWarnings("unchecked")
@@ -103,8 +100,8 @@ class RoleJspIntegrationTest {
 
         previousLogDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", mock(OscarLogDao.class));
-        cache = (AtomicReference<Object>) ReflectionTestUtils.getField(RoleCache.class, "snapshot");
-        previousCache = cache.get();
+        RoleCache roleCache = new RoleCache(
+                mock(SecroleDao.class), mock(DefaultRoleAccessDAO.class), mock(CaisiAccessTypeDao.class));
 
         server = JspRenderServer.builder(Files.createDirectory(directory.resolve("web")))
                 .jsp("/WEB-INF/jsp/admin/providerAddRole.jsp", "/WEB-INF/jsp/admin/providerPrivilege.jsp")
@@ -114,14 +111,11 @@ class RoleJspIntegrationTest {
                 .bean(SecObjectNameDaoImpl.class, objects)
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(UserAdminTargetValidator.class, TARGETS)
-                .bean(SecroleDao.class, mock(SecroleDao.class))
-                .bean(DefaultRoleAccessDAO.class, mock(DefaultRoleAccessDAO.class))
-                .bean(CaisiAccessTypeDao.class, mock(CaisiAccessTypeDao.class))
                 .controller(RoleController.class, () -> new RoleController(new RoleCatalogueService(roles, TARGETS),
                         new ProviderPrivilegeService(SpringUtils.getBean(SecObjPrivilegeDao.class), roles,
                                 mock(RecycleBinDao.class), TARGETS, mock(SecUserRoleDao.class),
                                 mock(SmartGrantRevocationCollaborator.class)),
-                        mock(PrivilegeChangeNotificationService.class), RIGHTS_OF_USER))
+                        mock(PrivilegeChangeNotificationService.class), RIGHTS_OF_USER, roleCache))
                 .start();
 
         SecObjPrivilegeDao stored = SpringUtils.getBean(SecObjPrivilegeDao.class);
@@ -135,7 +129,6 @@ class RoleJspIntegrationTest {
     @AfterAll
     static void stopServer() throws Exception {
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", previousLogDao);
-        cache.set(previousCache);
         if (server != null) {
             server.close();
         }

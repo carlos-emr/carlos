@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -14,7 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -36,7 +35,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -54,13 +52,18 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
 
     private final InboxResultsLoader inbox = mock(InboxResultsLoader.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final InboxViewModelAssembler marks = mock(InboxViewModelAssembler.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao> hrmAlerts =
+            mock(ObjectProvider.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao> hrmSettings =
+            mock(ObjectProvider.class);
     private final CategoryData categories = mock(CategoryData.class);
-    private MockedStatic<InboxViewModelAssembler> marks;
     private MockHttpServletRequest request;
 
     @BeforeEach
     void findNothing() {
-        marks = mockStatic(InboxViewModelAssembler.class);
         when(rights.hasPrivilege(any(), eq("_appointment.doctorLink"), eq("r"), isNull())).thenReturn(true);
         when(inbox.loadTotals(any(), any())).thenReturn(categories);
         when(inbox.loadPatients(any(), any())).thenReturn(categories);
@@ -68,14 +71,9 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
         when(inbox.loadPage(any(), any())).thenReturn(new InboxPage(List.of(), false, false));
     }
 
-    @AfterEach
-    void forgetMarks() {
-        marks.close();
-    }
-
     private MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
         try (PageServletFixture pages = PageServletFixture.with(rights, InboxhubController.class,
-                () -> new InboxhubController(inbox, rights))) {
+                () -> new InboxhubController(inbox, rights, marks, hrmAlerts, hrmSettings))) {
             request = pages.signedIn(method, address);
             for (String parameter : parameters) {
                 String[] parts = parameter.split("=", 2);
@@ -95,7 +93,8 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"show", "showPatients", "showList", "showPreview"})
     void shouldNeedTheDoctorLink_forEveryPart(String handler) {
-        DeclaredRights.assertNeeds(new InboxhubController(inbox, rights), handler, "r", "_appointment.doctorLink");
+        DeclaredRights.assertNeeds(new InboxhubController(inbox, rights, marks, hrmAlerts, hrmSettings),
+                handler, "r", "_appointment.doctorLink");
     }
 
     @ParameterizedTest
@@ -183,7 +182,7 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
         List<LabResultData> items = visible ? List.of(mock(LabResultData.class)) : List.of();
         when(inbox.loadPage(any(), any())).thenReturn(new InboxPage(items, filtered, incomplete));
         when(inbox.linksOf(eq(items), any(), eq("/carlos"), eq("999998"))).thenReturn(List.of("/carlos/FAKE"));
-        marks.when(() -> InboxViewModelAssembler.unreadMarkers(items, "999998")).thenReturn(List.of("*"));
+        when(marks.unreadMarkers(items, "999998")).thenReturn(List.of("*"));
 
         send("POST", address, "page=2", "pageSize=10", "demographicFilter=770001", "typeFilter=DOC");
 
@@ -197,7 +196,7 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("labDocs")).isEqualTo(items);
         assertThat(request.getAttribute("labLinks")).isEqualTo(List.of("/carlos/FAKE"));
         assertThat(request.getAttribute("unreadMarkers")).isEqualTo(address.equals(LIST) ? List.of("*") : null);
-        marks.verify(() -> InboxViewModelAssembler.preloadListFlags(items), times(address.equals(LIST) ? 1 : 0));
+        verify(marks, times(address.equals(LIST) ? 1 : 0)).preloadListFlags(items);
     }
 
     @ParameterizedTest

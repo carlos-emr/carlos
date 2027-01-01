@@ -80,7 +80,9 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void prepare() {
         siteDao = createAndRegisterMock(SiteDao.class);
-        registerMock(SitePersister.class, new SitePersister(siteDao));
+        registerMock(SitePersister.class, new SitePersister(siteDao,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin"), eq("w"), any())).thenReturn(true);
         // Hashtable read: getProperty(String) would log a missing-key warning.

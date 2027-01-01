@@ -115,14 +115,14 @@ public class ApConfigLookupController {
                 return null;
             }
         } else {
-            String resolvedFid = ApCacheLookupParameterResolver.resolveFid(request);
+            String resolvedFid = ApCacheLookupParameterResolver.resolveFid(request, eFormDataDao);
             Integer parsedFid = parsePositive32BitInt(resolvedFid);
             if (parsedFid == null) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, INVALID_FID_MESSAGE);
                 return null;
             }
             fid = parsedFid.toString();
-            rawDemographicNo = ApCacheLookupParameterResolver.resolveDemographicNo(request);
+            rawDemographicNo = ApCacheLookupParameterResolver.resolveDemographicNo(request, eFormDataDao);
             if (!ApCacheLookupParameterResolver.mayReadPatient(
                     securityInfoManager, loggedInInfo, rawDemographicNo)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);

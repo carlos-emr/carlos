@@ -32,6 +32,7 @@ import java.util.Date;
 import java.util.List;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobExecutingManager;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils;
@@ -48,7 +49,9 @@ import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.scheduling.support.SimpleTriggerContext;
 import org.springframework.stereotype.Component;
@@ -71,6 +74,13 @@ public class OscarJobService extends AbstractServiceImpl {
 
     @Autowired
     SecurityInfoManager securityInfoManager;
+
+    @Autowired
+    ProviderDao providerDao;
+
+    @Autowired
+    @Qualifier("taskScheduler")
+    TaskScheduler taskScheduler;
 
     /**
      * Enforces the Administration security object on every job-scheduler endpoint.
@@ -238,7 +248,7 @@ public class OscarJobService extends AbstractServiceImpl {
                 OscarJobUtils.cancelJob(persisted.getId(), false);
                 activation = OscarJobResponse.ScheduleActivation.FAILED;
             } else if (persisted.getCronExpression() != null && !persisted.getCronExpression().isBlank()) {
-                activation = OscarJobUtils.scheduleJob(persisted)
+                activation = OscarJobUtils.scheduleJob(persisted, providerDao, taskScheduler)
                         ? OscarJobResponse.ScheduleActivation.ACTIVE : OscarJobResponse.ScheduleActivation.FAILED;
             }
         } catch (Exception e) {
@@ -423,7 +433,7 @@ public class OscarJobService extends AbstractServiceImpl {
         }
         oscarJobManager.updateJob(getLoggedInInfo(), job);
         try {
-            OscarJobUtils.scheduleJob(job);
+            OscarJobUtils.scheduleJob(job, providerDao, taskScheduler);
         } catch (Exception e) {
             logger.warn("error scheduling job " + e);
         }

@@ -36,11 +36,13 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,6 +50,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -55,11 +58,18 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
+import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintLoader;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -83,13 +93,36 @@ public class ChartNotePrintController {
     private final CaseManagementManager caseManagementManager;
     private final CdsLegacyProjectionService cdsLegacyProjectionService;
     private final ChartNoteAccessValidator noteAccess;
+    private final PreventionManager preventionManager;
+    private final AllergyDao allergyDao;
+    private final ProviderDao providerDao;
+    private final Hl7TextMessageDao hl7TextMessageDao;
+    private final ExtPrintLoader printExtensions;
+    private final ObjectProvider<PreventionDateService> preventionDates;
+    private final ObjectProvider<CdsTemporalReadService> cdsTemporalReads;
+    private final ObjectProvider<ProgramManager2> programManager2;
 
     public ChartNotePrintController(SecurityInfoManager securityInfoManager, CaseManagementManager caseManagementManager,
-            CdsLegacyProjectionService cdsLegacyProjectionService, ChartNoteAccessValidator noteAccess) {
+            CdsLegacyProjectionService cdsLegacyProjectionService, ChartNoteAccessValidator noteAccess,
+            PreventionManager preventionManager,
+            @org.springframework.beans.factory.annotation.Qualifier("allergyDao") AllergyDao allergyDao,
+            ProviderDao providerDao, Hl7TextMessageDao hl7TextMessageDao,
+            ExtPrintLoader printExtensions,
+            ObjectProvider<PreventionDateService> preventionDates,
+            ObjectProvider<CdsTemporalReadService> cdsTemporalReads,
+            ObjectProvider<ProgramManager2> programManager2) {
         this.securityInfoManager = securityInfoManager;
         this.caseManagementManager = caseManagementManager;
         this.cdsLegacyProjectionService = cdsLegacyProjectionService;
         this.noteAccess = noteAccess;
+        this.preventionManager = preventionManager;
+        this.allergyDao = allergyDao;
+        this.providerDao = providerDao;
+        this.hl7TextMessageDao = hl7TextMessageDao;
+        this.printExtensions = printExtensions;
+        this.preventionDates = preventionDates;
+        this.cdsTemporalReads = cdsTemporalReads;
+        this.programManager2 = programManager2;
     }
 
     /** The open editor sends its form here, and the note browser a link. */
@@ -123,7 +156,13 @@ public class ChartNotePrintController {
 
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
         try {
-            new CaseManagementPrint().doPrint(user, Integer.valueOf(patient), form.allNotes(), form.noteNumbers(),
+            new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                    caseManagementManager, preventionManager, allergyDao, securityInfoManager,
+                    providerDao, hl7TextMessageDao, printExtensions == null ? Map.of() : printExtensions.sections(),
+                    () -> preventionDates == null ? null : preventionDates.getObject(),
+                    () -> cdsTemporalReads == null ? null : cdsTemporalReads.getObject(),
+                    () -> programManager2 == null ? null : programManager2.getObject()))
+                    .doPrint(user, Integer.valueOf(patient), form.allNotes(), form.noteNumbers(),
                     form.profile(), form.prescriptions(), form.laboratoryResults(), form.preventions(), form.allergies(),
                     form.rangeOfDates(), first, last, request, pdf);
         } catch (CaseManagementPrint.NoteAccessDeniedException _) {

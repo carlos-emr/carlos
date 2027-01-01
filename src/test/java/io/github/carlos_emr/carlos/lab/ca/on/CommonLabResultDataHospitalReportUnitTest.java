@@ -109,6 +109,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderLabRoutingDao.class, labRouting);
         registerMock(QueueDocumentLinkDao.class, queues);
         registerMock(SecurityInfoManager.class, security);
+        createAndRegisterMock(io.github.carlos_emr.carlos.managers.ProgramManager2.class);
         // A real transaction manager, so commit and rollback are the ones production gets.
         source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:hrm-inbox-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
@@ -134,7 +135,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
     private CommonLabResultWriteService writeService(PlatformTransactionManager transactionManager) {
         return new CommonLabResultWriteService(patientRouting, labRouting, queues, documents,
                 mock(CtlDocumentDao.class), reports, patientLinks, hrmProviderLinks, hrmRouting,
-                security, transactionManager);
+                security, mock(io.github.carlos_emr.carlos.commn.dao.TableModificationDao.class), transactionManager);
     }
 
     @AfterEach

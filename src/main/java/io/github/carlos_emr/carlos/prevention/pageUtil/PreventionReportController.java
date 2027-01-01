@@ -156,10 +156,10 @@ public class PreventionReportController {
                 Demographic patient = demographics.getDemographic(user, display.demographicNo.toString());
                 if (patient != null) {
                     records.put(display.demographicNo, patient);
-                } else {
+                } else if (!display.isUnreadable()) {
+                    // The report has counted unreadable rows itself.
                     LOGGER.warn("Prevention report: no patient record found for report entry");
-                    // The report has counted the others itself.
-                    unreadable += display.isUnreadable() ? 0 : 1;
+                    unreadable += 1;
                 }
             }
         }

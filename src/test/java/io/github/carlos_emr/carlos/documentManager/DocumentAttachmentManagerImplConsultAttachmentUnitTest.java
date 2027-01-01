@@ -105,10 +105,17 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         lenient().when(parents.find((Object) 456)).thenReturn(parent);
         documents = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
         routing = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
-        registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(securityInfoManager, documents,
+        var access = new AttachmentSelectionAccess(securityInfoManager, documents,
                 createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class),
                 createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
-                createAndRegisterMock(io.github.carlos_emr.carlos.managers.FormsManager.class)));
+                createAndRegisterMock(io.github.carlos_emr.carlos.managers.FormsManager.class));
+        registerMock(AttachmentSelectionAccess.class, access);
+        injectDependency(manager, "attachmentSelectionAccess", access);
+        injectDependency(manager, "transactionManager", transactions);
+        injectDependency(manager, "consultationRequestDao", parents);
+        injectDependency(manager, "patientLabRoutingDao", routing);
+        injectDependency(manager, "eReferAttachmentDao", org.mockito.Mockito.mock(EReferAttachmentDao.class));
+        injectDependency(manager, "eReferAttachmentDataDao", org.mockito.Mockito.mock(EReferAttachmentDataDaoImpl.class));
         lenient().when(securityInfoManager.hasPrivilege(eq(loggedInInfo), any(), eq("r"), eq("123"))).thenReturn(true);
     }
 
@@ -273,7 +280,9 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             manager.attachToConsult(loggedInInfo, DocumentType.DOC, new String[0], "999", 456, 123, true);
-            ocean.verify(() -> OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D"));
+            ocean.verify(() -> OceanEReferralAttachmentUtil.detachOceanEReferralConsult(
+                    org.mockito.ArgumentMatchers.eq("555"), org.mockito.ArgumentMatchers.eq(123),
+                    org.mockito.ArgumentMatchers.eq("D"), any()));
             ocean.verifyNoMoreInteractions();
         }
         assertThat(legacy.getDeleted()).isEqualTo("Y");
@@ -475,7 +484,9 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             manager.attachToConsult(loggedInInfo, DocumentType.LAB, new String[]{"HL7:30"}, "999", 456, 123, true);
-            ocean.verify(() -> OceanEReferralAttachmentUtil.attachOceanEReferralConsult("30", 123, "L"));
+            ocean.verify(() -> OceanEReferralAttachmentUtil.attachOceanEReferralConsult(
+                    org.mockito.ArgumentMatchers.eq("30"), org.mockito.ArgumentMatchers.eq(123),
+                    org.mockito.ArgumentMatchers.eq("L"), any()));
             ocean.verifyNoMoreInteractions();
         }
         ArgumentCaptor<ConsultDocs> persisted = ArgumentCaptor.forClass(ConsultDocs.class);

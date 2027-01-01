@@ -31,9 +31,7 @@ class AlertTimerUnitTest extends CarlosUnitTestBase {
     private final CDMReminderHlp reminders = mock(CDMReminderHlp.class);
 
     private Runnable poll() {
-        registerMock(ProviderDao.class, providers);
-        AlertTimer timer = mock(AlertTimer.class);
-        timer.hlp = reminders;
+        AlertTimer timer = new AlertTimer(providers, reminders);
         timer.alertCodes = new String[] {"250"};
         return timer.new ReminderClass();
     }

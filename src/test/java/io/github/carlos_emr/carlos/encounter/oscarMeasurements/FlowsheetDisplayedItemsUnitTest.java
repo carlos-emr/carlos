@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -67,7 +66,6 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
 
     private final Set<String> knownTypes = Set.of("A1C", "WT");
     private MeasurementTemplateFlowSheetConfig configuration;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
     private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
 
     @BeforeEach
@@ -77,7 +75,6 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         configuration = constructor.newInstance();
         configuration.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
         measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->
                 when(types.getMeasurementDisplayName(anyString())).thenAnswer(call -> knownTypes.contains(call.<String>getArgument(0))
                         ? "FAKE" : null));
@@ -86,7 +83,6 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeConstructionMocks() {
         measurementTypeLookups.close();
-        importMeasurementTypes.close();
     }
 
     @Test

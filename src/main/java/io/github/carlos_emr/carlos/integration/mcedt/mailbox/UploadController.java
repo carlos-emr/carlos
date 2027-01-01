@@ -38,6 +38,7 @@ import ca.ontario.health.edt.ResponseResult;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtNoticeException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -59,6 +60,17 @@ import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.isAccept
 public class UploadController {
 
     private static final String ADD_PAGE = "mcedt/mailbox/addUpload";
+
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public UploadController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
 
     @GetMapping(value = "/mcedt/upload", params = "!method")
     public String show(Model model, PageMessages messages) {
@@ -118,7 +130,7 @@ public class UploadController {
         return tab(model);
     }
 
-    private static void send(List<OutboxFile> files, String[] resourceTypes, PageMessages messages)
+    private void send(List<OutboxFile> files, String[] resourceTypes, PageMessages messages)
             throws IOException, Faultexception {
         if (resourceTypes.length != files.size() || Arrays.stream(resourceTypes).anyMatch(String::isBlank)) {
             throw new McedtNoticeException("Every file needs a type");
@@ -131,14 +143,14 @@ public class UploadController {
     }
 
     /** @return {@code false} if the file was sent but could not be moved out of the outbox */
-    private static boolean send(OutboxFile file, String resourceType, PageMessages messages)
+    private boolean send(OutboxFile file, String resourceType, PageMessages messages)
             throws IOException, Faultexception {
-        ResponseResult receipt = file.upload(resourceType);
+        ResponseResult receipt = file.upload(resourceType, delegateFactory);
         if (!isAccepted(receipt)) {
             messages.addError("uploadAction.upload.failure", refusal(receipt));
             return true;
         }
-        receipt = file.submit(receipt.getResourceID());
+        receipt = file.submit(receipt.getResourceID(), delegateFactory);
         if (!isAccepted(receipt)) {
             messages.addError("uploadAction.submit.failure", refusal(receipt));
             return true;

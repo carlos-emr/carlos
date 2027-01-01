@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.SetUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
@@ -55,6 +56,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -71,16 +73,21 @@ public class ConsultationDirectoryPersister {
     private final ReferralSpecialistService specialistWriter;
     private final InstitutionDao institutions;
     private final DepartmentDao departments;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
     public ConsultationDirectoryPersister(ConsultationServiceDao services, ServiceSpecialistsDao assignments,
             ProfessionalSpecialistDao specialists, ReferralSpecialistService specialistWriter,
-            InstitutionDao institutions, DepartmentDao departments) {
+            InstitutionDao institutions, DepartmentDao departments, PhoneOriginalDao phoneOriginals,
+            PlatformTransactionManager transactionManager) {
         this.services = services;
         this.assignments = assignments;
         this.specialists = specialists;
         this.specialistWriter = specialistWriter;
         this.institutions = institutions;
         this.departments = departments;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
     }
 
     @Transactional
@@ -148,7 +155,7 @@ public class ConsultationDirectoryPersister {
         phones.save(checked, () -> {
             storageStarted(claim);
             specialistWriter.saveProfessionalSpecialist(user, specialist);
-        }, specialist::getId);
+        }, specialist::getId, phoneOriginals, transactionManager);
     }
 
     /** Requests keep the specialists that they name. The lists do not show them any more. */
@@ -177,7 +184,7 @@ public class ConsultationDirectoryPersister {
             form.copyTo(institution);
             storageStarted(claim);
             institutions.persist(institution);
-        }, institution::getId);
+        }, institution::getId, phoneOriginals, transactionManager);
     }
 
     @Transactional
@@ -191,7 +198,7 @@ public class ConsultationDirectoryPersister {
         phones.save(checked, () -> {
             form.copyTo(institution);
             institutions.merge(institution);
-        }, institution::getId);
+        }, institution::getId, phoneOriginals, transactionManager);
     }
 
     @Transactional

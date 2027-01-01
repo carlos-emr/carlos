@@ -43,12 +43,12 @@ import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
+import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
 import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.util.ArrayList;
@@ -67,7 +67,7 @@ import org.openpdf.text.DocumentException;
  *
  * @since 2026-12-19
  */
-final class ConsultationLetterDataAssembler {
+public final class ConsultationLetterDataAssembler {
 
     static final String FAX_TRANSMISSION_ATTRIBUTE = "consultationFaxTransmission";
     static final String FAX_COPY_TO_ATTRIBUTE = "consultationFaxCopyToRecipients";
@@ -93,14 +93,35 @@ final class ConsultationLetterDataAssembler {
     }
 
     /**
+     * Spring collaborators required to assemble a consultation letter without container lookups.
+     *
+     * @param programDao              ProgramDao used for program-based letterheads
+     * @param clinicDao               ClinicDAO used for clinic header details
+     * @param providerDao             ProviderDao used for referring and MRP footer details
+     * @param demographicManager      DemographicManager used for MRP fallback lookup
+     * @param digitalSignatureManager DigitalSignatureManager used for fail-closed signature verification
+     * @param lookupListManager       LookupListManager used for unsaved appointment-instruction labels
+     */
+    public record Dependencies(
+            ProgramDao programDao,
+            ClinicDAO clinicDao,
+            ProviderDao providerDao,
+            DemographicManager demographicManager,
+            DigitalSignatureManager digitalSignatureManager,
+            LookupListManager lookupListManager) {
+    }
+
+    /**
      * Loads and verifies all data needed to render a consultation letter from an HTTP request.
      *
      * @param request      HttpServletRequest carrying {@code reqId} and optional preview/signature attributes
      * @param loggedInInfo LoggedInInfo authenticated session context
+     * @param dependencies Dependencies injected Spring DAOs and managers
      * @return AssembledLetter verified letter payload ready for rendering
      * @throws DocumentException if signature resolution or ownership verification fails
      */
-    static AssembledLetter assembleFromRequest(HttpServletRequest request, LoggedInInfo loggedInInfo)
+    static AssembledLetter assembleFromRequest(
+            HttpServletRequest request, LoggedInInfo loggedInInfo, Dependencies dependencies)
             throws DocumentException {
         if (request == null) {
             throw new DocumentException("Consultation request context is required");
@@ -109,18 +130,21 @@ final class ConsultationLetterDataAssembler {
         EctConsultationFormRequestUtil form = new EctConsultationFormRequestUtil();
         form.estRequestFromId(loggedInInfo, reqId);
 
+        LookupListManager lookupListManager = dependencies == null ? null : dependencies.lookupListManager();
         if (ConsultationPreviewOverlay.requested(request)) {
             ConsultationPreviewOverlay.apply(
-                    form, request, ConsultationPreviewOverlay.appointmentInstructionLabelResolver(loggedInInfo));
+                    form, request, ConsultationPreviewOverlay.appointmentInstructionLabelResolver(
+                            loggedInInfo, lookupListManager));
         }
 
         Locale locale = LocaleUtils.resolveBundleLocale(request);
         CarlosProperties props = CarlosProperties.getInstance();
-        Clinic clinic = loadClinicSafely();
+        Clinic clinic = loadClinicSafely(dependencies == null ? null : dependencies.clinicDao());
         String clinicName = clinic == null ? "" : safe(clinic.getClinicName());
 
         String resolvedLetterheadName = resolveLetterheadName(
-                safe(form.letterheadName), safe(form.letterheadTitle), clinicName);
+                safe(form.letterheadName), safe(form.letterheadTitle), clinicName,
+                dependencies == null ? null : dependencies.programDao());
 
         ConsultationLetterDto.Letterhead letterhead = new ConsultationLetterDto.Letterhead(
                 resolvedLetterheadName,
@@ -178,9 +202,13 @@ final class ConsultationLetterDataAssembler {
                 safe(props.getProperty("significantConcurrentProblemsTitle", "")),
                 safe(props.getProperty("currentMedicationsTitle", "")));
 
-        ConsultationLetterDto.Footer footerSection = resolveFooter(form, props, loggedInInfo);
+        ConsultationLetterDto.Footer footerSection = resolveFooter(
+                form, props, loggedInInfo,
+                dependencies == null ? null : dependencies.providerDao(),
+                dependencies == null ? null : dependencies.demographicManager());
 
-        SignatureResolution signature = resolveSignatureFailClosed(request, form);
+        SignatureResolution signature = resolveSignatureFailClosed(
+                request, form, dependencies == null ? null : dependencies.digitalSignatureManager());
         File logoFile = ClinicLogoUtility.resolveConsultationLogo(form.siteName);
         boolean logoRequested = logoFile != null || props.getProperty("faxLogoInConsultation") != null;
 
@@ -218,7 +246,8 @@ final class ConsultationLetterDataAssembler {
         return request.getParameter("reqId");
     }
 
-    static String resolveLetterheadName(String storedLetterhead, String letterheadTitle, String clinicName) {
+    static String resolveLetterheadName(
+            String storedLetterhead, String letterheadTitle, String clinicName, ProgramDao programDao) {
         String trimmed = safe(storedLetterhead).trim();
         if (trimmed.isEmpty()) {
             return clinicName;
@@ -227,7 +256,6 @@ final class ConsultationLetterDataAssembler {
             String suffix = trimmed.substring("prog_".length()).trim();
             try {
                 Integer programId = Integer.valueOf(suffix);
-                ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
                 String programName = programDao == null ? null : programDao.getProgramName(programId);
                 return programName == null ? "" : programName;
             } catch (RuntimeException e) {
@@ -280,9 +308,8 @@ final class ConsultationLetterDataAssembler {
         return result;
     }
 
-    private static Clinic loadClinicSafely() {
+    private static Clinic loadClinicSafely(ClinicDAO clinicDao) {
         try {
-            ClinicDAO clinicDao = SpringUtils.getBean(ClinicDAO.class);
             return clinicDao == null ? null : clinicDao.getClinic();
         } catch (RuntimeException e) {
             logger.warn("Clinic lookup unavailable while building consultation letter");
@@ -339,17 +366,9 @@ final class ConsultationLetterDataAssembler {
         return null;
     }
 
-    private static ProviderDao loadProviderDaoSafely() {
-        try {
-            return SpringUtils.getBean(ProviderDao.class);
-        } catch (RuntimeException e) {
-            logger.warn("ProviderDao unavailable while assembling consultation footer");
-            return null;
-        }
-    }
-
     private static Provider resolveMrpProvider(
-            ProviderDao providerDao, String rawDemoNo, LoggedInInfo loggedInInfo) {
+            ProviderDao providerDao, DemographicManager demographicManager,
+            String rawDemoNo, LoggedInInfo loggedInInfo) {
         Integer demoId = parsePositiveInt(rawDemoNo);
         if (demoId == null || providerDao == null) {
             return null;
@@ -367,7 +386,6 @@ final class ConsultationLetterDataAssembler {
             logger.warn("Provider lookup by patient id unavailable while assembling consultation footer");
         }
         try {
-            DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
             if (demographicManager != null) {
                 Demographic demo = demographicManager.getDemographic(loggedInInfo, demoId);
                 String mrpProviderNo = demo == null ? null : safe(demo.getProviderNo()).trim();
@@ -406,10 +424,10 @@ final class ConsultationLetterDataAssembler {
     }
 
     private static ConsultationLetterDto.Footer resolveFooter(
-            EctConsultationFormRequestUtil form, CarlosProperties props, LoggedInInfo loggedInInfo) {
+            EctConsultationFormRequestUtil form, CarlosProperties props, LoggedInInfo loggedInInfo,
+            ProviderDao providerDao, DemographicManager demographicManager) {
         boolean printReferring = props.getBooleanProperty("printPDF_referring_prac", "yes");
         boolean printFamilyDoctor = props.getBooleanProperty("mrp_model", "yes");
-        ProviderDao providerDao = (printReferring || printFamilyDoctor) ? loadProviderDaoSafely() : null;
 
         String referringName = "";
         String referringNumber = "";
@@ -437,7 +455,7 @@ final class ConsultationLetterDataAssembler {
         String familyDoctorName = "";
         String familyDoctorNumber = "";
         if (printFamilyDoctor) {
-            Provider mrp = resolveMrpProvider(providerDao, form.demoNo, loggedInInfo);
+            Provider mrp = resolveMrpProvider(providerDao, demographicManager, form.demoNo, loggedInInfo);
             if (mrp != null) {
                 familyDoctorName = formatProviderDisplayName(mrp);
                 familyDoctorNumber = safe(mrp.getOhipNo()).trim();
@@ -453,7 +471,8 @@ final class ConsultationLetterDataAssembler {
     }
 
     private static SignatureResolution resolveSignatureFailClosed(
-            HttpServletRequest request, EctConsultationFormRequestUtil form) throws DocumentException {
+            HttpServletRequest request, EctConsultationFormRequestUtil form,
+            DigitalSignatureManager signatureManager) throws DocumentException {
         if (Boolean.TRUE.equals(request.getAttribute(ConsultationSignatureService.SUPPRESS_SIGNATURE_ATTRIBUTE))) {
             return new SignatureResolution(false, null);
         }
@@ -472,7 +491,6 @@ final class ConsultationLetterDataAssembler {
             int signatureId = Integer.parseInt(storedSigIdText.trim());
             int patientDemographicId = Integer.parseInt(safe(form.demoNo).trim());
 
-            DigitalSignatureManager signatureManager = SpringUtils.getBean(DigitalSignatureManager.class);
             if (signatureManager == null) {
                 throw failSignature(request, "DigitalSignatureManager unavailable");
             }

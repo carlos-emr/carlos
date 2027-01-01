@@ -69,12 +69,12 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
 
     private final CarlosProperties settings = mock(CarlosProperties.class);
     private final EDTDelegate service = mock(EDTDelegate.class);
-    private final AutomaticUploadController controller = new AutomaticUploadController();
+    private final DelegateFactory factory = mock(DelegateFactory.class);
+    private final AutomaticUploadController controller = new AutomaticUploadController(factory);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     /** What the uploads said the type of each file is, in the order in which they came. */
     private final List<String> types = new ArrayList<>();
     private MockedStatic<CarlosProperties> properties;
-    private MockedStatic<DelegateFactory> factory;
     private PageMessages messages;
     private Path outbox;
     private Path sent;
@@ -89,8 +89,7 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
         when(settings.getProperty("HOME_DIR", "")).thenReturn(Files.createDirectory(folder.resolve("home")).toString());
         properties = mockStatic(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
-        factory = mockStatic(DelegateFactory.class);
-        factory.when(() -> DelegateFactory.getEDTDelegateInstance(any())).thenReturn(service);
+        when(factory.getEDTDelegateInstance(any())).thenReturn(service);
         file("HA123456.001", 1);
         file("OBECE123.TXT", 2);
         when(service.upload(anyList())).thenAnswer(call -> {
@@ -104,7 +103,6 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void restore() {
-        factory.close();
         properties.close();
     }
 

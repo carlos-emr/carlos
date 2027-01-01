@@ -462,8 +462,19 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     private static InboxResultsLoader loader() {
-        return new InboxResultsLoader(SpringUtils.getBean(InboxResultsDao.class),
+        InboxResultsLoader loader = new InboxResultsLoader(SpringUtils.getBean(InboxResultsDao.class),
                 SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(HrmVersionService.class));
+        ReflectionTestUtils.setField(loader, "demographicManager",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class));
+        ReflectionTestUtils.setField(loader, "hrmDocumentToProviderDao",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class));
+        ReflectionTestUtils.setField(loader, "hrmDocumentToDemographicDao",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class));
+        ReflectionTestUtils.setField(loader, "hrmDocumentDao",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class));
+        ReflectionTestUtils.setField(loader, "inboxDateSearchTypeResolver",
+                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
+        return loader;
     }
 
     private InboxPage page(String provider, String status, int number, int pageSize) {

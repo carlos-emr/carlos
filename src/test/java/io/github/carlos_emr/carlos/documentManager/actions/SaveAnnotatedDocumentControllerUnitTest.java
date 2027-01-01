@@ -86,17 +86,24 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
         Document stored = new Document();
         stored.setDocumentNo(42);
         stored.setRestrictToProgram(false);
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        createAndRegisterMock(QueueDocumentLinkDao.class);
-        org.mockito.Mockito.when(createAndRegisterMock(DocumentDao.class).find(42)).thenReturn(stored);
+        patientLabRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
+        queueDocumentLinkDao = createAndRegisterMock(QueueDocumentLinkDao.class);
+        documentDao = createAndRegisterMock(DocumentDao.class);
+        org.mockito.Mockito.when(documentDao.find(42)).thenReturn(stored);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), mock(LoggedInInfo.class));
     }
 
+    private PatientLabRoutingDao patientLabRoutingDao;
+    private QueueDocumentLinkDao queueDocumentLinkDao;
+    private DocumentDao documentDao;
+
     private SaveAnnotatedDocumentController action() {
         return new SaveAnnotatedDocumentController(
-                securityInfoManager, links, new DocumentAnnotationParser(), persister, nioFileManager) {
+                securityInfoManager, links, patientLabRoutingDao, documentDao, queueDocumentLinkDao,
+                mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class),
+                new DocumentAnnotationParser(), persister, nioFileManager) {
             @Override
             AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
                 return service;

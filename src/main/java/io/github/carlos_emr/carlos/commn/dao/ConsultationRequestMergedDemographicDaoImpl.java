@@ -38,16 +38,29 @@ import io.github.carlos_emr.carlos.commn.merge.MergedDemographicTemplate;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationRequestListItemDTO;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationListRow;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 @Repository("consultationRequestDao")
 public class ConsultationRequestMergedDemographicDaoImpl extends ConsultationRequestDaoImpl implements ConsultationRequestMergedDemographicDao {
 
+    private DemographicDao demographicDao;
+
+    /**
+     * Injects the demographic DAO used to resolve merged patient records.
+     *
+     * @param demographicDao DemographicDao used for merge lookups
+     */
+    @Autowired
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
+
     /** {@inheritDoc} */
     @Override
     public List<ConsultationListRow> getConsultationListRows(Integer demographicNo) {
         List<ConsultationListRow> result = super.getConsultationListRows(demographicNo);
-        MergedDemographicTemplate<ConsultationListRow> template = new MergedDemographicTemplate<>() {
+        MergedDemographicTemplate<ConsultationListRow> template = new MergedDemographicTemplate<>(demographicDao) {
             @Override
             protected List<ConsultationListRow> findById(Integer mergedId) {
                 return ConsultationRequestMergedDemographicDaoImpl.super.getConsultationListRows(mergedId);
@@ -64,7 +77,7 @@ public class ConsultationRequestMergedDemographicDaoImpl extends ConsultationReq
     @Deprecated(since = "2026.08", forRemoval = false)
     public List<ConsultationRequest> getConsults(Integer demoNo) {
         List<ConsultationRequest> result = super.getConsults(demoNo);
-        MergedDemographicTemplate<ConsultationRequest> template = new MergedDemographicTemplate<ConsultationRequest>() {
+        MergedDemographicTemplate<ConsultationRequest> template = new MergedDemographicTemplate<ConsultationRequest>(demographicDao) {
             @Override
             protected List<ConsultationRequest> findById(Integer demographic_no) {
                 return ConsultationRequestMergedDemographicDaoImpl.super.getConsults(demographic_no);
@@ -76,7 +89,7 @@ public class ConsultationRequestMergedDemographicDaoImpl extends ConsultationReq
     @Override
     public List<ConsultationRequest> getConsultationsByStatus(Integer demographicNo, final String status) {
         List<ConsultationRequest> result = super.getConsultationsByStatus(demographicNo, status);
-        MergedDemographicTemplate<ConsultationRequest> template = new MergedDemographicTemplate<ConsultationRequest>() {
+        MergedDemographicTemplate<ConsultationRequest> template = new MergedDemographicTemplate<ConsultationRequest>(demographicDao) {
             @Override
             protected List<ConsultationRequest> findById(Integer demographic_no) {
                 return ConsultationRequestMergedDemographicDaoImpl.super.getConsultationsByStatus(demographic_no, status);
@@ -94,7 +107,7 @@ public class ConsultationRequestMergedDemographicDaoImpl extends ConsultationReq
     @Override
     public List<ConsultationRequestListItemDTO> findConsultationDTOsByDemographicId(Integer demographicId) {
         List<ConsultationRequestListItemDTO> result = super.findConsultationDTOsByDemographicId(demographicId);
-        MergedDemographicTemplate<ConsultationRequestListItemDTO> template = new MergedDemographicTemplate<ConsultationRequestListItemDTO>() {
+        MergedDemographicTemplate<ConsultationRequestListItemDTO> template = new MergedDemographicTemplate<ConsultationRequestListItemDTO>(demographicDao) {
             @Override
             protected List<ConsultationRequestListItemDTO> findById(Integer demographic_no) {
                 return ConsultationRequestMergedDemographicDaoImpl.super.findConsultationDTOsByDemographicId(demographic_no);

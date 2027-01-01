@@ -56,7 +56,11 @@ class AdministrationControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        servlet = PageServletFixture.with(rights, AdministrationController.class, () -> new AdministrationController(rights));
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao> alerts =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        servlet = PageServletFixture.with(rights, AdministrationController.class,
+                () -> new AdministrationController(rights, alerts));
     }
 
     @AfterEach

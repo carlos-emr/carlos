@@ -32,6 +32,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUpload.State;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -51,6 +52,17 @@ import org.springframework.web.bind.annotation.PostMapping;
 public class AutomaticUploadController {
 
     private static final String SESSION_KEY = "mcedtAutomaticUpload";
+
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public AutomaticUploadController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
 
     @PostMapping(value = "/mcedt/autoUpload", params = "!method")
     public String start(HttpServletRequest request, PageMessages messages) {
@@ -76,9 +88,9 @@ public class AutomaticUploadController {
         return page(upload, messages);
     }
 
-    private static void uploadFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
+    private void uploadFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
         try {
-            file.uploaded(new OutboxFile(file.getName()).upload(resourceType(file.getName())));
+            file.uploaded(new OutboxFile(file.getName()).upload(resourceType(file.getName()), delegateFactory));
         } catch (Exception e) {
             upload.stop();
             McedtMessageCreator.addFailure(messages, "uploadAction.upload.failure", e);
@@ -95,10 +107,10 @@ public class AutomaticUploadController {
         return page(upload, messages);
     }
 
-    private static void submitFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
+    private void submitFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
         try {
             OutboxFile outboxFile = new OutboxFile(file.getName());
-            file.submitted(outboxFile.submit(file.uploadId()));
+            file.submitted(outboxFile.submit(file.uploadId(), delegateFactory));
             if (file.getState() == State.SUBMITTED && !outboxFile.archive(messages)) {
                 upload.stop();
             }

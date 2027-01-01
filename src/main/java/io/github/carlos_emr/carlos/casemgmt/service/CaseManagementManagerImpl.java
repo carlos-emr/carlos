@@ -130,6 +130,12 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Autowired
     private OscarAppointmentDao oscarAppointmentDao;
 
+    @Autowired
+    private ProgramAccessCache programAccessCache;
+
+    @Autowired
+    private RoleCache roleCache;
+
     private SecurityInfoManager securityInfoManager;
 
     @Autowired
@@ -1565,7 +1571,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             return filteredNotes;
         }
 
-        Map programAccessMap = ProgramAccessCache.getAccessMap(Long.valueOf(programId));
+        Map programAccessMap = programAccessCache.getAccessMap(Long.valueOf(programId));
         // Load up access list from program
         // @SuppressWarnings("unchecked")
         // List programAccessList = programAccessDAO.getAccessListByProgramId(new
@@ -1692,7 +1698,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                     .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         }
 
-        Map programAccessMap = ProgramAccessCache.getAccessMap(Long.valueOf(programId));
+        Map programAccessMap = programAccessCache.getAccessMap(Long.valueOf(programId));
 
         // iterate through the issue list
         for (EChartNoteEntry cmNote : notes) {
@@ -1746,7 +1752,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             // global default role access
             if (!add) {
                 String accessName = "read " + noteRoleName + " notes";
-                if (RoleCache.hasAccess(accessName, role.getId())) {
+                if (roleCache.hasAccess(accessName, role.getId())) {
                     add = true;
                 }
             }
@@ -2035,9 +2041,46 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     public boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId) {
         if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) return false;
         if (CarlosProperties.getInstance().isProgramsEnabled()) {
-            return programId != null && issue.isWriteAccess(actor.getLoggedInProviderNo(), programId);
+            return programId != null && hasIssueWriteAccess(issue, actor.getLoggedInProviderNo(), programId);
         }
         return hasClinicWriteRole(issue, clinicIssueRoles(actor.getLoggedInProviderNo(), false));
+    }
+
+    /**
+     * Determines whether the given provider holds program-scoped write access to the issue's role.
+     *
+     * @param issue CaseManagementIssue issue whose catalogue role is checked
+     * @param providerNo String provider identifier
+     * @param programId int program identifier
+     * @return boolean {@code true} if the provider can write the issue in the program, else {@code false}
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
+    public boolean hasIssueWriteAccess(CaseManagementIssue issue, String providerNo, int programId) {
+        List<ProgramProvider> ppList = programProviderDao.getProgramProviderByProviderProgramId(providerNo, Long.valueOf(programId));
+        if (ppList == null || ppList.isEmpty()) {
+            return false;
+        }
+
+        ProgramProvider pp = ppList.get(0);
+        Secrole role = pp.getRole();
+
+        List<ProgramAccess> programAccessList = programAccessDAO.getAccessListByProgramId(Long.valueOf(programId));
+        Map<String, ProgramAccess> programAccessMap = convertProgramAccessListToMap(programAccessList);
+
+        String issueRole = issue.getIssue().getRole().toLowerCase();
+        String accessName = WRITE_PREFIX + issueRole + ISSUES_SUFFIX;
+        ProgramAccess pa = programAccessMap.get(accessName);
+        if (pa != null) {
+            if (pa.isAllRoles() || isRoleIncludedInAccess(pa, role)) {
+                return true;
+            }
+        } else if (issueRole.equalsIgnoreCase(role.getRoleName())) {
+            return true;
+        }
+
+        // global default role access
+        return roleProgramAccessDAO.hasAccess(accessName, role.getId());
     }
 
     private static boolean hasClinicWriteRole(CaseManagementIssue issue, List<Secrole> writable) {
@@ -2059,7 +2102,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         for (CaseManagementIssue issue : issues) {
             if (issue.getId() == null || issue.getIssue() == null) continue;
             boolean allowed = byRole.computeIfAbsent(issue.getIssue().getRole(), role -> programs
-                    ? issue.isWriteAccess(providerNo, programId) : hasClinicWriteRole(issue, writable));
+                    ? hasIssueWriteAccess(issue, providerNo, programId) : hasClinicWriteRole(issue, writable));
             if (allowed) ids.add(issue.getId());
         }
         return ids;
@@ -2505,6 +2548,24 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public void setProgramAccessDAO(ProgramAccessDAO programAccessDAO) {
         this.programAccessDAO = programAccessDAO;
+    }
+
+    /**
+     * Injects the program access cache used for program-scoped note visibility checks.
+     *
+     * @param programAccessCache ProgramAccessCache program access cache bean
+     */
+    public void setProgramAccessCache(ProgramAccessCache programAccessCache) {
+        this.programAccessCache = programAccessCache;
+    }
+
+    /**
+     * Injects the role cache used for role-name and default-access lookups.
+     *
+     * @param roleCache RoleCache role policy cache bean
+     */
+    public void setRoleCache(RoleCache roleCache) {
+        this.roleCache = roleCache;
     }
 
     @Override
@@ -3233,7 +3294,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         try {
             Long roleId = Long.valueOf(roleIdStr);
             logger.debug("Looking up role ID: " + roleId);
-            Secrole secrole = RoleCache.getRole(roleId);
+            Secrole secrole = roleCache.getRole(roleId);
             if (secrole != null && StringUtils.isNotBlank(secrole.getName())) {
                 String name = secrole.getName().toLowerCase();
                 logger.debug("Found role: " + name + " for ID: " + roleId);

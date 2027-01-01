@@ -45,7 +45,7 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
     }
 
     private String archive(ProviderLabRoutingModel row) {
-        assertThat(new ArchiveDeletedRecords().recordRowsToBeDeleted(List.of(row), "999998", "providerLabRouting"))
+        assertThat(new ArchiveDeletedRecords(dao).recordRowsToBeDeleted(List.of(row), "999998", "providerLabRouting"))
                 .isEqualTo(1);
         ArgumentCaptor<TableModification> captor = ArgumentCaptor.forClass(TableModification.class);
         verify(dao).persist(captor.capture());
@@ -98,7 +98,7 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
     void shouldReturnMinusOne_whenPersistenceFails() {
         doThrow(new IllegalStateException("FAKE persistence failure")).when(dao).persist(Mockito.any(TableModification.class));
 
-        assertThat(new ArchiveDeletedRecords().recordRowsToBeDeleted(
+        assertThat(new ArchiveDeletedRecords(dao).recordRowsToBeDeleted(
                 List.of(routingRow("FAKE")), "999998", "providerLabRouting")).isEqualTo(-1);
     }
 }

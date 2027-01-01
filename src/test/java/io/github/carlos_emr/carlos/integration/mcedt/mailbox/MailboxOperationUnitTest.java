@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceStatus;
@@ -35,7 +37,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @Tag("mcedt")
 class MailboxOperationUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<DelegateFactory> delegates;
+    private DelegateFactory delegates;
     private MockedStatic<ActionUtils> files;
     private PageServletFixture pages;
 
@@ -44,8 +46,8 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager rights = authorizeEndpoint("r", "_admin.billing");
         grantEndpointPrivileges(rights, "w", "_admin.billing");
         createAndRegisterMock(UserPropertyDAO.class);
-        delegates = mockStatic(DelegateFactory.class);
-        delegates.when(DelegateFactory::getEDTDelegateInstance).thenReturn(mock(EDTDelegate.class));
+        delegates = createAndRegisterMock(DelegateFactory.class);
+        when(delegates.getEDTDelegateInstance()).thenReturn(mock(EDTDelegate.class));
         files = mockStatic(ActionUtils.class);
         files.when(ActionUtils::stageGeneratedClaimFiles).thenReturn(true);
         pages = PageServletFixture.withRegisteredMocks(MailboxController.class, SentFilesController.class,
@@ -55,7 +57,7 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void closeMailbox() {
-        try (var _ = delegates; var _ = files) {
+        try (var _ = files) {
             if (pages != null) {
                 pages.close();
             }
@@ -97,7 +99,7 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
         assertThat(download.getCurrent()).isEqualTo(download.getFiles().getFirst());
         assertThat(download.errors()).containsExactly("FAKE error");
         assertThat(request.getSession().getAttribute("mcedtAutomaticUpload")).isSameAs(upload);
-        delegates.verifyNoInteractions();
+        verifyNoInteractions(delegates);
         files.verifyNoInteractions();
     }
 
@@ -115,7 +117,7 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp");
         assertThat(request.getSession().getAttribute("mcedtAutomaticUpload")).isSameAs(upload);
-        delegates.verifyNoInteractions();
+        verifyNoInteractions(delegates);
         files.verifyNoInteractions();
     }
 
@@ -127,7 +129,7 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/mailbox/" + jsp + ".jsp");
-        delegates.verifyNoInteractions();
+        verifyNoInteractions(delegates);
         if (address.equals("upload") || address.equals("autoUpload")) {
             files.verify(ActionUtils::stageGeneratedClaimFiles);
         } else {

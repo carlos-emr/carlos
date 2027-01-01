@@ -59,7 +59,13 @@ class ManualLabEntryServiceUnitTest extends CarlosUnitTestBase {
     /** The same moment as in the messages below: 3 April 2026, 10:00. */
     private static final Date MOMENT = Timestamp.valueOf("2026-04-03 10:00:00");
 
-    private final ManualLabEntryService labs = new ManualLabEntryService();
+    private final ManualLabEntryService labs = new ManualLabEntryService(
+            mock(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+            mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+            mock(org.springframework.transaction.PlatformTransactionManager.class),
+            mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class),
+            mock(io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport.class),
+            mock(io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory.class));
     private Lab lab;
 
     @BeforeEach

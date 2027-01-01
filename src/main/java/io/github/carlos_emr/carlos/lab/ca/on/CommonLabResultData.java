@@ -85,6 +85,32 @@ public class CommonLabResultData {
 
     }
 
+    private static MDSResultsData newMdsResultsData() {
+        return new MDSResultsData(
+                SpringUtils.getBean(ConsultDocsDao.class),
+                SpringUtils.getBean(ConsultResponseDocDao.class),
+                SpringUtils.getBean(LabPatientPhysicianInfoDao.class),
+                SpringUtils.getBean(PatientLabRoutingDao.class),
+                SpringUtils.getBean(EFormDocsDao.class),
+                SpringUtils.getBean(LabTestResultsDao.class),
+                SpringUtils.getBean(ProviderLabRoutingDao.class),
+                SpringUtils.getBean(MdsMSHDao.class));
+    }
+
+    private static PathnetResultsData newPathnetResultsData() {
+        return new PathnetResultsData(
+                SpringUtils.getBean(ConsultDocsDao.class),
+                SpringUtils.getBean(ConsultResponseDocDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class),
+                SpringUtils.getBean(Hl7MshDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao.class),
+                SpringUtils.getBean(EFormDocsDao.class),
+                SpringUtils.getBean(PatientLabRoutingDao.class));
+    }
+
     //Populate Lab data for consultation request
     public ArrayList<LabResultData> populateLabResultsData(LoggedInInfo loggedInInfo, String demographicNo, String reqId, boolean attach) {
         return populateLabResultsData(loggedInInfo, demographicNo, reqId, attach, false);
@@ -102,7 +128,7 @@ public class CommonLabResultData {
     //Populate Lab data for consultation (private shared method)
     private ArrayList<LabResultData> populateLabResultsData(LoggedInInfo loggedInInfo, String demographicNo, String consultId, boolean attach, boolean isConsultResponse) {
         ArrayList<LabResultData> labs = new ArrayList<LabResultData>();
-        MDSResultsData mDSData = new MDSResultsData();
+        MDSResultsData mDSData = newMdsResultsData();
 
         CarlosProperties op = CarlosProperties.getInstance();
 
@@ -132,7 +158,7 @@ public class CommonLabResultData {
             labs.addAll(mdsLabs);
         }
         if (pathnet != null && pathnet.trim().equals("yes")) {
-            PathnetResultsData pathData = new PathnetResultsData();
+            PathnetResultsData pathData = newPathnetResultsData();
             ArrayList<LabResultData> pathLabs = isConsultResponse ?
                     pathData.populatePathnetResultsDataConsultResponse(demographicNo, consultId, attach) :
                     pathData.populatePathnetResultsData(demographicNo, consultId, attach);
@@ -161,7 +187,7 @@ public class CommonLabResultData {
 
     private ArrayList<LabResultData> populateLabResultsDataEForm(LoggedInInfo loggedInInfo, String demographicNo, String fdid, boolean attach, boolean isConsultResponse) {
         ArrayList<LabResultData> labs = new ArrayList<LabResultData>();
-        MDSResultsData mDSData = new MDSResultsData();
+        MDSResultsData mDSData = newMdsResultsData();
 
         if (StringUtils.isEmpty(fdid)) {
             return labs;
@@ -189,7 +215,7 @@ public class CommonLabResultData {
             labs.addAll(mdsLabs);
         }
         if (pathnet != null && pathnet.trim().equals("yes")) {
-            PathnetResultsData pathData = new PathnetResultsData();
+            PathnetResultsData pathData = newPathnetResultsData();
             ArrayList<LabResultData> pathLabs = pathData.populatePathnetResultsDataEForm(demographicNo, fdid, attach);
             labs.addAll(pathLabs);
         }
@@ -236,7 +262,7 @@ public class CommonLabResultData {
     public List<LabResultData> populateLabResultsData(LoggedInInfo loggedInInfo, String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String status, boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal, Date startDate, Date endDate, Date acknowledgedSince) {
 
         ArrayList<LabResultData> labs = new ArrayList<LabResultData>();
-        MDSResultsData mDSData = new MDSResultsData();
+        MDSResultsData mDSData = newMdsResultsData();
 
         CarlosProperties op = CarlosProperties.getInstance();
 
@@ -257,7 +283,7 @@ public class CommonLabResultData {
 
         }
         if (!isPaged && pathnet != null && pathnet.trim().equals("yes")) {
-            PathnetResultsData pathData = new PathnetResultsData();
+            PathnetResultsData pathData = newPathnetResultsData();
             ArrayList<LabResultData> pathLabs = pathData.populatePathnetResultsData(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, null);
             labs.addAll(pathLabs);
         }
@@ -326,7 +352,7 @@ public class CommonLabResultData {
 
     public ArrayList<LabResultData> populateLabResultsDataInboxIndexPage(LoggedInInfo loggedInInfo, String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String status, String scannedDocStatus) {
         ArrayList<LabResultData> labs = new ArrayList<LabResultData>();
-        MDSResultsData mDSData = new MDSResultsData();
+        MDSResultsData mDSData = newMdsResultsData();
 
         CarlosProperties op = CarlosProperties.getInstance();
 
@@ -352,7 +378,7 @@ public class CommonLabResultData {
                 labs.addAll(mdsLabs);
             }
             if (pathnet != null && pathnet.trim().equals("yes")) {
-                PathnetResultsData pathData = new PathnetResultsData();
+                PathnetResultsData pathData = newPathnetResultsData();
                 ArrayList<LabResultData> pathLabs = pathData.populatePathnetResultsData(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, null);
                 labs.addAll(pathLabs);
             }
@@ -420,7 +446,7 @@ public class CommonLabResultData {
 
     private ArrayList<LabResultData> pleaseRefactorMe(String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String status, String scannedDocStatus) {
         ArrayList<LabResultData> labs = new ArrayList<LabResultData>();
-        MDSResultsData mDSData = new MDSResultsData();
+        MDSResultsData mDSData = newMdsResultsData();
 
         CarlosProperties op = CarlosProperties.getInstance();
 
@@ -429,7 +455,6 @@ public class CommonLabResultData {
         String pathnet = op.getProperty("PATHNET_LABS");
         String hl7text = op.getProperty("HL7TEXT_LABS");
         String epsilon = op.getProperty("Epsilon_LABS");
-        String spire = op.getProperty("Spire_LABS");
 
         if (scannedDocStatus != null && (scannedDocStatus.equals("N") || scannedDocStatus.equals("I") || scannedDocStatus.equals(""))) {
 
@@ -447,7 +472,7 @@ public class CommonLabResultData {
                 labs.addAll(mdsLabs);
             }
             if (pathnet != null && pathnet.trim().equals("yes")) {
-                PathnetResultsData pathData = new PathnetResultsData();
+                PathnetResultsData pathData = newPathnetResultsData();
                 ArrayList<LabResultData> pathLabs = pathData.populatePathnetResultsData(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, null);
                 labs.addAll(pathLabs);
             }
@@ -455,12 +480,6 @@ public class CommonLabResultData {
 
                 ArrayList<LabResultData> hl7Labs = Hl7textResultsData.populateHl7ResultsData(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, null);
                 labs.addAll(hl7Labs);
-            }
-
-            if (spire != null && spire.trim().equals("yes")) {
-                //SpireResultsData spireData = new SpireResultsData();
-                //ArrayList<LabResultData> spireLabs = spireData.populateSpireResultsData(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status);
-                //labs.addAll(spireLabs);
             }
         }
         return labs;
@@ -735,7 +754,7 @@ public class CommonLabResultData {
             List<ProviderLabRoutingModel> rowsToDelete =
                     providerLabRoutingDao.findRoutingForUpdate(labNo, labType, "0");
             if (rowsToDelete != null && !rowsToDelete.isEmpty()) {
-                ArchiveDeletedRecords adr = new ArchiveDeletedRecords();
+                ArchiveDeletedRecords adr = new ArchiveDeletedRecords(SpringUtils.getBean(TableModificationDao.class));
                 int archived = adr.recordRowsToBeDeleted(rowsToDelete, "0", "providerLabRouting");
                 if (archived < 0) {
                     // Fail closed on the CLEANUP only: leave the obsolete unassigned ("0") rows in
@@ -874,7 +893,8 @@ public class CommonLabResultData {
 
                         for (String residentId : residentIds) {
                             if (residentId != null && !residentId.equals("")) {
-                                ProviderLabRouting p = new ProviderLabRouting();
+                                ProviderLabRouting p = new ProviderLabRouting(providerLabRoutingDao,
+                                        SpringUtils.getBean(PlatformTransactionManager.class));
                                 p.routeMagic(Integer.parseInt(labArray[i]), residentId, labType);
                             }
                         }
@@ -975,7 +995,7 @@ public class CommonLabResultData {
             String prefix = lab.labType + ":";
             if (seen.contains(prefix + lab.getSegmentID())) continue;
             String chain = lab.getSegmentID();
-            if ("CML".equals(lab.labType)) chain = new MDSResultsData().getMatchingCMLLabs(lab.getSegmentID());
+            if ("CML".equals(lab.labType)) chain = newMdsResultsData().getMatchingCMLLabs(lab.getSegmentID());
             else if ("HL7".equals(lab.labType)) {
                 try {
                     chain = chartHistory.apply(lab.getSegmentID());
@@ -1008,9 +1028,9 @@ public class CommonLabResultData {
     public String getMatchingLabsForMutation(String labNo, String labType) {
         return switch (labType) {
             case "HL7" -> Hl7textResultsData.getMatchingLabsForPatientMatch(labNo);
-            case "MDS" -> new MDSResultsData().getMatchingLabs(labNo, true);
-            case "CML" -> new MDSResultsData().getMatchingCMLLabs(labNo, true);
-            case "BCP" -> new PathnetResultsData().getMatchingLabs(labNo, true);
+            case "MDS" -> newMdsResultsData().getMatchingLabs(labNo, true);
+            case "CML" -> newMdsResultsData().getMatchingCMLLabs(labNo, true);
+            case "BCP" -> newPathnetResultsData().getMatchingLabs(labNo, true);
             default -> throw new IllegalArgumentException("Unsupported lab source");
         };
     }
@@ -1031,13 +1051,13 @@ public class CommonLabResultData {
         if (lab_type.equals(LabResultData.HL7TEXT)) {
             labs = Hl7textResultsData.getMatchingLabs(lab_no);
         } else if (lab_type.equals(LabResultData.MDS)) {
-            MDSResultsData data = new MDSResultsData();
+            MDSResultsData data = newMdsResultsData();
             labs = data.getMatchingLabs(lab_no);
         } else if (lab_type.equals((LabResultData.EXCELLERIS))) {
-            PathnetResultsData data = new PathnetResultsData();
+            PathnetResultsData data = newPathnetResultsData();
             labs = data.getMatchingLabs(lab_no);
         } else if (lab_type.equals(LabResultData.CML)) {
-            MDSResultsData data = new MDSResultsData();
+            MDSResultsData data = newMdsResultsData();
             labs = data.getMatchingCMLLabs(lab_no);
         } else if (lab_type.equals(LabResultData.DOCUMENT)) {
             labs = lab_no; // one document is only linked to one patient.
@@ -1161,8 +1181,8 @@ public class CommonLabResultData {
     }
 
     public LabResultData getLab(LabIdAndType labIdAndType) {
-        MDSResultsData mDSData = new MDSResultsData();
-        PathnetResultsData pathData = new PathnetResultsData();
+        MDSResultsData mDSData = newMdsResultsData();
+        PathnetResultsData pathData = newPathnetResultsData();
         List<LabResultData> resultsList = new ArrayList<LabResultData>();
 
         if ("Epsilon".equals(labIdAndType.getLabType())) {

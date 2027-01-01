@@ -52,12 +52,17 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
         Document stored = new Document();
         stored.setDocumentNo(42);
         stored.setRestrictToProgram(false);
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        createAndRegisterMock(QueueDocumentLinkDao.class);
-        when(createAndRegisterMock(DocumentDao.class).find(42)).thenReturn(stored);
+        patientLabRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
+        queueDocumentLinkDao = createAndRegisterMock(QueueDocumentLinkDao.class);
+        documentDao = createAndRegisterMock(DocumentDao.class);
+        when(documentDao.find(42)).thenReturn(stored);
         when(security.hasPrivilege(eq(info), eq("_edoc"), eq(SecurityInfoManager.WRITE), isNull()))
                 .thenReturn(true);
     }
+
+    private PatientLabRoutingDao patientLabRoutingDao;
+    private QueueDocumentLinkDao queueDocumentLinkDao;
+    private DocumentDao documentDao;
 
     @Test
     void shouldRefuseViewer_whenDocumentWritePrivilegeMissing() {
@@ -241,7 +246,9 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     /** What the page gets: the values of the editor, or the message that says why there is none. */
     private Map<String, Object> execute() throws Exception {
         ExtendedModelMap model = new ExtendedModelMap();
-        String result = PageRequests.answer(new AnnotateDocumentController(security, links), "execute", security, request, response, model);
+        String result = PageRequests.answer(new AnnotateDocumentController(security, links,
+                patientLabRoutingDao, documentDao, queueDocumentLinkDao,
+                mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class)), "execute", security, request, response, model);
         assertThat(result).isEqualTo(model.containsAttribute("message")
                 ? "documentManager/faxNotAvailable" : "documentManager/annotateDocument");
         return model;

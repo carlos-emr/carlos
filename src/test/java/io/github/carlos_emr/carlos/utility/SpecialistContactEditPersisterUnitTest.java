@@ -8,7 +8,9 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.springframework.transaction.PlatformTransactionManager;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.ConcurrentModificationException;
@@ -44,7 +46,8 @@ class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EntityManager em = mock(EntityManager.class);
-        var persister = new SpecialistContactEditPersister(security);
+        var persister = new SpecialistContactEditPersister(security, mock(ProfessionalSpecialistDao.class),
+                mock(PhoneOriginalDao.class), mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(persister, "entityManager", em);
         when(security.hasPrivilege(info, "_demographic", "w", (String) null)).thenReturn(true);
         ProfessionalContact submitted = new ProfessionalContact();
@@ -65,7 +68,8 @@ class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EntityManager em = mock(EntityManager.class);
-        var persister = new SpecialistContactEditPersister(security);
+        var persister = new SpecialistContactEditPersister(security, mock(ProfessionalSpecialistDao.class),
+                mock(PhoneOriginalDao.class), mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(persister, "entityManager", em);
         when(security.hasPrivilege(info, "_demographic", SecurityInfoManager.WRITE, (String) null)).thenReturn(false);
 
@@ -83,7 +87,8 @@ class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EntityManager em = mock(EntityManager.class);
-        var persister = new SpecialistContactEditPersister(security);
+        var persister = new SpecialistContactEditPersister(security, mock(ProfessionalSpecialistDao.class),
+                mock(PhoneOriginalDao.class), mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(persister, "entityManager", em);
         when(security.hasPrivilege(info, "_demographic", SecurityInfoManager.WRITE, (String) null)).thenReturn(true);
         when(em.find(ProfessionalSpecialist.class, 99, LockModeType.PESSIMISTIC_WRITE)).thenReturn(null);
@@ -101,7 +106,8 @@ class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EntityManager em = mock(EntityManager.class);
-        var persister = new SpecialistContactEditPersister(security);
+        var persister = new SpecialistContactEditPersister(security, mock(ProfessionalSpecialistDao.class),
+                mock(PhoneOriginalDao.class), mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(persister, "entityManager", em);
         when(security.hasPrivilege(info, "_demographic", SecurityInfoManager.WRITE, (String) null)).thenReturn(true);
         ProfessionalSpecialist current = new ProfessionalSpecialist();
@@ -121,7 +127,8 @@ class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EntityManager em = mock(EntityManager.class);
-        var persister = new SpecialistContactEditPersister(security);
+        var persister = new SpecialistContactEditPersister(security, mock(ProfessionalSpecialistDao.class),
+                mock(PhoneOriginalDao.class), mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(persister, "entityManager", em);
         when(security.hasPrivilege(info, "_demographic", SecurityInfoManager.WRITE, (String) null)).thenReturn(true);
         ProfessionalSpecialist current = new ProfessionalSpecialist();
@@ -148,7 +155,9 @@ class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EntityManager em = mock(EntityManager.class);
-        var persister = new SpecialistContactEditPersister(security);
+        ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
+        var persister = new SpecialistContactEditPersister(security, specialists, mock(PhoneOriginalDao.class),
+                mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(persister, "entityManager", em);
         when(security.hasPrivilege(info, "_demographic", SecurityInfoManager.WRITE, (String) null)).thenReturn(true);
 
@@ -166,7 +175,8 @@ class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
         submitted.setCountry("CA");
 
         try (MockedStatic<DemographicContactCreator> creator = mockStatic(DemographicContactCreator.class)) {
-            creator.when(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(info, submitted))
+            creator.when(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(info,
+                    submitted, security, specialists))
                     .thenReturn(current);
 
             ProfessionalSpecialist updated = persister.update(info, submitted, version);

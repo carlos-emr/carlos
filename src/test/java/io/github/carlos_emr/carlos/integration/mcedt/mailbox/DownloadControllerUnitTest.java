@@ -56,10 +56,10 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
     Path inbox;
 
     private final EDTDelegate service = mock(EDTDelegate.class);
+    private final DelegateFactory factory = mock(DelegateFactory.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ExtendedModelMap model = new ExtendedModelMap();
     private final PageMessages messages = PageRequests.messages();
-    private MockedStatic<DelegateFactory> factory;
     private MockedStatic<CarlosProperties> settings;
 
     @BeforeEach
@@ -69,14 +69,12 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty("ONEDT_INBOX")).thenReturn(inbox.toString());
         settings = mockStatic(CarlosProperties.class);
         settings.when(CarlosProperties::getInstance).thenReturn(properties);
-        factory = mockStatic(DelegateFactory.class);
-        factory.when(() -> DelegateFactory.getEDTDelegateInstance(BILLING_NUMBER)).thenReturn(service);
+        when(factory.getEDTDelegateInstance(BILLING_NUMBER)).thenReturn(service);
         when(service.getTypeList()).thenReturn(types());
     }
 
     @AfterEach
     void disconnect() {
-        factory.close();
         settings.close();
     }
 
@@ -98,7 +96,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
         var restored = new MockHttpSession();
         restored.deserializeState(SerializationUtils.roundtrip(((MockHttpSession) request.getSession()).serializeState()));
         request.setSession(restored);
-        new DownloadController().download(request, BILLING_NUMBER, model, messages);
+        new DownloadController(factory).download(request, BILLING_NUMBER, model, messages);
         assertThat(model.get("downloadPage")).isEqualTo(listed);
     }
 
@@ -147,9 +145,9 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
         open(1);
         assertThat(open(4).filter().pageNo()).isEqualTo(4);
         EDTDelegate other = mock(EDTDelegate.class);
-        factory.when(() -> DelegateFactory.getEDTDelegateInstance("000456")).thenReturn(other);
+        when(factory.getEDTDelegateInstance("000456")).thenReturn(other);
 
-        new DownloadController().list(request, "000456", 4, model, messages);
+        new DownloadController(factory).list(request, "000456", 4, model, messages);
 
         verify(other).list(null, ResourceStatus.DOWNLOADABLE, BigInteger.ONE);
         verify(other, never()).list(null, ResourceStatus.DOWNLOADABLE, BigInteger.valueOf(4));
@@ -179,7 +177,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
         when(service.download(List.of(BigInteger.ONE, BigInteger.TWO))).thenReturn(both);
         request.setParameter("resourceId", "2", "1");
 
-        new DownloadController().download(request, BILLING_NUMBER, model, messages);
+        new DownloadController(factory).download(request, BILLING_NUMBER, model, messages);
 
         assertThat(messages.errors()).isEmpty();
         assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt");
@@ -198,14 +196,14 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAskForAFile_whenNoneIsPicked() throws Exception {
-        new DownloadController().download(request, BILLING_NUMBER, model, messages);
+        new DownloadController(factory).download(request, BILLING_NUMBER, model, messages);
 
         assertThat(messages.errors()).singleElement().asString().endsWith("No resource selected for download.");
         verify(service, never()).download(anyList());
     }
 
     private MailboxPage open(int page) {
-        assertThat(new DownloadController().list(request, BILLING_NUMBER, page, model, messages))
+        assertThat(new DownloadController(factory).list(request, BILLING_NUMBER, page, model, messages))
                 .isEqualTo("mcedt/mailbox/index");
         assertThat(model).containsEntry("tab", "download");
         return (MailboxPage) model.get("downloadPage");
@@ -213,7 +211,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
 
     private void download() {
         request.setParameter("resourceId", FILE_ID.toString());
-        new DownloadController().download(request, BILLING_NUMBER, model, messages);
+        new DownloadController(factory).download(request, BILLING_NUMBER, model, messages);
     }
 
     private List<String> inboxFiles() throws Exception {

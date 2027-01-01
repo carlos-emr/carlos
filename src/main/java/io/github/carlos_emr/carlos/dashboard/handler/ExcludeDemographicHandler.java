@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -39,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.dashboard.service.DrilldownPatientsService;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Finds the patients whom an indicator leaves out on the dashboard that is shown.
@@ -48,7 +48,20 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public class ExcludeDemographicHandler {
 
+    private final DashboardManager dashboardManager;
+    private final DemographicExtDao demographicExtDao;
     private LoggedInInfo loggedInInfo;
+
+    /**
+     * Creates an exclusion lookup handler backed by the injected manager and DAO.
+     *
+     * @param dashboardManager DashboardManager used to resolve the requested provider for the active request
+     * @param demographicExtDao DemographicExtDao used to load stored patient exclusion records
+     */
+    public ExcludeDemographicHandler(DashboardManager dashboardManager, DemographicExtDao demographicExtDao) {
+        this.dashboardManager = Objects.requireNonNull(dashboardManager, "dashboardManager");
+        this.demographicExtDao = Objects.requireNonNull(demographicExtDao, "demographicExtDao");
+    }
 
     /** @param indicatorName from {@link #nameOf} */
     public List<Integer> getDemoIds(String indicatorName) {
@@ -56,10 +69,10 @@ public class ExcludeDemographicHandler {
             return List.of();
         }
         String provider = StringUtils.defaultIfEmpty(
-                SpringUtils.getBean(DashboardManager.class).getRequestedProviderNo(loggedInInfo),
+                dashboardManager.getRequestedProviderNo(loggedInInfo),
                 loggedInInfo.getLoggedInProviderNo());
         Date oldest = DrilldownPatientsService.oldestExclusion();
-        return SpringUtils.getBean(DemographicExtDao.class)
+        return demographicExtDao
                 .getDemographicExtByKeyAndValue(DrilldownPatientsService.EXCLUDED_FROM, indicatorName).stream()
                 .filter(exclusion -> provider != null && provider.equals(exclusion.getProviderNo()))
                 .filter(exclusion -> !exclusion.getDateCreated().before(oldest))

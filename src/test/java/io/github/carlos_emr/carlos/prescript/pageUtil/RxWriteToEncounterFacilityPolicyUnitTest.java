@@ -23,8 +23,6 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -39,9 +37,7 @@ import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
-import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -85,19 +81,15 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     private ProgramProviderDAO memberships;
     private CarlosProperties settings;
     private CaseManagementNote original;
-    private MockedStatic<RoleCache> roles;
-    private MockedStatic<ProgramAccessCache> access;
+    private RoleCache roles;
+    private ProgramAccessCache access;
     private MockedStatic<CarlosProperties> properties;
     private MockedStatic<LoggedInInfo> loggedIn;
 
     @BeforeEach
     void setUp() {
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(DefaultRoleAccessDAO.class);
-        createAndRegisterMock(CaisiAccessTypeDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        roles = mockStatic(RoleCache.class);
-        access = mockStatic(ProgramAccessCache.class);
+        roles = mock(RoleCache.class);
+        access = mock(ProgramAccessCache.class);
         properties = mockStatic(CarlosProperties.class);
         settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
@@ -137,10 +129,12 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         membership.setRole(role);
         when(memberships.getProgramProviderByProviderProgramId(PROVIDER, 7L)).thenReturn(List.of(membership));
         when(memberships.getProgramProvider(PROVIDER, 7L)).thenReturn(membership);
-        roles.when(() -> RoleCache.getRole(1L)).thenReturn(role);
-        access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(Map.of());
+        when(roles.getRole(1L)).thenReturn(role);
+        when(access.getAccessMap(7L)).thenReturn(Map.of());
 
         manager = spy(new CaseManagementManagerImpl());
+        manager.setRoleCache(roles);
+        manager.setProgramAccessCache(access);
         manager.setProgramManager(programs);
         manager.setProgramProviderDao(memberships);
         manager.setRoleProgramAccessDAO(mock(RoleProgramAccessDAO.class));
@@ -178,8 +172,6 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void closeStatics() {
         if (loggedIn != null) loggedIn.close();
         if (properties != null) properties.close();
-        if (access != null) access.close();
-        if (roles != null) roles.close();
     }
 
     @Test

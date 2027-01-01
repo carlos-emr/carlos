@@ -57,9 +57,10 @@ class DocumentTextBoxesConcurrencyIntegrationTest extends CarlosUnitTestBase {
         Document stored = new Document();
         stored.setDocumentNo(42);
         stored.setRestrictToProgram(false);
-        createAndRegisterMock(PatientLabRoutingDao.class);
-        createAndRegisterMock(QueueDocumentLinkDao.class);
-        when(createAndRegisterMock(DocumentDao.class).find(42)).thenReturn(stored);
+        PatientLabRoutingDao patientLabRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
+        QueueDocumentLinkDao queueDocumentLinkDao = createAndRegisterMock(QueueDocumentLinkDao.class);
+        DocumentDao documentDao = createAndRegisterMock(DocumentDao.class);
+        when(documentDao.find(42)).thenReturn(stored);
         EDoc doc = new EDoc();
         doc.setFileName("source.pdf");
         doc.setModule("demographic");
@@ -95,7 +96,7 @@ class DocumentTextBoxesConcurrencyIntegrationTest extends CarlosUnitTestBase {
             }
             awaitFullAdmissionQueue(capacity * 2);
             for (LoggedInInfo session : List.of(first, second)) {
-                MockHttpServletResponse response = request(security, session);
+                MockHttpServletResponse response = request(security, session, patientLabRoutingDao, documentDao, queueDocumentLinkDao);
                 assertThat(response.getStatus()).isEqualTo(503);
                 assertThat(response.getHeader("Retry-After")).isEqualTo("1");
                 assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -104,13 +105,14 @@ class DocumentTextBoxesConcurrencyIntegrationTest extends CarlosUnitTestBase {
                 assertThat(payload.path("textLayerRead").asBoolean()).isFalse();
                 assertThat(payload.path("words").size()).isZero();
             }
-            assertThatThrownBy(() -> request(security, denied)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> request(security, denied, patientLabRoutingDao, documentDao, queueDocumentLinkDao))
+                    .isInstanceOf(SecurityException.class);
             release.countDown();
             for (Future<Integer> future : held) {
                 assertThat(future.get(10, TimeUnit.SECONDS)).isEqualTo(1);
             }
             for (LoggedInInfo session : List.of(first, second)) {
-                MockHttpServletResponse response = request(security, session);
+                MockHttpServletResponse response = request(security, session, patientLabRoutingDao, documentDao, queueDocumentLinkDao);
                 assertThat(response.getStatus()).isEqualTo(200);
                 JsonNode payload = new ObjectMapper().readTree(response.getContentAsString());
                 assertThat(payload.path("textLayerRead").asBoolean()).isTrue();
@@ -118,7 +120,8 @@ class DocumentTextBoxesConcurrencyIntegrationTest extends CarlosUnitTestBase {
                 assertThat(payload.path("words").size()).isZero();
             }
             // Another session's successful read must not bypass the denied session's authorization.
-            assertThatThrownBy(() -> request(security, denied)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> request(security, denied, patientLabRoutingDao, documentDao, queueDocumentLinkDao))
+                    .isInstanceOf(SecurityException.class);
         } finally {
             release.countDown();
             callers.shutdown();
@@ -137,13 +140,20 @@ class DocumentTextBoxesConcurrencyIntegrationTest extends CarlosUnitTestBase {
         assertThat((Integer) queued.invoke(null)).isEqualTo(expected);
     }
 
-    private MockHttpServletResponse request(SecurityInfoManager security, LoggedInInfo info) throws Exception {
+    private MockHttpServletResponse request(SecurityInfoManager security, LoggedInInfo info,
+                                            PatientLabRoutingDao patientLabRoutingDao,
+                                            DocumentDao documentDao,
+                                            QueueDocumentLinkDao queueDocumentLinkDao) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/documentManager/DocumentTextBoxes");
         request.setParameter("docId", "42");
         request.setParameter("page", "1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        new DocumentTextBoxesController(security, mock(CtlDocumentDao.class)).execute(request, response);
+        new DocumentTextBoxesController(security, mock(CtlDocumentDao.class),
+                patientLabRoutingDao,
+                documentDao,
+                queueDocumentLinkDao,
+                mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class)).execute(request, response);
         return response;
     }
 }

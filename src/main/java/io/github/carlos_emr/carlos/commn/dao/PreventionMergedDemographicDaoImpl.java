@@ -42,10 +42,23 @@ import com.google.common.collect.Lists;
 import io.github.carlos_emr.carlos.commn.merge.MergedDemographicTemplate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 @Repository("preventionDaoImpl")
 public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implements PreventionMergedDemographicDao {
+
+    private DemographicDao demographicDao;
+
+    /**
+     * Injects the demographic DAO used to resolve merged patient records.
+     *
+     * @param demographicDao DemographicDao used for merge lookups
+     */
+    @Autowired
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
 
     /**
      * Decision support reads the same merged history as the chart. Order the combined rows
@@ -102,7 +115,7 @@ public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implem
     @Override
     public List<Prevention> findByDemographicId(Integer demographicId) {
         List<Prevention> result = super.findByDemographicId(demographicId);
-        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>() {
+        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>(demographicDao) {
             @Override
             protected List<Prevention> findById(Integer demographic_no) {
                 return PreventionMergedDemographicDaoImpl.super.findByDemographicId(demographic_no);
@@ -114,7 +127,7 @@ public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implem
     @Override
     public List<Prevention> findByDemographicIdAfterDatetime(Integer demographicId, final Date dateTime) {
         List<Prevention> result = super.findByDemographicIdAfterDatetime(demographicId, dateTime);
-        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>() {
+        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>(demographicDao) {
             @Override
             protected List<Prevention> findById(Integer demographic_no) {
                 return PreventionMergedDemographicDaoImpl.super.findByDemographicIdAfterDatetime(demographic_no, dateTime);
@@ -126,7 +139,7 @@ public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implem
     @Override
     public List<Prevention> findNotDeletedByDemographicId(Integer demographicId) {
         List<Prevention> result = super.findNotDeletedByDemographicId(demographicId);
-        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>() {
+        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>(demographicDao) {
             @Override
             protected List<Prevention> findById(Integer demographic_no) {
                 return PreventionMergedDemographicDaoImpl.super.findNotDeletedByDemographicId(demographic_no);
@@ -138,7 +151,7 @@ public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implem
     @Override
     public List<Prevention> findByTypeAndDemoNo(final String preventionType, Integer demoNo) {
         List<Prevention> result = super.findByTypeAndDemoNo(preventionType, demoNo);
-        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>() {
+        MergedDemographicTemplate<Prevention> template = new MergedDemographicTemplate<Prevention>(demographicDao) {
             @Override
             protected List<Prevention> findById(Integer demographic_no) {
                 return PreventionMergedDemographicDaoImpl.super.findByTypeAndDemoNo(preventionType, demographic_no);
@@ -156,7 +169,7 @@ public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implem
     @Override
     public List<PreventionListItemDTO> findPreventionDTOsByDemographicId(Integer demographicId) {
         List<PreventionListItemDTO> result = super.findPreventionDTOsByDemographicId(demographicId);
-        MergedDemographicTemplate<PreventionListItemDTO> template = new MergedDemographicTemplate<PreventionListItemDTO>() {
+        MergedDemographicTemplate<PreventionListItemDTO> template = new MergedDemographicTemplate<PreventionListItemDTO>(demographicDao) {
             @Override
             protected List<PreventionListItemDTO> findById(Integer demographic_no) {
                 return PreventionMergedDemographicDaoImpl.super.findPreventionDTOsByDemographicId(demographic_no);

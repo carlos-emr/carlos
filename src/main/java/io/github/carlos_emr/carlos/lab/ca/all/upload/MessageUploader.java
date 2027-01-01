@@ -64,7 +64,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMerged;
@@ -72,36 +71,93 @@ import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.stereotype.Service;
 
-public final class MessageUploader {
+/** Stores and routes uploaded HL7 laboratory reports using Spring-injected DAOs and services. */
+@Service
+public class MessageUploader {
 
     private static final Logger logger = MiscUtils.getLogger();
-    private static PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private static ProviderLabRoutingDao providerLabRoutingDao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-    private static RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);
-    private static Hl7TextInfoDao hl7TextInfoDao = (Hl7TextInfoDao) SpringUtils.getBean(Hl7TextInfoDao.class);
-    private static Hl7TextMessageDao hl7TextMessageDao = (Hl7TextMessageDao) SpringUtils.getBean(Hl7TextMessageDao.class);
-    private static MeasurementsExtDao measurementsExtDao = SpringUtils.getBean(MeasurementsExtDao.class);
-    private static MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
-    private static FileUploadCheckDao fileUploadCheckDao = SpringUtils.getBean(FileUploadCheckDao.class);
-    private static DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 
-    private MessageUploader() {
-        // there's no reason to instantiate a class with no fields.
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final RecycleBinDao recycleBinDao;
+    private final Hl7TextInfoDao hl7TextInfoDao;
+    private final Hl7TextMessageDao hl7TextMessageDao;
+    private final MeasurementsExtDao measurementsExtDao;
+    private final MeasurementDao measurementDao;
+    private final FileUploadCheckDao fileUploadCheckDao;
+    private final DemographicManager demographicManager;
+    private final DemographicMergedDao demographicMergedDao;
+    private final MrpRoutingService mrpRoutingService;
+    private final ProviderDao providerDao;
+    private final LabRoutingLookupDao labRoutingLookupDao;
+    private final PlatformTransactionManager transactionManager;
+    private final OscarAuditLogger auditLogger;
+
+    /**
+     * Creates a MessageUploader backed by Spring-managed DAOs and services.
+     *
+     * @param patientLabRoutingDao PatientLabRoutingDao patient routing DAO
+     * @param providerLabRoutingDao ProviderLabRoutingDao provider routing DAO
+     * @param recycleBinDao RecycleBinDao recycle bin archive DAO
+     * @param hl7TextInfoDao Hl7TextInfoDao lab info DAO
+     * @param hl7TextMessageDao Hl7TextMessageDao lab message DAO
+     * @param measurementsExtDao MeasurementsExtDao measurement extension DAO
+     * @param measurementDao MeasurementDao measurement DAO
+     * @param fileUploadCheckDao FileUploadCheckDao upload checksum DAO
+     * @param demographicManager DemographicManager patient manager
+     * @param demographicMergedDao DemographicMergedDao merged-chart DAO
+     * @param mrpRoutingService MrpRoutingService MRP routing rules service
+     * @param providerDao ProviderDao provider lookup DAO
+     * @param labRoutingLookupDao LabRoutingLookupDao lab routing lookup DAO
+     * @param transactionManager PlatformTransactionManager transaction manager
+     * @param auditLogger OscarAuditLogger audit logger for skipped duplicates
+     */
+    public MessageUploader(PatientLabRoutingDao patientLabRoutingDao,
+                           ProviderLabRoutingDao providerLabRoutingDao,
+                           RecycleBinDao recycleBinDao,
+                           Hl7TextInfoDao hl7TextInfoDao,
+                           Hl7TextMessageDao hl7TextMessageDao,
+                           MeasurementsExtDao measurementsExtDao,
+                           MeasurementDao measurementDao,
+                           FileUploadCheckDao fileUploadCheckDao,
+                           DemographicManager demographicManager,
+                           DemographicMergedDao demographicMergedDao,
+                           MrpRoutingService mrpRoutingService,
+                           ProviderDao providerDao,
+                           LabRoutingLookupDao labRoutingLookupDao,
+                           PlatformTransactionManager transactionManager,
+                           OscarAuditLogger auditLogger) {
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.recycleBinDao = recycleBinDao;
+        this.hl7TextInfoDao = hl7TextInfoDao;
+        this.hl7TextMessageDao = hl7TextMessageDao;
+        this.measurementsExtDao = measurementsExtDao;
+        this.measurementDao = measurementDao;
+        this.fileUploadCheckDao = fileUploadCheckDao;
+        this.demographicManager = demographicManager;
+        this.demographicMergedDao = demographicMergedDao;
+        this.mrpRoutingService = mrpRoutingService;
+        this.providerDao = providerDao;
+        this.labRoutingLookupDao = labRoutingLookupDao;
+        this.transactionManager = transactionManager;
+        this.auditLogger = auditLogger;
     }
 
-    public static String routeReport(LoggedInInfo loggedInInfo, String serviceName, String type, String hl7Body, int fileId) throws Exception {
+    public String routeReport(LoggedInInfo loggedInInfo, String serviceName, String type, String hl7Body, int fileId) throws Exception {
         return routeReport(loggedInInfo, serviceName, type, hl7Body, fileId, null);
     }
 
     /**
      * Insert the lab into the proper tables of the database
      */
-    public static String routeReport(LoggedInInfo loggedInInfo, String serviceName, String type, String hl7Body, int fileId, RouteReportResults results) throws Exception {
+    public String routeReport(LoggedInInfo loggedInInfo, String serviceName, String type, String hl7Body, int fileId, RouteReportResults results) throws Exception {
         return routeReport(loggedInInfo, serviceName, Factory.getHandler(type, hl7Body), hl7Body, fileId, results, type);
     }
 
-    public static String routeReport(LoggedInInfo loggedInInfo, String serviceName, MessageHandler h, String hl7Body, int fileId, RouteReportResults results, String type) throws Exception {
+    public String routeReport(LoggedInInfo loggedInInfo, String serviceName, MessageHandler h, String hl7Body, int fileId, RouteReportResults results, String type) throws Exception {
 
         String retVal = "";
 
@@ -188,7 +244,7 @@ public final class MessageUploader {
         if (olisCopy != null) {
             routeStoredCopy(olisCopy, findProviders(docNums, search, limit, orderByLength), patient.getProviderNo(),
                     loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo());
-            OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip",
+            auditLogger.log(loggedInInfo, "Lab", "Skip",
                     "reason=received from OLIS as lab " + olisCopy + "; removal=system; downloaded from=" + type
                             + "; accession=" + accessionNum + "; collected=" + obrDate);
             if (results != null) {
@@ -251,9 +307,9 @@ public final class MessageUploader {
      * that this one says. The laboratory's next version of a stored report is always stored, because nothing else
      * replaces that report and its measurements.
      */
-    private static Integer findOlisCopy(MessageHandler report, String accession, String collected, Integer demographicNo) {
+    private Integer findOlisCopy(MessageHandler report, String accession, String collected, Integer demographicNo) {
         // A report that was filed before a merge of charts is still linked to the old one.
-        var merges = new DemographicMergeResolver(SpringUtils.getBean(DemographicMergedDao.class));
+        var merges = new DemographicMergeResolver(demographicMergedDao);
         Set<Integer> charts = merges.chartsOf(demographicNo);
         String day = StringUtils.left(collected, 10);
         if (StringUtils.length(day) != 10) return null;
@@ -286,7 +342,7 @@ public final class MessageUploader {
     }
 
     /** Whether a laboratory has sent a report with this number before, for this patient or for one not matched yet. */
-    private static boolean hasEarlierVersion(String accession, Set<Integer> charts) {
+    private boolean hasEarlierVersion(String accession, Set<Integer> charts) {
         return hl7TextInfoDao.searchByAccessionNumber(accession).stream().map(Hl7TextInfo::getLabNumber)
                 .filter(labNo -> {
                     Hl7TextMessage stored = hl7TextMessageDao.find(labNo);
@@ -301,14 +357,14 @@ public final class MessageUploader {
      * Gives a stored report to those whom its second copy names. When the clinic knows none of them, nothing changes:
      * somebody has the report already, or it waits in the unclaimed list.
      */
-    private static void routeStoredCopy(int labNo, Set<String> named, String altProviderNo, String uploaderProviderNo)
+    private void routeStoredCopy(int labNo, Set<String> named, String altProviderNo, String uploaderProviderNo)
             throws SQLException {
-        MrpRoutingService mrpRouting = SpringUtils.getBean(MrpRoutingService.class);
-        named.removeIf(providerNo -> !mrpRouting.reachesActiveInbox(providerNo, "HL7"));
+        named.removeIf(providerNo -> !mrpRoutingService.reachesActiveInbox(providerNo, "HL7"));
         if (named.isEmpty()) {
             return;
         }
-        routeToProviders(String.valueOf(labNo), named, altProviderNo, new ProviderLabRouting(), mrpRouting, uploaderProviderNo);
+        routeToProviders(String.valueOf(labNo), named, altProviderNo,
+                new ProviderLabRouting(providerLabRoutingDao, transactionManager), mrpRoutingService, uploaderProviderNo);
         for (ProviderLabRoutingModel unclaimed : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
                 labNo, "HL7", ProviderLabRoutingDao.UNCLAIMED_PROVIDER)) {
             if (ProviderLabRoutingDao.STATUS.N.name().equals(unclaimed.getStatus())) {
@@ -381,10 +437,9 @@ public final class MessageUploader {
      * Finds the providers that are associated with a spire lab.  (need to do this using doctor names, as
      * spire labs don't have a valid ohip number associated with them).
      */
-    static ArrayList<String> findProvidersForSpireLab(List<String> docNames) {
+    ArrayList<String> findProvidersForSpireLab(List<String> docNames) {
         var docNums = new java.util.LinkedHashSet<String>();
         if (docNames == null) return new ArrayList<>();
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
         for (String group : docNames) {
             if (group == null) continue;
             for (String name : group.split(",")) {
@@ -436,22 +491,22 @@ public final class MessageUploader {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static void providerRouteReport(String labId, ArrayList<String> docNums, String altProviderNo, String labType, String search_on, Integer limit, boolean orderByLength, String uploaderProviderNo) throws Exception {
-        routeToProviders(labId, findProviders(docNums, search_on, limit, orderByLength), altProviderNo, new ProviderLabRouting(),
-                SpringUtils.getBean(MrpRoutingService.class), uploaderProviderNo);
+    private void providerRouteReport(String labId, ArrayList<String> docNums, String altProviderNo, String labType, String search_on, Integer limit, boolean orderByLength, String uploaderProviderNo) throws Exception {
+        routeToProviders(labId, findProviders(docNums, search_on, limit, orderByLength), altProviderNo,
+                new ProviderLabRouting(providerLabRoutingDao, transactionManager),
+                mrpRoutingService, uploaderProviderNo);
     }
 
     /** The providers whom the numbers in the message belong to, in match order. */
-    private static Set<String> findProviders(ArrayList<String> docNums, String search_on, Integer limit, boolean orderByLength) throws SQLException {
+    private Set<String> findProviders(ArrayList<String> docNums, String search_on, Integer limit, boolean orderByLength) throws SQLException {
         // Using HashSet to avoid duplicate providers numbers
         LinkedHashSet<String> providerNums = new LinkedHashSet<>();
-        LabRoutingLookupDao lookup = SpringUtils.getBean(LabRoutingLookupDao.class);
 
         if (docNums != null) {
             for (int i = 0; i < docNums.size(); i++) {
 
                 if (docNums.get(i) != null && !((String) docNums.get(i)).trim().equals("")) {
-                    providerNums.addAll(lookup.findProviders(search_on, docNums.get(i),
+                    providerNums.addAll(labRoutingLookupDao.findProviders(search_on, docNums.get(i),
                             "ON".equals(CarlosProperties.getInstance().getProperty("billregion", "ON")),
                             limit, orderByLength));
 
@@ -526,10 +581,10 @@ public final class MessageUploader {
     /** Attempt to match the patient from the lab to a demographic; {@code null} when none or more than one matches. */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static PatientLabRoutingResult matchPatient(LoggedInInfo loggedInInfo, String lastName, String firstName, String sex, String dob, String hin) throws SQLException {
+    private PatientLabRoutingResult matchPatient(LoggedInInfo loggedInInfo, String lastName, String firstName, String sex, String dob, String hin) throws SQLException {
         PatientLabRoutingResult result = null;
 
-        List<LabRoutingLookupDao.Patient> matches = SpringUtils.getBean(LabRoutingLookupDao.class)
+        List<LabRoutingLookupDao.Patient> matches = labRoutingLookupDao
                 .findHl7Patients(lastName, firstName, sex, dob, hin,
                         CarlosProperties.getInstance().getBooleanProperty("LAB_NOMATCH_NAMES", "yes"));
         // Merged records are one patient only when every matching row resolves to the same head.
@@ -565,12 +620,11 @@ public final class MessageUploader {
     /**
      * Files the lab in the matched patient's chart and returns that patient's provider, who is used when no other provider can be found.
      */
-    private static String patientRouteReport(int labId, PatientLabRoutingResult result) {
+    private String patientRouteReport(int labId, PatientLabRoutingResult result) {
         if (result == null) {
             logger.info("Could not find patient for lab: " + labId);
         } else {
             PatientLabRouting patientLabRouting = new PatientLabRouting();
-            PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
             String demographicNo = result.getDemographicNo() != null ? result.getDemographicNo().toString() : "0";
 
             patientLabRouting.setDemographicNo(Integer.parseInt(demographicNo));
@@ -608,7 +662,7 @@ public final class MessageUploader {
      *
      * @param fileId the id of the {@code fileUploadCheck} row that the failed upload's rows reference
      */
-    public static void clean(int fileId) {
+    public void clean(int fileId) {
         if (isEnclosingTransactionRollbackOnly()) {
             logger.info("Not cleaning up a failed lab upload: its transaction is already rollback-only, so nothing it wrote can commit");
             return;
@@ -619,7 +673,7 @@ public final class MessageUploader {
             } else {
                 // Without a caller transaction every DAO call commits on its own, so a failure part-way would
                 // leave some rows recycled and removed and the rest stored. One transaction makes it all or nothing.
-                new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                new TransactionTemplate(transactionManager)
                         .executeWithoutResult(status -> removeStoredRows(fileId));
             }
         } catch (RuntimeException cleanupFailure) {
@@ -641,7 +695,7 @@ public final class MessageUploader {
      * @return {@code true} if the transaction was marked; {@code false} if it could not be, so the caller
      *         must propagate its failure instead
      */
-    private static boolean markEnclosingTransactionRollbackOnly() {
+    private boolean markEnclosingTransactionRollbackOnly() {
         try {
             joinEnclosingTransaction().executeWithoutResult(TransactionStatus::setRollbackOnly);
             return true;
@@ -661,7 +715,7 @@ public final class MessageUploader {
      * throws: if the state cannot be read, the transaction is treated as usable and {@link #clean(int)}
      * attempts the cleanup.</p>
      */
-    private static boolean isEnclosingTransactionRollbackOnly() {
+    private boolean isEnclosingTransactionRollbackOnly() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             return false;
         }
@@ -677,13 +731,13 @@ public final class MessageUploader {
     }
 
     /** A template that only joins the calling thread's transaction; it throws if there is none to join. */
-    private static TransactionTemplate joinEnclosingTransaction() {
-        TransactionTemplate template = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+    private TransactionTemplate joinEnclosingTransaction() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_MANDATORY);
         return template;
     }
 
-    private static void removeStoredRows(int fileId) {
+    private void removeStoredRows(int fileId) {
 
         List<Hl7TextMessage> results = hl7TextMessageDao.findByFileUploadCheckId(fileId);
 

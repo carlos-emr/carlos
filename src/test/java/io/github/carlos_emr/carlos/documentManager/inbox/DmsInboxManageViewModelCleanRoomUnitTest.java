@@ -137,7 +137,12 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                 inboxResultsDao,
                 new InboxViewModelAssembler(),
                 olisFeatureAvailability,
-                mock(ObjectProvider.class)));
+                mock(ObjectProvider.class),
+                mock(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class),
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class),
+                mock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class)));
     }
 
     private static LoggedInInfo signedInUser(String providerNo) {

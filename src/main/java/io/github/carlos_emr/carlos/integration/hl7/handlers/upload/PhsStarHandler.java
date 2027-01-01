@@ -43,7 +43,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.CarlosProperties;
 
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -65,12 +67,19 @@ public class PhsStarHandler implements MessageHandler {
     }
 
     @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader and PhsStarHandlerFactory must be supplied");
+    }
+
+    @Override
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
         logger.info("received PHS/STAR message");
 
-        io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandler handler = new io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandler();
+        io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandler handler = phsStarHandlerFactory.create();
         BufferedReader in = null;
         try {
             File root = PathValidationUtils.resolveConfiguredDirectory(
@@ -94,11 +103,11 @@ public class PhsStarHandler implements MessageHandler {
             return null;
         } catch (SecurityException e) {
             logger.error("PHS/STAR document access refused");
-            cleanUpload(fileId);
+            cleanUpload(messageUploader, fileId);
             throw e;
         } catch (Exception e) {
             logger.error("PHS/STAR import failed ({})", e.getClass().getSimpleName());
-            cleanUpload(fileId);
+            cleanUpload(messageUploader, fileId);
             throw new IllegalStateException("PHS/STAR import failed");
         } finally {
             if (in != null) {
@@ -113,7 +122,7 @@ public class PhsStarHandler implements MessageHandler {
     }
 
 
-    protected void cleanUpload(int fileId) {
-        MessageUploader.clean(fileId);
+    protected void cleanUpload(MessageUploader messageUploader, int fileId) {
+        messageUploader.clean(fileId);
     }
 }

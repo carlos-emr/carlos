@@ -56,6 +56,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.WebUtils;
 
@@ -127,6 +128,18 @@ public class PrimarySessionCompletionService {
     private final OneIdAccountLinkDao accountLinkDao;
     private final OneIdSecurityEpochDao securityEpochDao;
     private final Clock clock;
+
+    @Autowired(required = false)
+    private AlertTimer alertTimer;
+
+    /**
+     * Supplies the BC alert timer for callers that construct this service outside Spring.
+     *
+     * @param alertTimer AlertTimer timer service to start when BC CDM alerts are configured
+     */
+    public void setAlertTimer(AlertTimer alertTimer) {
+        this.alertTimer = alertTimer;
+    }
 
     /**
      * Constructs the service for native login paths without requiring ONE ID DAOs to be loaded.
@@ -648,7 +661,7 @@ public class PrimarySessionCompletionService {
         return caseMgmtUsers;
     }
 
-    private static void startBcAlertTimerIfConfigured(Properties properties, Logger log) {
+    private void startBcAlertTimerIfConfigured(Properties properties, Logger log) {
         if (!"BC".equals(properties.getProperty("billregion"))) {
             return;
         }
@@ -662,9 +675,13 @@ public class PrimarySessionCompletionService {
             log.warn("Skipping BC alert timer setup because CDM_ALERTS is not configured");
             return;
         }
+        if (alertTimer == null) {
+            log.warn("Skipping BC alert timer setup because AlertTimer is not configured");
+            return;
+        }
         try {
             Long longFreq = Long.valueOf(alertFreq);
-            AlertTimer.getInstance(configuredAlerts.split(","), longFreq.longValue());
+            alertTimer.startIfNeeded(configuredAlerts.split(","), longFreq.longValue());
         } catch (NumberFormatException e) {
             log.warn("Skipping BC alert timer setup because ALERT_POLL_FREQUENCY is invalid: value={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(alertFreq), e);

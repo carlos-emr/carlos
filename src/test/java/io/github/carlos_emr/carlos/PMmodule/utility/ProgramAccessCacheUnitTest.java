@@ -25,46 +25,26 @@ package io.github.carlos_emr.carlos.PMmodule.utility;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.ResourceLock;
-import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
-@ResourceLock("ProgramAccessCache")
 class ProgramAccessCacheUnitTest {
     private final ProgramAccessDAO dao = mock(ProgramAccessDAO.class);
-    private ProgramAccessDAO originalDao;
-    private Map<String, Map> originalMaps;
-    private MockedStatic<SpringUtils> spring;
+    private ProgramAccessCache cache;
 
     @BeforeEach void bindIsolatedCache() {
-        spring = mockStatic(SpringUtils.class);
-        spring.when(() -> SpringUtils.getBean(ProgramAccessDAO.class)).thenReturn(dao);
-        originalDao = ProgramAccessCache.programAccessDAO;
-        originalMaps = ProgramAccessCache.accessMaps;
-        assertThat(originalMaps).isInstanceOf(java.util.concurrent.ConcurrentMap.class);
-        ProgramAccessCache.programAccessDAO = dao;
-        ProgramAccessCache.accessMaps = new ConcurrentHashMap<>();
-    }
-
-    @AfterEach void restoreCache() {
-        ProgramAccessCache.programAccessDAO = originalDao;
-        ProgramAccessCache.accessMaps = originalMaps;
-        spring.close();
+        cache = new ProgramAccessCache(dao);
+        assertThat(cache.accessMaps).isInstanceOf(java.util.concurrent.ConcurrentMap.class);
     }
 
     @Test void shouldPublishEveryRealMap_whenManyRequestsMissConcurrently() throws Exception {
@@ -77,29 +57,29 @@ class ProgramAccessCacheUnitTest {
             List<Future<?>> results = new ArrayList<>();
             for (long id = 1; id <= 64; id++) {
                 final long program = id;
-                results.add(pool.submit(() -> assertThat(ProgramAccessCache.getAccessMap(program))
+                results.add(pool.submit(() -> assertThat(cache.getAccessMap(program))
                         .containsKey("program-" + program)));
             }
             start.countDown();
             for (var result : results) result.get(10, TimeUnit.SECONDS);
         }
-        assertThat(ProgramAccessCache.accessMaps).hasSize(64);
+        assertThat(cache.accessMaps).hasSize(64);
     }
 
     @Test void shouldKeepAMissUnpublishedAndRetryRealData_whenTheDatabaseReadFails() {
         when(dao.getAccessListByProgramId(1L)).thenThrow(new IllegalStateException("maintenance"))
                 .thenReturn(List.of(access("real")));
-        assertThatThrownBy(() -> ProgramAccessCache.getAccessMap(1L)).isInstanceOf(IllegalStateException.class);
-        assertThat(ProgramAccessCache.accessMaps).isEmpty();
-        assertThat(ProgramAccessCache.getAccessMap(1L)).containsKey("real");
+        assertThatThrownBy(() -> cache.getAccessMap(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(cache.accessMaps).isEmpty();
+        assertThat(cache.getAccessMap(1L)).containsKey("real");
     }
 
     @Test void shouldPreserveAPriorMap_whenItsRefreshFails() {
         when(dao.getAccessListByProgramId(1L)).thenReturn(List.of(access("prior")))
                 .thenThrow(new IllegalStateException("maintenance"));
-        var prior = ProgramAccessCache.getAccessMap(1L);
-        assertThatThrownBy(() -> ProgramAccessCache.setAccessMap(1L)).isInstanceOf(IllegalStateException.class);
-        assertThat(ProgramAccessCache.getAccessMap(1L)).isSameAs(prior).containsKey("prior");
+        var prior = cache.getAccessMap(1L);
+        assertThatThrownBy(() -> cache.setAccessMap(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(cache.getAccessMap(1L)).isSameAs(prior).containsKey("prior");
     }
 
     private static ProgramAccess access(String name) {

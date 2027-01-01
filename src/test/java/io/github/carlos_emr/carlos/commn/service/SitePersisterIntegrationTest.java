@@ -218,8 +218,9 @@ class SitePersisterIntegrationTest {
         }
 
         @Bean
-        SitePersister sitePersister(InterruptedSites sites) {
-            return new SitePersister(sites);
+        SitePersister sitePersister(InterruptedSites sites, PlatformTransactionManager transactionManager) {
+            return new SitePersister(sites, mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                    transactionManager);
         }
     }
 }

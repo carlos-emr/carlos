@@ -61,6 +61,9 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private AllergyDao allergyDao;
 
+    @Autowired
+    private DemographicDao demographicDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -109,6 +112,7 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         var merged = new AllergyMergedDemographicDaoImpl();
         merged.entityManager = entityManager;
+        merged.setDemographicDao(demographicDao);
         assertThat(merged.findAllergies(DEMO_1)).containsExactly(severe, mild, archived);
         assertThat(merged.findActiveAllergies(DEMO_1)).containsExactly(severe, mild);
     }
@@ -122,6 +126,7 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         var merged = new AllergyMergedDemographicDaoImpl();
         merged.entityManager = entityManager;
+        merged.setDemographicDao(demographicDao);
         assertThat(merged.findByDemographicIdUpdatedAfterDate(DEMO_1, new Date(0)))
                 .containsExactlyInAnyOrder(first, second);
     }

@@ -557,9 +557,10 @@
         <context:exclude-filter type="regex" expression="io\.github\.carlos_emr\.carlos\.form\.engine\..*"/>
         <!-- ClinicalFormDao needs the engine's table ownership check. test-context-clinical-forms.xml wires both. -->
         <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao"/>
-        <!-- Rourke2017Dao and Rourke2020Dao require OriginalFormTable (engine table ownership guard). -->
+        <!-- Rourke2017Dao, Rourke2020Dao, and Rourke2009DAO require OriginalFormTable (engine table ownership guard). -->
         <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao"/>
         <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao"/>
+        <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO"/>
     </context:component-scan>
 
     <!--
@@ -749,6 +750,30 @@
         <property name="mockType" value="io.github.carlos_emr.carlos.fax.core.FaxSchedulerJob" />
     </bean>
 
+    <bean id="phoneOriginalDao" class="io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao" />
+    <bean id="programAccessCache" class="io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache">
+        <constructor-arg ref="programAccessDAO" />
+    </bean>
+    <bean id="roleCache" class="io.github.carlos_emr.carlos.PMmodule.utility.RoleCache">
+        <constructor-arg ref="secroleDao" />
+        <constructor-arg ref="defaultRoleAccessDAO" />
+        <constructor-arg ref="caisiAccessTypeDaoImpl" />
+    </bean>
+    <bean id="ticklerCreator" class="io.github.carlos_emr.carlos.tickler.TicklerCreator">
+        <constructor-arg ref="ticklerManager" />
+    </bean>
+    <bean id="cdmReminderHlp" class="io.github.carlos_emr.carlos.billings.ca.bc.MSP.CDMReminderHlp">
+        <constructor-arg ref="dxresearchDAOImpl" />
+        <constructor-arg ref="ticklerCreator" />
+    </bean>
+    <bean id="alertTimer" class="io.github.carlos_emr.carlos.util.AlertTimer">
+        <constructor-arg ref="providerDao" />
+        <constructor-arg ref="cdmReminderHlp" />
+    </bean>
+    <bean id="delegateFactory" class="io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory">
+        <constructor-arg ref="userPropertyDAOImpl" />
+    </bean>
+
     <bean id="caseManagementManager" class="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl" autowire="byName">
         <property name="dxresearchDAO" ref="dxresearchDAOImpl" />
         <property name="caseManagementNoteDAO" ref="CaseManagementNoteDAO" />
@@ -765,6 +790,8 @@
         <property name="programManager" ref="programManager" />
         <property name="programProviderDao" ref="programProviderDAO" />
         <property name="programAccessDAO" ref="programAccessDAO" />
+        <property name="programAccessCache" ref="programAccessCache" />
+        <property name="roleCache" ref="roleCache" />
         <property name="allergyDao" ref="allergyDao" />
         <property name="drugDao" ref="drugDao" />
         <property name="msgDemoMapDao" ref="msgDemoMapDaoImpl" />

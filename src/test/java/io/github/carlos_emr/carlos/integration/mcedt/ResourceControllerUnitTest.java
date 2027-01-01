@@ -21,11 +21,9 @@ import java.util.List;
 import java.util.zip.ZipInputStream;
 import javax.xml.datatype.DatatypeFactory;
 import org.apache.commons.lang3.SerializationUtils;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
@@ -34,7 +32,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,30 +44,24 @@ class ResourceControllerUnitTest extends CarlosUnitTestBase {
     private static final ResourceFilterForm FILTER = new ResourceFilterForm(null, "CL", ResourceStatus.UPLOADED, 2);
     private static final BigInteger FILE_ID = BigInteger.valueOf(4294967306L);
 
-    private final ResourceController controller = new ResourceController();
+    private final DelegateFactory factory = mock(DelegateFactory.class);
+    private final ResourceController controller = new ResourceController(factory);
     private final EDTDelegate service = mock(EDTDelegate.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final ExtendedModelMap model = new ExtendedModelMap();
     private final PageMessages messages = PageRequests.messages();
-    private MockedStatic<DelegateFactory> factory;
 
     /** A list is on the screen, and one of its files is ticked. */
     @BeforeEach
     void showList() throws Exception {
-        factory = mockStatic(DelegateFactory.class);
-        factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(service);
+        when(factory.getEDTDelegateInstance()).thenReturn(service);
         when(service.getTypeList()).thenReturn(new TypeListResult());
         when(service.list(any(), any(), any())).thenAnswer(_ -> new Detail());
         controller.show(request, FILTER, model, messages);
         verify(service).list("CL", ResourceStatus.UPLOADED, BigInteger.TWO);
         clearInvocations(service);
         request.setParameter("resourceId", FILE_ID.toString());
-    }
-
-    @AfterEach
-    void disconnect() {
-        factory.close();
     }
 
     @Test

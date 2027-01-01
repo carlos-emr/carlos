@@ -108,7 +108,8 @@ class MessageUnitTest extends CarlosUnitTestBase {
 
     private Message newMessage() {
         return new Message("now", hl7MessageDao, hl7MshDao, pids, hl7OrcDao, obrs, hl7ObxDao, hl7LinkDao,
-                patientRouting, providerRouting, providers, demographics, mrpRouting);
+                patientRouting, providerRouting, providers, demographics, mrpRouting,
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
     }
 
     @Test

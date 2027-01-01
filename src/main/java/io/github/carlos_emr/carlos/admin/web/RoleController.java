@@ -111,13 +111,15 @@ public class RoleController {
     private final ProviderPrivilegeService privileges;
     private final PrivilegeChangeNotificationService notices;
     private final SecurityInfoManager rights;
+    private final RoleCache roleCache;
 
     public RoleController(RoleCatalogueService catalogue, ProviderPrivilegeService privileges,
-            PrivilegeChangeNotificationService notices, SecurityInfoManager rights) {
+            PrivilegeChangeNotificationService notices, SecurityInfoManager rights, RoleCache roleCache) {
         this.catalogue = catalogue;
         this.privileges = privileges;
         this.notices = notices;
         this.rights = rights;
+        this.roleCache = roleCache;
     }
 
     /**
@@ -174,7 +176,7 @@ public class RoleController {
         if (!stored) {
             return namePage(name, NAME_STATES.get(NameState.BLOCKED), false, null, model);
         }
-        RoleCache.reload();
+        roleCache.reload();
         ChangeNotice.leave(request, RoleController.class, done, name);
         return "redirect:/admin/ProviderAddRole";
     }

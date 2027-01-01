@@ -810,7 +810,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
                 // server CARLOS ships with, can), so here the importer's parse of both copies is checked.
                 for (Path file : archives.values()) {
                     try (var input = Files.newInputStream(file)) {
-                        var request = JDBCUtil.readImportRequest(input, file.getFileName().toString());
+                        var request = JDBCUtil.readImportRequest(input, file.getFileName().toString(), encounterForms);
                         assertThat(request.target().demographicNo()).isEqualTo(Integer.toString(PATIENT));
                         assertThat(caseInsensitive(request.values()))
                                 .containsEntry("q1cmt", answers.get(request.target().timeStamp()));

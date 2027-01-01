@@ -6,14 +6,12 @@ import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DemographicManagerImpl;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportUtil;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
@@ -94,14 +92,14 @@ class DemographicProviderReassignmentTransactionIntegrationTest extends CarlosTe
 
         // Report authorization is outside this fixture. Both versions came from the database.
         doReturn(saved).when(manager).getDemographic(user, id);
-        try (var spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(manager);
-            spring.when(() -> SpringUtils.getBean(DemographicArchiveDao.class)).thenReturn(patientArchives);
-            assertThat(PreventionReportUtil.wasRosteredToThisProvider(user, id, earlierReportDate, "999998")).isTrue();
-            assertThat(PreventionReportUtil.wasRosteredToThisProvider(user, id, earlierReportDate, "999997")).isFalse();
-            Date reassignment = saved.getLastUpdateDate();
-            assertThat(PreventionReportUtil.wasRosteredToThisProvider(user, id, reassignment, "999997")).isTrue();
-            assertThat(PreventionReportUtil.wasRosteredToThisProvider(user, id, reassignment, "999998")).isFalse();
-        }
+        assertThat(PreventionReportUtil.wasRosteredToThisProvider(
+                manager, patientArchives, user, id, earlierReportDate, "999998")).isTrue();
+        assertThat(PreventionReportUtil.wasRosteredToThisProvider(
+                manager, patientArchives, user, id, earlierReportDate, "999997")).isFalse();
+        Date reassignment = saved.getLastUpdateDate();
+        assertThat(PreventionReportUtil.wasRosteredToThisProvider(
+                manager, patientArchives, user, id, reassignment, "999997")).isTrue();
+        assertThat(PreventionReportUtil.wasRosteredToThisProvider(
+                manager, patientArchives, user, id, reassignment, "999998")).isFalse();
     }
 }

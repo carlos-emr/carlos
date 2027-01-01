@@ -73,6 +73,17 @@ public class UpdateController {
     private static final String RESOURCES = "forward:/mcedt/mcedt";
     private static final String SEND_IN_PROGRESS = UpdateController.class.getName() + ".sendInProgress";
 
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public UpdateController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
+
     /** Lists the picked file and those whose new content waits. Without a picked file it is the last list. */
     @GetMapping(value = "/mcedt/update", params = "!method")
     public String show(HttpServletRequest request, Model model, PageMessages messages) {
@@ -80,7 +91,7 @@ public class UpdateController {
         List<BigInteger> picked = getResourceIds(request);
         if (!picked.isEmpty()) {
             try {
-                Detail list = DelegateFactory.getEDTDelegateInstance().info(picked);
+                Detail list = delegateFactory.getEDTDelegateInstance().info(picked);
                 Set<BigInteger> waiting = waitingIds(session);
                 listed(session).stream()
                         .filter(file -> waiting.contains(file.getResourceID()) && !picked.contains(file.getResourceID()))
@@ -148,9 +159,9 @@ public class UpdateController {
         return RESOURCES;
     }
 
-    private static void send(List<UpdateRequest> updates, HttpSession session, PageMessages messages) {
+    private void send(List<UpdateRequest> updates, HttpSession session, PageMessages messages) {
         try {
-            ResourceResult result = DelegateFactory.getEDTDelegateInstance().update(updates);
+            ResourceResult result = delegateFactory.getEDTDelegateInstance().update(updates);
             List<ResponseResult> answers = result == null ? List.of()
                     : result.getResponse().stream().filter(Objects::nonNull).toList();
             List<UpdateRequest> confirmed = confirmed(updates, answers);

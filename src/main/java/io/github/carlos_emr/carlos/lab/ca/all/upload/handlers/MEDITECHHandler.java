@@ -55,7 +55,9 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -66,6 +68,13 @@ public class MEDITECHHandler implements MessageHandler {
 
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
 
         List<String> hl7BodyList = null;
         String success = "success";
@@ -79,7 +88,7 @@ public class MEDITECHHandler implements MessageHandler {
             }
             int index = 0;
             while ("success".equals(success) && index < hl7BodyList.size()) {
-                success = MessageUploader.routeReport(loggedInInfo, serviceName, "MEDITECH", hl7BodyList.get(index), fileId);
+                success = messageUploader.routeReport(loggedInInfo, serviceName, "MEDITECH", hl7BodyList.get(index), fileId);
                 index++;
             }
 
@@ -93,7 +102,7 @@ public class MEDITECHHandler implements MessageHandler {
         } finally {
             if (success == null) {
                 logger.error("Cleaning up MessageUploader file.");
-                MessageUploader.clean(fileId);
+                messageUploader.clean(fileId);
             }
         }
 

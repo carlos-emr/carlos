@@ -66,28 +66,27 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
 
     private final CarlosProperties settings = mock(CarlosProperties.class);
     private final EDTDelegate service = mock(EDTDelegate.class);
-    private final UploadController controller = new UploadController();
+    private final DelegateFactory factory = mock(DelegateFactory.class);
+    private final UploadController controller = new UploadController(factory);
     private final PageMessages messages = PageRequests.messages();
     private MockedStatic<CarlosProperties> properties;
-    private MockedStatic<DelegateFactory> factory;
     private Path sent;
 
     @BeforeEach
     void configure() {
         createAndRegisterMock(UserPropertyDAO.class);
+        registerMock(DelegateFactory.class, factory);
         sent = outbox.resolve("sent");
         when(settings.getProperty("ONEDT_OUTBOX", "")).thenReturn(outbox.toString());
         when(settings.getProperty("ONEDT_SENT", "")).thenReturn(sent.toString());
         when(settings.getProperty("mcedt.service.id")).thenReturn("000123");
         properties = mockStatic(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
-        factory = mockStatic(DelegateFactory.class);
-        factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(service);
+        when(factory.getEDTDelegateInstance("000123")).thenReturn(service);
     }
 
     @AfterEach
     void restore() {
-        factory.close();
         properties.close();
     }
 

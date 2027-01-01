@@ -38,8 +38,21 @@ import io.github.carlos_emr.carlos.commn.merge.MergedDemographicTemplate;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 
 public class DocumentMergeDemographicDAOImpl extends DocumentDaoImpl implements DocumentMergeDemographicDAO {
+
+    private DemographicDao demographicDao;
+
+    /**
+     * Injects the demographic DAO used to resolve merged patient records.
+     *
+     * @param demographicDao DemographicDao used for merge lookups
+     */
+    @Autowired
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
 
     @Override
     public List<Object[]> findDocuments(final String module, String moduleid, final String docType,
@@ -50,7 +63,7 @@ public class DocumentMergeDemographicDAOImpl extends DocumentDaoImpl implements 
         // Public documents are already module-wide. A provider or other module ID
         // is in a different namespace and must never be expanded as a patient.
         if (includePublic || !Module.DEMOGRAPHIC.getName().equals(module)) return result;
-        MergedDemographicTemplate<Object[]> template = new MergedDemographicTemplate<Object[]>() {
+        MergedDemographicTemplate<Object[]> template = new MergedDemographicTemplate<Object[]>(demographicDao) {
             @Override
             protected List<Object[]> findById(Integer demographic_no) {
                 return DocumentMergeDemographicDAOImpl.super.findDocuments(module, demographic_no.toString(), docType,
@@ -63,7 +76,7 @@ public class DocumentMergeDemographicDAOImpl extends DocumentDaoImpl implements 
     @Override
     public List<Document> findByDemographicId(String demoNo) {
         List<Document> result = super.findByDemographicId(demoNo);
-        MergedDemographicTemplate<Document> template = new MergedDemographicTemplate<Document>() {
+        MergedDemographicTemplate<Document> template = new MergedDemographicTemplate<Document>(demographicDao) {
             @Override
             protected List<Document> findById(Integer demographic_no) {
                 return DocumentMergeDemographicDAOImpl.super.findByDemographicId(demographic_no.toString());

@@ -31,8 +31,8 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUseRequestedMdsLabAndItsDate_notUninitializedListOrCandidateDate() {
         MdsMSHDao dao = mock(MdsMSHDao.class);
-        registerMock(MdsMSHDao.class, dao);
         MDSResultsData data = mock(MDSResultsData.class, CALLS_REAL_METHODS);
+        org.springframework.test.util.ReflectionTestUtils.setField(data, "mdsMSHDao", dao);
         doReturn("ACCESSION").when(data).findMDSAccessionNumber("42");
         MdsMSH current = lab(42, "2026-09-01 12:00:00");
         MdsMSH oldAccessionReuse = lab(9, "2020-09-01 12:00:00");
@@ -47,8 +47,8 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotQueryEveryMdsAccession_whenLookupIsBlank() {
         MdsMSHDao dao = mock(MdsMSHDao.class);
-        registerMock(MdsMSHDao.class, dao);
         MDSResultsData data = mock(MDSResultsData.class, CALLS_REAL_METHODS);
+        org.springframework.test.util.ReflectionTestUtils.setField(data, "mdsMSHDao", dao);
         doReturn("").when(data).findMDSAccessionNumber("42");
         assertThat(data.getMatchingLabs("42")).isEqualTo("42");
         verifyNoInteractions(dao);
@@ -57,8 +57,8 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldFallBackToRequestedLab_whenAccessionLookupThrows() {
         MdsMSHDao dao = mock(MdsMSHDao.class);
-        registerMock(MdsMSHDao.class, dao);
         MDSResultsData data = mock(MDSResultsData.class, CALLS_REAL_METHODS);
+        org.springframework.test.util.ReflectionTestUtils.setField(data, "mdsMSHDao", dao);
         doThrow(new IllegalStateException("fixture lookup failure")).when(data).findMDSAccessionNumber("42");
         assertThat(data.getMatchingLabs("42")).isEqualTo("42");
         verifyNoInteractions(dao);
@@ -68,8 +68,7 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     void shouldUseRequestedPathnetLab_notEmptyDateAsId() throws Exception {
         Hl7OrcDao orcDao = mock(Hl7OrcDao.class);
         Hl7PidDao pidDao = mock(Hl7PidDao.class);
-        registerMock(Hl7PidDao.class, pidDao);
-        PathnetResultsData data = pathnet(orcDao);
+        PathnetResultsData data = pathnet(orcDao, pidDao);
         when(orcDao.findFillerAndStatusChageByMessageId(42))
                 .thenReturn(List.<Object[]>of(new Object[]{"ACCESSION-1-1", Timestamp.valueOf("2026-09-01 12:00:00")}));
         when(pidDao.findByFillerOrderNumber("%ACCESSION%"))
@@ -84,8 +83,7 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     void shouldExcludeSubstringAccession_whenCandidateDatesAreWithinWindow() throws Exception {
         var orcs = mock(Hl7OrcDao.class);
         var pids = mock(Hl7PidDao.class);
-        registerMock(Hl7PidDao.class, pids);
-        var data = pathnet(orcs);
+        var data = pathnet(orcs, pids);
         var date = Timestamp.valueOf("2026-09-01 12:00:00");
         when(orcs.findFillerAndStatusChageByMessageId(42))
                 .thenReturn(List.<Object[]>of(new Object[]{"123-01-01", date}));
@@ -101,8 +99,7 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     void shouldPreserveOrdinaryIdentifier_whenResolvingVersions(String filler) throws Exception {
         var orcs = mock(Hl7OrcDao.class);
         var pids = mock(Hl7PidDao.class);
-        registerMock(Hl7PidDao.class, pids);
-        var data = pathnet(orcs);
+        var data = pathnet(orcs, pids);
         var date = Timestamp.valueOf("2026-09-01 12:00:00");
         when(orcs.findFillerAndStatusChageByMessageId(42))
                 .thenReturn(List.<Object[]>of(new Object[]{filler, date}));
@@ -118,8 +115,7 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     void shouldUseSelectedReportAlone_whenFillerIsAbsent(String filler) throws Exception {
         var orcs = mock(Hl7OrcDao.class);
         var pids = mock(Hl7PidDao.class);
-        registerMock(Hl7PidDao.class, pids);
-        var data = pathnet(orcs);
+        var data = pathnet(orcs, pids);
         when(orcs.findFillerAndStatusChageByMessageId(42))
                 .thenReturn(List.<Object[]>of(new Object[]{filler, Timestamp.valueOf("2026-09-01 12:00:00")}));
         assertThat(data.getMatchingLabs("42", true)).isEqualTo("42");
@@ -130,11 +126,10 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     void shouldUseSelectedReportAlone_whenMultipleFillersArePresent() throws Exception {
         var orcs = mock(Hl7OrcDao.class);
         var pids = mock(Hl7PidDao.class);
-        registerMock(Hl7PidDao.class, pids);
         var date = Timestamp.valueOf("2026-09-01 12:00:00");
         when(orcs.findFillerAndStatusChageByMessageId(42))
                 .thenReturn(List.of(new Object[]{"123-01-01", date}, new Object[]{"456-01-01", date}));
-        assertThat(pathnet(orcs).getMatchingLabs("42", true)).isEqualTo("42");
+        assertThat(pathnet(orcs, pids).getMatchingLabs("42", true)).isEqualTo("42");
         verifyNoInteractions(pids);
     }
 
@@ -142,16 +137,20 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     void shouldNotQueryEveryPathnetAccession_whenLabIsMissing() throws Exception {
         Hl7OrcDao orcDao = mock(Hl7OrcDao.class);
         Hl7PidDao pidDao = mock(Hl7PidDao.class);
-        registerMock(Hl7PidDao.class, pidDao);
-        assertThat(pathnet(orcDao).getMatchingLabs("42")).isEqualTo("42");
+        assertThat(pathnet(orcDao, pidDao).getMatchingLabs("42")).isEqualTo("42");
         verifyNoInteractions(pidDao);
     }
 
-    private static PathnetResultsData pathnet(Hl7OrcDao dao) throws Exception {
+    private static PathnetResultsData pathnet(Hl7OrcDao dao, Hl7PidDao pidDao) throws Exception {
         PathnetResultsData data = mock(PathnetResultsData.class, CALLS_REAL_METHODS);
         Field field = PathnetResultsData.class.getDeclaredField("hl7OrcDao");
         field.setAccessible(true);
         field.set(data, dao);
+        if (pidDao != null) {
+            Field pidField = PathnetResultsData.class.getDeclaredField("hl7PidDao");
+            pidField.setAccessible(true);
+            pidField.set(data, pidDao);
+        }
         Field logger = PathnetResultsData.class.getDeclaredField("logger");
         logger.setAccessible(true);
         logger.set(data, mock(org.apache.logging.log4j.Logger.class));
@@ -188,7 +187,7 @@ class LegacyLabVersionLookupUnitTest extends CarlosUnitTestBase {
     void shouldPropagatePathnetLookupFailure_whenResolvingForMutation() throws Exception {
         var dao = mock(Hl7OrcDao.class);
         when(dao.findFillerAndStatusChageByMessageId(42)).thenThrow(new IllegalStateException("lookup failed"));
-        var data = pathnet(dao);
+        var data = pathnet(dao, null);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> data.getMatchingLabs("42", true))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Lab version lookup failed");
     }

@@ -110,6 +110,9 @@ class DocumentAttachmentManagerConsultAccessUnitTest extends CarlosUnitTestBase 
                 .thenReturn(true);
         when(consultDocsDao.findByRequestIdDocTypeForUpdate(requestId, DocumentType.DOC.getType()))
                 .thenReturn(List.of());
+        injectDependency(manager, "transactionManager", transactions);
+        injectDependency(manager, "consultationRequestDao", parents);
+        injectDependency(manager, "attachmentSelectionAccess", policy);
 
         manager.attachToConsult(
                 loggedInInfo,

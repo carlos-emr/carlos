@@ -23,11 +23,11 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
@@ -57,17 +57,20 @@ final class EFormPdfHtmlPipeline {
      * @param formDataId     saved eForm data identifier
      * @param rawContextPath servlet context path (possibly {@code ""} or {@code null})
      * @param renderToken    browser render token, or {@code null} on session renders
+     * @param eFormValueDao  DAO for loading saved eForm field values
+     * @param eFormDao       DAO for loading the blank eForm template
      * @return finalized HTML ready for browser PDF capture
      * @throws IllegalStateException when composition fails closed (e.g., missing HTML or invalid signature)
      */
     static String compose(
             int formDataId,
             String rawContextPath,
-            EFormRenderTokenService.RenderToken renderToken) {
+            EFormRenderTokenService.RenderToken renderToken,
+            EFormValueDao eFormValueDao,
+            EFormDao eFormDao) {
         EForm eForm = new EForm(String.valueOf(formDataId));
-        EFormValueDao eFormValueDao = SpringUtils.getBean(EFormValueDao.class);
         List<EFormValue> storedValues = eFormValueDao.findByFormDataId(formDataId);
-        return compose(formDataId, eForm, storedValues, rawContextPath, renderToken);
+        return compose(formDataId, eForm, storedValues, rawContextPath, renderToken, eFormDao);
     }
 
     /**
@@ -79,6 +82,7 @@ final class EFormPdfHtmlPipeline {
      * @param storedValues   stored {@link EFormValue} entries (nullable; coalesced to empty)
      * @param rawContextPath servlet context path (possibly {@code ""} or {@code null})
      * @param renderToken    browser render token, or {@code null} on session renders
+     * @param eFormDao       DAO for loading the blank eForm template
      * @return finalized HTML ready for browser PDF capture
      * @throws IllegalStateException when composition fails closed
      */
@@ -87,7 +91,8 @@ final class EFormPdfHtmlPipeline {
             EForm eForm,
             List<EFormValue> storedValues,
             String rawContextPath,
-            EFormRenderTokenService.RenderToken renderToken) {
+            EFormRenderTokenService.RenderToken renderToken,
+            EFormDao eFormDao) {
         try {
             List<EFormValue> values = storedValues == null ? List.of() : storedValues;
             String effectiveContextPath = EFormRenderLoopbackSupport.resolveEffectiveContextPath(rawContextPath);
@@ -107,7 +112,7 @@ final class EFormPdfHtmlPipeline {
             }
             // Reuse the same blank row for field layout and input asset matching. A replacement
             // letter is a standalone document, independent of the editor template.
-            String template = letterValue == null ? EFormLegacyLayout.templateHtml(eForm.getFid()) : null;
+            String template = letterValue == null ? EFormLegacyLayout.templateHtml(eForm.getFid(), eFormDao) : null;
 
             // Stage 3: Saved-view context & normalization strictly after Letter replacement
             eForm.setContextPath(effectiveContextPath);

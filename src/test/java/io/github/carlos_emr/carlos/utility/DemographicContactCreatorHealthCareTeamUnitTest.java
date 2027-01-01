@@ -12,7 +12,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,15 +39,17 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
     // overload is the one to stub.
     private ProfessionalSpecialistDao specialists;
     private ContactDao contacts;
+    private ContactSpecialtyDao specialties;
+    private CtlRelationshipsDao relationships;
+    private ProviderDao providers;
 
     @BeforeEach
-    void registerCollaborators() {
-        specialists = createAndRegisterMock(ProfessionalSpecialistDao.class);
-        contacts = createAndRegisterMock(ContactDao.class);
-        createAndRegisterMock(ContactSpecialtyDao.class);
-        createAndRegisterMock(CtlRelationshipsDao.class);
-        createAndRegisterMock(ProviderDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
+    void createCollaborators() {
+        specialists = org.mockito.Mockito.mock(ProfessionalSpecialistDao.class);
+        contacts = org.mockito.Mockito.mock(ContactDao.class);
+        specialties = org.mockito.Mockito.mock(ContactSpecialtyDao.class);
+        relationships = org.mockito.Mockito.mock(CtlRelationshipsDao.class);
+        providers = org.mockito.Mockito.mock(ProviderDao.class);
     }
 
     private static DemographicContact link(int type, String contactId) {
@@ -76,9 +77,11 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
         when(specialists.find(8)).thenReturn(specialist(false));
 
         DemographicContact deleted = DemographicContactCreator.addContactDetailsToDemographicContact(
-                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "7"));
+                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "7"), contacts, specialties, relationships,
+                providers, specialists);
         DemographicContact live = DemographicContactCreator.addContactDetailsToDemographicContact(
-                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "8"));
+                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "8"), contacts, specialties, relationships,
+                providers, specialists);
 
         assertThat(deleted.getDetails()).isInstanceOf(ProfessionalContact.class);
         assertThat(deleted.getDetails().isDeleted()).isTrue();
@@ -90,7 +93,8 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
         var invalid = link(DemographicContact.TYPE_CONTACT, "invalid");
         var overflow = link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "999999999999999");
         var team = DemographicContactCreator.addContactDetailsToDemographicContact(
-                new ArrayList<>(List.of(invalid, overflow)));
+                new ArrayList<>(List.of(invalid, overflow)), contacts, specialties, relationships,
+                providers, specialists);
         assertThat(team).hasSize(2).allSatisfy(member -> {
             assertThat(member.getDetails()).isNull();
             assertThat(member.getContactName()).isNull();
@@ -113,7 +117,8 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
         List<DemographicContact> filled;
         List<String> warnings;
         try (LogCapture logs = LogCapture.forLogger(DemographicContactCreator.class)) {
-            filled = DemographicContactCreator.addContactDetailsToDemographicContact(team);
+            filled = DemographicContactCreator.addContactDetailsToDemographicContact(team, contacts, specialties,
+                    relationships, providers, specialists);
             warnings = logs.messages();
         }
 
@@ -135,17 +140,21 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
         when(contacts.find(12)).thenReturn(present);
         when(specialists.find(13)).thenReturn(specialist(false));
         DemographicContact contactLink = DemographicContactCreator.addContactDetailsToDemographicContact(
-                link(DemographicContact.TYPE_CONTACT, "12"));
+                link(DemographicContact.TYPE_CONTACT, "12"), contacts, specialties, relationships,
+                providers, specialists);
         DemographicContact specialistLink = DemographicContactCreator.addContactDetailsToDemographicContact(
-                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "13"));
+                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "13"), contacts, specialties, relationships,
+                providers, specialists);
         assertThat(contactLink.getDetails()).isSameAs(present);
         assertThat(specialistLink.getContactName()).isNotNull();
 
         // DemographicManager enriches the same instance again (MRP, member by role).
         when(contacts.find(12)).thenReturn(null);
         when(specialists.find(13)).thenReturn(null);
-        DemographicContactCreator.addContactDetailsToDemographicContact(contactLink);
-        DemographicContactCreator.addContactDetailsToDemographicContact(specialistLink);
+        DemographicContactCreator.addContactDetailsToDemographicContact(contactLink, contacts, specialties,
+                relationships, providers, specialists);
+        DemographicContactCreator.addContactDetailsToDemographicContact(specialistLink, contacts, specialties,
+                relationships, providers, specialists);
 
         assertThat(contactLink.getDetails()).isNull();
         assertThat(contactLink.getContactName()).isNull();
@@ -158,7 +167,8 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
         entry.setPhoneNumber("604-555-0100 x22");
         when(specialists.find(17)).thenReturn(entry);
         var link = DemographicContactCreator.addContactDetailsToDemographicContact(
-                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "17"));
+                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "17"), contacts, specialties, relationships,
+                providers, specialists);
         assertThat(link.getDetails().getWorkPhone()).isEqualTo("604-555-0100");
         assertThat(link.getDetails().getWorkPhoneExtension()).isEqualTo("22");
         assertThat(link.getDetails().workPhoneForDisplay()).isEqualTo("604-555-0100 ext. 22");

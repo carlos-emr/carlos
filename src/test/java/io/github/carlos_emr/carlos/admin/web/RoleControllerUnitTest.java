@@ -15,7 +15,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -43,7 +42,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,21 +67,19 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
     private final RoleCatalogueService catalogue = mock(RoleCatalogueService.class);
     private final ProviderPrivilegeService privileges = mock(ProviderPrivilegeService.class);
     private final PrivilegeChangeNotificationService notices = mock(PrivilegeChangeNotificationService.class);
+    private final RoleCache cache = mock(RoleCache.class);
     private PageServletFixture servlet;
-    private MockedStatic<RoleCache> cache;
 
     @BeforeEach
     void startServlet() {
         when(catalogue.names()).thenReturn(List.of("doctor", "nurse"));
-        cache = mockStatic(RoleCache.class);
         servlet = PageServletFixture.with(rights, RoleController.class,
-                () -> new RoleController(catalogue, privileges, notices, rights));
+                () -> new RoleController(catalogue, privileges, notices, rights, cache));
     }
 
     @AfterEach
     void stopServlet() {
         servlet.close();
-        cache.close();
     }
 
     private void grant(String object, String... levels) {
@@ -197,7 +193,7 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
                     .contains(new ChangeNotice("added", List.of("Care Team")));
 
             verify(catalogue).add(administrator(), eq("Care Team"), eq(IP));
-            cache.verify(RoleCache::reload);
+            verify(cache).reload();
         }
 
         @Test
@@ -224,7 +220,7 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
                     .contains(new ChangeNotice("updated", List.of("Intake")));
 
             verify(catalogue).rename(administrator(), eq("Care Team"), eq("Intake"), eq(IP));
-            cache.verify(RoleCache::reload);
+            verify(cache).reload();
         }
 
         @ParameterizedTest
@@ -235,7 +231,7 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
             assertThat(shown(request("POST", address, FORM))).isEqualTo(new RoleNamePage("Care Team",
                     "admin.provideraddrole.msgCannotSave", false, false, false, List.of("doctor", "nurse")));
 
-            cache.verifyNoInteractions();
+            verifyNoInteractions(cache);
         }
 
         @Test

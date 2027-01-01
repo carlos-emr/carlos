@@ -129,6 +129,9 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
 
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
         service.setCdsLegacyProjectionService(mockCdsProjection);
+        injectDependency(service, "preventionDates", mock(org.springframework.beans.factory.ObjectProvider.class));
+        injectDependency(service, "cdsTemporalReads", mock(org.springframework.beans.factory.ObjectProvider.class));
+        injectDependency(service, "programManager2", mock(org.springframework.beans.factory.ObjectProvider.class));
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
     }
 

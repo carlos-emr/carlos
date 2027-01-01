@@ -49,6 +49,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Clean-room unit tests for {@link CaseManagementNoteProgramResolver} and its wiring in
@@ -177,6 +178,7 @@ class CaseManagementNoteProgramResolverCleanRoomUnitTest extends CarlosUnitTestB
 
             // 4. NotesService.determineNoteRole delegates identically
             NotesService restService = new NotesService();
+            ReflectionTestUtils.setField(restService, "noteProgramResolver", resolver);
             Method determineNoteRole = NotesService.class.getDeclaredMethod(
                     "determineNoteRole", CaseManagementNote.class, String.class, String.class);
             determineNoteRole.setAccessible(true);

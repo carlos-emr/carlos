@@ -8,17 +8,14 @@ import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /** The files that wait in the older MCEDT interface, with a stand-in for the Ministry's service. */
@@ -26,27 +23,21 @@ import static org.mockito.Mockito.when;
 @Tag("mcedt")
 class UploadControllerUnitTest extends CarlosUnitTestBase {
 
-    private final UploadController controller = new UploadController();
+    private final DelegateFactory factory = mock(DelegateFactory.class);
+    private final UploadController controller = new UploadController(factory);
     private final EDTDelegate service = mock(EDTDelegate.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final PageMessages messages = PageRequests.messages();
-    private MockedStatic<DelegateFactory> factory;
 
     @BeforeEach
     void addFiles() {
-        factory = mockStatic(DelegateFactory.class);
-        factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(service);
+        when(factory.getEDTDelegateInstance()).thenReturn(service);
         for (String description : List.of("FAKE first", "FAKE second", "FAKE third")) {
             var file = new UploadData();
             file.setDescription(description);
             ActionUtils.getUploadList(request.getSession()).add(file);
         }
         ActionUtils.setDetails(request, new ResourcePage(null, List.of()));
-    }
-
-    @AfterEach
-    void disconnect() {
-        factory.close();
     }
 
     @Test

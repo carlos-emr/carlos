@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -310,17 +309,16 @@ class AutomaticDownloadControllerUnitTest extends CarlosUnitTestBase {
     private Page ask(Handler handler) throws Exception {
         var request = new MockHttpServletRequest();
         request.setSession(session);
-        try (var factory = mockStatic(DelegateFactory.class)) {
-            factory.when(() -> DelegateFactory.getEDTDelegateInstance(anyString()))
-                    .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
-            PageMessages messages = PageRequests.messages();
-            assertThat(handler.answer(new AutomaticDownloadController(), request, messages))
-                    .isEqualTo("mcedt/mailbox/autoDownload");
-            var download = (AutomaticDownload) session.getAttribute("mcedtAutomaticDownload");
-            return new Page(messages.errors(), messages.notes(),
-                    download == null || download.getCurrent() == null ? null : download.getCurrent().id(),
-                    download == null ? 0 : download.getFetched(), download == null ? 0 : download.getFiles().size());
-        }
+        var factory = mock(DelegateFactory.class);
+        when(factory.getEDTDelegateInstance(anyString()))
+                .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
+        PageMessages messages = PageRequests.messages();
+        assertThat(handler.answer(new AutomaticDownloadController(factory), request, messages))
+                .isEqualTo("mcedt/mailbox/autoDownload");
+        var download = (AutomaticDownload) session.getAttribute("mcedtAutomaticDownload");
+        return new Page(messages.errors(), messages.notes(),
+                download == null || download.getCurrent() == null ? null : download.getCurrent().id(),
+                download == null ? 0 : download.getFetched(), download == null ? 0 : download.getFiles().size());
     }
 
     private List<String> inboxFiles() throws Exception {

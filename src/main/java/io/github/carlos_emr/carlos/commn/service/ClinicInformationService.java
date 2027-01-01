@@ -39,6 +39,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -46,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 
 /**
  * The address and the numbers of the clinic, with the clinical settings that apply to everybody in it. Both are on one
@@ -58,10 +60,15 @@ public class ClinicInformationService {
 
     private final ClinicDAO clinicDao;
     private final SystemPreferencesDao preferences;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
-    public ClinicInformationService(ClinicDAO clinicDao, SystemPreferencesDao preferences) {
+    public ClinicInformationService(ClinicDAO clinicDao, SystemPreferencesDao preferences,
+            PhoneOriginalDao phoneOriginals, PlatformTransactionManager transactionManager) {
         this.clinicDao = clinicDao;
         this.preferences = preferences;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
     }
 
     /** @param rxInteractionWarningLevel 0 (show all) to 4 (none); anything else counts as 0 */
@@ -102,7 +109,7 @@ public class ClinicInformationService {
         phones.save(phones.requireValid(), () -> {
             details.accept(clinic);
             clinicDao.save(clinic);
-        }, clinic::getId);
+        }, clinic::getId, phoneOriginals, transactionManager);
         if (settings != null) {
             store(settings);
         }

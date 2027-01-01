@@ -45,7 +45,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
+import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 
 @Service
@@ -67,6 +69,15 @@ public class FaxDocumentManagerImpl implements FaxDocumentManager {
 
     @Autowired
     private EformDataManager eformDataManager;
+
+    @Autowired
+    private NioFileManager nioFileManager;
+
+    @Autowired
+    private HtmlPdfRenderService htmlPdfRenderService;
+
+    @Autowired(required = false)
+    private ServletContext servletContext;
 
     /*
      * Returns a temporary path to a PDF version of the given eformId.
@@ -97,7 +108,8 @@ public class FaxDocumentManagerImpl implements FaxDocumentManager {
             throw new RuntimeException("missing required sec object (_fax)");
         }
         LogAction.addLogSynchronous(loggedInInfo, "FaxDocumentManager.getFormFaxDocument", "formName: " + formTransportContainer.getFormName());
-        Path tempPdf = ConvertToEdoc.saveAsTempPDF(formTransportContainer);
+        Path tempPdf = ConvertToEdoc.saveAsTempPDF(formTransportContainer,
+                new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext));
         if (tempPdf == null) {
             // A null path means the form-to-PDF conversion produced nothing; the fax preview/send flow
             // would otherwise treat this silent failure as "no document" with no trace of why.

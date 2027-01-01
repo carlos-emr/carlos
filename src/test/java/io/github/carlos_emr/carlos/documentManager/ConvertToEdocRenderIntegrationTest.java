@@ -71,6 +71,11 @@ class ConvertToEdocRenderIntegrationTest extends CarlosTestBase {
     @TempDir
     Path directory;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private io.github.carlos_emr.carlos.managers.NioFileManager nioFileManager;
+    @org.springframework.beans.factory.annotation.Autowired
+    private io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService htmlPdfRenderService;
+
     private String originalRealPath;
     private String originalEformImagesDir;
 
@@ -115,7 +120,8 @@ class ConvertToEdocRenderIntegrationTest extends CarlosTestBase {
         when(form.getFormName()).thenReturn("FAKE-form");
         when(form.getDemographicNo()).thenReturn("1");
 
-        Path pdf = ConvertToEdoc.saveAsTempPDF(form);
+        Path pdf = ConvertToEdoc.saveAsTempPDF(form,
+                new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, null));
 
         assertThat(pdf).isNotNull();
         byte[] bytes = Files.readAllBytes(pdf);
@@ -146,7 +152,8 @@ class ConvertToEdocRenderIntegrationTest extends CarlosTestBase {
         when(form.getFormName()).thenReturn("FAKE-form");
         when(form.getDemographicNo()).thenReturn("1");
 
-        Path pdf = ConvertToEdoc.saveAsTempPDF(form);
+        Path pdf = ConvertToEdoc.saveAsTempPDF(form,
+                new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, null));
 
         List<TextPosition> glyphs = TestPdfs.glyphs(Files.readAllBytes(pdf));
         assertThat(leftOf(glyphs, "FAKE-Right")).isGreaterThan(leftOf(glyphs, "FAKE-Left") + 100);

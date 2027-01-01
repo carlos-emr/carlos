@@ -118,7 +118,9 @@ class ReportForwardingServiceIntegrationTest extends CarlosTestBase {
         CommonLabResultWriteService reportWrites = new CommonLabResultWriteService(
                 patientRoutes, routes, documentQueues, documentDao, ctlDocumentDao,
                 hrmDocuments, hrmPatientLinks, hrmRoutes, hrmProviderRoutingService,
-                security, transactionManager);
+                security,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.TableModificationDao.class),
+                transactionManager);
         forwarding = new ReportForwardingService(security, hrmPatientLinks, providerDao, favoritesDao, reportWrites);
     }
 

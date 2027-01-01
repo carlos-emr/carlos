@@ -35,9 +35,13 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -55,10 +59,20 @@ public class DocumentFaxValidator {
 
     private final SecurityInfoManager rights;
     private final CtlDocumentDao documentLinks;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final DocumentDao documentDao;
+    private final QueueDocumentLinkDao queueDocumentLinkDao;
+    private final ProgramManager2 programManager2;
 
-    public DocumentFaxValidator(SecurityInfoManager rights, CtlDocumentDao documentLinks) {
+    public DocumentFaxValidator(SecurityInfoManager rights, CtlDocumentDao documentLinks,
+            PatientLabRoutingDao patientLabRoutingDao, DocumentDao documentDao,
+            QueueDocumentLinkDao queueDocumentLinkDao, ProgramManager2 programManager2) {
         this.rights = rights;
         this.documentLinks = documentLinks;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.documentDao = documentDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.programManager2 = programManager2;
     }
 
     /**
@@ -70,7 +84,8 @@ public class DocumentFaxValidator {
 
     /** @throws SecurityException if the user may not read the document; nothing about it is told then */
     public Result check(LoggedInInfo user, int docId) {
-        DocumentPatientLink.requireAccess(user, docId, rights, documentLinks);
+        DocumentPatientLink.requireAccess(user, docId, rights, documentLinks,
+                patientLabRoutingDao, documentDao, queueDocumentLinkDao, programManager2);
         EDoc document = EDocUtil.getDoc(String.valueOf(docId));
         int patient = document == null ? 0 : DocumentPatientLink.demographicNoOf(document);
         if (patient > 0 && !rights.isAllowedAccessToPatientRecord(user, patient)) {

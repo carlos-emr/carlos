@@ -41,8 +41,10 @@ import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportUtil;
 import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.report.data.DemographicReportColumns;
@@ -61,10 +63,16 @@ public class DemographicReportLoader {
 
     private final FormsDao queries;
     private final DemographicDao patients;
+    private final DemographicManager demographicManager;
+    private final DemographicArchiveDao demographicArchiveDao;
 
-    public DemographicReportLoader(FormsDao queries, DemographicDao patients) {
+    public DemographicReportLoader(FormsDao queries, DemographicDao patients,
+                                   DemographicManager demographicManager,
+                                   DemographicArchiveDao demographicArchiveDao) {
         this.queries = queries;
         this.patients = patients;
+        this.demographicManager = demographicManager;
+        this.demographicArchiveDao = demographicArchiveDao;
     }
 
     /** The values that the records of patients have and the form offers. */
@@ -126,14 +134,14 @@ public class DemographicReportLoader {
         return rows;
     }
 
-    private static boolean wasRostered(LoggedInInfo user, Object demographicNo, String day, Set<String> providers) {
+    private boolean wasRostered(LoggedInInfo user, Object demographicNo, String day, Set<String> providers) {
         if (demographicNo == null) {
             return false;
         }
         try {
             Date date = DateUtils.parseDate(day, null);
-            return PreventionReportUtil.wasRosteredToAnyProvider(user, Integer.parseInt(demographicNo.toString()), date,
-                    providers);
+            return PreventionReportUtil.wasRosteredToAnyProvider(demographicManager, demographicArchiveDao,
+                    user, Integer.parseInt(demographicNo.toString()), date, providers);
         } catch (NumberFormatException | ParseException unreadable) {
             logger.error("The roster history of a patient could not be checked, the report leaves the patient out: {}",
                     LogSafe.exceptionTrace(unreadable));

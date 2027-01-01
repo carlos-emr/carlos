@@ -29,9 +29,6 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.text.StringEscapeUtils;
 
 /**
@@ -150,22 +147,6 @@ public class MsgSessionBean implements java.io.Serializable {
 
     public void setUserName(String RHS) {
         this.userName = RHS;
-    }
-
-    /**
-     * Establishes the username by looking up the provider's full name from the database.
-     * 
-     * <p>This method queries the provider database using the stored provider number
-     * and sets the userName field to the provider's full name.</p>
-     * 
-     * <p>Note: Method name "estUserName" is shortened from "establishUserName"</p>
-     */
-    public void estUserName() {
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        Provider p = dao.getProvider(providerNo);
-        if (p != null) {
-            userName = p.getFullName();
-        }
     }
 
     public String getAttachment() {

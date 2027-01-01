@@ -80,7 +80,9 @@ class PersonalContactControllerUnitTest {
     private final PageServletFixture pages = PageServletFixture.with(rights, PersonalContactController.class,
             () -> new PersonalContactController(contacts, new ContactDirectoryPersister(contacts,
                     mock(ProfessionalContactDao.class), mock(ProfessionalSpecialistDao.class),
-                    mock(SpecialistContactEditPersister.class))), PhoneFormFailures.class);
+                    mock(SpecialistContactEditPersister.class), rights,
+                    mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                    mock(org.springframework.transaction.PlatformTransactionManager.class))), PhoneFormFailures.class);
 
     @AfterEach
     void close() {

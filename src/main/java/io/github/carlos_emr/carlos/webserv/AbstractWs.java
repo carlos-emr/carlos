@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 public abstract class AbstractWs {
@@ -54,11 +54,8 @@ public abstract class AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    /**
-     * Injected rather than looked up per call. Optional so an instance created outside the Spring
-     * container still resolves a checker through the {@link SpringUtils} fallback below.
-     */
-    @Autowired(required = false)
+    /** Injected by Spring for every concrete {@code *Ws} component. */
+    @Autowired
     private SecurityInfoManager securityInfoManager;
 
     protected HttpServletRequest getHttpServletRequest() {
@@ -82,16 +79,12 @@ public abstract class AbstractWs {
     }
 
     /**
-     * Resolves the privilege checker.
+     * Returns the injected privilege checker, failing closed if the service was not wired by Spring.
      *
-     * <p>Every concrete {@code *Ws} is a Spring {@code @Component}, so the injected field is
-     * normally what answers here. The {@link SpringUtils} fallback covers a service instantiated outside the Spring container: {@link #requirePrivilege} must never
-     * degrade to "no checker, no check". The field matters for cost as much as style — the
-     * per-patient loops in {@code DemographicWs} would otherwise pay a container lookup per
-     * patient.</p>
+     * @return SecurityInfoManager the injected privilege checker
      */
     protected SecurityInfoManager getSecurityInfoManager() {
-        return securityInfoManager != null ? securityInfoManager : SpringUtils.getBean(SecurityInfoManager.class);
+        return Objects.requireNonNull(securityInfoManager, "SecurityInfoManager has not been injected");
     }
 
     /**

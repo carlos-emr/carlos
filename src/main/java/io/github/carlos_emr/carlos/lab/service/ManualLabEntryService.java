@@ -39,13 +39,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Lab;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.CMLLabHL7Generator;
 import io.github.carlos_emr.carlos.lab.ca.all.util.GDMLLabHL7Generator;
@@ -74,6 +80,37 @@ public class ManualLabEntryService {
     private static final int STORAGE_NOT_STARTED = -1;
 
     private static final SecureRandom random = new SecureRandom();
+
+    private final FileUploadCheckDao fileUploadCheckDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final PlatformTransactionManager transactionManager;
+    private final MessageUploader messageUploader;
+    private final RepeatedLabReport repeatedLabReport;
+    private final PhsStarHandlerFactory phsStarHandlerFactory;
+
+    /**
+     * Creates the manual lab entry service backed by Spring-managed upload dependencies.
+     *
+     * @param fileUploadCheckDao FileUploadCheckDao upload checksum DAO
+     * @param providerLabRoutingDao ProviderLabRoutingDao provider routing DAO
+     * @param transactionManager PlatformTransactionManager transaction manager
+     * @param messageUploader MessageUploader report uploader and cleaner
+     * @param repeatedLabReport RepeatedLabReport duplicate detector
+     * @param phsStarHandlerFactory PhsStarHandlerFactory PHS/STAR handler factory
+     */
+    public ManualLabEntryService(FileUploadCheckDao fileUploadCheckDao,
+                                 ProviderLabRoutingDao providerLabRoutingDao,
+                                 PlatformTransactionManager transactionManager,
+                                 MessageUploader messageUploader,
+                                 RepeatedLabReport repeatedLabReport,
+                                 PhsStarHandlerFactory phsStarHandlerFactory) {
+        this.fileUploadCheckDao = fileUploadCheckDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.transactionManager = transactionManager;
+        this.messageUploader = messageUploader;
+        this.repeatedLabReport = repeatedLabReport;
+        this.phsStarHandlerFactory = phsStarHandlerFactory;
+    }
 
     /** What became of a report that got as far as the database. */
     public enum Outcome {
@@ -131,11 +168,11 @@ public class ManualLabEntryService {
         return Result.refused(NOT_STORED);
     }
 
-    private static Result store(File file, File folder, MessageHandler reader, LoggedInInfo user, String address) {
+    private Result store(File file, File folder, MessageHandler reader, LoggedInInfo user, String address) {
         AtomicInteger completion = new AtomicInteger(STORAGE_NOT_STARTED);
         try {
             return switch (FileUploadCheck.storeSavedFileIfNew(file, folder, file.getName(),
-                    user.getLoggedInProviderNo(), checksum -> {
+                    user.getLoggedInProviderNo(), fileUploadCheckDao, transactionManager, checksum -> {
                         observeCompletion(completion);
                         return readAndRoute(file, checksum, reader, user, address);
                     })) {
@@ -169,14 +206,16 @@ public class ManualLabEntryService {
     }
 
     /** @return {@code false} if the reader did not take the report, so that nothing of it stays in the database */
-    private static boolean readAndRoute(File file, int checksum, MessageHandler reader, LoggedInInfo user,
-                                        String address) {
-        String parsed = reader.parse(user, SERVICE_NAME, file.getPath(), checksum, address);
+    private boolean readAndRoute(File file, int checksum, MessageHandler reader, LoggedInInfo user,
+                                 String address) {
+        String parsed = reader.parse(user, SERVICE_NAME, file.getPath(), checksum, address,
+                messageUploader, repeatedLabReport, phsStarHandlerFactory);
         Integer report = reader.getLastLabNo();
         if (parsed == null || report == null || report <= 0) {
             return false;
         }
-        new ProviderLabRouting().routeMagic(report, user.getLoggedInProviderNo(), "HL7");
+        new ProviderLabRouting(providerLabRoutingDao, transactionManager)
+                .routeMagic(report, user.getLoggedInProviderNo(), "HL7");
         return true;
     }
 

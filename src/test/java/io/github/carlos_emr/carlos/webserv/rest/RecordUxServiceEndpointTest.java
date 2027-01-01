@@ -107,6 +107,9 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "preferenceManager", mockPreferenceManager);
         injectDependency(service, "caseManagementManager", mockPrograms);
         service.setCdsLegacyProjectionService(mockCdsProjection);
+        injectDependency(service, "preventionDates", org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class));
+        injectDependency(service, "cdsTemporalReads", org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class));
+        injectDependency(service, "programManager2", org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class));
         return service;
     }
 

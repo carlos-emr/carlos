@@ -157,6 +157,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Mock private UserSessionManager userSessionManager;
     @Mock private MfaManager mfaManager;
     @Mock private AccountAccessRevocationService accountAccessRevocationService;
+    @Mock private AlertTimer alertTimer;
+    @Mock private SecUserRoleDao secUserRoleDao;
     /** The form of the controller that was made last. */
     private Map<String, Object> form;
 
@@ -178,6 +180,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         registerMock(UserSessionManager.class, userSessionManager);
         registerMock(MfaManager.class, mfaManager);
         registerMock(AccountAccessRevocationService.class, accountAccessRevocationService);
+        registerMock(AlertTimer.class, alertTimer);
+        registerMock(SecUserRoleDao.class, secUserRoleDao);
 
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
@@ -1724,7 +1728,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<LoginCheckLogin> login = mockConstruction(LoginCheckLogin.class,
                 (mock, context) -> when(mock.auth(anyString(), anyString(), any(), anyString()))
                         .thenAnswer(call -> {
-                            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+                            LoginCheckLoginBean bean = new LoginCheckLoginBean(
+                                    securityManager, securityDao, providerDao, roles);
                             bean.ini(call.getArgument(0), call.getArgument(1), call.getArgument(2),
                                     call.getArgument(3));
                             return bean.authenticate();
@@ -1954,17 +1959,14 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("billregion", "BC");
             CarlosProperties.getInstance().setProperty("ALERT_POLL_FREQUENCY", "120000");
             CarlosProperties.getInstance().setProperty("CDM_ALERTS", "A,B");
-            try (MockedStatic<AlertTimer> alertTimerMock = mockStatic(AlertTimer.class);
-                 MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-                alertTimerMock.when(() -> AlertTimer.getInstance(any(String[].class), eq(120000L)))
-                        .thenReturn(mock(AlertTimer.class));
+            try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, form, "123456");
 
                 String result = action.execute(request, response, Forms.of(LoginForm.class, form));
 
                 assertThat(result).isEqualTo(PageSupport.NONE);
-                alertTimerMock.verify(() -> AlertTimer.getInstance(any(String[].class), eq(120000L)));
+                verify(alertTimer).startIfNeeded(any(String[].class), eq(120000L));
             }
         } finally {
             restoreProperty("billregion", originalBillRegion);
@@ -1989,8 +1991,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("billregion", "BC");
             CarlosProperties.getInstance().setProperty("ALERT_POLL_FREQUENCY", "not-a-number");
             CarlosProperties.getInstance().setProperty("CDM_ALERTS", "A,B");
-            try (MockedStatic<AlertTimer> alertTimerMock = mockStatic(AlertTimer.class);
-                 LogCapture capture = LogCapture.forLogger(Login2Action.class);
+            try (LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, form, "123456");
@@ -1999,7 +2000,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
-                alertTimerMock.verifyNoInteractions();
+                verifyNoInteractions(alertTimer);
                 assertThat(capture.events()).anySatisfy(event -> {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
                     assertThat(event.getMessage().getFormattedMessage())
@@ -2030,8 +2031,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("billregion", "BC");
             CarlosProperties.getInstance().setProperty("ALERT_POLL_FREQUENCY", "   ");
             CarlosProperties.getInstance().setProperty("CDM_ALERTS", "A,B");
-            try (MockedStatic<AlertTimer> alertTimerMock = mockStatic(AlertTimer.class);
-                 LogCapture capture = LogCapture.forLogger(Login2Action.class);
+            try (LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, form, "123456");
@@ -2040,7 +2040,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
-                alertTimerMock.verifyNoInteractions();
+                verifyNoInteractions(alertTimer);
                 assertThat(capture.events()).allSatisfy(event ->
                         assertThat(event.getLevel()).isNotEqualTo(Level.WARN));
             }
@@ -2067,8 +2067,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("billregion", "BC");
             CarlosProperties.getInstance().remove("ALERT_POLL_FREQUENCY");
             CarlosProperties.getInstance().setProperty("CDM_ALERTS", "A,B");
-            try (MockedStatic<AlertTimer> alertTimerMock = mockStatic(AlertTimer.class);
-                 LogCapture capture = LogCapture.forLogger(Login2Action.class);
+            try (LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, form, "123456");
@@ -2077,7 +2076,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
-                alertTimerMock.verifyNoInteractions();
+                verifyNoInteractions(alertTimer);
                 assertThat(capture.events()).allSatisfy(event ->
                         assertThat(event.getLevel()).isNotEqualTo(Level.WARN));
             }
@@ -2104,8 +2103,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("billregion", "BC");
             CarlosProperties.getInstance().setProperty("ALERT_POLL_FREQUENCY", "120000");
             CarlosProperties.getInstance().setProperty("CDM_ALERTS", "");
-            try (MockedStatic<AlertTimer> alertTimerMock = mockStatic(AlertTimer.class);
-                 LogCapture capture = LogCapture.forLogger(Login2Action.class);
+            try (LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, form, "123456");
@@ -2114,7 +2112,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
-                alertTimerMock.verifyNoInteractions();
+                verifyNoInteractions(alertTimer);
                 assertThat(capture.events()).anySatisfy(event -> {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
                     assertThat(event.getMessage().getFormattedMessage())
@@ -2144,11 +2142,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("billregion", "BC");
             CarlosProperties.getInstance().setProperty("ALERT_POLL_FREQUENCY", "120000");
             CarlosProperties.getInstance().setProperty("CDM_ALERTS", "A,B");
-            try (MockedStatic<AlertTimer> alertTimerMock = mockStatic(AlertTimer.class);
-                 LogCapture capture = LogCapture.forLogger(Login2Action.class);
+            try (LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
-                alertTimerMock.when(() -> AlertTimer.getInstance(any(String[].class), eq(120000L)))
-                        .thenThrow(new RuntimeException("timer failed"));
+                org.mockito.Mockito.doThrow(new RuntimeException("timer failed"))
+                        .when(alertTimer).startIfNeeded(any(String[].class), eq(120000L));
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, form, "123456");
 

@@ -31,13 +31,20 @@ package io.github.carlos_emr.carlos.hospitalReportManager.service;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMPDFCreator;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentNotPrintableException;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
+import jakarta.servlet.ServletContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -58,6 +65,17 @@ public class HrmReportPrintService {
     private static final Logger logger = MiscUtils.getLogger();
 
     private final HRMDocumentToDemographicDao patientLinks;
+
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
+    @Autowired
+    private HRMDocumentDao hrmDocumentDao;
+    @Autowired
+    private NioFileManager nioFileManager;
+    @Autowired
+    private HtmlPdfRenderService htmlPdfRenderService;
+    @Autowired(required = false)
+    private ServletContext servletContext;
 
     public HrmReportPrintService(HRMDocumentToDemographicDao patientLinks) {
         this.patientLinks = patientLinks;
@@ -82,7 +100,9 @@ public class HrmReportPrintService {
                 File part = Files.createTempFile(folder, "hrm-report-" + report + "-", ".pdf").toFile();
                 parts.add(part);
                 try (FileOutputStream out = new FileOutputStream(part)) {
-                    new HRMPDFCreator(out, report, user).printPdf();
+                    new HRMPDFCreator(out, report, user, new HRMPDFCreator.Collaborators(
+                            securityInfoManager, patientLinks, hrmDocumentDao,
+                            new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext))).printPdf();
                 }
             }
             ByteArrayOutputStream packet = new ByteArrayOutputStream();

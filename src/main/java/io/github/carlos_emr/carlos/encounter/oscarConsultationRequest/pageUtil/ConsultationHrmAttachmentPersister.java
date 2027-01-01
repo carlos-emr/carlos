@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -23,13 +24,16 @@ public class ConsultationHrmAttachmentPersister {
     private final ConsultDocsDao attachments;
     private final ConsultationRequestExtDao extensions;
     private final SecurityInfoManager security;
+    private final EReferAttachmentDataDao attachmentDataDao;
 
     public ConsultationHrmAttachmentPersister(ConsultationRequestDao requests, ConsultDocsDao attachments,
-            ConsultationRequestExtDao extensions, SecurityInfoManager security) {
+            ConsultationRequestExtDao extensions, SecurityInfoManager security,
+            EReferAttachmentDataDao attachmentDataDao) {
         this.requests = requests;
         this.attachments = attachments;
         this.extensions = extensions;
         this.security = security;
+        this.attachmentDataDao = attachmentDataDao;
     }
 
     /**
@@ -95,7 +99,7 @@ public class ConsultationHrmAttachmentPersister {
         if (extensions.getConsultationRequestExts(requestId).stream()
                 .anyMatch(ext -> "ereferral_ref".equals(ext.getKey()))) {
             OceanEReferralAttachmentUtil.detachOceanEReferralConsult(
-                    Integer.toString(selected.getDocumentNo()), patient, ConsultDocs.DOCTYPE_HRM);
+                    Integer.toString(selected.getDocumentNo()), patient, ConsultDocs.DOCTYPE_HRM, attachmentDataDao);
         }
         LogAction.addLogStrict(info, "delete", "consultation HRM attachment", Integer.toString(associationId),
                 Integer.toString(patient), "explicit detach");

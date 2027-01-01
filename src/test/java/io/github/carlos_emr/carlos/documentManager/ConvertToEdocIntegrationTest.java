@@ -86,25 +86,21 @@ class ConvertToEdocIntegrationTest {
                     return destination;
                 });
 
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(NioFileManager.class)).thenReturn(fileManager);
-            // The real HTML-to-PDF service, resolved at call time as in production.
-            spring.when(() -> SpringUtils.getBean(HtmlPdfRenderService.class)).thenReturn(HtmlPdfTestServices.newService());
-            Path pdfPath = ConvertToEdoc.saveAsTempPDF(eform);
-            assertThat(pdfPath).isRegularFile();
-            try (PDDocument pdf = Loader.loadPDF(pdfPath.toFile())) {
-                assertThat(pdf.getNumberOfPages()).isEqualTo(1);
-                assertThat(new PDFTextStripper().getText(pdf)).contains("Referral integration fixture");
-            }
-            // The metadata of the document made from that PDF applies the optional-subject fallback.
-            String expectedDescription = subject == null || subject.isBlank() ? "Test Form" : subject;
-            EDoc result = ConvertToEdoc.from(eform, pdfPath);
-            assertThat(result).isNotNull();
-            assertThat(result.getDescription()).isEqualTo(expectedDescription);
-            assertThat(result.getModuleId()).isEqualTo("17");
-            assertThat(result.getNumberOfPages()).isEqualTo(1);
-            assertThat(Path.of(result.getFilePath()).resolve(result.getFileName())).isEqualTo(pdfPath);
-            verify(fileManager).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
+        Path pdfPath = ConvertToEdoc.saveAsTempPDF(eform,
+                new ConvertToEdoc.Services(fileManager, HtmlPdfTestServices.newService(), null));
+        assertThat(pdfPath).isRegularFile();
+        try (PDDocument pdf = Loader.loadPDF(pdfPath.toFile())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+            assertThat(new PDFTextStripper().getText(pdf)).contains("Referral integration fixture");
         }
+        // The metadata of the document made from that PDF applies the optional-subject fallback.
+        String expectedDescription = subject == null || subject.isBlank() ? "Test Form" : subject;
+        EDoc result = ConvertToEdoc.from(eform, pdfPath);
+        assertThat(result).isNotNull();
+        assertThat(result.getDescription()).isEqualTo(expectedDescription);
+        assertThat(result.getModuleId()).isEqualTo("17");
+        assertThat(result.getNumberOfPages()).isEqualTo(1);
+        assertThat(Path.of(result.getFilePath()).resolve(result.getFileName())).isEqualTo(pdfPath);
+        verify(fileManager).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
     }
 }

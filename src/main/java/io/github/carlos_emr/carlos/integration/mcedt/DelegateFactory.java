@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderCon
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -47,29 +46,50 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import org.springframework.stereotype.Service;
 
+@Service
 public class DelegateFactory {
 
     private static Logger logger = MiscUtils.getLogger();
-    // Empty until a caller sets another one. Fetched on use, not while the class loads: a failure there would
-    // make this class unusable until the next start.
-    private static final AtomicReference<UserPropertyDAO> USER_PROPERTIES = new AtomicReference<>();
-    private static final AtomicReference<ConcurrentMap<String, EDTDelegate>> DELEGATES =
+    private final UserPropertyDAO userPropertyDAO;
+    private final AtomicReference<ConcurrentMap<String, EDTDelegate>> delegates =
             new AtomicReference<>(new ConcurrentHashMap<>());
 
-    public static EDTDelegate getEDTDelegateInstance(String serviceId) {
+    /**
+     * Creates a delegate factory backed by the supplied user-property DAO.
+     *
+     * @param userPropertyDAO UserPropertyDAO DAO for reading the encrypted MCEDT account password
+     */
+    public DelegateFactory(UserPropertyDAO userPropertyDAO) {
+        this.userPropertyDAO = userPropertyDAO;
+    }
+
+    /**
+     * Returns a cached or newly created EDT delegate for the supplied service ID, or the
+     * configured {@code mcedt.service.id} when blank.
+     *
+     * @param serviceId String optional MCEDT service ID
+     * @return EDTDelegate delegate instance for the effective service ID
+     */
+    public EDTDelegate getEDTDelegateInstance(String serviceId) {
         String effective = serviceId == null || serviceId.isBlank()
                 ? CarlosProperties.getInstance().getProperty("mcedt.service.id") : serviceId;
         if (effective == null || effective.isBlank()) throw new McedtNoticeException("MCEDT service ID is missing");
         while (true) {
-            var generation = DELEGATES.get();
-            EDTDelegate delegate = generation.computeIfAbsent(effective, DelegateFactory::newDelegate);
+            var generation = delegates.get();
+            EDTDelegate delegate = generation.computeIfAbsent(effective, this::newDelegate);
             // If the account changed during construction, retry against the new cache.
-            if (DELEGATES.get() == generation) return delegate;
+            if (delegates.get() == generation) return delegate;
         }
     }
 
-    public static EDTDelegate getEDTDelegateInstance() {
+    /**
+     * Returns a cached or newly created EDT delegate for the default configured service ID.
+     *
+     * @return EDTDelegate delegate instance for {@code mcedt.service.id}
+     */
+    public EDTDelegate getEDTDelegateInstance() {
         return getEDTDelegateInstance(null);
     }
 
@@ -91,7 +111,7 @@ public class DelegateFactory {
         }
     }
 
-    private static EDTDelegate newDelegate(String serviceId) {
+    private EDTDelegate newDelegate(String serviceId) {
         CarlosProperties props = CarlosProperties.getInstance();
         EdtClientBuilderConfig config = new EdtClientBuilderConfig();
         config.setLoggingRequired(!Boolean.valueOf(props.getProperty("mcedt.logging.skip")));
@@ -114,21 +134,19 @@ public class DelegateFactory {
     /**
      * Refreshes created delegates in the event that information has been updated
      */
-    public static void refreshDelegates() {
+    public void refreshDelegates() {
         // An in-flight creation can only populate its original map. Rebuild lazily
         // on first use, including service IDs absent from the configured defaults.
-        DELEGATES.set(new ConcurrentHashMap<>());
+        delegates.set(new ConcurrentHashMap<>());
     }
 
-    public static UserPropertyDAO getUserPropertyDAO() {
-        UserPropertyDAO chosen = USER_PROPERTIES.get();
-        return chosen != null ? chosen : SpringUtils.getBean(UserPropertyDAO.class);
-    }
-
-    /** Sets where the password of the account is read, or takes the one of CARLOS again with {@code null}. */
-    public static void setUserPropertyDAO(UserPropertyDAO userPropertyDAO) {
-        USER_PROPERTIES.set(userPropertyDAO);
-        refreshDelegates();
+    /**
+     * Returns the user-property DAO used to load the MCEDT account password.
+     *
+     * @return UserPropertyDAO injected user-property DAO
+     */
+    public UserPropertyDAO getUserPropertyDAO() {
+        return userPropertyDAO;
     }
 
     /**

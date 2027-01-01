@@ -72,7 +72,9 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
         pages = PageServletFixture.with(rights, ConsultationSpecialistController.class,
                 () -> new ConsultationSpecialistController(directory, new ConsultationDirectoryPersister(
                         mock(ConsultationServiceDao.class), mock(ServiceSpecialistsDao.class), directory, writer,
-                        mock(InstitutionDao.class), mock(DepartmentDao.class))));
+                        mock(InstitutionDao.class), mock(DepartmentDao.class),
+                        mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                        mock(org.springframework.transaction.PlatformTransactionManager.class))));
     }
 
     @AfterEach

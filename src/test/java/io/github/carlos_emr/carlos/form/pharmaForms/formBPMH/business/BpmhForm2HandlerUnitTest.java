@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationRe
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -69,19 +68,9 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("form")
 class BpmhForm2HandlerUnitTest {
-    private org.mockito.MockedStatic<SpringUtils> beans;
-
-    @org.junit.jupiter.api.AfterEach
-    void closeBeans() {
-        if (beans != null) beans.close();
-    }
-
     /** What a save asks first. This one lets every save pass. */
     private OriginalFormTable originals() {
-        var originals = mock(OriginalFormTable.class);
-        beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
-        beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
-        return originals;
+        return mock(OriginalFormTable.class);
     }
 
     @Test
@@ -116,6 +105,7 @@ class BpmhForm2HandlerUnitTest {
         var handler = new BpmhForm2Handler();
         handler.setFormBPMHDao(dao);
         var originals = originals();
+        handler.setOriginalFormTable(originals);
         org.mockito.Mockito.doThrow(new StaleFormRevisionException()).when(originals).requireWritable("formBPMH");
 
         assertThatThrownBy(() -> handler.savePreparedHistory(new FormBPMH())).isInstanceOf(StaleFormRevisionException.class);
@@ -173,8 +163,10 @@ class BpmhForm2HandlerUnitTest {
         when(result.state(drug)).thenReturn(state);
         try(var service=org.mockito.Mockito.mockStatic(CdsImportedDispenseUnitResolver.class)) {
             service.when(() -> CdsImportedDispenseUnitResolver.resolveWithHistory(eq(List.of(drug)),
-                    org.mockito.ArgumentMatchers.any())).thenReturn(result);
-            var row=formRowFor(drug);
+                    org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.any(CdsImportPreparationDao.class),
+                    org.mockito.ArgumentMatchers.any(CdsImportConfigurationService.class))).thenReturn(result);
+            var row = formRowFor(drug, mock(CdsImportPreparationDao.class), mock(CdsImportConfigurationService.class));
             assertThat(row.getConflictingChartQuantity()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.CONFIRMED ? "1 puff" : "1");
             assertThat(row.getConflictingWrittenQuantity()).isEqualTo("2 puff");
             assertThat(row.isDispenseUnitUnconfirmed()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
@@ -212,15 +204,11 @@ class BpmhForm2HandlerUnitTest {
         }
         var config = mock(CdsImportConfigurationService.class);
         when(config.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
-        try (var beans = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
-            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(config);
-            BpmhDrug row = formRowFor(renewal, archived);
-            assertThat(row.getConflictingWrittenQuantity()).isEqualTo("2 puff");
-            assertThat(row.getConflictingChartQuantity()).isEqualTo("1");
-            assertThat(row.isDispenseUnitUnconfirmed()).isEqualTo(!hasReceipt);
-            assertThat(row.getHowForPrint().contains("original prescription")).isEqualTo(!hasReceipt);
-        }
+        BpmhDrug row = formRowFor(renewal, receipts, config, archived);
+        assertThat(row.getConflictingWrittenQuantity()).isEqualTo("2 puff");
+        assertThat(row.getConflictingChartQuantity()).isEqualTo("1");
+        assertThat(row.isDispenseUnitUnconfirmed()).isEqualTo(!hasReceipt);
+        assertThat(row.getHowForPrint().contains("original prescription")).isEqualTo(!hasReceipt);
     }
 
     @Test
@@ -772,6 +760,11 @@ class BpmhForm2HandlerUnitTest {
     }
 
     private static BpmhDrug formRowFor(Drug drug, Drug... archived) {
+        return formRowFor(drug, null, null, archived);
+    }
+
+    private static BpmhDrug formRowFor(Drug drug, CdsImportPreparationDao receipts,
+            CdsImportConfigurationService config, Drug... archived) {
         DrugDao drugDao = mock(DrugDao.class);
         when(drugDao.findByDemographicId(1001, false)).thenReturn(List.of(drug));
         when(drugDao.findByDemographicId(1001)).thenReturn(java.util.stream.Stream.concat(
@@ -783,6 +776,8 @@ class BpmhForm2HandlerUnitTest {
         handler.setBpmhFormBean(new BpmhForm2Bean());
         handler.setDrugDao(drugDao);
         handler.setDrugReasonDao(drugReasonDao);
+        handler.setCdsImportPreparationDao(receipts);
+        handler.setCdsImportConfigurationService(config);
         handler.setDemographicNo(1001);
 
         handler.setFormBeanDrugList(null);
@@ -1163,8 +1158,8 @@ class BpmhForm2HandlerUnitTest {
             stored.set(snapshot);
             return null;
         }).when(dao).persist(org.mockito.ArgumentMatchers.any());
-        originals();
         var saver = new BpmhForm2Handler();
+        saver.setOriginalFormTable(originals());
         saver.setFormBPMHDao(dao);
 
         setPayload.accept("");
@@ -1210,8 +1205,8 @@ class BpmhForm2HandlerUnitTest {
         bean.setDrugs(List.of(partial));
         bean.setAllergies(List.of());
 
-        originals();
         BpmhForm2Handler saver = new BpmhForm2Handler();
+        saver.setOriginalFormTable(originals());
         saver.setFormBPMHDao(formDao);
         assertThat(saver.saveFormHistory(bean)).isEqualTo(42);
 

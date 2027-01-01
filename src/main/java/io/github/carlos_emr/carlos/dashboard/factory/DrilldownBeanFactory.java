@@ -36,11 +36,11 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
 import io.github.carlos_emr.carlos.dashboard.handler.DrilldownQueryHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.ExcludeDemographicHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public class DrilldownBeanFactory {
 
@@ -49,19 +49,43 @@ public class DrilldownBeanFactory {
     private IndicatorTemplateXML indicatorTemplateXML;
     private IndicatorTemplateHandler indicatorTemplateHandler;
     private DrilldownBean drilldownBean;
-    private DrilldownQueryHandler drilldownQueryHandler = SpringUtils.getBean(DrilldownQueryHandler.class);
+    private final DrilldownQueryHandler drilldownQueryHandler;
 
-    public DrilldownBeanFactory(LoggedInInfo loggedInInfo, IndicatorTemplate indicatorTemplate) {
-        this(loggedInInfo, indicatorTemplate, null, null);
+    /**
+     * Builds a drilldown bean for an indicator without an explicit provider or metric label override.
+     *
+     * @param loggedInInfo LoggedInInfo the active user context
+     * @param indicatorTemplate IndicatorTemplate the template entity to evaluate
+     * @param drilldownQueryHandler DrilldownQueryHandler prototype query handler for this request
+     * @param excludeDemographicHandler ExcludeDemographicHandler handler for resolving excluded patients
+     */
+    public DrilldownBeanFactory(LoggedInInfo loggedInInfo, IndicatorTemplate indicatorTemplate,
+                                DrilldownQueryHandler drilldownQueryHandler,
+                                ExcludeDemographicHandler excludeDemographicHandler) {
+        this(loggedInInfo, indicatorTemplate, null, null, drilldownQueryHandler, excludeDemographicHandler);
     }
 
-    public DrilldownBeanFactory(LoggedInInfo loggedInInfo, IndicatorTemplate indicatorTemplate, String providerNo, String metricLabel) {
+    /**
+     * Builds a drilldown bean for an indicator with optional provider and shared metric label overrides.
+     *
+     * @param loggedInInfo LoggedInInfo the active user context
+     * @param indicatorTemplate IndicatorTemplate the template entity to evaluate
+     * @param providerNo String optional provider override, or {@code null}
+     * @param metricLabel String optional shared metric label, or {@code null}
+     * @param drilldownQueryHandler DrilldownQueryHandler prototype query handler for this request
+     * @param excludeDemographicHandler ExcludeDemographicHandler handler for resolving excluded patients
+     */
+    public DrilldownBeanFactory(LoggedInInfo loggedInInfo, IndicatorTemplate indicatorTemplate,
+                                String providerNo, String metricLabel,
+                                DrilldownQueryHandler drilldownQueryHandler,
+                                ExcludeDemographicHandler excludeDemographicHandler) {
+        this.drilldownQueryHandler = drilldownQueryHandler;
 
         logger.info("Building Drilldown Bean for Indicator ID: " + indicatorTemplate.getId());
 
         setIndicatorTemplate(indicatorTemplate);
         String indicatorTemplateXML = getIndicatorTemplate().getTemplate();
-        setIndicatorTemplateHandler(new IndicatorTemplateHandler(loggedInInfo, indicatorTemplateXML.getBytes()));
+        setIndicatorTemplateHandler(new IndicatorTemplateHandler(loggedInInfo, indicatorTemplateXML.getBytes(), excludeDemographicHandler));
         IndicatorTemplateXML indicatorTemplateXmlObj = getIndicatorTemplateHandler().getIndicatorTemplateXML();
         indicatorTemplateXmlObj.setProviderNo(providerNo);
         indicatorTemplateXmlObj.setSharedMetricLabel(metricLabel);

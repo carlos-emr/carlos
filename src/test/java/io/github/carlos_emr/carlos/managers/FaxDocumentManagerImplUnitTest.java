@@ -114,7 +114,9 @@ class FaxDocumentManagerImplUnitTest extends CarlosUnitTestBase {
         when(formTransportContainer.getFormName()).thenReturn("BCAR");
 
         try (MockedStatic<ConvertToEdoc> convertToEdoc = Mockito.mockStatic(ConvertToEdoc.class)) {
-            convertToEdoc.when(() -> ConvertToEdoc.saveAsTempPDF(formTransportContainer)).thenReturn(null);
+            convertToEdoc.when(() -> ConvertToEdoc.saveAsTempPDF(
+                    org.mockito.ArgumentMatchers.eq(formTransportContainer), org.mockito.ArgumentMatchers.any()))
+                    .thenReturn(null);
 
             assertThatThrownBy(() -> manager.getFormFaxDocument(loggedInInfo, formTransportContainer))
                     .isInstanceOf(PDFGenerationException.class)
@@ -130,7 +132,9 @@ class FaxDocumentManagerImplUnitTest extends CarlosUnitTestBase {
         Path expectedPath = Path.of("/tmp/fax-form.pdf");
 
         try (MockedStatic<ConvertToEdoc> convertToEdoc = Mockito.mockStatic(ConvertToEdoc.class)) {
-            convertToEdoc.when(() -> ConvertToEdoc.saveAsTempPDF(formTransportContainer)).thenReturn(expectedPath);
+            convertToEdoc.when(() -> ConvertToEdoc.saveAsTempPDF(
+                    org.mockito.ArgumentMatchers.eq(formTransportContainer), org.mockito.ArgumentMatchers.any()))
+                    .thenReturn(expectedPath);
 
             Path actualPath = manager.getFormFaxDocument(loggedInInfo, formTransportContainer);
 

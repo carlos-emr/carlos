@@ -64,6 +64,8 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
     private static final String TRANSFORMED_SHA = "-51-96-92-5847585-113118-44-100112-8974-1940754051-124";
     private SecurityDao dao;
     private SecurityManager manager;
+    private ProviderDao providerDao;
+    private SecUserRoleDao roles;
     private Security account;
 
     @BeforeEach
@@ -71,11 +73,8 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         dao = mock(SecurityDao.class);
         manager = spy(new SecurityManager());
         ReflectionTestUtils.setField(manager, "securityDao", dao);
-        registerMock(SecurityDao.class, dao);
-        registerMock(SecurityManager.class, manager);
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
-        SecUserRoleDao roles = mock(SecUserRoleDao.class);
-        registerMock(SecUserRoleDao.class, roles);
+        providerDao = mock(ProviderDao.class);
+        roles = mock(SecUserRoleDao.class);
         when(roles.getUserRoles("999998")).thenReturn(Collections.emptyList());
         account = new Security();
         account.setId(42);
@@ -88,7 +87,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
     }
 
     private String[] login(String value) {
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(manager, dao, providerDao, roles);
         bean.ini("whitespaceFixture", value, "", "127.0.0.1");
         return bean.authenticate();
     }
@@ -98,7 +97,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
     void shouldAuthenticateExactNewPassword_withoutChangingItsHash(String raw) {
         String hash = PasswordHashHelper.encodePassword(raw);
         account.setPassword(hash);
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(manager, dao, providerDao, roles);
         bean.ini("whitespaceFixture", raw, "", "127.0.0.1");
         assertThat(bean.authenticate()).hasSize(7);
         assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
@@ -119,7 +118,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         account.setPassword(stored);
 
         // #6779: authenticate() must verify without mutating the DB, flagging deferred upgrade.
-        LoginCheckLoginBean first = new LoginCheckLoginBean();
+        LoginCheckLoginBean first = new LoginCheckLoginBean(manager, dao, providerDao, roles);
         first.ini("whitespaceFixture", RAW, "", "127.0.0.1");
         assertThat(first.authenticate()).hasSize(7);
         assertThat(first.isPasswordHashUpgradeNeeded()).isTrue();
@@ -136,7 +135,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         verify(dao, never()).merge(any(Security.class));
 
         String migratedHash = account.getPassword();
-        LoginCheckLoginBean second = new LoginCheckLoginBean();
+        LoginCheckLoginBean second = new LoginCheckLoginBean(manager, dao, providerDao, roles);
         second.ini("whitespaceFixture", RAW, "", "127.0.0.1");
         assertThat(second.authenticate()).hasSize(7);
         assertThat(second.isPasswordHashUpgradeNeeded()).isFalse();
@@ -149,7 +148,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
     void shouldMigrateLiteralLegacySpaces_withoutTransformingThem(String format) {
         String stored = "sha".equals(format) ? RAW_SHA : RAW;
         account.setPassword(stored);
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(manager, dao, providerDao, roles);
         bean.ini("whitespaceFixture", RAW, "", "127.0.0.1");
         assertThat(bean.authenticate()).hasSize(7);
         assertThat(bean.isPasswordHashUpgradeNeeded()).isTrue();
@@ -223,7 +222,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         // Authentication succeeds and requests deferred upgrade; when the conditional UPDATE sees
         // a concurrent change (0 rows updated), upgradeSavePasswordHash returns false and leaves
         // the historical hash untouched without aborting sign-in.
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
+        LoginCheckLoginBean bean = new LoginCheckLoginBean(manager, dao, providerDao, roles);
         bean.ini("whitespaceFixture", RAW, "", "127.0.0.1");
         assertThat(bean.authenticate()).hasSize(7);
         assertThat(bean.isPasswordHashUpgradeNeeded()).isTrue();
@@ -257,7 +256,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty("mfa.legacy.pin.enable", "true")).thenReturn("true");
         try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
-            LoginCheckLoginBean bean = spy(new LoginCheckLoginBean());
+            LoginCheckLoginBean bean = spy(new LoginCheckLoginBean(manager, dao, providerDao, roles));
             doReturn(true).when(bean).isWAN();
             bean.ini("whitespaceFixture", RAW, "", "127.0.0.1");
             assertThat(bean.authenticate()).isNull();

@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.service.DrilldownPatientsService;
+import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -73,11 +74,13 @@ class ExcludeDemographicHandlerIntegrationTest extends CarlosTestBase {
     private DemographicDao demographicDao;
     @Autowired
     private DemographicExtDao demographicExtDao;
+    @Autowired
+    private DashboardManager dashboardManager;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     private final LoggedInInfo user = new LoggedInInfo();
-    private final ExcludeDemographicHandler excludeDemographicHandler = new ExcludeDemographicHandler();
+    private ExcludeDemographicHandler excludeDemographicHandler;
     private final List<Integer> demoNos = new ArrayList<>();
     private DrilldownPatientsService service;
 
@@ -98,6 +101,7 @@ class ExcludeDemographicHandlerIntegrationTest extends CarlosTestBase {
         }
         hibernateTemplate.flush();
         user.setLoggedInProvider(new Provider(PROVIDER_NO));
+        excludeDemographicHandler = new ExcludeDemographicHandler(dashboardManager, demographicExtDao);
         excludeDemographicHandler.setLoggedinInfo(user);
         service = new DrilldownPatientsService(demographicDao, demographicExtDao, mock(TicklerManager.class),
                 mock(MessagingManager.class), mock(ProviderManager.class));

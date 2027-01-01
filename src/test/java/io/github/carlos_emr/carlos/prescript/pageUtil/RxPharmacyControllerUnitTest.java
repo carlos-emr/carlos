@@ -89,6 +89,7 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
         when(patients.lockForMerge(PATIENT)).thenReturn(true);
         pages = PageServletFixture.with(rights, RxPharmacyController.class,
                 () -> new RxPharmacyController(rights, new RxPharmacyService(pharmacies, links, patients,
+                        mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
                         mock(PlatformTransactionManager.class))));
     }
 

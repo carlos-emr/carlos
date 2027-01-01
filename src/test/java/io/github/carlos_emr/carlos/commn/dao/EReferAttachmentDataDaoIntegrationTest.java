@@ -89,7 +89,7 @@ class EReferAttachmentDataDaoIntegrationTest extends CarlosTestBase {
         int expired = batch(PATIENT, 90, false, "D" + DOCUMENT);
         int ofAnotherPatient = batch(OTHER_PATIENT, 5, false, "D" + DOCUMENT);
 
-        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(String.valueOf(DOCUMENT), PATIENT, "D");
+        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(String.valueOf(DOCUMENT), PATIENT, "D", dao);
 
         assertThat(items(older)).containsExactly("D" + OTHER_DOCUMENT);
         assertThat(items(newer)).containsExactly("L" + DOCUMENT);
@@ -114,8 +114,8 @@ class EReferAttachmentDataDaoIntegrationTest extends CarlosTestBase {
     void shouldQueueAgain_whenDetachEmptiedTheOnlyBatch() {
         batch(PATIENT, 5, false, "D" + DOCUMENT);
 
-        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(String.valueOf(DOCUMENT), PATIENT, "D");
-        OceanEReferralAttachmentUtil.attachOceanEReferralConsult(String.valueOf(OTHER_DOCUMENT), PATIENT, "D");
+        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(String.valueOf(DOCUMENT), PATIENT, "D", dao);
+        OceanEReferralAttachmentUtil.attachOceanEReferralConsult(String.valueOf(OTHER_DOCUMENT), PATIENT, "D", batches);
         entityManager.flush();
         entityManager.clear();
 
@@ -127,9 +127,9 @@ class EReferAttachmentDataDaoIntegrationTest extends CarlosTestBase {
     void shouldKeepTheRestOfTheBatch_whenOneItemIsReplacedInOneTransaction() {
         int batch = batch(PATIENT, 5, false, "D" + DOCUMENT, "L" + DOCUMENT);
 
-        OceanEReferralAttachmentUtil.attachOceanEReferralConsult(String.valueOf(OTHER_DOCUMENT), PATIENT, "D");
-        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(String.valueOf(DOCUMENT), PATIENT, "D");
-        OceanEReferralAttachmentUtil.attachOceanEReferralConsult(String.valueOf(OTHER_DOCUMENT), PATIENT, "H");
+        OceanEReferralAttachmentUtil.attachOceanEReferralConsult(String.valueOf(OTHER_DOCUMENT), PATIENT, "D", batches);
+        OceanEReferralAttachmentUtil.detachOceanEReferralConsult(String.valueOf(DOCUMENT), PATIENT, "D", dao);
+        OceanEReferralAttachmentUtil.attachOceanEReferralConsult(String.valueOf(OTHER_DOCUMENT), PATIENT, "H", batches);
 
         assertThat(items(batch)).containsExactly("D" + OTHER_DOCUMENT, "H" + OTHER_DOCUMENT, "L" + DOCUMENT);
     }

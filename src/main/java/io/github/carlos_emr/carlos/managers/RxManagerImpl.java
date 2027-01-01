@@ -39,11 +39,13 @@ import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlSpecialInstructionsDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -89,6 +91,12 @@ public class RxManagerImpl implements RxManager {
 
     @Autowired
     private CtlSpecialInstructionsDao ctlSpecialInstructionsDao;
+
+    @Autowired
+    protected CdsImportPreparationDao cdsImportPreparationDao;
+
+    @Autowired
+    protected CdsImportConfigurationService cdsImportConfigurationService;
 
     /**
      * Gets drugs for the given demographic that are marked as current.
@@ -250,7 +258,8 @@ public class RxManagerImpl implements RxManager {
 
         checkReplacementSource(d, old);
         CdsMedicationCompatibilityException.requireLegacyCompatible(d);
-        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(List.of(old), drugDao::findByDemographicId);
+        var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(List.of(old),
+                drugDao::findByDemographicId, cdsImportPreparationDao, cdsImportConfigurationService);
         checkReplacementDispensing(d, old, dispensing);
         restoreOmittedImportedDates(d, old);
         d.prepareForReplacement(old, dispensing.state(old).effectiveUnit(old));
@@ -479,7 +488,8 @@ public class RxManagerImpl implements RxManager {
 
         // An all-new batch can be written without loading any replacement history.
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(replacements.values(),
-                patient -> drugDao.findByDemographicId(patient));
+                patient -> drugDao.findByDemographicId(patient), cdsImportPreparationDao,
+                cdsImportConfigurationService);
         for (Drug candidate : drugs) {
             Drug source = replacements.get(candidate.getId());
             if (source != null) checkReplacementDispensing(candidate, source, dispensing);

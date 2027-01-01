@@ -67,7 +67,12 @@ class AnnotatedDocumentFilingUnitTest extends CarlosUnitTestBase {
         proxy.addAdvice(new TransactionInterceptor(tx, new AnnotationTransactionAttributeSource()));
         AnnotatedDocumentPersister persister = (AnnotatedDocumentPersister) proxy.getProxy();
         return new AnnotatedDocumentService(mock(SecurityInfoManager.class), new AnnotatedDocumentComposer(),
-                persister, mock(CtlDocumentDao.class), mock(NioFileManager.class), null);
+                persister, mock(CtlDocumentDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class),
+                mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class),
+                mock(NioFileManager.class), null);
     }
 
     @Test

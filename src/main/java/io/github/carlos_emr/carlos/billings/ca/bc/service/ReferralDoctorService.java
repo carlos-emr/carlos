@@ -39,11 +39,13 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 
 /**
  * The doctors whom a bill of British Columbia can name as the referring one.
@@ -55,9 +57,14 @@ import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 public class ReferralDoctorService {
 
     private final BillingreferralDao doctors;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
-    public ReferralDoctorService(BillingreferralDao doctors) {
+    public ReferralDoctorService(BillingreferralDao doctors, PhoneOriginalDao phoneOriginals,
+            PlatformTransactionManager transactionManager) {
         this.doctors = doctors;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
     }
 
     /** @return the doctors whose last name contains the text, by last name */
@@ -121,6 +128,6 @@ public class ReferralDoctorService {
             doctor.setReferralNo(billingNumber);
             details.accept(doctor);
             doctors.updateBillingreferral(doctor);
-        }, doctor::getBillingreferralNo);
+        }, doctor::getBillingreferralNo, phoneOriginals, transactionManager);
     }
 }

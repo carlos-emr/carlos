@@ -47,7 +47,12 @@ class FaxSourceServiceUnitTest {
         eforms = mock(EFormDataDao.class);
         user = mock(LoggedInInfo.class);
         claim = new FaxPreviewClaim(TransactionType.EFORM, EFORM_ID, PATIENT_ID, "999998", false);
-        service = new FaxSourceService(rights, eforms, mock(CtlDocumentDao.class), mock(NioFileManager.class));
+        service = new FaxSourceService(rights, eforms, mock(CtlDocumentDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class),
+                mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class),
+                mock(NioFileManager.class));
 
         EFormData eform = new EFormData();
         eform.setDemographicId(PATIENT_ID);

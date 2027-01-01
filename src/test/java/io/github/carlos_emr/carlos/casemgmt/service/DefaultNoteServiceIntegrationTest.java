@@ -29,8 +29,9 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
+import java.util.HashMap;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -42,7 +43,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
@@ -162,16 +162,17 @@ class DefaultNoteServiceIntegrationTest extends CarlosTestBase {
         pp.setRoleId((long) 1);
         programProviderDao.saveProgramProvider(pp);
 
-        // A previous test can initialize the static cache before its Spring DAO is available.
-        // Use the real DAO for this transaction and keep its access map out of later tests.
-        Object previousDao = ReflectionTestUtils.getField(ProgramAccessCache.class, "programAccessDAO");
-        Object previousMaps = ReflectionTestUtils.getField(ProgramAccessCache.class, "accessMaps");
+        // Isolate this transaction's cached access map from later tests sharing the Spring context.
+        RoleCache roleCache = SpringUtils.getBean(RoleCache.class);
+        ProgramAccessCache programAccessCache = SpringUtils.getBean(ProgramAccessCache.class);
+        @SuppressWarnings("unchecked")
+        Map<String, Map<?, ?>> cacheMaps =
+                (Map<String, Map<?, ?>>) ReflectionTestUtils.getField(programAccessCache, "accessMaps");
+        Map<String, Map<?, ?>> previousMaps = new HashMap<>(cacheMaps);
         try {
-            ReflectionTestUtils.setField(ProgramAccessCache.class, "programAccessDAO",
-                    SpringUtils.getBean(ProgramAccessDAO.class));
-            ReflectionTestUtils.setField(ProgramAccessCache.class, "accessMaps", new ConcurrentHashMap<>());
-            RoleCache.reload();
-            ProgramAccessCache.setAccessMap(10016);
+            cacheMaps.clear();
+            roleCache.reload();
+            programAccessCache.setAccessMap(10016);
 
             // Add notes via the real CaseManagementManager - should not throw
             Calendar calendar = new GregorianCalendar(2011, 11, 9);
@@ -182,8 +183,8 @@ class DefaultNoteServiceIntegrationTest extends CarlosTestBase {
                 calendar.add(Calendar.DAY_OF_YEAR, 1);
             }
         } finally {
-            ReflectionTestUtils.setField(ProgramAccessCache.class, "accessMaps", previousMaps);
-            ReflectionTestUtils.setField(ProgramAccessCache.class, "programAccessDAO", previousDao);
+            cacheMaps.clear();
+            cacheMaps.putAll(previousMaps);
         }
 
         logger.info("Successfully saved 5 notes via CaseManagementManager");

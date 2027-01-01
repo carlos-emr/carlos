@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
+import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.MSH;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PID;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
@@ -76,6 +77,7 @@ public class Message {
     private final ProviderDao providerDao;
     private final DemographicDao demographicDao;
     private final MrpRoutingService mrpRoutingService;
+    private final PlatformTransactionManager transactionManager;
 
     private static final String lineBreak = "\n";
 
@@ -95,7 +97,8 @@ public class Message {
                    ProviderLabRoutingDao providerLabRoutingDao,
                    ProviderDao providerDao,
                    DemographicDao demographicDao,
-                   MrpRoutingService mrpRoutingService) {
+                   MrpRoutingService mrpRoutingService,
+                   PlatformTransactionManager transactionManager) {
         this.current = null;
         this.hl7MessageDao = hl7MessageDao;
         this.hl7MshDao = hl7MshDao;
@@ -109,6 +112,7 @@ public class Message {
         this.providerDao = providerDao;
         this.demographicDao = demographicDao;
         this.mrpRoutingService = mrpRoutingService;
+        this.transactionManager = transactionManager;
     }
 
     // Parses HL7 message. Splits at the line breaks and then checks to see what the
@@ -181,7 +185,7 @@ public class Message {
             providerLabRoutingDao.persist(l);
             return;
         }
-        ProviderLabRouting routing = new ProviderLabRouting();
+        ProviderLabRouting routing = new ProviderLabRouting(providerLabRoutingDao, transactionManager);
         for (String prov : providers) {
             routing.routeMagic(parent, prov, "BCP");
         }
@@ -298,7 +302,7 @@ public class Message {
                         .findByLabNoAndLabTypeAndProviderNo(ConversionUtils.fromIntString(lab_no), "BCP", prov_no);
 
                 if (!routings.isEmpty()) {
-                    ProviderLabRouting router = new ProviderLabRouting();
+                    ProviderLabRouting router = new ProviderLabRouting(providerLabRoutingDao, transactionManager);
                     router.routeMagic(ConversionUtils.fromIntString(lab_no), prov_no, "BCP");
                 } else {
                     MiscUtils.getLogger().debug("prov was " + prov_no);

@@ -367,7 +367,10 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
                 propsMock.when(CarlosProperties::getInstance).thenReturn(mockProps);
 
-                Collection<LabResultData> results = new HRMResultsData()
+                Collection<LabResultData> results = new HRMResultsData(new HRMResultsData.Collaborators(
+                        demoMgr, toProvDao, toDemoDao, docDao, secMgr,
+                        new HrmVersionService(docDao, toDemoDao, secMgr),
+                        new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class))))
                         .populateHRMdocumentsResultsData(new LoggedInInfo(), "100", "N", null, null, false, 0, 20);
 
                 assertThat(results).hasSize(1);
@@ -454,7 +457,10 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
                 propsMock.when(CarlosProperties::getInstance).thenReturn(mockProps);
 
                 LoggedInInfo info = new LoggedInInfo();
-                Collection<LabResultData> results = new HRMResultsData()
+                Collection<LabResultData> results = new HRMResultsData(new HRMResultsData.Collaborators(
+                        demoMgr, toProvDao, toDemoDao, docDao, secMgr,
+                        new HrmVersionService(docDao, toDemoDao, secMgr),
+                        new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class))))
                         .populateHRMdocumentsResultsData(info, "100", "N", null, null, false, 0, 20);
 
                 assertThat(results).hasSize(1);
@@ -497,7 +503,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
                 data.segmentID = "45";
 
                 LabResultData populated = HRMResultsData.populateHrmResultWithDemographicFromReport(
-                        new LoggedInInfo(), data);
+                        new LoggedInInfo(), data, docDao);
                 assertThat(populated).isNotNull();
                 assertThat(populated.patientName).isEqualTo("FAKE-Sample, FAKE-Pat");
             }
@@ -539,6 +545,8 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentDao.class, reports);
             registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
             registerMock(NioFileManager.class, mock(NioFileManager.class));
+            registerMock(io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService.class,
+                    mock(io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService.class));
 
             CarlosProperties mockProps = mockDocumentDirProperties(docDir);
             try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
@@ -599,7 +607,10 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
                 propsMock.when(CarlosProperties::getInstance).thenReturn(mockProps);
 
-                Collection<LabResultData> results = new HRMResultsData()
+                Collection<LabResultData> results = new HRMResultsData(new HRMResultsData.Collaborators(
+                        demoMgr, toProvDao, toDemoDao, docDao, secMgr,
+                        new HrmVersionService(docDao, toDemoDao, secMgr),
+                        new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class))))
                         .populateHRMdocumentsResultsData(new LoggedInInfo(), "100", "N", null, null, false, 0, 20);
 
                 assertThat(results).hasSize(1);

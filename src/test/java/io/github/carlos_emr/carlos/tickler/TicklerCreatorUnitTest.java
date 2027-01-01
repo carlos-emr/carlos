@@ -60,9 +60,9 @@ class TicklerCreatorUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        ticklerManager = createAndRegisterMock(TicklerManager.class);
+        ticklerManager = mock(TicklerManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
-        creator = new TicklerCreator();
+        creator = new TicklerCreator(ticklerManager);
     }
 
     @Test

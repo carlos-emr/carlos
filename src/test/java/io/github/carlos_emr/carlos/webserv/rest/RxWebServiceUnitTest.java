@@ -152,6 +152,8 @@ class RxWebServiceUnitTest {
         org.mockito.Mockito.when(service.rxManager.getDrug(clinician,2)).thenReturn(source);
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician,1,RxManager.ALL)).thenReturn(java.util.List.of(source));
         org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
+        service.cdsImportPreparationDao = org.mockito.Mockito.mock(CdsImportPreparationDao.class);
+        service.cdsImportConfigurationService = org.mockito.Mockito.mock(CdsImportConfigurationService.class);
         var resolution=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
         org.mockito.Mockito.when(resolution.state(source)).thenReturn(state);
         var message = new org.springframework.mock.web.MockHttpServletRequest();
@@ -159,7 +161,9 @@ class RxWebServiceUnitTest {
         try(var resolver=org.mockito.Mockito.mockStatic(CdsImportedDispenseUnitResolver.class);
             var chain=org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             resolver.when(() -> CdsImportedDispenseUnitResolver.resolveWithHistory(
-                    org.mockito.Mockito.eq(List.of(source)), org.mockito.Mockito.any())).thenReturn(resolution);
+                    org.mockito.Mockito.eq(List.of(source)), org.mockito.Mockito.any(),
+                    org.mockito.Mockito.any(CdsImportPreparationDao.class),
+                    org.mockito.Mockito.any(CdsImportConfigurationService.class))).thenReturn(resolution);
             chain.when(RestRequestContext::current).thenReturn(message);
             var listing=service.drugs(1,null);
             assertThat(listing.getCdsSourceFields()).contains("demographicNo=1");
@@ -271,6 +275,8 @@ class RxWebServiceUnitTest {
         org.mockito.Mockito.when(configuration.nativeBaselineKeys()).thenReturn(CdsMedicationReceiptFixture.KEYS);
         service.rxManager = mock(RxManager.class);
         service.drugConverter = new DrugConverterImpl();
+        service.cdsImportPreparationDao = receipts;
+        service.cdsImportConfigurationService = configuration;
         org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(nativeOrder);
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxStatus.ALL)).thenReturn(chart);
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.CURRENT)).thenReturn(List.of(nativeOrder));

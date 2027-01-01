@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
@@ -62,6 +63,7 @@ import java.util.List;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
@@ -91,6 +93,8 @@ public class PathNetLabImportService {
     private final ProviderDao providerDao;
     private final DemographicDao demographicDao;
     private final MrpRoutingService mrpRoutingService;
+    private final FileUploadCheckDao fileUploadCheckDao;
+    private final PlatformTransactionManager transactionManager;
 
     @Autowired
     public PathNetLabImportService(
@@ -105,7 +109,9 @@ public class PathNetLabImportService {
             ProviderLabRoutingDao providerLabRoutingDao,
             ProviderDao providerDao,
             DemographicDao demographicDao,
-            MrpRoutingService mrpRoutingService) {
+            MrpRoutingService mrpRoutingService,
+            FileUploadCheckDao fileUploadCheckDao,
+            PlatformTransactionManager transactionManager) {
         this.hl7MessageDao = hl7MessageDao;
         this.hl7MshDao = hl7MshDao;
         this.hl7PidDao = hl7PidDao;
@@ -118,6 +124,8 @@ public class PathNetLabImportService {
         this.providerDao = providerDao;
         this.demographicDao = demographicDao;
         this.mrpRoutingService = mrpRoutingService;
+        this.fileUploadCheckDao = fileUploadCheckDao;
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -155,6 +163,7 @@ public class PathNetLabImportService {
         private String store(String provider) {
             try {
                 StoreOutcome stored = FileUploadCheck.storeIfNew(name, () -> new ByteArrayInputStream(content), provider,
+                        owner.fileUploadCheckDao, owner.transactionManager,
                         _ -> storeMessages() && keepUnlessRolledBack());
                 if (stored == StoreOutcome.STORED) {
                     return SUCCESS;
@@ -196,7 +205,8 @@ public class PathNetLabImportService {
                         owner.providerLabRoutingDao,
                         owner.providerDao,
                         owner.demographicDao,
-                        owner.mrpRoutingService);
+                        owner.mrpRoutingService,
+                        owner.transactionManager);
                 message.Parse(text);
                 message.ToDatabase();
             }

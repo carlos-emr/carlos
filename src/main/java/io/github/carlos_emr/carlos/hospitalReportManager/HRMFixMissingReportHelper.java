@@ -48,7 +48,6 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.OrdinaryAdmissionLease;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -57,10 +56,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import io.github.carlos_emr.CarlosProperties;
 
 /**
  * See bug 4195.
@@ -84,14 +80,6 @@ public class HRMFixMissingReportHelper {
 
     @FunctionalInterface
     public interface ReportCopier { void copy(File source, File directory) throws IOException; }
-
-    /** Legacy startup boundary; infrastructure is constructor-injected in the implementation. */
-    public HRMFixMissingReportHelper() {
-        this(CarlosProperties.getInstance().getProperty("OMD_downloads"),
-                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), SpringUtils.getBean(HRMDocumentDao.class),
-                SpringUtils.getBean(PropertyDao.class), SpringUtils.getBean(PlatformTransactionManager.class),
-                SpringUtils.getBean(CarlosDataSource.class), FileUtils::copyFileToDirectory);
-    }
 
     public HRMFixMissingReportHelper(String downloadsDirectory, String documentDirectory,
             HRMDocumentDao documents, PropertyDao properties, PlatformTransactionManager manager, ReportCopier copier) {

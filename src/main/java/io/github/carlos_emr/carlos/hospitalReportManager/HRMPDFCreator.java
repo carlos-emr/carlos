@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 
 import java.io.*;
@@ -88,10 +87,26 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  * @since 2019-04-12
  */
 public class HRMPDFCreator {
+    /**
+     * Spring collaborators required to authorize and render an HRM report to PDF.
+     *
+     * @param securityInfoManager         SecurityInfoManager used to authorize report access
+     * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao used to check linked patient access
+     * @param hrmDocumentDao              HRMDocumentDao used to load the HRM document row
+     * @param pdfConversionServices       ConvertToEdoc.Services used when rendering HTML HRM attachments
+     */
+    public record Collaborators(
+            SecurityInfoManager securityInfoManager,
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            HRMDocumentDao hrmDocumentDao,
+            ConvertToEdoc.Services pdfConversionServices) {
+    }
+
     private Logger logger = MiscUtils.getLogger();
     private OutputStream outputStream;
     private HRMDocument hrmDocument;
     private HRMReport hrmReport;
+    private final ConvertToEdoc.Services pdfConversionServices;
 
 
     /**
@@ -100,23 +115,25 @@ public class HRMPDFCreator {
      * <p>Loads the HRM document by ID and parses its report XML. If the document
      * is unavailable, {@link #printPdf()} reports the failure to the caller.</p>
      *
-     * @param outputStream OutputStream to write the generated PDF to
-     * @param hrmId Integer the HRM document ID to render
-     * @param loggedInInfo LoggedInInfo the current user session, used for report parsing
+     * @param outputStream  OutputStream to write the generated PDF to
+     * @param hrmId         Integer the HRM document ID to render
+     * @param loggedInInfo  LoggedInInfo the current user session, used for report parsing
+     * @param collaborators Collaborators injected Spring DAOs, security manager, and HTML-to-PDF services
      * @throws SecurityException if the report is filed to a patient the user may not read
      *         ({@link HRMReportAccess}); nothing has been read or written
      */
-    public HRMPDFCreator(OutputStream outputStream, Integer hrmId, LoggedInInfo loggedInInfo) {
+    public HRMPDFCreator(OutputStream outputStream, Integer hrmId, LoggedInInfo loggedInInfo,
+                         Collaborators collaborators) {
+        this.pdfConversionServices = collaborators.pdfConversionServices();
 
         // Every printed copy of a report is made here (the viewer's Print, attachments to
         // consultations, eForms, faxes and email), so the patient decision is made here too,
         // before the report row or file is read. The callers decide first for their own response;
         // this is the one place a new caller cannot forget.
-        HRMReportAccess.requireReport(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class), loggedInInfo, hrmId);
+        HRMReportAccess.requireReport(collaborators.securityInfoManager(),
+                collaborators.hrmDocumentToDemographicDao(), loggedInInfo, hrmId);
 
-        //Gets the HRMDocumentDao
-        HRMDocumentDao hrmDocumentDao = SpringUtils.getBean(HRMDocumentDao.class);
+        HRMDocumentDao hrmDocumentDao = collaborators.hrmDocumentDao();
         //Stores the output stream and hrmId
         this.outputStream = outputStream;
 
@@ -191,7 +208,7 @@ public class HRMPDFCreator {
     private void writeHtml(byte[] content) throws IOException, PDFGenerationException {
         EFormData form = new EFormData();
         form.setFormData(new String(content, StandardCharsets.UTF_8));
-        Path path = ConvertToEdoc.saveAsTempPDF(form);
+        Path path = ConvertToEdoc.saveAsTempPDF(form, pdfConversionServices);
         if (path == null) {
             throw new PDFGenerationException("HTML HRM report could not be converted to PDF");
         }

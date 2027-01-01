@@ -94,6 +94,10 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
     void setUpMocks() {
         transactions = new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager();
         ws.setTransactionManager(transactions);
+        ws.setFileUploadCheckDao(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class));
+        ws.setMessageUploader(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class));
+        ws.setRepeatedLabReport(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport.class));
+        ws.setPhsStarHandlerFactory(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory.class));
         carlosPropertiesMock = mockStatic(CarlosProperties.class);
         fileUploadCheckMock = mockStatic(FileUploadCheck.class);
         handlerClassFactoryMock = mockStatic(HandlerClassFactory.class);
@@ -121,12 +125,14 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
         @DisplayName("should return success JSON when lab upload succeeds")
         void shouldReturnSuccessJson_whenLabUploadSucceeds() {
             fileUploadCheckMock.when(() -> FileUploadCheck.storeSavedFileIfNew(any(java.io.File.class),
-                            any(java.io.File.class), anyString(), anyString(), any(FileUploadCheck.ContentStore.class)))
-                .thenAnswer(invocation -> invocation.<FileUploadCheck.ContentStore>getArgument(4).store(1)
+                            any(java.io.File.class), anyString(), anyString(), any(), any(),
+                            any(FileUploadCheck.ContentStore.class)))
+                .thenAnswer(invocation -> invocation.<FileUploadCheck.ContentStore>getArgument(6).store(1)
                         ? FileUploadCheck.StoreOutcome.STORED : FileUploadCheck.StoreOutcome.REJECTED);
             handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("CLS"))
                 .thenReturn(messageHandler);
-            when(messageHandler.parse(any(LoggedInInfo.class), anyString(), anyString(), anyInt(), anyString()))
+            when(messageHandler.parse(any(LoggedInInfo.class), anyString(), anyString(), anyInt(), anyString(),
+                    any(), any(), any()))
                 .thenReturn("audit-info");
 
             LabUploadWs proxy = createClient(LabUploadWs.class);
@@ -161,7 +167,8 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
         when(carlosProperties.isOntarioBillingRegion()).thenReturn(true);
         handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("ExcellerisON")).thenReturn(messageHandler);
         fileUploadCheckMock.when(() -> FileUploadCheck.storeSavedFileIfNew(any(java.io.File.class),
-                        any(java.io.File.class), anyString(), anyString(), any(FileUploadCheck.ContentStore.class)))
+                        any(java.io.File.class), anyString(), anyString(), any(), any(),
+                        any(FileUploadCheck.ContentStore.class)))
                 .thenReturn(FileUploadCheck.StoreOutcome.REJECTED);
         when(messageHandler.getRejectionReason()).thenReturn("ExcellerisON message 2 could not be imported.");
         String result = createClient(LabUploadWs.class).uploadExcelleris("synthetic.xml", "synthetic", "999");
@@ -194,7 +201,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
                 .thenReturn(new java.io.File(System.getProperty("java.io.tmpdir"), "test.pdf").getPath());
             handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("PDFDOC"))
                 .thenReturn(messageHandler);
-            when(messageHandler.parse(any(LoggedInInfo.class), anyString(), anyString(), anyInt(), anyString()))
+            when(messageHandler.parse(any(LoggedInInfo.class), anyString(), anyString(), anyInt(), anyString(), any(), any(), any()))
                 .thenReturn("{\"success\":1,\"message\":\"\"}");
 
             LabUploadWs proxy = createClient(LabUploadWs.class);
@@ -208,7 +215,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
         void shouldReturnFailureAndRollBack_whenPdfHandlerRejectsUpload() {
             utilitiesMock.when(() -> Utilities.savePdfFile(any(InputStream.class), anyString())).thenReturn(new java.io.File(System.getProperty("java.io.tmpdir"), "synthetic.pdf").getPath());
             handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("PDFDOC")).thenReturn(messageHandler);
-            when(messageHandler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenAnswer(invocation -> {
+            when(messageHandler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
                 assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
                 return null;
             });
@@ -228,7 +235,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
                 fileUploadCheckMock.when(() -> FileUploadCheck.discardUnreferenced(any(), any())).thenCallRealMethod();
                 utilitiesMock.when(() -> Utilities.savePdfFile(any(InputStream.class), anyString())).thenReturn(saved.toString());
                 handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("PDFDOC")).thenReturn(messageHandler);
-                when(messageHandler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn(null);
+                when(messageHandler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn(null);
 
                 String result = createClient(LabUploadWs.class).uploadPDF("synthetic.pdf", "SYNTHETIC".getBytes(), "999");
 
@@ -247,7 +254,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
         utilitiesMock.when(() -> Utilities.saveFile(any(InputStream.class), anyString())).thenReturn(new java.io.File(System.getProperty("java.io.tmpdir"), "synthetic.json").getPath());
         handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("FHIR_COMMUNICATION_REQUEST")).thenReturn(messageHandler);
         java.util.concurrent.atomic.AtomicInteger completion = new java.util.concurrent.atomic.AtomicInteger(-1);
-        when(messageHandler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenAnswer(invocation -> {
+        when(messageHandler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override public void afterCompletion(int status) { completion.set(status); }

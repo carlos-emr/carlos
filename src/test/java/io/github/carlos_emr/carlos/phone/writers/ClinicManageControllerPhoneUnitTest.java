@@ -55,7 +55,9 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
 
     /** The numbers of the form are checked and stored by the service. */
     private void save() {
-        new ClinicInformationService(bean(ClinicDAO.class), bean(SystemPreferencesDao.class))
+        new ClinicInformationService(bean(ClinicDAO.class), bean(SystemPreferencesDao.class),
+                bean(PhoneOriginalDao.class),
+                bean(org.springframework.transaction.PlatformTransactionManager.class))
                 .save(37, clinic -> { }, null, request);
     }
 

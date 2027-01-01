@@ -30,23 +30,44 @@
 package io.github.carlos_emr.carlos.PMmodule.utility;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
+
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+/**
+ * Caches per-program access control maps backed by an injected {@link ProgramAccessDAO}.
+ */
+@Component
 public class ProgramAccessCache {
 
-    static ProgramAccessDAO programAccessDAO = (ProgramAccessDAO) SpringUtils.getBean(ProgramAccessDAO.class);
-    static Map<String, Map> accessMaps = new ConcurrentHashMap<String, Map>();
+    private final ProgramAccessDAO programAccessDAO;
+    final Map<String, Map<String, ProgramAccess>> accessMaps = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a cache backed by the given program access DAO.
+     *
+     * @param programAccessDAO ProgramAccessDAO used to load program access lists on cache miss or refresh
+     */
+    @Autowired
+    public ProgramAccessCache(@Qualifier("programAccessDAO") ProgramAccessDAO programAccessDAO) {
+        this.programAccessDAO = programAccessDAO;
+    }
 
-    public static Map getAccessMap(long programId) {
-        Map map = accessMaps.get(programId + ":AccessMap");
+    /**
+     * Returns the cached access map for the given program, loading it on cache miss.
+     *
+     * @param programId long program identifier
+     * @return Map of lowercased access type names to {@link ProgramAccess} records
+     */
+    public Map<String, ProgramAccess> getAccessMap(long programId) {
+        Map<String, ProgramAccess> map = accessMaps.get(programId + ":AccessMap");
         if (map == null) {
             setAccessMap(programId);
             map = accessMaps.get(programId + ":AccessMap");
@@ -54,20 +75,23 @@ public class ProgramAccessCache {
         return map;
     }
 
-    public static void setAccessMap(long programId) {
-        List programAccessList = programAccessDAO.getAccessListByProgramId(programId);
-        @SuppressWarnings("unchecked")
-        Map programAccessMap = convertProgramAccessListToMap(programAccessList);
+    /**
+     * Reloads and publishes the access map for the given program.
+     *
+     * @param programId long program identifier
+     */
+    public void setAccessMap(long programId) {
+        List<ProgramAccess> programAccessList = programAccessDAO.getAccessListByProgramId(programId);
+        Map<String, ProgramAccess> programAccessMap = convertProgramAccessListToMap(programAccessList);
         accessMaps.put(programId + ":AccessMap", programAccessMap);
     }
 
     private static Map<String, ProgramAccess> convertProgramAccessListToMap(List<ProgramAccess> paList) {
-        Map<String, ProgramAccess> map = new HashMap<String, ProgramAccess>();
+        Map<String, ProgramAccess> map = new HashMap<>();
         if (paList == null) {
             return map;
         }
-        for (Iterator<ProgramAccess> iter = paList.iterator(); iter.hasNext(); ) {
-            ProgramAccess pa = iter.next();
+        for (ProgramAccess pa : paList) {
             map.put(pa.getAccessType().getName().toLowerCase(), pa);
         }
         return map;

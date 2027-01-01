@@ -133,6 +133,24 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         registerMock(Hl7TextInfoDao.class, mock(Hl7TextInfoDao.class));
         registerMock(Hl7TextMessageDao.class, mock(Hl7TextMessageDao.class));
         registerMock(EFormDocsDao.class, mock(EFormDocsDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+        registerMock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDao.class));
+        registerMock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao.class,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDao.class));
+        registerMock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao.class,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao.class));
+        registerMock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao.class,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDao.class));
+        registerMock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao.class,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDao.class));
+        registerMock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao.class,
+                mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao.class));
         // Other classes may have initialized this static field with the real Spring DAO.
         // Replace it for this test and restore it afterwards instead of resetting a non-mock.
         originalRoutingDao = staticRoutingDao();

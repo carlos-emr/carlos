@@ -127,7 +127,7 @@ class EmailManagerEncryptionUnitTest extends CarlosUnitTestBase {
 
         try (var edoc = mockStatic(ConvertToEdoc.class);
                 var senders = mockConstruction(EmailSender.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class))).thenReturn(null);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class), any())).thenReturn(null);
 
             EmailLog result = emailManager.sendEmail(loggedInInfo, data);
 
@@ -146,7 +146,7 @@ class EmailManagerEncryptionUnitTest extends CarlosUnitTestBase {
 
         try (var edoc = mockStatic(ConvertToEdoc.class);
                 var senders = mockConstruction(EmailSender.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class))).thenReturn(null);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class), any())).thenReturn(null);
 
             EmailLog result = emailManager.sendEmail(loggedInInfo, data);
 
@@ -179,7 +179,7 @@ class EmailManagerEncryptionUnitTest extends CarlosUnitTestBase {
                     }
                     return null;
                 }).when(sender).send())) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class))).thenReturn(message);
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class), any())).thenReturn(message);
 
             EmailLog result = emailManager.sendEmail(loggedInInfo, data);
 
@@ -214,7 +214,7 @@ class EmailManagerEncryptionUnitTest extends CarlosUnitTestBase {
 
         try (var edoc = mockStatic(ConvertToEdoc.class);
                 var senders = mockConstruction(EmailSender.class)) {
-            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class))).thenAnswer(invocation -> {
+            edoc.when(() -> ConvertToEdoc.saveAsTempPDF(any(EmailData.class), any())).thenAnswer(invocation -> {
                 converted.add(((EmailData) invocation.getArgument(0)).getEncryptedMessage());
                 return null;
             });

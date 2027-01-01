@@ -44,7 +44,9 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final Billing3rdPartyAddressDao dao = mock(Billing3rdPartyAddressDao.class);
-    private final BillingThirdPartyService service = new BillingThirdPartyService(null, dao, null, null);
+    private final BillingThirdPartyService service = new BillingThirdPartyService(null, dao, null, null,
+            mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+            mock(org.springframework.transaction.PlatformTransactionManager.class));
     private OnThirdPartyAddressEditViewModel shown;
 
     protected abstract boolean bc();

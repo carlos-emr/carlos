@@ -1210,8 +1210,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
         @Test
         void shouldReleaseOnlyCancelledAndAbsentVisits_whenSearchingForAppointments() {
-            registerMock(ScheduleManager.class, scheduleManager);
-            var filter = new ExistingAppointmentFilter();
+            var filter = new ExistingAppointmentFilter(scheduleManager);
             Calendar midnight = Calendar.getInstance();
             midnight.setTime(date);
             Calendar start = (Calendar) midnight.clone();
@@ -1271,8 +1270,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
         @Test
         void shouldHideSlots_whenOccupancyCannotBeEstablished() {
-            registerMock(ScheduleManager.class, scheduleManager);
-            var filter = new ExistingAppointmentFilter();
+            var filter = new ExistingAppointmentFilter(scheduleManager);
             Calendar midnight = Calendar.getInstance();
             midnight.setTime(date);
             var slot = new TimeSlot(TEST_PROVIDER, null, midnight, '1');

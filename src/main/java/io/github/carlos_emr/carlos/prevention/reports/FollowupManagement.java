@@ -35,6 +35,9 @@ import java.util.Hashtable;
 import java.util.List;
 
 
+import java.util.Objects;
+
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.WriteNewMeasurements;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -46,10 +49,15 @@ public class FollowupManagement {
     final public String LETTER2 = "L2";
     final public String PHONE1 = "P1";
 
+    private final MeasurementDao measurementDao;
+
     /**
-     * Creates a new instance of FollowupManagement
+     * Creates a new instance of FollowupManagement backed by the given measurement DAO.
+     *
+     * @param measurementDao MeasurementDao used to persist follow-up measurements
      */
-    public FollowupManagement() {
+    public FollowupManagement(MeasurementDao measurementDao) {
+        this.measurementDao = Objects.requireNonNull(measurementDao, "measurementDao must not be null");
     }
 
 
@@ -97,7 +105,7 @@ public class FollowupManagement {
         measure.put("comments", comment == null ? "" : comment);
         measure.put("dateObserved", UtilDateUtilities.DateToString(dateObserved, "yyyy-MM-dd HH:mm:ss"));
         measure.put("dateEntered", UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd HH:mm:ss"));
-        WriteNewMeasurements.write(measure, demographicNo, providerNo);
+        WriteNewMeasurements.write(measurementDao, measure, demographicNo, providerNo);
     }
 
 

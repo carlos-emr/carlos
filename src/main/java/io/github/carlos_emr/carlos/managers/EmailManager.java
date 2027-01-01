@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
@@ -61,6 +62,8 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
+import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
@@ -135,6 +138,18 @@ public class EmailManager {
     private SecurityInfoManager securityInfoManager;
     @Autowired
     private EmailComposeManager emailComposeManager;
+    @Autowired
+    private EformDataManager eformDataManager;
+    @Autowired
+    private FormsManager formsManager;
+    @Autowired
+    private ProviderExtDao providerExtDao;
+    @Autowired
+    private NioFileManager nioFileManager;
+    @Autowired
+    private HtmlPdfRenderService htmlPdfRenderService;
+    @Autowired(required = false)
+    private ServletContext servletContext;
 
     /**
      * Sends an email with optional encryption and creates a corresponding email log entry.
@@ -191,7 +206,7 @@ public class EmailManager {
             if (emailData.getIsEncrypted()) {
                 encryptEmail(emailData, madeFiles);
             }
-            EmailSender emailSender = new EmailSender(loggedInInfo, emailLog.getEmailConfig(), emailData);
+            EmailSender emailSender = new EmailSender(loggedInInfo, emailLog.getEmailConfig(), emailData, securityInfoManager);
             emailSender.send();
             updateEmailStatus(loggedInInfo, emailLog, EmailStatus.SUCCESS, "");
             if (emailLog.getChartDisplayOption().equals(ChartDisplayOption.WITH_FULL_NOTE)) {
@@ -469,7 +484,7 @@ public class EmailManager {
             throw new RuntimeException("missing required sec object (_email)");
         }
 
-        EmailNoteUtil emailNoteUtil = new EmailNoteUtil(loggedInInfo, emailLog);
+        EmailNoteUtil emailNoteUtil = new EmailNoteUtil(loggedInInfo, emailLog, eformDataManager, formsManager, providerExtDao);
         String emailNote = emailNoteUtil.createNote();
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -632,7 +647,8 @@ public class EmailManager {
         }
         String htmlSafeMessage = Encode.forHtmlContent(emailData.getEncryptedMessage()).replace("\n", "<br>");
         emailData.setEncryptedMessage(htmlSafeMessage);
-        Path encryptedMessagePDF = ConvertToEdoc.saveAsTempPDF(emailData);
+        Path encryptedMessagePDF = ConvertToEdoc.saveAsTempPDF(
+                emailData, new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext));
         if (encryptedMessagePDF == null) {
             // saveAsTempPDF returns null when the conversion fails. This message is stored in the email log, so it names no content.
             throw new EmailSendingException("Encrypted message could not be converted to PDF");

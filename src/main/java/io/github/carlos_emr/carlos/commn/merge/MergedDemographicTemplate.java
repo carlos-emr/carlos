@@ -30,12 +30,23 @@ package io.github.carlos_emr.carlos.commn.merge;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+
 /**
  * Implementation of template method pattern for carrying out commons merged demographic lookups.
  *
  * @param <T> Base class to be looked up
  */
 public abstract class MergedDemographicTemplate<T> extends AbstractTemplate {
+
+    /**
+     * Creates a merged demographic template backed by the supplied demographic DAO.
+     *
+     * @param demographicDao DemographicDao used to resolve merged demographic IDs
+     */
+    protected MergedDemographicTemplate(DemographicDao demographicDao) {
+        super(demographicDao);
+    }
 
     /**
      * Searches content by demographic ID. This method must invoke the original implementation of the

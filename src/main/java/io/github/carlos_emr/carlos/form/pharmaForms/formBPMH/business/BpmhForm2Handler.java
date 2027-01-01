@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -38,7 +39,6 @@ import org.springframework.beans.BeanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
@@ -137,47 +137,73 @@ public class BpmhForm2Handler {
     private ContactSpecialtyDao specialtyDao;
     private ProfessionalContactDao proContactDao;
     private DemographicContactDao demographicContactDao;
+    private OriginalFormTable originalFormTable;
+    private CdsImportPreparationDao cdsImportPreparationDao;
+    private CdsImportConfigurationService cdsImportConfigurationService;
 
     /**
-     * Depends on:
-     * (Set these after instantiation or auto-init with BpmhForm2Handler(BpmhForm2Bean bpmhForm2Bean)):
-     * AllergyDao allergyDao;
-     * DemographicCustDao demographicCustDao;
-     * DemographicDao demographicDao;
-     * DrugDao drugDao;
-     * DrugReasonDao drugReasonDao;
-     * ProviderDao providerDao;
-     * Icd9Dao icd9Dao;
-     * DxCodeTranslationsDao dxCodeTranslationsDao;
-     * FormBPMHDao formBPMHDao;
-     * ProfessionalSpecialistDao professionalSpecialistDao;
-     * SpecialtyDao specialtyDao;
-     * ProfessionalContactDao proContactDao;
-     * DemographicContactDao demographicContactDao;
+     * Creates an unconfigured handler for callers that populate dependencies via setters.
      */
     public BpmhForm2Handler() {
         // default constructor
     }
 
-    public BpmhForm2Handler(BpmhForm2Bean bpmhFormBean) {
+    /**
+     * Creates a handler bound to the supplied form bean and Spring-managed collaborators.
+     *
+     * @param bpmhFormBean                  BpmhForm2Bean initial form bean
+     * @param demographicDao                DemographicDao loading patient demographics
+     * @param allergyDao                    AllergyDao loading active allergies
+     * @param demographicCustDao            DemographicCustDao loading family doctor fallback notes
+     * @param drugDao                       DrugDao loading medications and renewal history
+     * @param drugReasonDao                 DrugReasonDao loading drug indications
+     * @param providerDao                   ProviderDao loading provider details
+     * @param icd9Dao                       Icd9Dao loading ICD-9 descriptions
+     * @param dxCodeTranslationsDao         Icd9SynonymDao loading patient-friendly ICD-9 translations
+     * @param formBPMHDao                   FormBPMHDao loading and persisting BPMH snapshots
+     * @param professionalSpecialistDao     ProfessionalSpecialistDao loading specialist family doctors
+     * @param specialtyDao                  ContactSpecialtyDao resolving numeric contact roles
+     * @param proContactDao                 ProfessionalContactDao loading professional contact family doctors
+     * @param demographicContactDao         DemographicContactDao loading patient professional contacts
+     * @param originalFormTable             OriginalFormTable guarding legacy table writes
+     * @param cdsImportPreparationDao       CdsImportPreparationDao reading sealed CDS medication receipts
+     * @param cdsImportConfigurationService CdsImportConfigurationService supplying baseline verification keys
+     */
+    public BpmhForm2Handler(
+            BpmhForm2Bean bpmhFormBean,
+            DemographicDao demographicDao,
+            AllergyDao allergyDao,
+            DemographicCustDao demographicCustDao,
+            DrugDao drugDao,
+            DrugReasonDao drugReasonDao,
+            ProviderDao providerDao,
+            Icd9Dao icd9Dao,
+            Icd9SynonymDao dxCodeTranslationsDao,
+            FormBPMHDao formBPMHDao,
+            ProfessionalSpecialistDao professionalSpecialistDao,
+            ContactSpecialtyDao specialtyDao,
+            ProfessionalContactDao proContactDao,
+            DemographicContactDao demographicContactDao,
+            OriginalFormTable originalFormTable,
+            CdsImportPreparationDao cdsImportPreparationDao,
+            CdsImportConfigurationService cdsImportConfigurationService) {
         setBpmhFormBean(bpmhFormBean);
-        _init();
-    }
-
-    private void _init() {
-        setDemographicDao((DemographicDao) SpringUtils.getBean(DemographicDao.class));
-        setAllergyDao((AllergyDao) SpringUtils.getBean(AllergyDao.class));
-        setDemographicCustDao((DemographicCustDao) SpringUtils.getBean(DemographicCustDao.class));
-        setDrugDao((DrugDao) SpringUtils.getBean(DrugDao.class));
-        setDrugReasonDao((DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class));
-        setProviderDao((ProviderDao) SpringUtils.getBean(ProviderDao.class));
-        setIcd9Dao((Icd9Dao) SpringUtils.getBean(Icd9Dao.class));
-        setDxCodeTranslationsDao((Icd9SynonymDao) SpringUtils.getBean(Icd9SynonymDao.class));
-        setFormBPMHDao((FormBPMHDao) SpringUtils.getBean(FormBPMHDao.class));
-        setProfessionalSpecialistDao((ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class));
-        setSpecialtyDao((ContactSpecialtyDao) SpringUtils.getBean(ContactSpecialtyDao.class));
-        setProContactDao((ProfessionalContactDao) SpringUtils.getBean(ProfessionalContactDao.class));
-        setDemographicContactDao((DemographicContactDao) SpringUtils.getBean(DemographicContactDao.class));
+        setDemographicDao(demographicDao);
+        setAllergyDao(allergyDao);
+        setDemographicCustDao(demographicCustDao);
+        setDrugDao(drugDao);
+        setDrugReasonDao(drugReasonDao);
+        setProviderDao(providerDao);
+        setIcd9Dao(icd9Dao);
+        setDxCodeTranslationsDao(dxCodeTranslationsDao);
+        setFormBPMHDao(formBPMHDao);
+        setProfessionalSpecialistDao(professionalSpecialistDao);
+        setSpecialtyDao(specialtyDao);
+        setProContactDao(proContactDao);
+        setDemographicContactDao(demographicContactDao);
+        setOriginalFormTable(originalFormTable);
+        setCdsImportPreparationDao(cdsImportPreparationDao);
+        setCdsImportConfigurationService(cdsImportConfigurationService);
     }
 
     public void populateFormBean() {
@@ -434,7 +460,7 @@ public class BpmhForm2Handler {
 
     /** Persist the already validated snapshot, including the exact data used for a new print. */
     public Integer savePreparedHistory(FormBPMH formBpmh) {
-        SpringUtils.getBean(OriginalFormTable.class).requireWritable("formBPMH");
+        originalFormTable.requireWritable("formBPMH");
         getFormBPMHDao().persist(formBpmh);
         return formBpmh.getId();
     }
@@ -570,7 +596,7 @@ public class BpmhForm2Handler {
             if (drugList != null) {
                 // Use the numeric source position, retaining DAO order among equal positions.
                 var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugList,
-                        getDrugDao()::findByDemographicId);
+                        getDrugDao()::findByDemographicId, cdsImportPreparationDao, cdsImportConfigurationService);
                 List<Drug> ordered = new ArrayList<>(drugList);
                 ordered.sort(Comparator.comparing(Drug::getPosition, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Drug::getId));
@@ -864,6 +890,30 @@ public class BpmhForm2Handler {
 
     public void setDemographicContactDao(DemographicContactDao demographicContactDao) {
         this.demographicContactDao = demographicContactDao;
+    }
+
+    public OriginalFormTable getOriginalFormTable() {
+        return originalFormTable;
+    }
+
+    public void setOriginalFormTable(OriginalFormTable originalFormTable) {
+        this.originalFormTable = originalFormTable;
+    }
+
+    public CdsImportPreparationDao getCdsImportPreparationDao() {
+        return cdsImportPreparationDao;
+    }
+
+    public void setCdsImportPreparationDao(CdsImportPreparationDao cdsImportPreparationDao) {
+        this.cdsImportPreparationDao = cdsImportPreparationDao;
+    }
+
+    public CdsImportConfigurationService getCdsImportConfigurationService() {
+        return cdsImportConfigurationService;
+    }
+
+    public void setCdsImportConfigurationService(CdsImportConfigurationService cdsImportConfigurationService) {
+        this.cdsImportConfigurationService = cdsImportConfigurationService;
     }
 
 }

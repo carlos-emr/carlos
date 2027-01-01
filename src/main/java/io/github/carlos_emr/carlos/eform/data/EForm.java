@@ -48,6 +48,7 @@ import org.jsoup.nodes.Node;
 import org.jsoup.select.Elements;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
@@ -1100,7 +1101,7 @@ public class EForm extends EFormBase {
     /** Final interactive output. Keep the cached document used by getFormHtml() free of display CSS. */
     public String renderForDisplay() {
         boolean legacy = legacyLayout != null ? legacyLayout
-                : EFormLegacyLayout.needsLayer(EFormLegacyLayout.templateHtml(getFid()));
+                : EFormLegacyLayout.needsLayer(EFormLegacyLayout.templateHtml(getFid(), SpringUtils.getBean(EFormDao.class)));
         if (!legacy) {
             return getFormHtml();
         }

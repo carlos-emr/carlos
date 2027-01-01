@@ -65,7 +65,8 @@ class RxPharmacyServiceUnitTest {
     private final PharmacyInfoDao pharmacyInfoDao = mock(PharmacyInfoDao.class);
     private final DemographicPharmacyDao demographicPharmacyDao = mock(DemographicPharmacyDao.class);
     private final RxPharmacyService pharmacies = new RxPharmacyService(pharmacyInfoDao, demographicPharmacyDao,
-            mock(DemographicDao.class), mock(PlatformTransactionManager.class));
+            mock(DemographicDao.class), mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+            mock(PlatformTransactionManager.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"6", "1000000000", "2147483647"})
@@ -104,7 +105,8 @@ class RxPharmacyServiceUnitTest {
         TransactionStatus status = mock(TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(status);
         RxPharmacyService target = new RxPharmacyService(pharmacyInfoDao, demographicPharmacyDao,
-                mock(DemographicDao.class), transactions);
+                mock(DemographicDao.class), mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                transactions);
         ProxyFactory factory = new ProxyFactory(target);
         factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));

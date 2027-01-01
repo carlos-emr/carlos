@@ -14,7 +14,9 @@ import org.w3c.dom.Node;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,9 +49,16 @@ abstract class ExcellerisBatchHandler implements MessageHandler {
     }
 
     @Override
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+        throw new IllegalStateException("MessageUploader must be supplied");
+    }
+
+    @Override
     // FindSecBugs PATH_TRAVERSAL_IN: the supplied file must exist inside the configured document directory.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The file is validated by PathValidationUtils before parsing")
-    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
+    public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr,
+                        MessageUploader messageUploader, RepeatedLabReport repeatedLabReport,
+                        PhsStarHandlerFactory phsStarHandlerFactory) {
         labNo = null;
         rejectionReason = "Invalid " + feed + " message envelope.";
         int count = 0;
@@ -75,7 +84,7 @@ abstract class ExcellerisBatchHandler implements MessageHandler {
                 String body = message.getTextContent().stripLeading();
                 if (body.isEmpty()) return null;
                 RouteReportResults result = new RouteReportResults();
-                MessageUploader.routeReport(loggedInInfo, serviceName, feed, body, fileId, result);
+                messageUploader.routeReport(loggedInInfo, serviceName, feed, body, fileId, result);
                 if (result.segmentId <= 0) return null;
                 last = result.segmentId;
             }

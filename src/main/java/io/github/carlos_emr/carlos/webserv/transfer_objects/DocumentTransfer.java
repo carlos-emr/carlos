@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.DocumentListProfile;
 import io.github.carlos_emr.carlos.webserv.SoapServiceFaults;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -337,15 +336,16 @@ public final class DocumentTransfer {
      *
      * @param loggedInInfo LoggedInInfo the authenticated caller, used for the document-link lookup
      * @param documents List&lt;Document&gt; the selected page, already authorized by the manager
+     * @param documentManager DocumentManager manager used to load document links
      * @return DocumentTransfer[] the page in the selected profile
      * @throws jakarta.xml.ws.soap.SOAPFaultException when the explicit {@code legacy-inline}
      *         profile meets an unreadable stored file, or a document carries a CDS source precision
      */
-    public static DocumentTransfer[] getTransfers(LoggedInInfo loggedInInfo, List<Document> documents) {
+    public static DocumentTransfer[] getTransfers(LoggedInInfo loggedInInfo, List<Document> documents,
+                                                  DocumentManager documentManager) {
         DocumentListProfile profile = DocumentListProfile.current();
         // Refuse the whole selected page before allocating any file byte arrays.
         for (Document document:documents) requireLegacyProjection(document);
-        DocumentManager documentManager = SpringUtils.getBean(DocumentManager.class);
 
         ArrayList<DocumentTransfer> results = new ArrayList<DocumentTransfer>();
 

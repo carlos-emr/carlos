@@ -52,8 +52,12 @@ import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
@@ -62,6 +66,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -83,19 +88,34 @@ public class DocumentInboxLoader {
     private final InboxViewModelAssembler inboxViewModelAssembler;
     private final OlisFeatureAvailability olisFeatureAvailability;
     private final ObjectProvider<OlisConfigDao> configDao;
+    private final DemographicManager demographicManager;
+    private final HRMDocumentToProviderDao hrmDocumentToProviderDao;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final HRMDocumentDao hrmDocumentDao;
+    private final InboxDateSearchTypeResolver inboxDateSearchTypeResolver;
 
     public DocumentInboxLoader(SecurityInfoManager securityInfoManager,
             HrmVersionService hrmVersionService,
             InboxResultsDao inboxResultsDao,
             InboxViewModelAssembler inboxViewModelAssembler,
             OlisFeatureAvailability olisFeatureAvailability,
-            ObjectProvider<OlisConfigDao> configDao) {
+            ObjectProvider<OlisConfigDao> configDao,
+            DemographicManager demographicManager,
+            HRMDocumentToProviderDao hrmDocumentToProviderDao,
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            HRMDocumentDao hrmDocumentDao,
+            InboxDateSearchTypeResolver inboxDateSearchTypeResolver) {
         this.securityInfoManager = securityInfoManager;
         this.hrmVersionService = hrmVersionService;
         this.inboxResultsDao = inboxResultsDao;
         this.inboxViewModelAssembler = inboxViewModelAssembler;
         this.olisFeatureAvailability = olisFeatureAvailability;
         this.configDao = configDao;
+        this.demographicManager = demographicManager;
+        this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.hrmDocumentDao = hrmDocumentDao;
+        this.inboxDateSearchTypeResolver = inboxDateSearchTypeResolver;
     }
 
     public record IndexResult(InboxIndexViewModel viewModel, boolean olisSearchEnabled) {
@@ -239,7 +259,9 @@ public class DocumentInboxLoader {
         }
 
         if (!"labs".equals(view) && !"abnormal".equals(view)) {
-            HRMResultsData hrmResult = new HRMResultsData();
+            HRMResultsData hrmResult = new HRMResultsData(new HRMResultsData.Collaborators(
+                    demographicManager, hrmDocumentToProviderDao, hrmDocumentToDemographicDao,
+                    hrmDocumentDao, securityInfoManager, hrmVersionService, inboxDateSearchTypeResolver));
             Collection<LabResultData> hrmDocuments = hrmResult.populateHRMdocumentsResultsData(
                     loggedInInfo,
                     // "-1" searches every inbox here, but names the unclaimed reports in the HRM routes.

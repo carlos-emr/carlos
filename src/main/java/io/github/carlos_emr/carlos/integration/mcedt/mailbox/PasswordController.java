@@ -50,9 +50,17 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PasswordController {
 
     private final McedtPasswordService passwords;
+    private final DelegateFactory delegateFactory;
 
-    public PasswordController(McedtPasswordService passwords) {
+    /**
+     * Creates the controller with the password service and MCEDT delegate factory.
+     *
+     * @param passwords McedtPasswordService service storing the encrypted MCEDT password
+     * @param delegateFactory DelegateFactory factory whose cached delegates are refreshed on change
+     */
+    public PasswordController(McedtPasswordService passwords, DelegateFactory delegateFactory) {
         this.passwords = passwords;
+        this.delegateFactory = delegateFactory;
     }
 
     @GetMapping(value = "/mcedt/kaichpass", params = "!method")
@@ -72,7 +80,7 @@ public class PasswordController {
             messages.addError("provider.providerchangepassword.errorConfirmPasswordMismatch");
         } else {
             passwords.replace(password);
-            DelegateFactory.refreshDelegates();
+            delegateFactory.refreshDelegates();
             model.addAttribute("passwordChanged", true);
         }
         return show(model);

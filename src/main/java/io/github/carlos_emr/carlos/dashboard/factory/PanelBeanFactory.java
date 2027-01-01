@@ -32,11 +32,13 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.dashboard.display.beans.IndicatorPanelBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.PanelBean;
+import io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -49,8 +51,21 @@ public class PanelBeanFactory {
     private IndicatorTemplateHandler indicatorTemplateHandler;
     private List<PanelBean> panelBeans;
     private HashSet<String> categories;
+    private final Supplier<IndicatorQueryHandler> indicatorQueryHandlerSupplier;
 
     public PanelBeanFactory(List<IndicatorTemplate> indicatorTemplates) {
+        this(indicatorTemplates, null);
+    }
+
+    /**
+     * Builds dashboard panel beans, forwarding the query handler supplier to indicator panel construction.
+     *
+     * @param indicatorTemplates List&lt;IndicatorTemplate&gt; raw indicator templates
+     * @param indicatorQueryHandlerSupplier Supplier&lt;IndicatorQueryHandler&gt; supplier for prototype query handlers, or {@code null}
+     */
+    public PanelBeanFactory(List<IndicatorTemplate> indicatorTemplates,
+                            Supplier<IndicatorQueryHandler> indicatorQueryHandlerSupplier) {
+        this.indicatorQueryHandlerSupplier = indicatorQueryHandlerSupplier;
 
         logger.info("Building Dashboard Panels");
 
@@ -135,7 +150,8 @@ public class PanelBeanFactory {
                 String category = it.next();
                 PanelBean panelBean = new PanelBean();
                 panelBean.setCategory(category);
-                IndicatorPanelBeanFactory indicatorPanelBeanFactory = new IndicatorPanelBeanFactory(category, getIndicatorTemplateXMLList());
+                IndicatorPanelBeanFactory indicatorPanelBeanFactory = new IndicatorPanelBeanFactory(
+                        category, getIndicatorTemplateXMLList(), indicatorQueryHandlerSupplier);
                 List<IndicatorPanelBean> indicatorPanelBeans = indicatorPanelBeanFactory.getIndicatorPanelBeans();
                 panelBean.setIndicatorPanelBeans(indicatorPanelBeans);
                 panelBeans.add(panelBean);

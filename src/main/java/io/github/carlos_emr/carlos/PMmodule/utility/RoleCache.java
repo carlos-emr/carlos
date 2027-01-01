@@ -36,7 +36,8 @@ import io.github.carlos_emr.carlos.commn.model.CaisiAccessType;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,6 +45,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+/**
+ * Publishes an immutable snapshot of roles, access types, and default role access grants loaded
+ * from injected DAOs.
+ */
+@Component
 public class RoleCache {
 
     private record Snapshot(
@@ -51,15 +57,32 @@ public class RoleCache {
             Map<String, Integer> accessTypes,
             Map<Long, Set<Long>> defaultAccess) {}
 
-    private static final Object UPDATE_LOCK = new Object();
-    private static final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
+    private final SecroleDao secroleDao;
+    private final DefaultRoleAccessDAO defaultRoleAccessDAO;
+    private final CaisiAccessTypeDao accessTypeDao;
+    private final Object updateLock = new Object();
+    private final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
+
+    /**
+     * Creates a role cache backed by the supplied DAOs.
+     *
+     * @param secroleDao SecroleDao used to load role definitions
+     * @param defaultRoleAccessDAO DefaultRoleAccessDAO used to load default role grants
+     * @param accessTypeDao CaisiAccessTypeDao used to load access type identifiers
+     */
+    @Autowired
+    public RoleCache(
+            SecroleDao secroleDao,
+            DefaultRoleAccessDAO defaultRoleAccessDAO,
+            CaisiAccessTypeDao accessTypeDao) {
+        this.secroleDao = secroleDao;
+        this.defaultRoleAccessDAO = defaultRoleAccessDAO;
+        this.accessTypeDao = accessTypeDao;
+    }
 
     /** A failed or held reload must preserve the previous complete policy, never publish partial maps. */
-    public static void reload() {
-        synchronized (UPDATE_LOCK) {
-            SecroleDao secroleDao = SpringUtils.getBean(SecroleDao.class);
-            DefaultRoleAccessDAO defaultRoleAccessDAO = SpringUtils.getBean(DefaultRoleAccessDAO.class);
-            CaisiAccessTypeDao accessTypeDao = SpringUtils.getBean(CaisiAccessTypeDao.class);
+    public void reload() {
+        synchronized (updateLock) {
             Map<String, Integer> accessTypes = new HashMap<>();
             for (CaisiAccessType at : accessTypeDao.findAll())
                 accessTypes.put(at.getName(), at.getId());
@@ -78,7 +101,14 @@ public class RoleCache {
         }
     }
 
-    public static boolean hasAccess(String accessTypeName, long roleId) {
+    /**
+     * Returns whether the given role holds default access to the named access type.
+     *
+     * @param accessTypeName String access type name
+     * @param roleId long role identifier
+     * @return boolean {@code true} if granted by the current snapshot, otherwise {@code false}
+     */
+    public boolean hasAccess(String accessTypeName, long roleId) {
         Snapshot current = requiredSnapshot();
         Integer accessTypeId = current.accessTypes().get(accessTypeName);
         if (accessTypeId == null) {
@@ -89,12 +119,24 @@ public class RoleCache {
         return roles != null && roles.contains(roleId);
     }
 
-    public static Secrole getRole(Long id) {
+    /**
+     * Returns the cached role for the given identifier.
+     *
+     * @param id Long role identifier
+     * @return Secrole matching role, or {@code null} when absent
+     */
+    public Secrole getRole(Long id) {
         return requiredSnapshot().roles().get(id);
     }
 
-    public static void setRole(Long roleId, Secrole role) {
-        synchronized (UPDATE_LOCK) {
+    /**
+     * Replaces one role entry in the published snapshot while preserving access types and defaults.
+     *
+     * @param roleId Long role identifier
+     * @param role Secrole replacement role
+     */
+    public void setRole(Long roleId, Secrole role) {
+        synchronized (updateLock) {
             Snapshot current = requiredSnapshot();
             Map<Long, Secrole> roles = new HashMap<>(current.roles());
             roles.put(roleId, role);
@@ -103,7 +145,7 @@ public class RoleCache {
         }
     }
 
-    private static Snapshot requiredSnapshot() {
+    private Snapshot requiredSnapshot() {
         Snapshot current = snapshot.get();
         if (current == null) throw new IllegalStateException("ROLE_CACHE_NOT_INITIALIZED");
         return current;

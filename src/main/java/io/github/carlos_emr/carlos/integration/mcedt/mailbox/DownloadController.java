@@ -55,12 +55,23 @@ public class DownloadController {
 
     private static final String SHOWN_PAGE = "mcedtDownloadPage";
 
+    private final DelegateFactory delegateFactory;
+
+    /**
+     * Creates the controller with the MCEDT delegate factory.
+     *
+     * @param delegateFactory DelegateFactory factory supplying EDT delegates
+     */
+    public DownloadController(DelegateFactory delegateFactory) {
+        this.delegateFactory = delegateFactory;
+    }
+
     @PostMapping("/mcedt/downloadList")
     public String list(HttpServletRequest request, @RequestParam(required = false) String serviceId,
             @RequestParam(required = false) Integer pageNo, Model model, PageMessages messages) {
         ResourceFilterForm chosen = new ResourceFilterForm(serviceId, null, ResourceStatus.DOWNLOADABLE, pageNo);
         ResourceFilterForm shown = MailboxPage.shown(request, SHOWN_PAGE).filter();
-        return tab(model, MailboxPage.load(request, SHOWN_PAGE, chosen.chosenFrom(shown), messages));
+        return tab(model, MailboxPage.load(request, SHOWN_PAGE, chosen.chosenFrom(shown), messages, delegateFactory));
     }
 
     /** Saves the picked files in the inbox. */
@@ -75,7 +86,7 @@ public class DownloadController {
             return tab(model, shown);
         }
         try {
-            DownloadResult result = DelegateFactory.getEDTDelegateInstance(serviceId).download(ids);
+            DownloadResult result = delegateFactory.getEDTDelegateInstance(serviceId).download(ids);
             for (DownloadData file : result.getData()) {
                 if (file.getContent() != null) {
                     String notice = Inbox.save(file, messages);

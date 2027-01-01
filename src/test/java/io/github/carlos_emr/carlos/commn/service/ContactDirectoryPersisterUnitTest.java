@@ -87,15 +87,14 @@ class ContactDirectoryPersisterUnitTest extends CarlosUnitTestBase {
     private final ProfessionalContactDao professionals = mock(ProfessionalContactDao.class);
     private final ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
     private final PhoneOriginalDao archive = mock(PhoneOriginalDao.class);
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final PlatformTransactionManager transactions = new RecordingTransactionManager();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ContactDirectoryPersister persister = new ContactDirectoryPersister(contacts, professionals,
-            specialists, mock(SpecialistContactEditPersister.class));
+            specialists, mock(SpecialistContactEditPersister.class), rights, archive, transactions);
 
     @BeforeEach
     void setUp() {
-        registerMock(PhoneOriginalDao.class, archive);
-        registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
-        SecurityInfoManager rights = createAndRegisterMock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
         doAnswer(call -> number(call.getArgument(0))).when(contacts).persist(any(Contact.class));
         doAnswer(call -> number(call.getArgument(0))).when(professionals).persist(any(ProfessionalContact.class));

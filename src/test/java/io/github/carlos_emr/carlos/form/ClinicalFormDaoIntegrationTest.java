@@ -542,7 +542,7 @@ class ClinicalFormDaoIntegrationTest extends CarlosTestBase {
                     var doc = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().parse(file.toFile());
                     assertThat(doc.getElementsByTagName("Row").getLength()).isEqualTo(1);
                     try (var input = Files.newInputStream(file)) {
-                        var request = JDBCUtil.readImportRequest(input, file.getFileName().toString());
+                        var request = JDBCUtil.readImportRequest(input, file.getFileName().toString(), encounterForms);
                         assertThat(request.target().demographicNo()).isEqualTo(Integer.toString(PATIENT));
                     }
                 }

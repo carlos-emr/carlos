@@ -81,7 +81,6 @@ import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
 import io.github.carlos_emr.carlos.utility.Hl7XmlMessageValidator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -96,11 +95,18 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     Logger logger = MiscUtils.getLogger();
 
-    DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
-    AppointmentArchiveDao appointmentArchiveDao = (AppointmentArchiveDao) SpringUtils.getBean(AppointmentArchiveDao.class);
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
+    private final DemographicDao demographicDao;
+    private final OscarAppointmentDao appointmentDao;
+    private final AppointmentArchiveDao appointmentArchiveDao;
+    private final ProviderDao providerDao;
+    private final ProgramDao programDao;
+    private final PlatformTransactionManager transactionManager;
+    private final DemographicExtDao demographicExtDao;
+    private final DemographicArchiveDao demographicArchiveDao;
+    private final DemographicExtArchiveDao demographicExtArchiveDao;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final PhoneOriginalDao phoneOriginalDao;
+    private final ProviderPreferenceDao providerPreferenceDao;
 
     /** An update names a patient who is not on file. Nothing was changed; it can be applied once the patient is added. */
     public static final class PatientNotOnFileException extends HL7Exception {
@@ -109,8 +115,46 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
     }
 
-    public PhsStarHandler() {
-        // default
+    /**
+     * Creates a stateful handler for one PHS/STAR message backed by the supplied DAOs and transaction manager.
+     *
+     * @param demographicDao DemographicDao patient DAO
+     * @param appointmentDao OscarAppointmentDao appointment DAO
+     * @param appointmentArchiveDao AppointmentArchiveDao appointment archive DAO
+     * @param providerDao ProviderDao provider DAO
+     * @param programDao ProgramDao program DAO
+     * @param transactionManager PlatformTransactionManager transaction manager
+     * @param demographicExtDao DemographicExtDao patient extension DAO
+     * @param demographicArchiveDao DemographicArchiveDao patient archive DAO
+     * @param demographicExtArchiveDao DemographicExtArchiveDao patient extension archive DAO
+     * @param professionalSpecialistDao ProfessionalSpecialistDao specialist DAO
+     * @param phoneOriginalDao PhoneOriginalDao phone archive DAO
+     * @param providerPreferenceDao ProviderPreferenceDao provider preference DAO
+     */
+    public PhsStarHandler(DemographicDao demographicDao,
+                          OscarAppointmentDao appointmentDao,
+                          AppointmentArchiveDao appointmentArchiveDao,
+                          ProviderDao providerDao,
+                          ProgramDao programDao,
+                          PlatformTransactionManager transactionManager,
+                          DemographicExtDao demographicExtDao,
+                          DemographicArchiveDao demographicArchiveDao,
+                          DemographicExtArchiveDao demographicExtArchiveDao,
+                          ProfessionalSpecialistDao professionalSpecialistDao,
+                          PhoneOriginalDao phoneOriginalDao,
+                          ProviderPreferenceDao providerPreferenceDao) {
+        this.demographicDao = demographicDao;
+        this.appointmentDao = appointmentDao;
+        this.appointmentArchiveDao = appointmentArchiveDao;
+        this.providerDao = providerDao;
+        this.programDao = programDao;
+        this.transactionManager = transactionManager;
+        this.demographicExtDao = demographicExtDao;
+        this.demographicArchiveDao = demographicArchiveDao;
+        this.demographicExtArchiveDao = demographicExtArchiveDao;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+        this.phoneOriginalDao = phoneOriginalDao;
+        this.providerPreferenceDao = providerPreferenceDao;
     }
 
 
@@ -186,9 +230,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
         T write() throws HL7Exception;
     }
 
-    /** These handlers are constructed by uploaders, outside Spring's transactional proxies. */
-    private static <T> T writeMessage(MessageWrite<T> write) throws HL7Exception {
-        var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+    /** These handlers are constructed per message outside Spring's transactional proxies. */
+    private <T> T writeMessage(MessageWrite<T> write) throws HL7Exception {
+        var transaction = new TransactionTemplate(transactionManager);
         try {
             return transaction.execute(status -> {
                 try {
@@ -259,7 +303,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
         //save
         demographicDao.saveClient(demo);
-        PatientPhoneCompanions.record(SpringUtils.getBean(DemographicExtDao.class), demo.getDemographicNo(),
+        PatientPhoneCompanions.record(demographicExtDao, phoneOriginalDao, demo.getDemographicNo(),
                 demo.getProviderNo(), null, List.of(home, work));
 
         Integer demographicNo = demo.getDemographicNo();
@@ -354,7 +398,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
         //save
         demographicDao.saveClient(demo);
-        PatientPhoneCompanions.record(SpringUtils.getBean(DemographicExtDao.class), demo.getDemographicNo(),
+        PatientPhoneCompanions.record(demographicExtDao, phoneOriginalDao, demo.getDemographicNo(),
                 demo.getProviderNo(), null, List.of(home, work));
 
         //save temporary MRN; one that is already stored is kept, another one replaces it
@@ -370,13 +414,12 @@ public class PhsStarHandler extends BasePhsStarHandler {
      * rows (cell phone, telephone extensions) that the chart's history reads together with it.
      */
     private void archiveReplacedVersion(Demographic stored) {
-        Long archiveId = SpringUtils.getBean(DemographicArchiveDao.class).archiveRecord(stored);
-        DemographicExtArchiveDao extensionArchives = SpringUtils.getBean(DemographicExtArchiveDao.class);
-        for (DemographicExt extension : SpringUtils.getBean(DemographicExtDao.class)
+        Long archiveId = demographicArchiveDao.archiveRecord(stored);
+        for (DemographicExt extension : demographicExtDao
                 .getDemographicExtByDemographicNo(stored.getDemographicNo())) {
             DemographicExtArchive archive = new DemographicExtArchive(extension);
             archive.setArchiveId(archiveId);
-            extensionArchives.saveEntity(archive);
+            demographicExtArchiveDao.saveEntity(archive);
         }
     }
 
@@ -760,7 +803,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
 
         //logger.info("mfId="+mfId);
-        ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
         ProfessionalSpecialist specialist = null;
         specialist = professionalSpecialistDao.getByReferralNo(practId);
         if (specialist == null) {
@@ -791,7 +833,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         facsimile.archive(rows, specialist.getId(), specialist.getFaxNumber() == null
                 ? null : specialist.faxNumberAsNumber().stored(), false);
         MachinePhoneInput.archiveNote(rows, specialist.getId(), previous, annotation, inputs);
-        if (!rows.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class).save(rows, specialist.getId().toString());
+        if (!rows.isEmpty()) phoneOriginalDao.save(rows, specialist.getId().toString());
     }
 
 
@@ -1094,7 +1136,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
         int minutes = statedMinutes(aptDuration);
         if (minutes == 0) {
-            minutes = ProviderPreference.slotMinutes(SpringUtils.getBean(ProviderPreferenceDao.class).find(providerNo));
+            minutes = ProviderPreference.slotMinutes(providerPreferenceDao.find(providerNo));
         }
 
         Calendar cal = Calendar.getInstance();

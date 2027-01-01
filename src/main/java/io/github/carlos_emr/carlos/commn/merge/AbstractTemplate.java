@@ -29,14 +29,25 @@
 package io.github.carlos_emr.carlos.commn.merge;
 
 import java.util.List;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Base template class encapsulating commons functionality used by extending template components.
  */
 public abstract class AbstractTemplate {
+
+    private final DemographicDao demographicDao;
+
+    /**
+     * Creates a template backed by the supplied demographic DAO.
+     *
+     * @param demographicDao DemographicDao used to resolve merged demographic IDs
+     */
+    protected AbstractTemplate(DemographicDao demographicDao) {
+        this.demographicDao = Objects.requireNonNull(demographicDao, "DemographicDao is required");
+    }
 
     /**
      * Loads all merged ids for the specified demographic number
@@ -46,7 +57,6 @@ public abstract class AbstractTemplate {
      * master record (specified by demographic_no parameter).
      */
     protected List<Integer> getMergedIds(Integer demographic_no) {
-        DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
         List<Integer> mergedIds = demographicDao.getMergedDemographics(demographic_no);
         return mergedIds;
     }

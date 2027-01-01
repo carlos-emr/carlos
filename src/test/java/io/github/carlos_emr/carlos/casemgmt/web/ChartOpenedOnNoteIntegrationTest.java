@@ -106,8 +106,8 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     private CarlosProperties properties;
     private String program;
     private MockedStatic<CarlosProperties> configuration;
-    private MockedStatic<RoleCache> roles;
-    private MockedStatic<ProgramAccessCache> access;
+    private RoleCache roles;
+    private ProgramAccessCache access;
 
     /** The parameters of the chart's address, as the redirect after "Print &amp; Add to encounter note" writes them. */
     @BeforeAll
@@ -146,14 +146,16 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         doReturn(true).when(properties).isPropertyActive("encounter.empty_new_note");
         configuration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
         configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-        roles = mockStatic(RoleCache.class);
-        roles.when(() -> RoleCache.getRole(Long.parseLong(READABLE_ROLE))).thenReturn(role(801L, "FAKE readable"));
-        roles.when(() -> RoleCache.getRole(Long.parseLong(HIDDEN_ROLE))).thenReturn(role(802L, "FAKE hidden"));
+        roles = mock(RoleCache.class);
+        when(roles.getRole(Long.parseLong(READABLE_ROLE))).thenReturn(role(801L, "FAKE readable"));
+        when(roles.getRole(Long.parseLong(HIDDEN_ROLE))).thenReturn(role(802L, "FAKE hidden"));
         ProgramAccess allowed = new ProgramAccess();
         allowed.setAllRoles(true);
-        access = mockStatic(ProgramAccessCache.class);
-        access.when(() -> ProgramAccessCache.getAccessMap(Long.valueOf(PROGRAM)))
+        access = mock(ProgramAccessCache.class);
+        when(access.getAccessMap(Long.valueOf(PROGRAM)))
                 .thenReturn(Map.of("read fake readable notes", allowed));
+        manager.setRoleCache(roles);
+        manager.setProgramAccessCache(access);
 
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
@@ -169,8 +171,6 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
 
     @AfterEach
     void restoreTheConfiguration() {
-        if (access != null) access.close();
-        if (roles != null) roles.close();
         if (configuration != null) configuration.close();
     }
 

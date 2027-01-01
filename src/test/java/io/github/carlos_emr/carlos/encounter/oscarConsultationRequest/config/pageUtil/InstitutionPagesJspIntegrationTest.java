@@ -75,7 +75,9 @@ class InstitutionPagesJspIntegrationTest {
                                 mock(io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao.class),
                                 mock(ProfessionalSpecialistDao.class),
                                 mock(io.github.carlos_emr.carlos.consultation.ReferralSpecialistService.class),
-                                institutions, departments),
+                                institutions, departments,
+                                mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                                mock(org.springframework.transaction.PlatformTransactionManager.class)),
                         mock(InstitutionDepartmentPersister.class)))
                 .grantRole("admin", "x", rights)
                 .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))

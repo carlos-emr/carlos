@@ -89,7 +89,7 @@ public class DocumentWs extends AbstractWs {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Document> documents = documentManager.getDocumentsUpdateAfterDateForSync(loggedInInfo,
                 updatedAfterThisDateExclusive, itemsToReturn, rows -> readableDocuments(loggedInInfo, rows));
-        return DocumentTransfer.getTransfers(loggedInInfo, documents);
+        return DocumentTransfer.getTransfers(loggedInInfo, documents, documentManager);
     }
 
     public DocumentTransfer[] getDocumentsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
@@ -103,7 +103,7 @@ public class DocumentWs extends AbstractWs {
                 programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime(), itemsToReturn,
                 rows -> readableDocuments(loggedInInfo, rows));
         logger.debug("programId=" + programId + ", providerNo=" + providerNo + ", demographicId=" + demographicId + ", updatedAfterThisDateExclusive=" + DateFormatUtils.ISO_DATETIME_FORMAT.format(updatedAfterThisDateExclusive) + ", itemsToReturn=" + itemsToReturn + ", results=" + documents.size());
-        return DocumentTransfer.getTransfers(loggedInInfo, documents);
+        return DocumentTransfer.getTransfers(loggedInInfo, documents, documentManager);
     }
 
     public DocumentTransfer[] getDocumentsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId) {
@@ -116,7 +116,7 @@ public class DocumentWs extends AbstractWs {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Document> documents = documentManager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, demographicId, lastUpdate.getTime());
         List<Document> readable = readableDocuments(loggedInInfo, documents);
-        return DocumentTransfer.getTransfers(loggedInInfo, readable);
+        return DocumentTransfer.getTransfers(loggedInInfo, readable, documentManager);
     }
 
     @Override

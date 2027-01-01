@@ -116,6 +116,11 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         professionalSpecialistDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
     }
 
+    private ConsultationLetterDataAssembler.Dependencies letterDependencies() {
+        return new ConsultationLetterDataAssembler.Dependencies(
+                null, clinicDao, providerDao, demographicManager, digitalSignatureManager, null);
+    }
+
     @Test
     void shouldPreferReqIdAttributeOverParameter_whenLoadingConsultation() {
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -142,7 +147,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         request.setAttribute(ConsultationSignatureService.SIGNATURE_IMAGE_OVERRIDE_ATTRIBUTE, pngBytes());
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo());
+        new ConsultationPDFCreator(request, out, letterDependencies()).printPdf(new LoggedInInfo());
 
         verify(digitalSignatureManager, never()).getDigitalSignatureMetadata(anyInt());
         verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
@@ -160,7 +165,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         request.setAttribute(ConsultationSignatureService.SIGNATURE_IMAGE_OVERRIDE_ATTRIBUTE, pngBytes());
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo());
+        new ConsultationPDFCreator(request, out, letterDependencies()).printPdf(new LoggedInInfo());
 
         verify(digitalSignatureManager, never()).getDigitalSignatureMetadata(anyInt());
         try (PDDocument pdf = Loader.loadPDF(out.toByteArray())) {
@@ -180,7 +185,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         request.setAttribute("reqId", "103");
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo()))
+        assertThatThrownBy(() -> new ConsultationPDFCreator(request, out, letterDependencies()).printPdf(new LoggedInInfo()))
                 .isInstanceOf(DocumentException.class);
         assertThat(request.getAttribute("errorMessage")).isNotNull();
         verify(digitalSignatureManager, never()).getDigitalSignature(99);
@@ -193,7 +198,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest printRequest = new MockHttpServletRequest();
         printRequest.setAttribute("reqId", "104");
         ByteArrayOutputStream printOut = new ByteArrayOutputStream();
-        new ConsultationPDFCreator(printRequest, printOut).printPdf(new LoggedInInfo());
+        new ConsultationPDFCreator(printRequest, printOut, letterDependencies()).printPdf(new LoggedInInfo());
         try (PDDocument printPdf = Loader.loadPDF(printOut.toByteArray())) {
             assertThat(new PDFTextStripper().getText(printPdf)).doesNotContain("telecopy in error");
         }
@@ -202,7 +207,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         faxRequest.setAttribute("reqId", "104");
         faxRequest.setAttribute(ConsultationLetterDataAssembler.FAX_TRANSMISSION_ATTRIBUTE, Boolean.TRUE);
         ByteArrayOutputStream faxOut = new ByteArrayOutputStream();
-        new ConsultationPDFCreator(faxRequest, faxOut).printPdf(new LoggedInInfo());
+        new ConsultationPDFCreator(faxRequest, faxOut, letterDependencies()).printPdf(new LoggedInInfo());
         try (PDDocument faxPdf = Loader.loadPDF(faxOut.toByteArray())) {
             assertThat(new PDFTextStripper().getText(faxPdf)).contains("telecopy in error");
         }
@@ -245,10 +250,10 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         assertThat(letterText(previewed, "106")).contains("CC:", "FAKE Chosen").doesNotContain("Previous Consultant");
     }
 
-    private static String letterText(MockHttpServletRequest request, String requestId) throws Exception {
+    private String letterText(MockHttpServletRequest request, String requestId) throws Exception {
         request.setAttribute("reqId", requestId);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo());
+        new ConsultationPDFCreator(request, out, letterDependencies()).printPdf(new LoggedInInfo());
         try (PDDocument pdf = Loader.loadPDF(out.toByteArray())) {
             return new PDFTextStripper().getText(pdf);
         }
@@ -389,7 +394,7 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = new MockHttpServletRequest();
             request.setAttribute("reqId", "205");
             ConsultationLetterDataAssembler.AssembledLetter assembled =
-                    ConsultationLetterDataAssembler.assembleFromRequest(request, new LoggedInInfo());
+                    ConsultationLetterDataAssembler.assembleFromRequest(request, new LoggedInInfo(), letterDependencies());
             ConsultationLetterDto dto = assembled.letter();
 
             assertThat(dto.specialist()).isNotNull();

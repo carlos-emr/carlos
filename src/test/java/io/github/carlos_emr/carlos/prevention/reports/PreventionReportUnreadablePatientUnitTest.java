@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -349,12 +350,11 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldCheckChartReadAccessBeforeRosterHistory_andPropagateFailuresForPermittedCharts() throws Exception {
         var forms = mock(FormsDao.class);
-        registerMock(FormsDao.class, forms);
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
-        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
-        registerMock(BillingONCHeader1Dao.class, mock(BillingONCHeader1Dao.class));
+        var providerDao = mock(ProviderDao.class);
+        var appointmentDao = mock(OscarAppointmentDao.class);
+        var billing = mock(BillingONCHeader1Dao.class);
         var permissions = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, permissions);
+        var archiveDao = mock(DemographicArchiveDao.class);
         when(forms.runParameterizedNativeQuery(anyString(), anyMap()))
                 .thenReturn(List.of(new Object[]{UNREADABLE}, new Object[]{UP_TO_DATE}));
         when(permissions.getReadableDemographicIds(eq(user), any())).thenReturn(Set.of(UP_TO_DATE));
@@ -367,35 +367,28 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         search.setRosterStat("RO");
         search.setRosterAsOf(day("2026-11-01"));
 
-        var previousManager = ReportBuilder.demographicManager;
-        try {
-            ReportBuilder.demographicManager = demographicManager;
-            var builder = new ReportBuilder();
-            var report = builder.runReport(user, "1001", search);
-            assertThat(report.getItems()).extracting(i -> i.getDemographicNo()).containsExactly(UP_TO_DATE);
-            assertThat(report.getTotalPatients()).isEqualTo(1);
-            verify(demographicManager, never()).getDemographic(user, UNREADABLE);
+        var builder = new ReportBuilder(demographicManager, appointmentDao, billing, providerDao,
+                forms, permissions, archiveDao);
+        var report = builder.runReport(user, "1001", search);
+        assertThat(report.getItems()).extracting(i -> i.getDemographicNo()).containsExactly(UP_TO_DATE);
+        assertThat(report.getTotalPatients()).isEqualTo(1);
+        verify(demographicManager, never()).getDemographic(user, UNREADABLE);
 
-            var unavailable = new DataAccessResourceFailureException("permitted roster unavailable");
-            when(demographicManager.getDemographic(user, UP_TO_DATE)).thenThrow(unavailable);
-            assertThatThrownBy(() -> builder.runReport(user, "1001", search)).isSameAs(unavailable);
-        } finally {
-            ReportBuilder.demographicManager = previousManager;
-        }
+        var unavailable = new DataAccessResourceFailureException("permitted roster unavailable");
+        when(demographicManager.getDemographic(user, UP_TO_DATE)).thenThrow(unavailable);
+        assertThatThrownBy(() -> builder.runReport(user, "1001", search)).isSameAs(unavailable);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {PreventionSearchConfigTo1.ASOFDATE, PreventionSearchConfigTo1.BYAGE})
     void shouldKeepIneligibleRowsOutOfTheRestReportNumerator_andKeepTheirLastConfirmedDose(int dateRule) throws Exception {
         var forms = mock(FormsDao.class);
-        registerMock(FormsDao.class, forms);
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
-        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        var providerDao = mock(ProviderDao.class);
+        var appointmentDao = mock(OscarAppointmentDao.class);
         var billing = mock(BillingONCHeader1Dao.class);
-        registerMock(BillingONCHeader1Dao.class, billing);
         when(billing.billedBetweenTheseDays("TRACK", NO_HISTORY, null, null)).thenReturn(true);
         var permissions = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, permissions);
+        var archiveDao = mock(DemographicArchiveDao.class);
         when(forms.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(List.of(
                 new Object[] {UP_TO_DATE}, new Object[] {UNREADABLE}, new Object[] {NO_HISTORY}));
         when(permissions.getReadableDemographicIds(eq(user), any())).thenReturn(Set.of(UP_TO_DATE, UNREADABLE, NO_HISTORY));
@@ -430,13 +423,13 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
         rule.setCutoffTimefromAsOfDate(12);
         search.setPreventions(List.of(rule));
-        var previousManager = ReportBuilder.demographicManager;
+        var builder = new ReportBuilder(demographicManager, appointmentDao, billing, providerDao,
+                forms, permissions, archiveDao);
         try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
-            ReportBuilder.demographicManager = demographicManager;
             data.when(() -> PreventionData.getExactPrevention(user, "Inf", UP_TO_DATE)).thenReturn(List.of(performed, future));
             data.when(() -> PreventionData.getExactPrevention(user, "Inf", UNREADABLE)).thenReturn(List.of(performed, ineligible, refused));
             data.when(() -> PreventionData.getExactPrevention(user, "Inf", NO_HISTORY)).thenReturn(List.of(ineligible));
-            var report = new ReportBuilder().runReport(user, "-1", search);
+            var report = builder.runReport(user, "-1", search);
             var mapper = new ObjectMapper();
             var serialized = mapper.readTree(mapper.writeValueAsBytes(report));
             assertThat(serialized.has("ineligiblePatients")).isFalse();
@@ -459,19 +452,16 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
                     });
 
             search.setPreventions(List.of());
-            var billingOnly = new ReportBuilder().runReport(user, "-1", search);
+            var billingOnly = builder.runReport(user, "-1", search);
             assertThat(billingOnly.getUp2date()).isEqualTo(1);
             var serializedBilling = mapper.readTree(mapper.writeValueAsBytes(billingOnly));
             assertThat(serializedBilling.get("ineligiblePatients").intValue()).isZero();
 
             when(forms.runParameterizedNativeQuery(anyString(), anyMap()))
                     .thenThrow(new DataAccessResourceFailureException("synthetic unavailable cohort"));
-            var unavailableReport = new ReportBuilder();
-            assertThatThrownBy(() -> unavailableReport.runReport(user, "-1", search))
+            assertThatThrownBy(() -> builder.runReport(user, "-1", search))
                     .isInstanceOf(DataAccessResourceFailureException.class)
                     .hasMessage("synthetic unavailable cohort");
-        } finally {
-            ReportBuilder.demographicManager = previousManager;
         }
         ineligible.setPreventionType("Smoking");
         assertThat(ineligible.requiresEligibilityReview()).isFalse();
@@ -482,12 +472,11 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     void shouldRequireEachVaccineAndCountOnlyDosesByTheAgeDeadline() throws Exception {
         senior.setYearOfBirth("2024");
         var forms = mock(FormsDao.class);
-        registerMock(FormsDao.class, forms);
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
-        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
-        registerMock(BillingONCHeader1Dao.class, mock(BillingONCHeader1Dao.class));
+        var providerDao = mock(ProviderDao.class);
+        var appointmentDao = mock(OscarAppointmentDao.class);
+        var billing = mock(BillingONCHeader1Dao.class);
         var permissions = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, permissions);
+        var archiveDao = mock(DemographicArchiveDao.class);
         when(forms.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(List.<Object[]>of(new Object[]{UP_TO_DATE}));
         when(permissions.getReadableDemographicIds(eq(user), any())).thenReturn(Set.of(UP_TO_DATE));
         when(permissions.isAllowedAccessToPatientRecord(user, UP_TO_DATE)).thenReturn(true);
@@ -506,10 +495,9 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         Prevention beforeCutoff = new Prevention(); beforeCutoff.setPreventionDate(day("2026-06-30"));
         Prevention afterCutoff = new Prevention(); afterCutoff.setPreventionDate(day("2026-07-02"));
         Prevention future = new Prevention(); future.setPreventionDate(day("2026-08-02"));
-        var previousManager = ReportBuilder.demographicManager;
+        var builder = new ReportBuilder(demographicManager, appointmentDao, billing, providerDao,
+                forms, permissions, archiveDao);
         try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
-            ReportBuilder.demographicManager = demographicManager;
-            var builder = new ReportBuilder();
             data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of());
             data.when(() -> PreventionData.getExactPrevention(user, "DTaP-IPV", UP_TO_DATE)).thenReturn(List.of());
             assertThat(builder.runReport(user, "-1", search).getItems().getFirst().getState()).isEqualTo("No Info");
@@ -529,8 +517,6 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(item.getState()).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
             assertThat(item.getDob()).isNull();
             assertThat(item.getAge()).isNull();
-        } finally {
-            ReportBuilder.demographicManager = previousManager;
         }
     }
 

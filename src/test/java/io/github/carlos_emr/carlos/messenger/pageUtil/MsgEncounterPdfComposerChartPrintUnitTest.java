@@ -77,7 +77,7 @@ class MsgEncounterPdfComposerChartPrintUnitTest extends CarlosUnitTestBase {
         request.addParameter("chartContext", "FAKE-forged");
 
         try (var prints = mockConstruction(CaseManagementPrint.class)) {
-            new MsgEncounterPdfComposer(projections).compose(request, user, PATIENT);
+            new MsgEncounterPdfComposer(projections, (CaseManagementPrint.Collaborators) null).compose(request, user, PATIENT);
 
             verify(projections).requireSupported(PATIENT, MsgEncounterPdfComposer.PRINTED_CATEGORIES);
             assertThat(prints.constructed()).hasSize(1);

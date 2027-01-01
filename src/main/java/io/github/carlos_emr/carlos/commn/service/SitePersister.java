@@ -29,11 +29,13 @@ import java.util.function.Consumer;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 
 /**
  * Stores the sites of a clinic that has several. A site that gets another name keeps its appointments and schedules,
@@ -46,9 +48,14 @@ import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 public class SitePersister {
 
     private final SiteDao siteDao;
+    private final PhoneOriginalDao phoneOriginals;
+    private final PlatformTransactionManager transactionManager;
 
-    public SitePersister(SiteDao siteDao) {
+    public SitePersister(SiteDao siteDao, PhoneOriginalDao phoneOriginals,
+            PlatformTransactionManager transactionManager) {
         this.siteDao = siteDao;
+        this.phoneOriginals = phoneOriginals;
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -86,6 +93,6 @@ public class SitePersister {
         phones.save(phones.requireValid(), () -> {
             details.accept(site);
             siteDao.save(site);
-        }, site::getSiteId);
+        }, site::getSiteId, phoneOriginals, transactionManager);
     }
 }

@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.inboxhub.display;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -33,6 +34,8 @@ import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader.InboxCounts;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader.InboxPage;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -55,10 +58,19 @@ public class InboxhubController {
 
     private final InboxResultsLoader inbox;
     private final SecurityInfoManager rights;
+    private final InboxViewModelAssembler viewModelAssembler;
+    private final ObjectProvider<HrmAlertEventDao> hrmAlerts;
+    private final ObjectProvider<HrmSftpConfigDao> hrmSettings;
 
-    public InboxhubController(InboxResultsLoader inbox, SecurityInfoManager rights) {
+    public InboxhubController(InboxResultsLoader inbox, SecurityInfoManager rights,
+            InboxViewModelAssembler viewModelAssembler,
+            ObjectProvider<HrmAlertEventDao> hrmAlerts,
+            ObjectProvider<HrmSftpConfigDao> hrmSettings) {
         this.inbox = inbox;
         this.rights = rights;
+        this.viewModelAssembler = viewModelAssembler;
+        this.hrmAlerts = hrmAlerts;
+        this.hrmSettings = hrmSettings;
     }
 
     /**
@@ -80,7 +92,8 @@ public class InboxhubController {
         model.addAttribute("totalLabsCount", counts.labs());
         model.addAttribute("totalHRMCount", counts.hospitalReports());
         model.addAttribute("totalResultsCount", counts.total());
-        HrmPageNoticeLoader notices = new HrmPageNoticeLoader(rights);
+        HrmPageNoticeLoader notices = new HrmPageNoticeLoader(
+                rights, hrmAlerts.getIfAvailable(), hrmSettings.getIfAvailable());
         notices.loadOpenAlerts(request, user);
         notices.loadFetchLink(request, user);
         return "web/inboxhub/Inboxhub";
@@ -134,8 +147,8 @@ public class InboxhubController {
                     + counts.hospitalReports() + "," + counts.total());
         }
         List<LabResultData> results = loadResults(query, part, user, request, model);
-        InboxViewModelAssembler.preloadListFlags(results);
-        model.addAttribute("unreadMarkers", InboxViewModelAssembler.unreadMarkers(results, user.getLoggedInProviderNo()));
+        viewModelAssembler.preloadListFlags(results);
+        model.addAttribute("unreadMarkers", viewModelAssembler.unreadMarkers(results, user.getLoggedInProviderNo()));
         return "web/inboxhub/InboxhubListMode";
     }
 

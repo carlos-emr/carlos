@@ -122,7 +122,13 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Gate gate) throws Exception {
-        LabDisplayController reports = new LabDisplayController(security, routings, new LabPrintoutComposer());
+        LabDisplayController reports = new LabDisplayController(security, routings,
+                new LabPrintoutComposer(mock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class)),
+                mock(ConsultDocsDao.class), mock(ConsultResponseDocDao.class),
+                mock(LabPatientPhysicianInfoDao.class), mock(EFormDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
         return PageRequests.answer(reports, gate.handler, security, request, response);
     }
 

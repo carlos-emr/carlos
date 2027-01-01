@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfig
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -234,10 +233,9 @@ class RxManagerUnitTest extends RxManagerImpl {
             }).when(receipts).forEachMedicationReceipt(org.mockito.Mockito.eq(1),
                     org.mockito.Mockito.eq(java.util.Set.of("drugs/6")), org.mockito.Mockito.any());
         }
-        try (var beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
-             var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
-            beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
+        cdsImportPreparationDao = receipts;
+        cdsImportConfigurationService = configuration;
+        try (var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
             Runnable write = () -> {
                 if ("update".equals(operation)) updateDrug(actor, candidate);
                 else prescribe(actor, List.of(candidate), 1);

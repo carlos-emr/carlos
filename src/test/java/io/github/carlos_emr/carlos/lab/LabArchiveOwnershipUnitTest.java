@@ -65,13 +65,21 @@ class LabArchiveOwnershipUnitTest {
     @Test
     void shouldPreserveExistingFile_whenArchiveOpenIsDeniedForCml() throws Exception {
         assertPreserved(_ -> { }, "accessDenied",
-                () -> new CmlLabImportService().receive("999998", "fixture-key", upload()));
+                () -> new CmlLabImportService(
+                        mock(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                        mock(org.springframework.transaction.PlatformTransactionManager.class),
+                        mock(PatientLabRoutingDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.LabReportInformationDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                        mock(ProviderLabRoutingDao.class)).receive("999998", "fixture-key", upload()));
     }
 
     /** The database fails first, so the batch is only to be kept for somebody to look at. */
     @Test
     void shouldPreserveExistingFile_whenArchiveOpenIsDeniedForPathNet() throws Exception {
-        assertPreserved(checks -> checks.when(() -> FileUploadCheck.storeIfNew(anyString(), any(), anyString(), any()))
+        assertPreserved(checks -> checks.when(() -> FileUploadCheck.storeIfNew(anyString(), any(), anyString(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("synthetic database failure")), "exception",
                 () -> new PathNetLabImportService(
                         mock(Hl7MessageDao.class),
@@ -85,7 +93,9 @@ class LabArchiveOwnershipUnitTest {
                         mock(ProviderLabRoutingDao.class),
                         mock(ProviderDao.class),
                         mock(DemographicDao.class),
-                        mock(MrpRoutingService.class)).receive("999998", upload()));
+                        mock(MrpRoutingService.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                        mock(org.springframework.transaction.PlatformTransactionManager.class)).receive("999998", upload()));
     }
 
     private void assertPreserved(Consumer<MockedStatic<FileUploadCheck>> database, String answer, Callable<String> received)

@@ -370,7 +370,7 @@ public class MessengerGroupManager {
         Groups group = groupsDao.findForUpdate(groupId);
         group.setGroupDesc(validGroupName(groupName));
         groupsDao.merge(group);
-        new MsgAddressBookMaker().updateAddressBook();
+        new MsgAddressBookMaker(oscarCommLocationsDao, groupsDao, groupMembersDao).updateAddressBook();
     }
 
     private static String validGroupName(String name) {

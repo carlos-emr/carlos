@@ -56,7 +56,6 @@ import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -75,7 +74,7 @@ public class APISendGridEmailSender {
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     private final LoggedInInfo loggedInInfo;
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     private final EmailConfig emailConfig;
     private final String[] recipients;
@@ -101,9 +100,10 @@ public class APISendGridEmailSender {
      * @param body String the email body content (plain text format)
      * @param attachments List&lt;EmailAttachment&gt; list of file attachments to include
      *                    in the email, may be empty but not null
+     * @param securityInfoManager SecurityInfoManager used for security privilege validation
      */
-    public APISendGridEmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, List<EmailAttachment> attachments) {
-        this(loggedInInfo, emailConfig, recipients, subject, body, null, attachments);
+    public APISendGridEmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, List<EmailAttachment> attachments, SecurityInfoManager securityInfoManager) {
+        this(loggedInInfo, emailConfig, recipients, subject, body, null, attachments, securityInfoManager);
     }
 
     /**
@@ -124,9 +124,11 @@ public class APISendGridEmailSender {
      *                         may be null if not required
      * @param attachments List&lt;EmailAttachment&gt; list of file attachments to include
      *                    in the email, may be empty but not null
+     * @param securityInfoManager SecurityInfoManager used for security privilege validation
      */
-    public APISendGridEmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, String additionalParams, List<EmailAttachment> attachments) {
+    public APISendGridEmailSender(LoggedInInfo loggedInInfo, EmailConfig emailConfig, String[] recipients, String subject, String body, String additionalParams, List<EmailAttachment> attachments, SecurityInfoManager securityInfoManager) {
         this.loggedInInfo = Objects.requireNonNull(loggedInInfo, "loggedInInfo must not be null");
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager must not be null");
         this.emailConfig = Objects.requireNonNull(emailConfig, "emailConfig must not be null");
         this.recipients = Objects.requireNonNull(recipients, "recipients must not be null").clone();
         this.subject = Objects.requireNonNull(subject, "subject must not be null");

@@ -489,7 +489,8 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
     }
 
     private void saveAdditionalPayment(PaymentFixture invoice, ConcurrentPayment operation) {
-        var thirdParty = new BillingThirdPartyService(null, null, extDao, null);
+        var thirdParty = new BillingThirdPartyService(null, null, extDao, null,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class), transactionManager);
         var regularWriter = new BillingPaymentSaveService(headerDao, extDao, itemDao, paymentDao,
                 itemPaymentDao, transactionDao, thirdParty);
         var money = new BigDecimal("30.00");

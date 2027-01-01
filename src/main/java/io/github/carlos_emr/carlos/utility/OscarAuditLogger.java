@@ -29,20 +29,24 @@
 
 package io.github.carlos_emr.carlos.utility;
 
+import org.springframework.stereotype.Service;
+
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 
+/** Writes audit entries to {@link OscarLogDao}, swallowing persistence failures so logging never aborts clinical work. */
+@Service
 public class OscarAuditLogger {
 
-    private static OscarAuditLogger instance = new OscarAuditLogger();
-    private static OscarLogDao logDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
+    private final OscarLogDao logDao;
 
-    private OscarAuditLogger() {
-
-    }
-
-    public static OscarAuditLogger getInstance() {
-        return instance;
+    /**
+     * Creates an audit logger backed by the supplied DAO.
+     *
+     * @param logDao OscarLogDao DAO used to persist audit entries
+     */
+    public OscarAuditLogger(OscarLogDao logDao) {
+        this.logDao = logDao;
     }
 
     public void log(LoggedInInfo loggedInInfo, String action, String content, String data) {
@@ -57,7 +61,7 @@ public class OscarAuditLogger {
             logDao.persist(logItem);
 
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Couldn't write log message", e);
+            MiscUtils.getLogger().error("Couldn't write log message: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -74,7 +78,7 @@ public class OscarAuditLogger {
             logDao.persist(logItem);
 
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Couldn't write log message", e);
+            MiscUtils.getLogger().error("Couldn't write log message: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -93,7 +97,7 @@ public class OscarAuditLogger {
             logDao.persist(logItem);
 
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Couldn't write log message", e);
+            MiscUtils.getLogger().error("Couldn't write log message: {}", LogSafe.exceptionTrace(e));
         }
     }
 }

@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -76,12 +75,37 @@ public class HRMResultsData {
     private static final String ANY_PROVIDER = "%";
     private static final String UNASSIGNED_PROVIDER = "-1";
 
+    /**
+     * Spring collaborators required to load and authorize HRM inbox rows.
+     *
+     * @param demographicManager   DemographicManager used for patient search privilege and reads
+     * @param toProviderDao        HRMDocumentToProviderDao used to query provider inbox routing
+     * @param toDemoDao            HRMDocumentToDemographicDao used to load patient links
+     * @param documentDao          HRMDocumentDao used to load HRM document rows
+     * @param securityInfoManager  SecurityInfoManager used for patient access filtering
+     * @param versionService       HrmVersionService used to determine superseded versions
+     * @param dateSearchResolver   InboxDateSearchTypeResolver used to resolve date search mode
+     */
+    public record Collaborators(
+            DemographicManager demographicManager,
+            HRMDocumentToProviderDao toProviderDao,
+            HRMDocumentToDemographicDao toDemoDao,
+            HRMDocumentDao documentDao,
+            SecurityInfoManager securityInfoManager,
+            HrmVersionService versionService,
+            InboxDateSearchTypeResolver dateSearchResolver) {
+    }
+
+    private final Collaborators collaborators;
     private boolean pageOccupied;
 
     /**
-     * Default constructor resolving Spring collaborators lazily per call.
+     * Creates an HRM results assembler backed by the supplied Spring collaborators.
+     *
+     * @param collaborators Collaborators injected DAOs, managers, and resolvers
      */
-    public HRMResultsData() {
+    public HRMResultsData(Collaborators collaborators) {
+        this.collaborators = collaborators;
     }
 
     /**
@@ -195,18 +219,18 @@ public class HRMResultsData {
         }
         PatientSearch patientSearch = PatientSearch.of(firstName, lastName, hin);
 
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
+        DemographicManager demographicManager = collaborators.demographicManager();
         if (demographicNumbers.isEmpty() && patientSearch != null) {
             demographicManager.checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         }
 
-        HRMDocumentToProviderDao toProviderDao = SpringUtils.getBean(HRMDocumentToProviderDao.class);
-        HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
-        HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        HRMDocumentToProviderDao toProviderDao = collaborators.toProviderDao();
+        HRMDocumentToDemographicDao toDemoDao = collaborators.toDemoDao();
+        HRMDocumentDao documentDao = collaborators.documentDao();
+        SecurityInfoManager securityInfoManager = collaborators.securityInfoManager();
 
         HrmVersionService.InboxVersions versions =
-                inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, status);
+                inboxVersions(collaborators.versionService(), providerNo, status);
         List<HRMDocumentToProvider> routingRows = toProviderDao.findForInbox(
                 normalizedProvider,
                 demographicNumbers,
@@ -226,7 +250,7 @@ public class HRMResultsData {
             return Collections.emptyList();
         }
 
-        boolean datedByReceipt = SpringUtils.getBean(InboxDateSearchTypeResolver.class).resolve()
+        boolean datedByReceipt = collaborators.dateSearchResolver().resolve()
                 == DateSearchType.RECEIVED_CREATED;
 
         // Obtain read-only access filter ONCE before iterating provider routes.
@@ -351,17 +375,22 @@ public class HRMResultsData {
      * Counts the unsigned reports of one provider's inbox that the user may see: the rows
      * {@link #populateHRMdocumentsResultsData} lists over all pages, without reading the report files.
      *
-     * @param loggedInInfo LoggedInInfo authenticated session context
-     * @param providerNo   String provider number, {@code "0"} (unassigned), or null/empty (any provider)
+     * @param loggedInInfo        LoggedInInfo authenticated session context
+     * @param providerNo          String provider number, {@code "0"} (unassigned), or null/empty (any provider)
+     * @param toDemoDao           HRMDocumentToDemographicDao patient link DAO
+     * @param securityInfoManager SecurityInfoManager patient access evaluator
+     * @param toProviderDao       HRMDocumentToProviderDao provider inbox routing DAO
+     * @param versionService      HrmVersionService report version service
      * @return int number of reports, each counted once
      */
-    public static int countUnsigned(LoggedInInfo loggedInInfo, String providerNo) {
-        HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+    public static int countUnsigned(LoggedInInfo loggedInInfo, String providerNo,
+            HRMDocumentToDemographicDao toDemoDao, SecurityInfoManager securityInfoManager,
+            HRMDocumentToProviderDao toProviderDao, HrmVersionService versionService) {
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
-                HRMReportAccess.listFilter(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, false);
-        return (int) SpringUtils.getBean(HRMDocumentToProviderDao.class).findForInbox(
+                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, false);
+        return (int) toProviderDao.findForInbox(
                         normalizeProviderNo(providerNo), List.of(), null, null, null, 2, 0, false, null, null, null,
-                        inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded())
+                        inboxVersions(versionService, providerNo, "N").superseded())
                 .stream()
                 .map(HRMDocumentToProvider::getHrmDocumentId)
                 .distinct()
@@ -399,10 +428,11 @@ public class HRMResultsData {
      *
      * @param loggedInInfo LoggedInInfo authenticated session context
      * @param resultData   LabResultData inbox row carrying numeric {@code segmentID}
+     * @param documentDao  HRMDocumentDao used to load the HRM document row
      * @return LabResultData the updated {@code resultData} instance
      */
     public static LabResultData populateHrmResultWithDemographicFromReport(
-            LoggedInInfo loggedInInfo, LabResultData resultData) {
+            LoggedInInfo loggedInInfo, LabResultData resultData, HRMDocumentDao documentDao) {
         if (resultData == null || resultData.segmentID == null || resultData.segmentID.isBlank()) {
             return resultData;
         }
@@ -412,7 +442,6 @@ public class HRMResultsData {
         } catch (NumberFormatException e) {
             return resultData;
         }
-        HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
         HRMDocument doc = findDocumentById(documentDao, Integer.valueOf(docId));
         if (doc == null) {
             return resultData;

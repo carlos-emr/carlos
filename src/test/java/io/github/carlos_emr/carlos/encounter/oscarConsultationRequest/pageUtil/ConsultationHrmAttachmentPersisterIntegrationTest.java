@@ -52,6 +52,7 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
     @Autowired private ConsultationRequestDao requests;
     @Autowired private ConsultDocsDao attachments;
     @Autowired private ConsultationRequestExtDao extensions;
+    @Autowired private io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao attachmentDataDao;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     private TransactionTemplate tx;
@@ -73,7 +74,7 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(eq(info), eq("_con"), eq("w"), anyInt())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(info), anyInt())).thenReturn(true);
         when(security.hasPrivilege(info, "_hrm", "r", (String) null)).thenReturn(true);
-        var target = new ConsultationHrmAttachmentPersister(requests, attachments, extensions, security);
+        var target = new ConsultationHrmAttachmentPersister(requests, attachments, extensions, security, attachmentDataDao);
         var proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));

@@ -29,7 +29,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao;
+import io.github.carlos_emr.carlos.commn.dao.MdsMSHDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPrintoutComposer;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -64,12 +71,38 @@ public class LabDisplayController {
     private final SecurityInfoManager rights;
     private final PatientLabRoutingDao routings;
     private final LabPrintoutComposer printouts;
+    private final ConsultDocsDao consultDocsDao;
+    private final ConsultResponseDocDao consultResponseDocDao;
+    private final LabPatientPhysicianInfoDao labPatientPhysicianInfoDao;
+    private final EFormDocsDao eformDocsDao;
+    private final LabTestResultsDao labTestResultsDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
+    private final MdsMSHDao mdsMSHDao;
 
     public LabDisplayController(SecurityInfoManager rights, PatientLabRoutingDao routings,
-                                LabPrintoutComposer printouts) {
+                                LabPrintoutComposer printouts,
+                                ConsultDocsDao consultDocsDao,
+                                ConsultResponseDocDao consultResponseDocDao,
+                                LabPatientPhysicianInfoDao labPatientPhysicianInfoDao,
+                                EFormDocsDao eformDocsDao,
+                                LabTestResultsDao labTestResultsDao,
+                                ProviderLabRoutingDao providerLabRoutingDao,
+                                MdsMSHDao mdsMSHDao) {
         this.rights = rights;
         this.routings = routings;
         this.printouts = printouts;
+        this.consultDocsDao = consultDocsDao;
+        this.consultResponseDocDao = consultResponseDocDao;
+        this.labPatientPhysicianInfoDao = labPatientPhysicianInfoDao;
+        this.eformDocsDao = eformDocsDao;
+        this.labTestResultsDao = labTestResultsDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
+        this.mdsMSHDao = mdsMSHDao;
+    }
+
+    private MDSResultsData newMdsResultsData() {
+        return new MDSResultsData(consultDocsDao, consultResponseDocDao, labPatientPhysicianInfoDao,
+                routings, eformDocsDao, labTestResultsDao, providerLabRoutingDao, mdsMSHDao);
     }
 
     /**
@@ -135,7 +168,7 @@ public class LabDisplayController {
     @RequiresPrivilege("_lab")
     public String showCml(@RequestParam(required = false) String segmentID, LoggedInInfo user) {
         int report = requireReport(user, segmentID, LabResultData.CML);
-        requireOtherVersions(user, report, new MDSResultsData().getCmlVersionChain(segmentID).ids(), LabResultData.CML);
+        requireOtherVersions(user, report, newMdsResultsData().getCmlVersionChain(segmentID).ids(), LabResultData.CML);
         return "lab/CA/ON/CMLDisplay";
     }
 
@@ -152,7 +185,7 @@ public class LabDisplayController {
     @RequiresPrivilege("_lab")
     public String showMds(@RequestParam(required = false) String segmentID, LoggedInInfo user) {
         int report = requireReport(user, segmentID, LabResultData.MDS);
-        requireOtherVersions(user, report, new MDSResultsData().getMatchingLabs(segmentID), LabResultData.MDS);
+        requireOtherVersions(user, report, newMdsResultsData().getMatchingLabs(segmentID), LabResultData.MDS);
         return "oscarMDS/SegmentDisplay";
     }
 

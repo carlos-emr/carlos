@@ -19,9 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.prescript.util.ReviewedMedication;
@@ -43,11 +45,16 @@ class MedicationReader {
     private final PrescriptionManager prescriptions;
     private final DrugDao drugs;
     private final ChartDetailLoader details;
+    private final CdsImportPreparationDao preparations;
+    private final CdsImportConfigurationService configuration;
 
-    MedicationReader(PrescriptionManager prescriptions, DrugDao drugs, ChartDetailLoader details) {
+    MedicationReader(PrescriptionManager prescriptions, DrugDao drugs, ChartDetailLoader details,
+            CdsImportPreparationDao preparations, CdsImportConfigurationService configuration) {
         this.prescriptions = prescriptions;
         this.drugs = drugs;
         this.details = details;
+        this.preparations = preparations;
+        this.configuration = configuration;
     }
 
     /**
@@ -146,7 +153,8 @@ class MedicationReader {
      * with any of them. The wording is the one of the medication history form, which also explains incomplete orders.
      */
     void review(List<Drug> found, List<Row> rows) {
-        var units = CdsImportedDispenseUnitResolver.resolveWithHistory(found, drugs::findByDemographicId);
+        var units = CdsImportedDispenseUnitResolver.resolveWithHistory(found, drugs::findByDemographicId,
+                preparations, configuration);
         var reasons = details.medicationReasons(found.stream().map(Drug::getId).toList());
         for (int i = 0; i < found.size(); i++) {
             var drug = found.get(i);

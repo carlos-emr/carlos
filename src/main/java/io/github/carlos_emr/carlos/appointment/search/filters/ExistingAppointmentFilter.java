@@ -36,20 +36,47 @@ import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.appointment.search.TimeSlot;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 
+/**
+ * Filters candidate appointment start times against occupied minutes for a provider day.
+ *
+ * <p>Callers holding a precomputed occupancy snapshot (such as {@code AppointmentSearchManagerImpl})
+ * may instantiate via the no-arg constructor and invoke {@link #filterStarts(List, BitSet)}.
+ * Direct calls to {@link #filterAvailableTimeSlots} require a {@link ScheduleManager} supplied
+ * through {@link #ExistingAppointmentFilter(ScheduleManager)}.</p>
+ */
 public class ExistingAppointmentFilter implements AvailableTimeSlotFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    private final ScheduleManager scheduleManager;
+
+    /**
+     * Creates a filter instance for {@code FilterRegistry} and {@link #filterStarts(List, BitSet)} usage.
+     */
+    public ExistingAppointmentFilter() {
+        this(null);
+    }
+
+    /**
+     * Creates a filter instance backed by the supplied {@link ScheduleManager}.
+     *
+     * @param scheduleManager ScheduleManager used by {@link #filterAvailableTimeSlots} to load occupied minutes
+     */
+    public ExistingAppointmentFilter(ScheduleManager scheduleManager) {
+        this.scheduleManager = scheduleManager;
+    }
+
     @Override
     public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId, DayWorkSchedule dayWorkScheduleTransfer, List<TimeSlot> currentlyAllowedTimeSlots, Calendar date, Map<String, String> params) {
+        if (scheduleManager == null) {
+            throw new IllegalStateException("ScheduleManager is required for filterAvailableTimeSlots; use filterStarts with an occupied-minutes snapshot");
+        }
         try {
-            var scheduleManager = SpringUtils.getBean(ScheduleManager.class);
             return filterStarts(currentlyAllowedTimeSlots, scheduleManager.getOccupiedMinutes(providerId, date.getTime()));
         } catch (Exception e) {
             logger.error("Unable to check occupied appointment minutes", e);

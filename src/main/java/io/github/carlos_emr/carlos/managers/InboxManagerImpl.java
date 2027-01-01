@@ -56,6 +56,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -72,9 +77,31 @@ public class InboxManagerImpl implements InboxManager {
     @Autowired
     private InboxResultsDao inboxResultsDao;
 
+    @Autowired
+    private DemographicManager demographicManager;
+
+    @Autowired
+    private HRMDocumentToProviderDao hrmDocumentToProviderDao;
+
+    @Autowired
+    private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+
+    @Autowired
+    private HRMDocumentDao hrmDocumentDao;
+
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
+
+    @Autowired
+    private HrmVersionService hrmVersionService;
+
+    @Autowired
+    private InboxDateSearchTypeResolver inboxDateSearchTypeResolver;
+
     @Override
     public int countUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
-        return HRMResultsData.countUnsigned(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+        return HRMResultsData.countUnsigned(loggedInInfo, loggedInInfo.getLoggedInProviderNo(),
+                hrmDocumentToDemographicDao, securityInfoManager, hrmDocumentToProviderDao, hrmVersionService);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -162,7 +189,9 @@ public class InboxManagerImpl implements InboxManager {
 
         // Hospital reports keep the dates of the search on every page. A range taken from the labs of one
         // page would leave older reports out of it, and the offset of the next page would skip them.
-        HRMResultsData hrmResult = new HRMResultsData();
+        HRMResultsData hrmResult = new HRMResultsData(new HRMResultsData.Collaborators(
+                demographicManager, hrmDocumentToProviderDao, hrmDocumentToDemographicDao,
+                hrmDocumentDao, securityInfoManager, hrmVersionService, inboxDateSearchTypeResolver));
         labdocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo, ackStatus,
                 query.getNewestDate(), startDate, true, page, pageSize));
         Date oldestLab = labdocs.stream().map(LabResultData::getDateObj)

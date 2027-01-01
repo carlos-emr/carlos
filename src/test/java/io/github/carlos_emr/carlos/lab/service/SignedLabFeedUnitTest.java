@@ -141,7 +141,7 @@ class SignedLabFeedUnitTest extends CarlosUnitTestBase {
         when(dao.findByMd5Sum(anyString())).thenAnswer(invocation ->
                 committed.contains(invocation.<String>getArgument(0))
                         ? List.of(new FileUploadCheck()) : List.of());
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString()))
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("document folder unavailable"))
                 .thenAnswer(invocation -> {
                     committed.addAll(pending);
@@ -167,7 +167,7 @@ class SignedLabFeedUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepSavedFile_whenSignedFeedIsStored() throws Exception {
         when(dao.findByMd5Sum(anyString())).thenReturn(List.of());
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("synthetic audit");
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString(), any(), any(), any())).thenReturn("synthetic audit");
         Path saved = runSignedFeed(true);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(model.getAttribute("audit")).isEqualTo("synthetic audit");
@@ -230,7 +230,12 @@ class SignedLabFeedUnitTest extends CarlosUnitTestBase {
             handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
             feed.when(() -> SignedLabMessage.isSignedBy(key, "test", staged.toFile())).thenReturn(signatureValid);
             feed.when(() -> SignedLabMessage.isSignedBy(key, "test", saved.toFile())).thenReturn(true);
-            signedFeedResult = new SignedLabUploadController(new SignedLabImportService(senders)).receive(sent, "synthetic", "test",
+            signedFeedResult = new SignedLabUploadController(new SignedLabImportService(
+                    senders, dao, transactions,
+                    mock(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class),
+                    mock(io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport.class),
+                    mock(io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory.class)))
+                    .receive(sent, "synthetic", "test",
                     "test", "true", user, new MockHttpServletRequest(), response, model);
             feed.verify(() -> SignedLabMessage.isSignedBy(key, "test", staged.toFile()));
             if (signatureValid) {

@@ -26,7 +26,10 @@ class SitePersisterPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         doAnswer(this::written).when(dao).save(any());
         request.setParameter(input(), typed);
         try {
-            new SitePersister(dao).change(37, site -> { }, request);
+            new SitePersister(dao,
+                    bean(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                    bean(org.springframework.transaction.PlatformTransactionManager.class))
+                    .change(37, site -> { }, request);
             return "saved";
         } catch (PhoneColumnForm.Refused refused) {
             return answer(refused);

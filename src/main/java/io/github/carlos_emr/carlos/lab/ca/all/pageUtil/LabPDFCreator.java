@@ -67,7 +67,6 @@ import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.CLSHandler;
@@ -111,10 +110,11 @@ public class LabPDFCreator extends PdfPageEventHelper {
     static final String NOT_PRINTABLE_NOTE = "Embedded document in a format other than PDF; it cannot be printed.";
     List<String> allLicenseNames = new ArrayList<String>();
 
-    public static byte[] getPdfBytes(String segmentId, String providerNo) throws IOException, DocumentException {
+    public static byte[] getPdfBytes(String segmentId, String providerNo, Hl7TextMessageDao hl7TxtMsgDao)
+            throws IOException, DocumentException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
 
-        LabPDFCreator labPDFCreator = new LabPDFCreator(baos, segmentId, providerNo);
+        LabPDFCreator labPDFCreator = new LabPDFCreator(baos, segmentId, providerNo, hl7TxtMsgDao);
         labPDFCreator.printPdf();
 
         return (baos.toByteArray());
@@ -124,12 +124,11 @@ public class LabPDFCreator extends PdfPageEventHelper {
         // Default constructor.
     }
 
-    public LabPDFCreator(OutputStream os, String segmentId, String providerNo) {
+    public LabPDFCreator(OutputStream os, String segmentId, String providerNo, Hl7TextMessageDao hl7TxtMsgDao) {
         this.os = os;
         this.id = segmentId;
 
         // Retrieve date lab was received by CARLOS
-        Hl7TextMessageDao hl7TxtMsgDao = (Hl7TextMessageDao) SpringUtils.getBean(Hl7TextMessageDao.class);
         Hl7TextMessage hl7TextMessage = hl7TxtMsgDao.find(Integer.parseInt(segmentId));
         java.util.Date date = hl7TextMessage.getCreated();
         String stringFormat = "yyyy-MM-dd HH:mm";

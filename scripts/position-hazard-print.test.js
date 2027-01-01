@@ -11,7 +11,9 @@ const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/formPositionHazard.jsp'), 'utf8');
 const script = [...jsp.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map(match => match[1])
   .find(source => source.includes('function onPrintPDF('))
-  .replaceAll('<%= request.getContextPath() %>', '/carlos').replace(/<fmt:message\b[^>]*\/>/g, 'message');
+  .replaceAll('<%= request.getContextPath() %>', '/carlos')
+  .replaceAll('${pageContext.request.contextPath}', '/carlos')
+  .replace(/<fmt:message\b[^>]*\/>/g, 'message');
 
 test('shouldPostTheAnswers_whenThePageIsPrinted', () => {
   const submitted = [];

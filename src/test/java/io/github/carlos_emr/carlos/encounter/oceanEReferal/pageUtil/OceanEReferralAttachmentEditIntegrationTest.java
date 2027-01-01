@@ -226,6 +226,24 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
         var access = new AttachmentSelectionAccess(security, applicationContext.getBean(DocumentDao.class),
                 applicationContext.getBean(EFormDataDao.class),
                 applicationContext.getBean(HRMDocumentToDemographicDao.class), mock(FormsManager.class));
+        ReflectionTestUtils.setField(manager, "consultDocsDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class));
+        ReflectionTestUtils.setField(manager, "eFormDocsDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class));
+        ReflectionTestUtils.setField(manager, "attachmentSelectionAccess", access);
+        ReflectionTestUtils.setField(manager, "demographicDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+        ReflectionTestUtils.setField(manager, "transactionManager", transactions);
+        ReflectionTestUtils.setField(manager, "consultationRequestDao", requests);
+        ReflectionTestUtils.setField(manager, "consultationManager",
+                mock(io.github.carlos_emr.carlos.managers.ConsultationManager.class));
+        ReflectionTestUtils.setField(manager, "eFormDataDao",
+                applicationContext.getBean(EFormDataDao.class));
+        ReflectionTestUtils.setField(manager, "patientLabRoutingDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
+        ReflectionTestUtils.setField(manager, "eReferAttachmentDao", batches);
+        ReflectionTestUtils.setField(manager, "eReferAttachmentDataDao",
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao.class));
         try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(AttachmentSelectionAccess.class)).thenReturn(access);
             PageRequests.call(new OceanEReferralAttachmentController(security, ownership,

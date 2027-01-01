@@ -14,7 +14,6 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -41,17 +40,6 @@ class RejectedLabUploadLogUnitTest extends CarlosUnitTestBase {
     private static final String FILE = "synthetic.hl7";
     private static final int FILE_ID = 7;
 
-    /** MessageUploader looks its collaborators up in static initialisers, before it can be mocked. */
-    @BeforeEach
-    void registerUploaderDependencies() {
-        for (var field : MessageUploader.class.getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
-                    && !java.lang.reflect.Modifier.isFinal(field.getModifiers())
-                    && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
-                createAndRegisterMock(field.getType());
-            }
-        }
-    }
 
     static Stream<Arguments> handlers() {
         return Stream.of(handler("BIOTEST", BioTestHandler::new), handler("CDL", CDLHandler::new),
@@ -67,15 +55,16 @@ class RejectedLabUploadLogUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("handlers")
     void shouldLogTheFailureOnceWithoutItsText_whenALabFileIsRefused(String feed, Supplier<MessageHandler> handler) {
+        MessageUploader uploader = org.mockito.Mockito.mock(MessageUploader.class);
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
-             MockedStatic<MessageUploader> uploader = mockStatic(MessageUploader.class);
              LogCapture log = LogCapture.forLogger("io.github.carlos_emr.carlos")) {
             utilities.when(() -> Utilities.separateMessages(FILE)).thenThrow(new IllegalStateException("FAKE^RESULT",
                     new SQLException("Incorrect string value: 'FAKE^RESULT' for column `last_name`")));
 
-            assertThat(handler.get().parse(null, "synthetic-service", FILE, FILE_ID, "127.0.0.1")).isNull();
+            assertThat(handler.get().parse(null, "synthetic-service", FILE, FILE_ID, "127.0.0.1",
+                    uploader, null, null)).isNull();
 
-            uploader.verify(() -> MessageUploader.clean(FILE_ID));
+            org.mockito.Mockito.verify(uploader).clean(FILE_ID);
             assertThat(log.events()).allSatisfy(event -> assertThat(written(event)).doesNotContain("FAKE"));
             List<LogEvent> errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             assertThat(errors).hasSize(1);

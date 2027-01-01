@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.Map;
@@ -150,13 +149,17 @@ final class ConsultationPreviewOverlay {
      * <p>Answers the empty string for a value the list does not hold and for an empty selection,
      * which is what the stored record does for an unmatched value. Kept here rather than inside
      * {@link #apply} so the overlay itself needs no Spring context.</p>
+     * @param loggedInInfo      LoggedInInfo authenticated session context
+     * @param lookupListManager LookupListManager used to look up {@code consultApptInst}
+     * @return UnaryOperator mapping stored instruction values to display labels
      */
-    static UnaryOperator<String> appointmentInstructionLabelResolver(LoggedInInfo loggedInInfo) {
+    static UnaryOperator<String> appointmentInstructionLabelResolver(
+            LoggedInInfo loggedInInfo, LookupListManager lookupListManager) {
         return value -> {
-            if (value == null || value.isEmpty()) {
+            if (value == null || value.isEmpty() || lookupListManager == null) {
                 return "";
             }
-            LookupList list = SpringUtils.getBean(LookupListManager.class)
+            LookupList list = lookupListManager
                     .findLookupListByName(loggedInInfo, APPOINTMENT_INSTRUCTION_LOOKUP_LIST);
             if (list == null || list.getItems() == null) {
                 return "";

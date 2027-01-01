@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.commn.dao.TableModificationDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.commn.model.TableModification;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
@@ -67,10 +66,15 @@ public class ArchiveDeletedRecords {
     static String DELETE = "delete";
     static String UPDATE = "update";
 
+    private final TableModificationDao tableModificationDao;
+
     /**
-     * Creates a new instance of ArchiveDeletedRecords
+     * Creates a new instance of ArchiveDeletedRecords backed by the supplied DAO.
+     *
+     * @param tableModificationDao TableModificationDao DAO used to persist archive rows
      */
-    public ArchiveDeletedRecords() {
+    public ArchiveDeletedRecords(TableModificationDao tableModificationDao) {
+        this.tableModificationDao = tableModificationDao;
     }
 
     private String getStringXmlFromResultSet(ProviderLabRoutingModel record) throws Exception {
@@ -118,8 +122,7 @@ public class ArchiveDeletedRecords {
         tm.setRowId(rowId);
         tm.setResultSet(resultSet);
 
-        TableModificationDao dao = SpringUtils.getBean(TableModificationDao.class);
-        dao.persist(tm);
+        tableModificationDao.persist(tm);
 
         MiscUtils.getLogger().debug("Added rows to modified table: " + tm);
     }

@@ -447,7 +447,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<FormTransportContainer> transportConstruction =
                      mockConstruction(FormTransportContainer.class);
              MockedStatic<ConvertToEdoc> convertToEdocMock = mockStatic(ConvertToEdoc.class)) {
-            convertToEdocMock.when(() -> ConvertToEdoc.saveAsTempPDF(any(FormTransportContainer.class)))
+            convertToEdocMock.when(() -> ConvertToEdoc.saveAsTempPDF(any(FormTransportContainer.class), any()))
                     .thenReturn(renderedPath);
 
             assertThat(manager.renderForm(request, response, form)).isEqualTo(renderedPath);
@@ -477,7 +477,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, "123")).thenReturn(true);
 
         try (MockedStatic<ConvertToEdoc> convertToEdocMock = mockStatic(ConvertToEdoc.class)) {
-            convertToEdocMock.when(() -> ConvertToEdoc.saveAsTempPDF(any(FormTransportContainer.class)))
+            convertToEdocMock.when(() -> ConvertToEdoc.saveAsTempPDF(any(FormTransportContainer.class), any()))
                     .thenReturn(renderedPath);
 
             assertThat(manager.renderForm(request, response, form)).isEqualTo(renderedPath);
@@ -499,7 +499,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<ConvertToEdoc> convertToEdocMock = mockStatic(ConvertToEdoc.class)) {
             // ConvertToEdoc swallows an internal conversion failure and returns null (does not throw).
-            convertToEdocMock.when(() -> ConvertToEdoc.saveAsTempPDF(any(FormTransportContainer.class)))
+            convertToEdocMock.when(() -> ConvertToEdoc.saveAsTempPDF(any(FormTransportContainer.class), any()))
                     .thenReturn(null);
 
             // Must fail with a named exception, not return null (which callers NPE on via path.toString()).

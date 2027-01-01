@@ -143,12 +143,32 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
         assertThat(infos.getMatchingLabs(body)).extracting("lab_no_A").containsOnly(otherFacility);
     }
 
+    private MessageUploader uploader() {
+        return new MessageUploader(
+                applicationContext.getBean(PatientLabRoutingDao.class),
+                routes,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.RecycleBinDao.class),
+                infos,
+                messages,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                new io.github.carlos_emr.carlos.utility.OscarAuditLogger(
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class)));
+    }
+
     @org.junit.jupiter.api.Test
     void shouldRefuseANewOntarioUploadBeforeStoringIt_whenItIsNotAnOruR01Event() throws Exception {
         String body = ExcellerisOntarioUploadUnitTest.fixtureBody().replace("|ORU^R01|", "|ADT^A01^ORU_R01|");
         long before = em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult();
         var result = new RouteReportResults();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MessageUploader.routeReport(
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> uploader().routeReport(
                         AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result))
                 .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class).hasMessageContaining("ORU^R01");
         assertThat(result.segmentId).isZero();
@@ -157,7 +177,7 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
 
     private int routeOntario(String body) throws Exception {
         var result = new RouteReportResults();
-        MessageUploader.routeReport(AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result);
+        uploader().routeReport(AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result);
         assertThat(result.segmentId).isPositive();
         return result.segmentId;
     }
@@ -190,12 +210,12 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
             String report = "<Message><![CDATA[" + ExcellerisOntarioUploadUnitTest.fixtureBody() + "]]></Message>";
             // The success case runs the real parser and storage, not a stand-in for them.
             java.nio.file.Files.writeString(file, "<HL7Messages>" + report + "</HL7Messages>");
-            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isEqualTo("success");
+            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "", uploader(), null, null)).isEqualTo("success");
             assertThat(uploader.getLastLabNo()).isPositive();
             long stored = em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult();
             for (String unrecognized : List.of("This is not a laboratory report.", "MSH|^~\\&|QA|QA|||20260312||ADT^A01|1|P|2.3.1")) {
                 java.nio.file.Files.writeString(file, "<HL7Messages><Message><![CDATA[" + unrecognized + "]]></Message></HL7Messages>");
-                assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isNull();
+                assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "", uploader(), null, null)).isNull();
                 assertThat(uploader.getLastLabNo()).isNull();
                 assertThat(uploader.getRejectionReason()).isEqualTo("ExcellerisON message 1 could not be imported.");
                 assertThat(em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult()).isEqualTo(stored);
@@ -204,7 +224,7 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
             // transaction then rolls the whole batch back (SignedLabImportService / LabUploadWs).
             java.nio.file.Files.writeString(file, "<HL7Messages>" + report
                     + "<Message><![CDATA[This is not a laboratory report.]]></Message></HL7Messages>");
-            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isNull();
+            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "", uploader(), null, null)).isNull();
             assertThat(uploader.getLastLabNo()).isNull();
             assertThat(uploader.getRejectionReason()).isEqualTo("ExcellerisON message 2 could not be imported.");
         } finally {
@@ -255,7 +275,7 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
                     + "<Message><![CDATA[" + pathMessage("9971871001", "QAPATHA") + "]]></Message>" + separator
                     + "<Message><![CDATA[" + pathMessage("9971871002", "QAPATHB") + "]]></Message>" + separator + "</HL7Messages>");
             var handler = new io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.PATHL7Handler();
-            assertThat(handler.parse(AuthUtils.initLoginContext(), service, file.toString(), 7181, "")).isEqualTo("success");
+            assertThat(handler.parse(AuthUtils.initLoginContext(), service, file.toString(), 7181, "", uploader(), null, null)).isEqualTo("success");
             assertThat(handler.getRejectionReason()).isNull();
             var routes = em.createQuery("""
                     select h.accessionNumber, p.demographicNo, m.id from Hl7TextMessage m
@@ -279,22 +299,28 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
             props.setProperty("DOCUMENT_DIR", dir.toString());
             var handler = new io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.PATHL7Handler();
             Path file = dir.resolve("invalid-batch.xml");
+            var uploader = uploader();
             for (String empty : List.of("<Wrong/>", "<HL7Messages/>", "unreadable XML")) {
                 Files.writeString(file, empty);
-                assertThat(handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), 7181, "")).isNull();
+                assertThat(handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), 7181, "",
+                        uploader, null, null)).isNull();
                 assertThat(handler.getRejectionReason()).isEqualTo("Invalid PATHL7 message envelope.");
             }
             String report = "<Message><![CDATA[" + pathMessage("9971871009", "QAPATHFAIL") + "]]></Message>";
             Files.writeString(file, "<HL7Messages>" + report + "<Message/></HL7Messages>");
             var patients = applicationContext.getBean(PatientLabRoutingDao.class);
+            var checksums = applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class);
+            var txManager = applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class);
             record RoutedPart(int lab, int chart) {}
             var rejectedParts = new ArrayList<RoutedPart>();
             for (int attempt = 0; attempt < 2; attempt++) {
                 var result = FileUploadCheck.storeIfNew("invalid-batch.xml", () -> Files.newInputStream(file), "999998",
+                        checksums, txManager,
                         id -> {
                             // The store owns a new transaction. Create the chart there so the uploader can see it.
                             int patient = chart("9971871009");
-                            boolean accepted = handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), id, "") != null;
+                            boolean accepted = handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), id, "",
+                                    uploader, null, null) != null;
                             int lab = em.createQuery("select h.labNumber from Hl7TextInfo h where h.accessionNumber='QAPATHFAIL'",
                                     Integer.class).getSingleResult();
                             assertThat(patients.findByLabNoAndLabType(lab, "HL7")).singleElement()
@@ -327,7 +353,7 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
         PATHL7Handler parser = new PATHL7Handler();
         parser.init(body);
         RouteReportResults result = new RouteReportResults();
-        MessageUploader.routeReport(AuthUtils.initLoginContext(), "PATHHL7HandlerTest", "PATHL7", body, 983440, result);
+        uploader().routeReport(AuthUtils.initLoginContext(), "PATHHL7HandlerTest", "PATHL7", body, 983440, result);
         em.flush();
         em.clear();
 

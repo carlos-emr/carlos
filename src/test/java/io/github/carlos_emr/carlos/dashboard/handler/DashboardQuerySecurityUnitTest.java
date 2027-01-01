@@ -521,12 +521,11 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doReturn(rows).when(handler).execute();
         org.mockito.Mockito.doReturn(rows).when(handler).getQueryResultList();
         when(handler.getGraphPlots()).thenReturn(IndicatorQueryHandler.createGraphPlots(rows));
-        registerMock(IndicatorQueryHandler.class, handler);
 
         byte[] fixture = new ClassPathResource("dashboard/synthetic-query.xml").getContentAsByteArray();
         IndicatorTemplateXML xml = new IndicatorTemplateHandler(fixture).getIndicatorTemplateXML();
         xml.setProviderNo("999998");
-        var beanFactory = new io.github.carlos_emr.carlos.dashboard.factory.IndicatorBeanFactory(xml);
+        var beanFactory = new io.github.carlos_emr.carlos.dashboard.factory.IndicatorBeanFactory(xml, handler);
         var bean = beanFactory.getIndicatorBean();
         assertThat(bean).isNotNull();
         assertThat(bean.getName()).isEqualTo("Kite stock");

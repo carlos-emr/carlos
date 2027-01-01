@@ -62,6 +62,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
+import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.catalog.SiteForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -105,6 +107,12 @@ public class FormsManagerImpl implements FormsManager {
 
     @Autowired
     private SecurityInfoManager securityInfoManager;
+
+    @Autowired
+    private HtmlPdfRenderService htmlPdfRenderService;
+
+    @Autowired(required = false)
+    private ServletContext servletContext;
 
     private final FormHistory formHistory;
     private final FormCatalog formCatalog;
@@ -284,7 +292,8 @@ public class FormsManagerImpl implements FormsManager {
 
         LogAction.addLogSynchronous(loggedInInfo, "FormsManager.saveFormAsTempPdf", "");
 
-        return ConvertToEdoc.saveAsTempPDF(formTransportContainer);
+        return ConvertToEdoc.saveAsTempPDF(formTransportContainer,
+                new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext));
     }
 
     /**
@@ -322,7 +331,8 @@ public class FormsManagerImpl implements FormsManager {
         FormTransportContainer formTransportContainer = getFormTransportContainer(request, response, form);
         Path path = null;
         try {
-            path = ConvertToEdoc.saveAsTempPDF(formTransportContainer);
+            path = ConvertToEdoc.saveAsTempPDF(formTransportContainer,
+                    new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext));
         } catch (Exception e) {
             throw new PDFGenerationException("Error Details: Form [" + formTransportContainer.getFormName() + "] could not be converted into a PDF", e);
         }

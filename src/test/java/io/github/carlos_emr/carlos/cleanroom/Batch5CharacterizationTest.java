@@ -258,7 +258,7 @@ class Batch5CharacterizationTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class);
 
         MockHttpServletRequest req = authenticatedRequest("GET", "/" + CONSULTATION_PRINT_ACTION);
-        ConsultationPDFCreator requestCreator = new ConsultationPDFCreator(req, new ByteArrayOutputStream());
+        ConsultationPDFCreator requestCreator = new ConsultationPDFCreator(req, new ByteArrayOutputStream(), null);
         assertThatThrownBy(requestCreator::printLetter)
                 .isInstanceOf(IllegalStateException.class);
     }

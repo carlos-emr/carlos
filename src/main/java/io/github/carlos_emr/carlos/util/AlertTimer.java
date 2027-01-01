@@ -41,7 +41,7 @@ import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.ShutdownException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.stereotype.Service;
 
 /**
  * <p>Title:AlertTimer </p>
@@ -53,27 +53,51 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @author not Joel Legris
  * @version 1.0
  */
+@Service
 public class AlertTimer {
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
 
-    private static AlertTimer alerts = null;
-    private static Timer timer;
-    String alertCodes[] = null;
-    CDMReminderHlp hlp = null;
+    private final ProviderDao providerDao;
+    private final CDMReminderHlp hlp;
+    private Timer timer;
+    volatile String[] alertCodes;
 
-    private AlertTimer(String[] codes, long interval) {
-        timer = new Timer("AlertTimer", true);
-        alertCodes = codes;
-        hlp = new CDMReminderHlp();
-        //triggers alerts 5 seconds after instantiation
-        timer.scheduleAtFixedRate(new ReminderClass(), 5000, interval);
+    /**
+     * Creates an alert timer service with its required collaborators. The background daemon timer
+     * is not started until {@link #startIfNeeded(String[], long)} is called.
+     *
+     * @param providerDao ProviderDao DAO for resolving the system provider account
+     * @param hlp CDMReminderHlp helper that manages chronic-disease billing reminders
+     */
+    public AlertTimer(ProviderDao providerDao, CDMReminderHlp hlp) {
+        this.providerDao = providerDao;
+        this.hlp = hlp;
     }
 
-    public static AlertTimer getInstance(String[] codes, long interval) {
-        if (alerts == null) {
-            alerts = new AlertTimer(codes, interval);
+    /**
+     * Starts the daemon reminder timer on first invocation using the supplied diagnostic codes
+     * and polling interval. Subsequent calls are no-ops once the timer is running.
+     *
+     * @param codes String[] diagnostic codes configured in {@code CDM_ALERTS}
+     * @param interval long polling interval in milliseconds
+     */
+    public synchronized void startIfNeeded(String[] codes, long interval) {
+        if (timer != null) {
+            return;
         }
-        return alerts;
+        if (interval <= 0) {
+            throw new IllegalArgumentException("AlertTimer interval must be positive");
+        }
+        alertCodes = codes == null ? null : codes.clone();
+        Timer created = new Timer("AlertTimer", true);
+        try {
+            //triggers alerts 5 seconds after startup
+            created.scheduleAtFixedRate(new ReminderClass(), 5000, interval);
+            timer = created;
+        } catch (RuntimeException e) {
+            created.cancel();
+            throw e;
+        }
     }
 
     /**
@@ -86,7 +110,6 @@ public class AlertTimer {
             String providerNo = "-1";
             // Everything that can fail belongs inside the try: java.util.Timer ends for good when a task throws.
             try {
-                ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
                 LoggedInInfo loggedInInfo = new LoggedInInfo();
                 Security security = new Security();
                 security.setSecurityNo(0);

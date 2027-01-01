@@ -30,7 +30,10 @@ class ReferralDoctorServicePhoneUnitTest extends DirectoryPhoneWriterTestBase {
         doAnswer(this::written).when(dao).updateBillingreferral(any());
         request.setParameter(input(), typed);
         try {
-            new ReferralDoctorService(dao).change(37, "07400", doctor -> { }, request);
+            new ReferralDoctorService(dao,
+                    bean(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                    bean(org.springframework.transaction.PlatformTransactionManager.class))
+                    .change(37, "07400", doctor -> { }, request);
             return "saved";
         } catch (PhoneColumnForm.Refused refused) {
             return answer(refused);

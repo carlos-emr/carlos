@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
@@ -34,8 +33,6 @@ import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
-import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.CarlosProperties;
@@ -70,25 +67,22 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
     private ProgramProvider membership;
     private RoleProgramAccessDAO defaults;
     private Map<String, ProgramAccess> permissions;
-    private MockedStatic<RoleCache> roles;
-    private MockedStatic<ProgramAccessCache> access;
+    private RoleCache roles;
+    private ProgramAccessCache access;
     private MockedStatic<CarlosProperties> properties;
 
     @BeforeEach
     void setUp() {
-        // Cache class initialization resolves these beans before Mockito installs its static mock.
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(DefaultRoleAccessDAO.class);
-        createAndRegisterMock(CaisiAccessTypeDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        roles = mockStatic(RoleCache.class);
-        access = mockStatic(ProgramAccessCache.class);
+        roles = mock(RoleCache.class);
+        access = mock(ProgramAccessCache.class);
         properties = mockStatic(CarlosProperties.class);
         var settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
         when(settings.isProgramsEnabled()).thenReturn(true);
 
         manager = new CaseManagementManagerImpl();
+        manager.setRoleCache(roles);
+        manager.setProgramAccessCache(access);
         var providers = mock(ProgramProviderDAO.class);
         manager.setProgramProviderDao(providers);
         defaults = mock(RoleProgramAccessDAO.class);
@@ -96,17 +90,15 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
         membership = new ProgramProvider();
         membership.setRole(role(7L, "Doctor"));
         when(providers.getProgramProviderByProviderProgramId("999998", 100L)).thenReturn(List.of(membership));
-        roles.when(() -> RoleCache.getRole(7L)).thenReturn(membership.getRole());
-        roles.when(() -> RoleCache.getRole(8L)).thenReturn(role(8L, "Nurse"));
+        when(roles.getRole(7L)).thenReturn(membership.getRole());
+        when(roles.getRole(8L)).thenReturn(role(8L, "Nurse"));
         permissions = new HashMap<>();
-        access.when(() -> ProgramAccessCache.getAccessMap(100L)).thenReturn(permissions);
+        when(access.getAccessMap(100L)).thenReturn(permissions);
     }
 
     @AfterEach
     void closeCaches() {
         if (properties != null) properties.close();
-        if (access != null) access.close();
-        if (roles != null) roles.close();
     }
 
     @ParameterizedTest
@@ -119,7 +111,7 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDenyNoteWithoutThrowing_whenTheCachedRoleHasNoName() {
-        roles.when(() -> RoleCache.getRole(8L)).thenReturn(role(8L, null));
+        when(roles.getRole(8L)).thenReturn(role(8L, null));
         assertThat(manager.filterNotes(null, "999998", List.of(note("8")), "100")).isEmpty();
         verifyNoInteractions(defaults);
     }
@@ -128,8 +120,7 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
     void shouldDenyNotesWithoutThrowing_whenTheProgramMembershipHasNoRole() {
         membership.setRole(null);
         assertThat(manager.filterNotes(null, "999998", List.of(note("7")), "100")).isEmpty();
-        verifyNoInteractions(defaults);
-        access.verifyNoInteractions();
+        verifyNoInteractions(defaults, access);
     }
 
     @Test

@@ -24,25 +24,38 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
+import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.gate.FormShortcutRouteResolver;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMPDFCreator;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
+import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -99,6 +112,31 @@ public class ConsultationPacketAssemblerService {
     private final ConsultationManager consultationManager;
     private final AttachmentOwnershipService attachmentOwnershipService;
     private final FaxManager faxManager;
+
+    @Autowired
+    private ProgramDao programDao;
+    @Autowired
+    private ClinicDAO clinicDao;
+    @Autowired
+    private ProviderDao providerDao;
+    @Autowired
+    private DemographicManager demographicManager;
+    @Autowired
+    private DigitalSignatureManager digitalSignatureManager;
+    @Autowired
+    private LookupListManager lookupListManager;
+    @Autowired
+    private Hl7TextMessageDao hl7TextMessageDao;
+    @Autowired
+    private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    @Autowired
+    private HRMDocumentDao hrmDocumentDao;
+    @Autowired
+    private NioFileManager nioFileManager;
+    @Autowired
+    private HtmlPdfRenderService htmlPdfRenderService;
+    @Autowired(required = false)
+    private ServletContext servletContext;
 
     /**
      * Constructs the consultation print packet assembler service.
@@ -172,7 +210,9 @@ public class ConsultationPacketAssemblerService {
         try {
             // 1. Consultation letter
             ByteArrayOutputStream letterBuffer = new ByteArrayOutputStream();
-            new ConsultationPDFCreator(request, letterBuffer).printPdf(loggedInInfo);
+            new ConsultationPDFCreator(request, letterBuffer, new ConsultationLetterDataAssembler.Dependencies(
+                    programDao, clinicDao, providerDao, demographicManager, digitalSignatureManager,
+                    lookupListManager)).printPdf(loggedInInfo);
             addBytePart(letterBuffer.toByteArray(), pdfParts, openedStreams);
 
             // Load and ownership-filter attachments
@@ -431,8 +471,8 @@ public class ConsultationPacketAssemblerService {
 
             LabPDFCreator labPdfCreator;
             try (OutputStream labOut = Files.newOutputStream(validatedBase.toPath())) {
-                // Direct 3-arg constructor — NEVER new LabPDFCreator(request, out) or attribute tunneling.
-                labPdfCreator = new LabPDFCreator(labOut, lab.getSegmentID().trim(), providerNo);
+                // Direct 4-arg constructor — NEVER new LabPDFCreator(request, out) or attribute tunneling.
+                labPdfCreator = new LabPDFCreator(labOut, lab.getSegmentID().trim(), providerNo, hl7TextMessageDao);
                 labPdfCreator.printPdf();
             }
 
@@ -456,7 +496,9 @@ public class ConsultationPacketAssemblerService {
             }
             Integer hrmId = coerceHrmId(report.get("id"));
             ByteArrayOutputStream hrmBuffer = new ByteArrayOutputStream();
-            new HRMPDFCreator(hrmBuffer, hrmId, loggedInInfo).printPdf();
+            new HRMPDFCreator(hrmBuffer, hrmId, loggedInInfo, new HRMPDFCreator.Collaborators(
+                    securityInfoManager, hrmDocumentToDemographicDao, hrmDocumentDao,
+                    new ConvertToEdoc.Services(nioFileManager, htmlPdfRenderService, servletContext))).printPdf();
             addBytePart(hrmBuffer.toByteArray(), pdfParts, openedStreams);
         }
     }

@@ -30,10 +30,14 @@ package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandlerFactory;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck.StoreOutcome;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.HHSEmrDownloadHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.lab.service.LabSenderLoader.Sender;
@@ -56,6 +60,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -69,9 +74,34 @@ public class SignedLabImportService {
     private static final Logger LOG = MiscUtils.getLogger();
 
     private final LabSenderLoader senders;
+    private final FileUploadCheckDao fileUploadCheckDao;
+    private final PlatformTransactionManager transactionManager;
+    private final MessageUploader messageUploader;
+    private final RepeatedLabReport repeatedLabReport;
+    private final PhsStarHandlerFactory phsStarHandlerFactory;
 
-    public SignedLabImportService(LabSenderLoader senders) {
+    /**
+     * Creates the signed lab import service backed by Spring-managed upload dependencies.
+     *
+     * @param senders LabSenderLoader sender key loader
+     * @param fileUploadCheckDao FileUploadCheckDao upload checksum DAO
+     * @param transactionManager PlatformTransactionManager transaction manager
+     * @param messageUploader MessageUploader report uploader and cleaner
+     * @param repeatedLabReport RepeatedLabReport duplicate detector
+     * @param phsStarHandlerFactory PhsStarHandlerFactory PHS/STAR handler factory
+     */
+    public SignedLabImportService(LabSenderLoader senders,
+                                  FileUploadCheckDao fileUploadCheckDao,
+                                  PlatformTransactionManager transactionManager,
+                                  MessageUploader messageUploader,
+                                  RepeatedLabReport repeatedLabReport,
+                                  PhsStarHandlerFactory phsStarHandlerFactory) {
         this.senders = senders;
+        this.fileUploadCheckDao = fileUploadCheckDao;
+        this.transactionManager = transactionManager;
+        this.messageUploader = messageUploader;
+        this.repeatedLabReport = repeatedLabReport;
+        this.phsStarHandlerFactory = phsStarHandlerFactory;
     }
 
     /**
@@ -147,7 +177,7 @@ public class SignedLabImportService {
         }
     }
 
-    private static Answer save(LoggedInInfo user, Delivery delivery, Sender sender, File staged) throws Exception {
+    private Answer save(LoggedInInfo user, Delivery delivery, Sender sender, File staged) throws Exception {
         String path;
         try (InputStream verified = new BufferedInputStream(Files.newInputStream(staged.toPath()))) {
             path = "PDFDOC".equals(sender.type())
@@ -182,17 +212,19 @@ public class SignedLabImportService {
     }
 
     /** From here the file belongs to {@link FileUploadCheck}, which removes it unless a stored report may use it. */
-    private static Answer store(LoggedInInfo user, Delivery delivery, MessageHandler handler, File saved, File directory)
+    private Answer store(LoggedInInfo user, Delivery delivery, MessageHandler handler, File saved, File directory)
             throws Exception {
         AtomicReference<String> audit = new AtomicReference<>();
         // A failed look for an earlier upload throws. "uploaded previously" would tell the sender that the report has arrived.
-        StoreOutcome stored = FileUploadCheck.storeSavedFileIfNew(saved, directory, saved.getName(), "0", checksumId -> {
-            if (handler == null) {
-                return false;
-            }
-            audit.set(handler.parse(user, delivery.service(), saved.getPath(), checksumId, delivery.address()));
-            return audit.get() != null;
-        });
+        StoreOutcome stored = FileUploadCheck.storeSavedFileIfNew(saved, directory, saved.getName(), "0",
+                fileUploadCheckDao, transactionManager, checksumId -> {
+                    if (handler == null) {
+                        return false;
+                    }
+                    audit.set(handler.parse(user, delivery.service(), saved.getPath(), checksumId, delivery.address(),
+                            messageUploader, repeatedLabReport, phsStarHandlerFactory));
+                    return audit.get() != null;
+                });
         if (stored == StoreOutcome.STORED) {
             return new Answer(UPLOADED, audit.get(), HttpServletResponse.SC_OK, false);
         }

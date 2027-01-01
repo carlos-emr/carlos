@@ -43,21 +43,32 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
     private static final int PATIENT = 900301;
     private static final int RELATIVE = 900302;
 
+    private ProviderDao providerDao;
     private DemographicCustDao custs;
     private DemographicDao demographics;
+    private OscarAppointmentDao appointmentDao;
+    private PreventionDao preventionDao;
+    private DemographicExtDao demographicExtDao;
+    private TicklerManager ticklerManager;
     private RelationshipsDao relationships;
 
     @BeforeEach
     void registerPrinterDependencies() {
-        createAndRegisterMock(ProviderDao.class);
+        providerDao = createAndRegisterMock(ProviderDao.class);
         custs = createAndRegisterMock(DemographicCustDao.class);
         demographics = createAndRegisterMock(DemographicDao.class);
-        createAndRegisterMock(OscarAppointmentDao.class);
-        createAndRegisterMock(PreventionDao.class);
-        createAndRegisterMock(DemographicExtDao.class);
-        createAndRegisterMock(TicklerManager.class);
+        appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
+        preventionDao = createAndRegisterMock(PreventionDao.class);
+        demographicExtDao = createAndRegisterMock(DemographicExtDao.class);
+        ticklerManager = createAndRegisterMock(TicklerManager.class);
         createAndRegisterMock(ClinicDAO.class);
         relationships = createAndRegisterMock(RelationshipsDao.class);
+    }
+
+    private OscarChartPrinter.Collaborators collaborators() {
+        return new OscarChartPrinter.Collaborators(
+                providerDao, custs, demographics, appointmentDao, preventionDao, demographicExtDao,
+                ticklerManager, null, null, () -> null, () -> null);
     }
 
     /** A patient with nothing on file but a number: every other field is empty. */
@@ -87,7 +98,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         dated.setNote("FAKE dated note");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.printNotes(List.of(undated, dated), compact);
         }
 
@@ -102,7 +113,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         patient.setLastName("FAKE-Lovelace");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(patient);
             printer.printDocHeaderFooter();
         }
@@ -117,7 +128,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         Demographic patient = emptyPatient();
         patient.setLastName("FAKE-Lovelace");
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(request, new ByteArrayOutputStream())) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(request, new ByteArrayOutputStream(), collaborators())) {
             printer.setDemographic(patient);
             assertThat(printer.headerName()).isEqualTo("FAKE-Lovelace");
 
@@ -148,7 +159,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         when(demographics.getClientByDemographicNo(RELATIVE)).thenReturn(relative);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(emptyPatient());
             printer.printMasterRecord();
         }
@@ -182,7 +193,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         when(demographics.getClientByDemographicNo(RELATIVE)).thenReturn(relative);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(emptyPatient());
             printer.printMasterRecord();
         }
@@ -203,7 +214,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         when(custs.find((Object) Integer.valueOf(PATIENT))).thenReturn(cust);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output, collaborators())) {
             printer.setDemographic(emptyPatient());
             printer.printMasterRecord();
         }

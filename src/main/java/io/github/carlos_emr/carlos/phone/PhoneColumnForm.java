@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.phone;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -17,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -196,8 +196,17 @@ public final class PhoneColumnForm {
         return result;
     }
 
-    /** Apply only checked changes. The row's native save supplies its primary key on insert. */
-    public void save(PhoneFormResult checked, Runnable writeRow, Supplier<?> primaryKey) {
+    /**
+     * Apply only checked changes. The row's native save supplies its primary key on insert.
+     *
+     * @param checked PhoneFormResult validated form result
+     * @param writeRow Runnable that persists the target row
+     * @param primaryKey Supplier returning the saved row primary key when server fixes must be archived
+     * @param phoneOriginalDao PhoneOriginalDao used when server fixes must be archived
+     * @param transactionManager PlatformTransactionManager wrapping the write and archive save when server fixes are present
+     */
+    public void save(PhoneFormResult checked, Runnable writeRow, Supplier<?> primaryKey,
+                     PhoneOriginalDao phoneOriginalDao, PlatformTransactionManager transactionManager) {
         if (checked.refused()) throw new IllegalArgumentException("Refused phone form");
         Runnable save = () -> {
             columns.values().forEach(column -> {
@@ -207,19 +216,19 @@ public final class PhoneColumnForm {
             });
             writeRow.run();
             if (!checked.serverFixes().isEmpty()) {
-                String key = java.util.Objects.requireNonNull(primaryKey.get(), "Missing saved row key").toString();
+                String key = Objects.requireNonNull(primaryKey.get(), "Missing saved row key").toString();
                 var originals = new ArrayList<PhoneOriginalRow>();
                 for (var fix : checked.serverFixes()) {
                     originals.add(new PhoneOriginalRow(null, fix.route(), fix.kind(), table, fix.field(), key,
                             fix.before(), columns.get(fix.field()).stored().get(), fix.fix(), fix.detailJson()));
                 }
-                SpringUtils.getBean(PhoneOriginalDao.class).save(originals, key);
+                Objects.requireNonNull(phoneOriginalDao, "PhoneOriginalDao is required").save(originals, key);
             }
         };
         if (checked.serverFixes().isEmpty()) {
             save.run();
         } else {
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+            new TransactionTemplate(Objects.requireNonNull(transactionManager, "PlatformTransactionManager is required"))
                     .executeWithoutResult(status -> save.run());
         }
     }

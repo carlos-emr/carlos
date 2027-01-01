@@ -63,15 +63,16 @@ public record MailboxPage(ResourceFilterForm filter, List<MailboxFile> files, Bi
      * message gives the reason.
      */
     static MailboxPage load(HttpServletRequest request, String sessionKey, ResourceFilterForm filter,
-            PageMessages messages) {
-        MailboxPage page = load(request, filter, messages);
+            PageMessages messages, DelegateFactory delegateFactory) {
+        MailboxPage page = load(request, filter, messages, delegateFactory);
         request.getSession().setAttribute(sessionKey, page); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
         return page;
     }
 
-    private static MailboxPage load(HttpServletRequest request, ResourceFilterForm filter, PageMessages messages) {
+    private static MailboxPage load(HttpServletRequest request, ResourceFilterForm filter, PageMessages messages,
+            DelegateFactory delegateFactory) {
         try {
-            EDTDelegate service = DelegateFactory.getEDTDelegateInstance(filter.serviceId());
+            EDTDelegate service = delegateFactory.getEDTDelegateInstance(filter.serviceId());
             Detail list = service.list(filter.resourceType(), filter.status(), BigInteger.valueOf(filter.pageNo()));
             // The filter offers the types beside an empty list as well.
             TypeListResult types = getTypeList(request, service, messages);

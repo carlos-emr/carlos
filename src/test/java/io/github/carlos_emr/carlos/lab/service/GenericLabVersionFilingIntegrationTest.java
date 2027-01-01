@@ -325,6 +325,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                 applicationContext.getBean(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class),
                 applicationContext.getBean(io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService.class),
                 security,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.TableModificationDao.class),
                 transactions);
     }
 
@@ -964,7 +965,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         assertThat(providers.findByLabNoAndLabTypeAndProviderNo(second, "HL7", "999997")).hasSize(1);
 
         var output = new java.io.ByteArrayOutputStream();
-        var pdf = new io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator(output, selected, "999998");
+        var pdf = new io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator(output, selected, "999998", messages);
         pdf.printPdf();
         try (var document = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
             assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document))

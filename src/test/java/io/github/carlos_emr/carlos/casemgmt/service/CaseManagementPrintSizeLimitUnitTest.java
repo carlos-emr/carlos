@@ -76,9 +76,11 @@ class CaseManagementPrintSizeLimitUnitTest extends CarlosUnitTestBase {
     private CarlosProperties properties;
     private LoggedInInfo login;
 
+    private CaseManagementManager notes;
+
     @BeforeEach
     void setUp() {
-        CaseManagementManager notes = createAndRegisterMock(CaseManagementManager.class);
+        notes = createAndRegisterMock(CaseManagementManager.class);
         createAndRegisterMock(AllergyDao.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(ProgramManager2.class);
@@ -120,10 +122,16 @@ class CaseManagementPrintSizeLimitUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    private CaseManagementPrint newPrint() {
+        return new CaseManagementPrint(new CaseManagementPrint.Collaborators(
+                notes, null, null, null, null, null, java.util.Map.of(),
+                () -> null, () -> null, () -> null));
+    }
+
     @Test
     @DisplayName("should pass the size refusal through doPrint, not as its generic print failure")
     void shouldPassTheSizeRefusalThrough_whenTheFinishedPdfPassesTheLimit() {
-        CaseManagementPrint print = new CaseManagementPrint();
+        CaseManagementPrint print = newPrint();
         print.limitCompletePdfBytes(FINISHED.length - 1);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
@@ -135,21 +143,21 @@ class CaseManagementPrintSizeLimitUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should hand over a finished PDF of exactly the limit, and any PDF when no limit is set")
     void shouldHandOverThePdf_whenItFitsTheLimitOrNoneIsSet() throws Exception {
-        CaseManagementPrint limited = new CaseManagementPrint();
+        CaseManagementPrint limited = newPrint();
         limited.limitCompletePdfBytes(FINISHED.length);
         ByteArrayOutputStream fits = new ByteArrayOutputStream();
         print(limited, fits);
         assertThat(fits.toByteArray()).isEqualTo(FINISHED);
 
         ByteArrayOutputStream unlimited = new ByteArrayOutputStream();
-        print(new CaseManagementPrint(), unlimited);
+        print(newPrint(), unlimited);
         assertThat(unlimited.toByteArray()).isEqualTo(FINISHED);
     }
 
     @Test
     @DisplayName("should still report any other print failure as the generic print failure")
     void shouldWrapOtherFailures_asTheGenericPrintFailure() {
-        CaseManagementPrint print = new CaseManagementPrint();
+        CaseManagementPrint print = newPrint();
         // Within the limit, a failing copy to the caller is an ordinary print failure.
         print.limitCompletePdfBytes(FINISHED.length);
         OutputStream broken = new OutputStream() {

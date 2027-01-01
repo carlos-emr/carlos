@@ -170,8 +170,8 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
                  }).when(parser).save();
              })) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenAnswer(invocation -> {
                         // Recorded inside the lab's transaction, so the checksum exists exactly when
                         // the lab does (FileUploadCheckUnitTest pins the per-content lock around it).
@@ -186,7 +186,7 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
             assertThat(outcome).isEqualTo("uploaded");
             assertThat(parsers.constructed()).hasSize(1);
             verify(parsers.constructed().get(0)).save();
-            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")));
+            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()));
             assertThat(transactions.commits).isEqualTo(1);
             assertThat(transactions.rollbacks).isZero();
             // The parser's reader over the archived lab must not leak a file handle.
@@ -215,8 +215,8 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
                          return null;
                      }).when(parser).parse(any(BufferedReader.class)))) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"))).thenReturn(1);
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any())).thenReturn(1);
 
             String outcome = execute(uploaded);
 
@@ -234,7 +234,7 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class);
              MockedConstruction<ABCDParser> parsers = mockConstruction(ABCDParser.class)) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class)))
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any()))
                     .thenAnswer(invocation -> {
                         InputStream stream = invocation.getArgument(0);
                         return "MSH|duplicate CML content".equals(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
@@ -246,7 +246,7 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
             assertThat(outcome).isEqualTo("uploadedPreviously");
             assertThat(parsers.constructed()).isEmpty();
             assertThat(transactions.begun).isEqualTo(1);
-            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), anyString()), never());
+            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), anyString(), any()), never());
             jdbc.verifyNoInteractions();
             // #4086: the duplicate's archived copy is not left behind.
             assertArchiveEmpty(documentDir);
@@ -262,7 +262,7 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class);
              MockedConstruction<ABCDParser> parsers = mockConstruction(ABCDParser.class)) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class)))
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any()))
                     .thenThrow(new IllegalStateException("database unavailable"));
 
             String outcome = execute(uploaded);
@@ -286,8 +286,8 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
              MockedConstruction<ABCDParser> parsers = mockConstruction(ABCDParser.class, (parser, context) ->
                      doThrow(new IllegalStateException("unparseable")).when(parser).parse(any(BufferedReader.class)))) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"))).thenReturn(1);
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any())).thenReturn(1);
 
             String outcome = execute(uploaded);
 
@@ -312,8 +312,8 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
              MockedConstruction<ABCDParser> parsers = mockConstruction(ABCDParser.class, (parser, context) ->
                      doThrow(new IllegalStateException("result insert failed")).when(parser).save())) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()))
                     .thenAnswer(invocation -> {
                         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
                         return 1;
@@ -324,7 +324,7 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
             // The checksum was written in the transaction that rolled back, so it went with the
             // partial lab rows and a retry stores the lab; no separate cleanup can fail.
             assertThat(outcome).isEqualTo("exception");
-            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")));
+            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()));
             assertThat(transactions.rollbacks).isEqualTo(1);
             assertThat(transactions.commits).isZero();
             jdbc.verifyNoInteractions();
@@ -342,12 +342,12 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class);
              MockedConstruction<ABCDParser> parsers = mockConstruction(ABCDParser.class)) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
 
             String outcome = execute(uploaded);
 
             assertThat(outcome).isEqualTo("exception");
-            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), anyString()), never());
+            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), anyString(), any()), never());
             assertThat(parsers.constructed()).isEmpty();
             jdbc.verifyNoInteractions();
             assertArchiveEmpty(documentDir);
@@ -364,8 +364,8 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class);
              MockedConstruction<ABCDParser> parsers = mockConstruction(ABCDParser.class)) {
             stubDirectoryAndKey(configuration, documentDir);
-            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(false);
-            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"))).thenReturn(1);
+            checksums.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class), any())).thenReturn(false);
+            checksums.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any())).thenReturn(1);
 
             String outcome = execute(uploaded);
 
@@ -373,7 +373,7 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
             // sees a consistent answer either way; there is nothing to clean up afterwards.
             assertThat(outcome).isEqualTo("exception");
             verify(parsers.constructed().get(0)).save();
-            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")));
+            checksums.verify(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998"), any()));
             // The lab may have committed and reference its archive, so the archive is kept.
             try (var children = Files.list(documentDir)) {
                 assertThat(children.toList()).hasSize(1);
@@ -399,7 +399,16 @@ class CmlLabImportServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Path uploaded, String name) throws IOException {
-        return new CmlLabImportService().receive("999998", key,
-                new MockMultipartFile("importFile", name, null, Files.readAllBytes(uploaded)));
+        return new CmlLabImportService(
+                mock(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                transactions,
+                mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabReportInformationDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class))
+                .receive("999998", key,
+                        new MockMultipartFile("importFile", name, null, Files.readAllBytes(uploaded)));
     }
 }

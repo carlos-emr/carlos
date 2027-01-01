@@ -573,7 +573,8 @@ class RxPharmacyDaoTransactionIntegrationTest {
 
     private RxPharmacyService service(PharmacyInfoDao pharmacyInfoDao, DemographicPharmacyDao demographicPharmacyDao,
             DemographicDao demographicDao) {
-        return inTransactions(new RxPharmacyService(pharmacyInfoDao, demographicPharmacyDao, demographicDao, transactions));
+        return inTransactions(new RxPharmacyService(pharmacyInfoDao, demographicPharmacyDao, demographicDao,
+                mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class), transactions));
     }
 
     private PharmacyManager manager() {

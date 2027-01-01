@@ -45,7 +45,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -162,6 +166,11 @@ public final class LoginCheckLogin {
     /** Whether the last {@link #isBlockAndReserve(String, String)} refusal was "busy" rather than a lockout. */
     private boolean refusedAsBusy = false;
 
+    private final SecurityManager securityManager;
+    private final SecurityDao securityDao;
+    private final ProviderDao providerDao;
+    private final SecUserRoleDao secUserRoleDao;
+
     /**
      * Constructs a new LoginCheckLogin instance for authentication coordination.
      *
@@ -170,7 +179,21 @@ public final class LoginCheckLogin {
      * if IP or username is currently blocked.
      */
     public LoginCheckLogin() {
-        this(DEFAULT_RESERVATION_WAIT_MILLIS);
+        this(DEFAULT_RESERVATION_WAIT_MILLIS, null, null, null, null);
+    }
+
+    /**
+     * Constructs a LoginCheckLogin instance configured to authenticate credentials via
+     * {@link LoginCheckLoginBean} using the supplied collaborators.
+     *
+     * @param securityManager SecurityManager password encoding, validation, and migration service
+     * @param securityDao SecurityDao DAO for security account records
+     * @param providerDao ProviderDao DAO for provider profile records
+     * @param secUserRoleDao SecUserRoleDao DAO for active provider role assignments
+     */
+    public LoginCheckLogin(SecurityManager securityManager, SecurityDao securityDao,
+            ProviderDao providerDao, SecUserRoleDao secUserRoleDao) {
+        this(DEFAULT_RESERVATION_WAIT_MILLIS, securityManager, securityDao, providerDao, secUserRoleDao);
     }
 
     /**
@@ -180,7 +203,16 @@ public final class LoginCheckLogin {
      * @param reservationWaitMillis long the longest wait, in milliseconds; negative means none
      */
     LoginCheckLogin(long reservationWaitMillis) {
+        this(reservationWaitMillis, null, null, null, null);
+    }
+
+    private LoginCheckLogin(long reservationWaitMillis, SecurityManager securityManager,
+            SecurityDao securityDao, ProviderDao providerDao, SecUserRoleDao secUserRoleDao) {
         this.reservationWaitMillis = Math.max(0L, reservationWaitMillis);
+        this.securityManager = securityManager;
+        this.securityDao = securityDao;
+        this.providerDao = providerDao;
+        this.secUserRoleDao = secUserRoleDao;
     }
 
     /**
@@ -653,7 +685,10 @@ public final class LoginCheckLogin {
      * @see #getSecurity for retrieving the Security object after successful authentication
      */
     public String[] auth(String user_name, String password, String pin, String ip) {
-        lb = new LoginCheckLoginBean();
+        if (securityManager == null || securityDao == null || providerDao == null || secUserRoleDao == null) {
+            throw new IllegalStateException("LoginCheckLogin requires credential dependencies to authenticate");
+        }
+        lb = new LoginCheckLoginBean(securityManager, securityDao, providerDao, secUserRoleDao);
         lb.ini(user_name, password, pin, ip);
         return lb.authenticate();
     }

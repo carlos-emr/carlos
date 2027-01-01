@@ -62,7 +62,9 @@ class MedicationOperationsTest {
     private final PrescriptionManager prescriptions = mock(PrescriptionManager.class);
     private final ChartDetailLoader details = mock(ChartDetailLoader.class);
     private final AllergyManager allergies = mock(AllergyManager.class);
-    private final MedicationReader medications = new MedicationReader(prescriptions, mock(DrugDao.class), details);
+    private final MedicationReader medications = new MedicationReader(prescriptions, mock(DrugDao.class), details,
+            mock(io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao.class),
+            mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService.class));
     private final AllergyReader allergyReader = new AllergyReader(allergies, details);
     private final FormOperation list = new MedicationListOperation(fixture.security, medications);
     private final FormOperation allergyList = new AllergyListOperation(fixture.security, allergyReader);

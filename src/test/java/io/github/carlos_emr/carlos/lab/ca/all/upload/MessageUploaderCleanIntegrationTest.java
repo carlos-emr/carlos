@@ -37,17 +37,12 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -82,7 +77,6 @@ import static org.mockito.Mockito.when;
 @Tag("integration")
 @Tag("lab")
 @Tag("upload")
-@Isolated("MessageUploader caches Spring beans in static fields")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
     private static final int CHECKSUM = 9843600;
@@ -94,21 +88,11 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
     @Autowired private Hl7TextMessageDao messages;
     @Autowired private Hl7TextInfoDao infos;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
-    private final Map<Field, Object> originalBeans = new LinkedHashMap<>();
     private final java.util.Set<Integer> checksums = new java.util.HashSet<>();
     private TransactionTemplate tx;
 
     @BeforeEach
     void setUp() throws Exception {
-        // A unit test may have initialized this legacy class first with mocked Spring beans.
-        for (Field field : MessageUploader.class.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())
-                    && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
-                field.setAccessible(true);
-                originalBeans.put(field, field.get(null));
-                field.set(null, applicationContext.getBean(field.getType()));
-            }
-        }
         // Same shape as FileUploadCheck.storeIfNew: an independent READ_COMMITTED transaction.
         tx = new TransactionTemplate(transactions);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -118,8 +102,33 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
-        for (var entry : originalBeans.entrySet()) entry.getKey().set(null, entry.getValue());
         purge();
+    }
+
+    private MessageUploader uploader() {
+        return uploader(
+                applicationContext.getBean(FileUploadCheckDao.class),
+                messages);
+    }
+
+    private MessageUploader uploader(FileUploadCheckDao fileUploadCheckDao, Hl7TextMessageDao hl7TextMessageDao) {
+        return new MessageUploader(
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.RecycleBinDao.class),
+                infos,
+                hl7TextMessageDao,
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                fileUploadCheckDao,
+                applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                transactions,
+                new io.github.carlos_emr.carlos.utility.OscarAuditLogger(
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class)));
     }
 
     private void purge() {
@@ -211,7 +220,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
                         .isInstanceOf(RuntimeException.class);
 
                 // What every handler's catch block does next.
-                assertThatCode(() -> MessageUploader.clean(CHECKSUM))
+                assertThatCode(() -> uploader().clean(CHECKSUM))
                         .as("clean must not throw out of a handler's catch block").doesNotThrowAnyException();
                 assertThat(HibernateSessionAssertions.in(hibernateCore))
                         .as("clean must not run a query that makes Hibernate log HHH000099 at ERROR").isEmpty();
@@ -249,7 +258,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
                         .as("the insert the database rejects")
                         .isInstanceOf(RuntimeException.class);
 
-                assertThatCode(() -> MessageUploader.clean(CHECKSUM))
+                assertThatCode(() -> uploader().clean(CHECKSUM))
                         .as("clean must not throw out of a handler's catch block").doesNotThrowAnyException();
                 assertThat(HibernateSessionAssertions.in(hibernateCore))
                         .as("clean must not query the failed session when the manager fails early").isEmpty();
@@ -271,7 +280,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
             Hl7TextMessage message = persistMessage();
             infos.persist(infoFor(message, "F"));
 
-            MessageUploader.clean(CHECKSUM);
+            uploader().clean(CHECKSUM);
         });
 
         assertThat(countMessages()).isZero();
@@ -285,7 +294,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
         tx.executeWithoutResult(status -> infos.persist(infoFor(persistMessage(), "F")));
         assertThat(countMessages()).as("the rows are committed before clean runs").isEqualTo(1);
 
-        MessageUploader.clean(CHECKSUM);
+        uploader().clean(CHECKSUM);
 
         assertThat(countMessages()).isZero();
         assertThat(countInfos()).isZero();
@@ -299,13 +308,11 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
         assertThat(countMessages()).as("the rows are committed before clean runs").isEqualTo(1);
 
         // The last step of the cleanup fails, after the message and info rows have been recycled and removed.
-        Field dao = MessageUploader.class.getDeclaredField("fileUploadCheckDao");
-        dao.setAccessible(true);
         FileUploadCheckDao failing = mock(FileUploadCheckDao.class);
         when(failing.find(anyInt())).thenThrow(new IllegalStateException("synthetic late cleanup failure"));
-        dao.set(null, failing);
+        MessageUploader uploader = uploader(failing, messages);
 
-        assertThatCode(() -> MessageUploader.clean(CHECKSUM))
+        assertThatCode(() -> uploader.clean(CHECKSUM))
                 .as("with no transaction to doom, the failure is logged and not thrown").doesNotThrowAnyException();
 
         // Without a caller transaction every DAO call commits on its own, so a cleanup that is not made
@@ -317,11 +324,9 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldDoomTransactionAndReturn_whenCleanupItselfFails() throws Exception {
-        Field dao = MessageUploader.class.getDeclaredField("hl7TextMessageDao");
-        dao.setAccessible(true);
         Hl7TextMessageDao failing = mock(Hl7TextMessageDao.class);
         when(failing.findByFileUploadCheckId(anyInt())).thenThrow(new IllegalStateException("synthetic cleanup failure"));
-        dao.set(null, failing);
+        MessageUploader uploader = uploader(applicationContext.getBean(FileUploadCheckDao.class), failing);
 
         try (LogCapture uploaderLog = LogCapture.forLogger(MessageUploader.class)) {
             // IHAPOIHandler returns its per-message failure string after clean, and the caller commits
@@ -330,7 +335,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
             assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
                 infos.persist(infoFor(persistMessage(), "F"));
 
-                assertThatCode(() -> MessageUploader.clean(CHECKSUM))
+                assertThatCode(() -> uploader.clean(CHECKSUM))
                         .as("clean must not replace the failure that sent the handler here").doesNotThrowAnyException();
 
                 assertThat(status.isRollbackOnly()).as("a failed cleanup dooms the transaction").isTrue();
@@ -356,14 +361,16 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
      * and a type's handler answers a failure by cleaning up and rejecting the file.
      */
     private FileUploadCheck.StoreOutcome upload(String type, String report) throws Exception {
+        MessageUploader uploader = uploader();
         return FileUploadCheck.storeIfNew("FAKE.hl7",
-                () -> new java.io.ByteArrayInputStream(report.getBytes(StandardCharsets.UTF_8)), "999998", checksum -> {
+                () -> new java.io.ByteArrayInputStream(report.getBytes(StandardCharsets.UTF_8)), "999998",
+                applicationContext.getBean(FileUploadCheckDao.class), transactions, checksum -> {
                     checksums.add(checksum);
                     try {
-                        MessageUploader.routeReport(AuthUtils.initLoginContext(), "synthetic", type, report, checksum);
+                        uploader.routeReport(AuthUtils.initLoginContext(), "synthetic", type, report, checksum);
                         return true;
                     } catch (Exception refused) {
-                        MessageUploader.clean(checksum);
+                        uploader.clean(checksum);
                         return false;
                     }
                 });
@@ -404,7 +411,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
         String report = report("2.5", TWO_CRITICAL_RESULTS);
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
             try {
-                MessageUploader.routeReport(AuthUtils.initLoginContext(), "synthetic", "MDS", report, CHECKSUM);
+                uploader().routeReport(AuthUtils.initLoginContext(), "synthetic", "MDS", report, CHECKSUM);
             } catch (Exception refused) {
                 throw new IllegalStateException(refused);
             }

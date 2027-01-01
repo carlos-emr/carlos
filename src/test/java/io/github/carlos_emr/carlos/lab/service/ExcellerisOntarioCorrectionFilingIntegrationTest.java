@@ -208,7 +208,24 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
         return LabMeasurementFilingService.executeWithFiling(tx, status -> {
             var result = new RouteReportResults();
             try {
-                MessageUploader.routeReport(AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result);
+                new MessageUploader(
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.RecycleBinDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.lab.service.MrpRoutingService.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class),
+                        applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao.class),
+                        applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class),
+                        new io.github.carlos_emr.carlos.utility.OscarAuditLogger(
+                                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class)))
+                        .routeReport(AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result);
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }

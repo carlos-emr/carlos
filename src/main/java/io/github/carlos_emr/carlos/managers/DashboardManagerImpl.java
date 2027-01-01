@@ -38,6 +38,7 @@ import org.springframework.security.crypto.encrypt.Encryptors;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DashboardDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
@@ -49,7 +50,10 @@ import io.github.carlos_emr.carlos.dashboard.factory.DashboardBeanFactory;
 import io.github.carlos_emr.carlos.dashboard.factory.DrilldownBeanFactory;
 import io.github.carlos_emr.carlos.dashboard.factory.IndicatorBeanFactory;
 import io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.DrilldownQueryHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.ExcludeDemographicHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.ExportQueryHandler;
+import io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.integration.dashboard.model.Clinic;
@@ -94,6 +98,15 @@ public class DashboardManagerImpl implements DashboardManager {
 
     @Autowired
     private ObjectProvider<ExportQueryHandler> exportQueryHandlerProvider;
+
+    @Autowired
+    private ObjectProvider<DrilldownQueryHandler> drilldownQueryHandlerProvider;
+
+    @Autowired
+    private ObjectProvider<IndicatorQueryHandler> indicatorQueryHandlerProvider;
+
+    @Autowired
+    private DemographicExtDao demographicExtDao;
 
     private static final String REQUESTED_PROVIDER_ATTRIBUTE =
             DashboardManagerImpl.class.getName() + ".requestedProviderNo.";
@@ -169,7 +182,9 @@ public class DashboardManagerImpl implements DashboardManager {
             throw new SecurityException("missing required sec object (_dashboardManager)");
         }
         for (IndicatorTemplate indicator : library) {
-            IndicatorTemplateHandler template = new IndicatorTemplateHandler(loggedInInfo, indicator.getTemplate().getBytes());
+            IndicatorTemplateHandler template = new IndicatorTemplateHandler(
+                    loggedInInfo, indicator.getTemplate().getBytes(),
+                    new ExcludeDemographicHandler(this, demographicExtDao));
             if (metricSetName.equals(template.getSharedMetricSetName())
                     && (wholeChart || metricLabel.equals(template.getIndicatorTemplateXML().getMetricLabel()))) {
                 return indicator;
@@ -465,7 +480,8 @@ public class DashboardManagerImpl implements DashboardManager {
         if (dashboardEntity != null) {
             dashboardEntity.setIndicators(getIndicatorTemplatesByDashboardId(loggedInInfo, dashboardId));
             // Add the indicators and panels.
-            dashboardBeanFactory = new DashboardBeanFactory(loggedInInfo, dashboardEntity);
+            dashboardBeanFactory = new DashboardBeanFactory(
+                    loggedInInfo, dashboardEntity, null, indicatorQueryHandlerProvider::getObject);
         }
 
         if (dashboardBeanFactory != null) {
@@ -527,7 +543,9 @@ public class DashboardManagerImpl implements DashboardManager {
 
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
         if (indicatorTemplate != null) {
-            indicatorTemplateXML = new IndicatorTemplateHandler(loggedInInfo, indicatorTemplate.getTemplate().getBytes())
+            indicatorTemplateXML = new IndicatorTemplateHandler(
+                    loggedInInfo, indicatorTemplate.getTemplate().getBytes(),
+                    new ExcludeDemographicHandler(this, demographicExtDao))
                     .getIndicatorTemplateXML();
         }
 
@@ -568,7 +586,10 @@ public class DashboardManagerImpl implements DashboardManager {
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
 
         if (indicatorTemplate != null) {
-            drilldownBeanFactory = new DrilldownBeanFactory(loggedInInfo, indicatorTemplate, providerNo, metricLabel);
+            drilldownBeanFactory = new DrilldownBeanFactory(
+                    loggedInInfo, indicatorTemplate, providerNo, metricLabel,
+                    drilldownQueryHandlerProvider.getObject(),
+                    new ExcludeDemographicHandler(this, demographicExtDao));
         }
 
         if (drilldownBeanFactory != null) {
@@ -653,7 +674,7 @@ public class DashboardManagerImpl implements DashboardManager {
         // The id needs to be force set.
         if (indicatorTemplateXML != null) {
             indicatorTemplateXML.setId(indicatorId);
-            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML);
+            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML, indicatorQueryHandlerProvider.getObject());
         }
 
         if (indicatorBeanFactory != null) {
@@ -692,7 +713,7 @@ public class DashboardManagerImpl implements DashboardManager {
         if (indicatorTemplateXML != null) {
             indicatorTemplateXML.setProviderNo(providerNo);
             indicatorTemplateXML.setId(indicatorId);
-            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML);
+            indicatorBeanFactory = new IndicatorBeanFactory(indicatorTemplateXML, indicatorQueryHandlerProvider.getObject());
         }
 
         if (indicatorBeanFactory != null) {

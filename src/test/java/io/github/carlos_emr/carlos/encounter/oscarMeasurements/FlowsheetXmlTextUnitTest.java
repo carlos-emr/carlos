@@ -15,7 +15,6 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ExportMeasurementType;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition;
@@ -61,7 +60,6 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
             + "<condition type=\"isMale\"/></rule></ruleset></item>";
 
     private MeasurementTemplateFlowSheetConfig config;
-    private MockedConstruction<ImportMeasurementTypes> importMeasurementTypes;
     private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
 
     @BeforeEach
@@ -71,20 +69,13 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
         config = constructor.newInstance();
         config.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
         measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
     }
 
     @AfterEach
     void closeConstructionMocks() {
-        try {
-            if (measurementTypeLookups != null) {
-                measurementTypeLookups.close();
-            }
-        } finally {
-            if (importMeasurementTypes != null) {
-                importMeasurementTypes.close();
-            }
+        if (measurementTypeLookups != null) {
+            measurementTypeLookups.close();
         }
     }
 

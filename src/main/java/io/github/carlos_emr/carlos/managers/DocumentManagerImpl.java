@@ -135,6 +135,9 @@ public class DocumentManagerImpl implements DocumentManager {
 	@Autowired
 	private QueueDocumentLinkDao queueDocumentLinkDAO;
 
+    @Autowired
+    private ProgramManager2 programManager2;
+
     /**
      * The patient column of an audit row: "who read this patient's chart" is asked of that column, so a
      * patient named only in a row's text is not found. Null for a document filed to no patient.
@@ -564,7 +567,7 @@ public class DocumentManagerImpl implements DocumentManager {
 
         // As in the document lists: a document restricted to a program is for that program's providers.
         return documentDao.findByDemographicAndDoctype(demographicNo, documentType).stream()
-                .filter(document -> DocumentPatientLink.isWithinReadersPrograms(loggedInInfo, document))
+                .filter(document -> DocumentPatientLink.isWithinReadersPrograms(loggedInInfo, document, programManager2))
                 .toList();
     }
 

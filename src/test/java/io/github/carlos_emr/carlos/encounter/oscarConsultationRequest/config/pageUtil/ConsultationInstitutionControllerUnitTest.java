@@ -72,7 +72,9 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         ConsultationDirectoryPersister directory = new ConsultationDirectoryPersister(mock(ConsultationServiceDao.class),
                 mock(ServiceSpecialistsDao.class), mock(ProfessionalSpecialistDao.class),
-                mock(ReferralSpecialistService.class), institutions, departments);
+                mock(ReferralSpecialistService.class), institutions, departments,
+                mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
         pages = PageServletFixture.with(rights, ConsultationInstitutionController.class,
                 () -> new ConsultationInstitutionController(institutions, departments, directory, links));
     }

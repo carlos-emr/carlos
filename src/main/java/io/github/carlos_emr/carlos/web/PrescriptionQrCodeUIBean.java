@@ -35,10 +35,13 @@ import java.util.List;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupService;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.commn.hl7.v2.Hl7ParserUtils;
 import io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09Builder;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
@@ -98,8 +101,14 @@ public final class PrescriptionQrCodeUIBean {
 
             var patientExtensions = SpringUtils.getBean(DemographicExtDao.class)
                     .getAllValuesForDemo(demographic.getDemographicNo());
+            OmpO09Builder.Dependencies dependencies = new OmpO09Builder.Dependencies(
+                    drugDao::findByDemographicId,
+                    () -> SpringUtils.getBean(CdsExportDrugReferenceLookupService.class),
+                    (patient, targets, rows) -> SpringUtils.getBean(CdsImportPreparationDao.class)
+                            .forEachMedicationReceipt(patient, targets, rows),
+                    () -> SpringUtils.getBean(CdsImportConfigurationService.class).nativeBaselineKeys());
             OMP_O09 hl7PrescriptionMessage = OmpO09Builder.makeOmpO09(
-                    clinic, provider, demographic, prescription, drugs, patientExtensions);
+                    clinic, provider, demographic, prescription, drugs, patientExtensions, dependencies);
             String hl7PrescriptionString = Hl7ParserUtils.pipeParser.encode(hl7PrescriptionMessage);
             // The HL7 message contains patient and medication data; only log operational metadata.
             logger.debug("Encoded prescription QR code: prescriptionId={}, drugCount={}, payloadLength={}",

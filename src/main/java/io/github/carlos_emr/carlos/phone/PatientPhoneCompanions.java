@@ -8,7 +8,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -27,8 +26,8 @@ public final class PatientPhoneCompanions {
         return row;
     }
 
-    public static void record(DemographicExtDao dao, int patient, String provider, DemographicExt extra,
-                              List<MachinePhoneInput> inputs) {
+    public static void record(DemographicExtDao dao, PhoneOriginalDao phoneOriginalDao, int patient, String provider,
+                              DemographicExt extra, List<MachinePhoneInput> inputs) {
         int marked = 0;
         String selected = null;
         var cleared = new ArrayList<String>();
@@ -64,6 +63,6 @@ public final class PatientPhoneCompanions {
                 MachinePhoneInput.archiveNote(rows, Objects.requireNonNull(note.getId()), before, after, inputs);
             }
         }
-        if (!rows.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class).save(rows, physicalId.toString());
+        if (!rows.isEmpty()) phoneOriginalDao.save(rows, physicalId.toString());
     }
 }

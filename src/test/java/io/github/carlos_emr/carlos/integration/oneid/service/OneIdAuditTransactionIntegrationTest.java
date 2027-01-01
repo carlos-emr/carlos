@@ -444,10 +444,12 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
                 "https://emr.example.test/carlos", true);
         OneIdSchemaReadinessVerifier schema = mock(OneIdSchemaReadinessVerifier.class);
         when(schema.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
-        return transactional(new OneIdProfileConfigService(configDao, grantDao, cleanupDao, linkDao,
+        OneIdProfileConfigService service = new OneIdProfileConfigService(configDao, grantDao, cleanupDao, linkDao,
                 new OneIdProfileRuntimeLoader(configDao, roots, mock(OneIdFeatureAvailability.class), cipher, null),
                 new OneIdRegistrationProfileValidator(), schema, mock(OneIdKeystoreAccess.class), auditService,
-                (_, _, _, _, _, _) -> { }, clock));
+                (_, _, _, _, _, _) -> { }, clock);
+        service.setTransactionManager(transactionManager);
+        return transactional(service);
     }
 
     private static OneIdRegistrationProfile completeDraft() {

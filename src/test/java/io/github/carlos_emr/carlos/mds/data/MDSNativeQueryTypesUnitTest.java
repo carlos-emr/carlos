@@ -54,6 +54,18 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderLabRoutingDao.class, dao);
     }
 
+    private MDSResultsData newMdsResultsData() {
+        return new MDSResultsData(
+                mock(ConsultDocsDao.class),
+                mock(ConsultResponseDocDao.class),
+                mock(LabPatientPhysicianInfoDao.class),
+                mock(PatientLabRoutingDao.class),
+                mock(EFormDocsDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.LabTestResultsDao.class),
+                dao,
+                mock(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class));
+    }
+
     private void rows(boolean patient, boolean selectedLab, boolean modern) {
         var row = new ArrayList<Object>(Arrays.asList(17, "accession-17", modern ? 'A' : "A",
                 "Example^Patient", "1234567890", modern ? 'F' : "F", modern ? '1' : "1",
@@ -70,7 +82,7 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
     @CsvSource({"false,false", "false,true", "true,false", "true,true"})
     void shouldReadLegacyLists_whenNativeOrJdbcScalarsReturned(boolean patient, boolean modern) {
         rows(patient, false, modern);
-        var data = new MDSResultsData();
+        var data = newMdsResultsData();
         data.populateMDSResultsData("999998", patient ? "42" : null, "", "", "", "");
         assertThat(data.segmentID).containsExactly("17");
         assertThat(data.sex).containsExactly("F");
@@ -85,7 +97,7 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
             "true,true,false", "true,true,true"})
     void shouldReadLabResults_whenNativeOrJdbcScalarsReturned(boolean patient, boolean selectedLab, boolean modern) {
         rows(patient, selectedLab, modern);
-        var results = new MDSResultsData().populateMDSResultsData2("999998", patient ? "42" : null,
+        var results = newMdsResultsData().populateMDSResultsData2("999998", patient ? "42" : null,
                 "", "", "", "", selectedLab ? 17 : null);
         assertThat(results).hasSize(1);
         var result = results.getFirst();
@@ -114,7 +126,7 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
                 patientRow(105, "9-105-2", received, "R"), patientRow(103, null, null, null),
                 patientRow(102, "9-102-1", received, "R")));
 
-        var results = new MDSResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null);
+        var results = newMdsResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null);
 
         assertThat(results).extracting("segmentID").containsExactly("105", "103", "102");
         assertThat(results).extracting("attachmentUnavailable").containsExactly(false, true, false);
@@ -130,7 +142,7 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
         when(dao.findMdsResultResultDataByDemoId("42")).thenReturn(Collections.singletonList(new Object[]{
                 102, messageId, "FAKE^PATIENT", null, null, null, Timestamp.valueOf(RECEIVED), "R", null, "1", null}));
 
-        assertThat(new MDSResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null))
+        assertThat(newMdsResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null))
                 .singleElement().satisfies(report -> {
                     assertThat(report.isAttachmentUnavailable()).isFalse();
                     assertThat(report.accessionNumber).isEqualTo(accession);
@@ -145,7 +157,7 @@ class MDSNativeQueryTypesUnitTest extends CarlosUnitTestBase {
         when(dao.findMdsResultResultDataByDemoId("42")).thenReturn(Arrays.asList(
                 patientRow(105, "-", received, "R"), patientRow(102, "9-102-1", received, "R")));
 
-        var results = new MDSResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null);
+        var results = newMdsResultsData().populateMDSResultsData2("", "42", "", "", "", "U", null);
 
         assertThat(results).extracting("segmentID").containsExactly("105", "102");
         assertThat(results).extracting("attachmentUnavailable").containsExactly(true, false);

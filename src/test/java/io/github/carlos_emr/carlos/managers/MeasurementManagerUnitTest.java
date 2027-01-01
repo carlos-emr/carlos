@@ -940,16 +940,6 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         }
 
         @Test
-        void shouldResolveStaticPropertyLookup_forMissingAndConfiguredValues() {
-            when(mockPropertyDao.checkByName("clinical.default")).thenReturn(null);
-            assertThat(MeasurementManager.getPropertyValue("clinical.default")).isNull();
-            Property configured = new Property();
-            configured.setValue("mmHg");
-            when(mockPropertyDao.checkByName("clinical.default")).thenReturn(configured);
-            assertThat(MeasurementManager.getPropertyValue("clinical.default")).isEqualTo("mmHg");
-        }
-
-        @Test
         @DisplayName("should return the identical stored reading, audit the retry access, and insert nothing")
         void shouldReturnStoredReading_whenIdenticalReadingStored() {
             Date observed = new Date(1_770_000_000_000L);

@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Re
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -131,15 +132,17 @@ public class EctSaveEncounterController {
     private final EncounterLayoutPersister layouts;
     private final EChartDao eChartDao;
     private final EncounterWindowDao encounterWindowDao;
+    private final ProviderDao providerDao;
 
     public EctSaveEncounterController(SecurityInfoManager securityInfoManager, EChartRevisionPersister revisions,
                             EncounterLayoutPersister layouts, EChartDao eChartDao,
-                            EncounterWindowDao encounterWindowDao) {
+                            EncounterWindowDao encounterWindowDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;
         this.revisions = revisions;
         this.layouts = layouts;
         this.eChartDao = eChartDao;
         this.encounterWindowDao = encounterWindowDao;
+        this.providerDao = providerDao;
     }
 
     /**
@@ -485,7 +488,7 @@ public class EctSaveEncounterController {
 
         // Family doctor info
         if (bean.familyDoctorNo != null && !bean.familyDoctorNo.isEmpty()) {
-            EctProviderData.Provider prov = new EctProviderData().getProvider(bean.familyDoctorNo);
+            EctProviderData.Provider prov = new EctProviderData(providerDao).getProvider(bean.familyDoctorNo);
             if (prov != null) {
                 request.setAttribute("famDocName", prov.getFirstName());
                 request.setAttribute("famDocSurname", prov.getSurname());
