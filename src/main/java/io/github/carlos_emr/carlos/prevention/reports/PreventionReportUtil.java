@@ -63,8 +63,10 @@ public final class PreventionReportUtil {
         return "0".equals(status) || "3".equals(status);
     }
 
-    static boolean hasIneligibleVaccination(List<Map<String, Object>> rows) {
-        return rows.stream().anyMatch(row -> "2".equals(row.get("refused")));
+    /** Check the full history before choosing the row label. A future exclusion belongs to a later report. */
+    static boolean hasIneligibleVaccination(List<Map<String, Object>> rows, Date asOf) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        return rows.stream().anyMatch(row -> "2".equals(row.get("refused")) && !startsAfter(row, through));
     }
 
     /** Exact dates supplied by the report reader are ISO dates, optionally followed by a time. */

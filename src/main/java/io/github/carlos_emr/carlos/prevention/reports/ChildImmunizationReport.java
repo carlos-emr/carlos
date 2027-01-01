@@ -121,16 +121,18 @@ public class ChildImmunizationReport implements PreventionReport {
             }
 
 
+            var histories = List.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4);
+            boolean needsReview = histories.stream().anyMatch(history ->
+                    PreventionReportUtil.hasIneligibleVaccination(history, asofDate));
+            if (needsReview) eligibilityReview++;
             PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
-                    Stream.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4).flatMap(List::stream));
+                    histories.stream().flatMap(List::stream));
             // Reports use the clinical calendar day, including administrations on the as-of day.
             String throughDate = UtilDateUtilities.DateToString(asofDate, "yyyy-MM-dd");
-            for (List<Map<String, Object>> history : List.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4)) {
+            for (List<Map<String, Object>> history : histories) {
                 history.removeIf(row -> ((String) row.get("prevention_date")).split(" ", 2)[0].compareTo(throughDate) > 0);
             }
 
-            boolean needsReview = Stream.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4)
-                    .anyMatch(PreventionReportUtil::hasIneligibleVaccination);
             Map<String, Map<String, Object>> dtapByDay = new LinkedHashMap<>();
             Stream.concat(prevs1.stream(), prevsDtapIPVHIB.stream()).forEach(event ->
                     dtapByDay.merge(clinicalDay(event), event, ChildImmunizationReport::preferDtapEvent));
@@ -147,7 +149,6 @@ public class ChildImmunizationReport implements PreventionReport {
             if (needsReview) {
                 String lastDose = PreventionReportUtil.latestDoseDate(Stream.concat(dtapDoses.stream(), prevs4.stream()));
                 returnReport.add(PreventionReportDisplay.eligibilityReview(demo, lastDose, totalImmunizations));
-                eligibilityReview++;
                 continue;
             }
             prevs1 = new ArrayList<>(dtapByDay.values());

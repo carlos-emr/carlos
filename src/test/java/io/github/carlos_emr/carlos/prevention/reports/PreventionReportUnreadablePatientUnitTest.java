@@ -621,6 +621,59 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"Flu,Inf,Inf", "ChildImmunizations,DTaP-IPV,MMR-Var", "ChildImmunizations,MMR,Hib"})
+    void shouldPreserveEligibilityReview_whenUnknownAndIneligibleVaccinationsCoexist(
+            String reportName, String unknownType, String reviewType) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> {
+                        String type = read.getArgument(1);
+                        int patient = read.getArgument(2);
+                        var events = new ArrayList<Map<String, Object>>();
+                        if (unknownType.equals(type)) events.add(event("2026-10-01", "-1"));
+                        if (reviewType.equals(type)) {
+                            if (patient == UNREADABLE) {
+                                events.add(event("2026-10-20", "2"));
+                                events.add(event("2026-11-01 16:30", "2"));
+                            } else if (patient == UP_TO_DATE) {
+                                events.add(event("2026-11-01 16:30", "2"));
+                            } else {
+                                events.add(event("2026-11-02", "2"));
+                            }
+                        }
+                        return events;
+                    });
+            @SuppressWarnings("unchecked")
+            Hashtable<String, Object> report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "2")
+                    .containsEntry("up2date", "0").doesNotContainKeys("percent", "inEligible");
+            assertThat(rows(report)).hasSize(3).allSatisfy(row -> {
+                assertThat(row.state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+                assertThat(row.numShots).isEqualTo("0");
+                assertThat(row.nextSuggestedProcedure).isEqualTo("----");
+                assertThat(row.billStatus).isEqualTo("N");
+            });
+        }
+    }
+
+    @Test
+    void shouldKeepAgeExclusionsSeparate_whenFluHasUnknownAndIneligibleVaccinations() throws Exception {
+        senior.setYearOfBirth("2000");
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), eq("Inf"), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<>(List.of(event("2026-10-01", "-1"), event("2026-10-20", "2"))));
+            var report = new FluReport().runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "0")
+                    .containsEntry("inEligible", "3").containsEntry("percent", "0");
+            assertThat(rows(report)).hasSize(3).allSatisfy(row -> {
+                assertThat(row.state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+                assertThat(row.nextSuggestedProcedure).isEqualTo("----");
+            });
+        }
+    }
+
     @Test
     void shouldWithholdFluEligibilityAndKeepConfirmedDoses_whenAHistoryContainsAnIneligibleEvent() throws Exception {
         Prevention administered = fluShot(9001, "2026-10-10");
