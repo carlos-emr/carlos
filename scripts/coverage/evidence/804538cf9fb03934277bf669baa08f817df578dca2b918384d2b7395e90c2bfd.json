@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6c89cff9375e52d1d8843450b05e759a9a0f3633",
+  "comparisonSha256": "3c6464e3047d345116e7380e236e1c82e0ff99e2fce9db4049759b78fe4bee1b",
+  "baselineCommit": "d7985b45a850b68acaad9cd193ee75f9d476d7c2",
+  "baselineSourceTree": "6c89cff9375e52d1d8843450b05e759a9a0f3633",
+  "baselineReportSha256": "d1e5652e82c6aab6ad2261b954dd131af49d6fd0ae507f836befe3f98d7d5037",
+  "baselineLane": "Fax queue, audit and delivery tests after #7982 on release/2026.08. Ubuntu 26.04, OpenJDK 25, Maven Surefire, H2 and JaCoCo 0.8.16. All 970 *Fax*Test cases passed with zero skips. Local descriptor excluded unavailable OpenSAML dependencies. Source freshness only, with higher prior thresholds retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxClientLog.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0cbbe6817dec1128c1781eb6745ceec7a182801d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java": {
+      "executableLines": 765,
+      "lines": 80.91503267973856,
+      "instructions": 82.08999407933689,
+      "branches": 66.89189189189189,
+      "sourceBlob": "0dcfe3623ce170d2adbd03bc991b626afbc140bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/EFormFaxRecord.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e7e8e2e6e6d6554d95e6b59d65bd7504fccf402a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxPollResultWriter.java": {
+      "executableLines": 50,
+      "lines": 100.0,
+      "instructions": 99.16666666666667,
+      "branches": 67.5,
+      "sourceBlob": "3bc0c82529de29415cb2742509dd51220a2b83ef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
+      "executableLines": 69,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "172786319d0d76afd95e6f0e45d1d90ec9bdc358"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java": {
+      "executableLines": 325,
+      "lines": 93.84615384615384,
+      "instructions": 93.52380952380952,
+      "branches": 80.09708737864078,
+      "sourceBlob": "a5c5b17c372da959ac3957bd675ab3e182983685"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java": {
+      "executableLines": 585,
+      "lines": 73.84615384615384,
+      "instructions": 71.74340810704447,
+      "branches": 66.06060606060606,
+      "sourceBlob": "5ffb778294d522e56d3473e1d2056480fa67d1a5"
+    }
+  }
+}

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.form.OriginalFormFixture;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -172,7 +173,7 @@ class FrmVtSaveIntegrityIntegrationTest {
 
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
-        var originals = mock(OriginalFormTable.class);
+        var originals = OriginalFormFixture.writableTables();
         spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         spring.when(() -> SpringUtils.getBean(EncounterFormDao.class)).thenReturn(forms);

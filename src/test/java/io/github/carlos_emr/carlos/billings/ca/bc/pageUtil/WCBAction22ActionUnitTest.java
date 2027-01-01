@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -53,6 +54,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.form.OriginalFormFixture;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -81,7 +83,8 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
-        originals = createAndRegisterMock(OriginalFormTable.class);
+        originals = org.mockito.Mockito.spy(OriginalFormFixture.writableTables());
+        registerMock(OriginalFormTable.class, originals);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
         // until #4864 Part 1 resolves it through SpringUtils; either way this DAO answers.
@@ -143,6 +146,46 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("WCBFormId")).isNull();
         assertThat(request.getAttribute("billingcodes")).isNull();
         verifyNoInteractions(billingmasterDao);
+    }
+
+    @Test
+    void shouldNotHandOffToBilling_whenTheGuardCannotCheckTheSource() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveandbill", "FAKE");
+        doThrow(new IllegalStateException("Source not available")).when(originals).requireWritable("wcb");
+
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(request.getAttribute("billingcodes")).isNull();
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    @Test
+    void shouldPropagateDeniedAccess_fromTheGuardedInsert() throws Exception {
+        request.setMethod("POST");
+        doThrow(new SecurityException()).when(billingmasterDao).save(any(WCB.class));
+        assertThatThrownBy(() -> postedForm().execute()).isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute("WCBFormId")).isNull();
+    }
+
+    @Test
+    void shouldPreserveExistingDates_throughTheGuardedInsert() throws Exception {
+        request.setMethod("POST");
+        var report = postedForm().getWCB();
+        var created = new java.util.Date(1000);
+        var edited = new java.util.Date(2000);
+        report.setFormCreated(created);
+        report.setFormEdited(edited);
+        var action = new WCBAction22Action() {
+            @Override
+            public WCB getWCB() {
+                return report;
+            }
+        };
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(billingmasterDao).save(report);
+        assertThat(report.getFormCreated()).isEqualTo(created);
+        assertThat(report.getFormEdited()).isEqualTo(edited);
     }
 
     @Test

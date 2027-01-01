@@ -292,6 +292,14 @@ class MappedStoreCacheRecoveryUnitTest {
     }
 
     @Test
+    void shouldNotAssumeAnOriginalSourceIsEmpty_whenTheDirectoryCannotBeRead() {
+        var unavailable = new StoreRefusal(StoreRefusal.Code.UNAVAILABLE, "FAKE unavailable");
+        when(persistence.read(any())).thenThrow(unavailable);
+        assertThat(directory.confirmedAbsent(source)).isFalse();
+        assertThatThrownBy(() -> directory.isWrittenByEngine(TABLE)).isSameAs(unavailable);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void shouldCacheWrittenTable_onlyAfterCommitAndResetOnForget() {
         var hasEngineRow = new AtomicBoolean(true);
