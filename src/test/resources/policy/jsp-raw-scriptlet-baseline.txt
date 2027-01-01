@@ -211,7 +211,6 @@
 3	0	src/main/webapp/WEB-INF/jsp/documentManager/annotateDocument.jsp
 4	0	src/main/webapp/WEB-INF/jsp/documentManager/attachDocument.jsp
 18	0	src/main/webapp/WEB-INF/jsp/documentManager/documentBrowser.jsp
-13	0	src/main/webapp/WEB-INF/jsp/documentManager/documentMutationScripts.jspf
 26	0	src/main/webapp/WEB-INF/jsp/documentManager/documentReport.jsp
 17	0	src/main/webapp/WEB-INF/jsp/documentManager/editDocument.jsp
 8	0	src/main/webapp/WEB-INF/jsp/documentManager/html5AddDocuments.jsp
@@ -423,7 +422,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/lab/CumulativeLabValues3.jsp
 5	0	src/main/webapp/WEB-INF/jsp/lab/DemographicLab.jsp
 9	0	src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp
-1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
 3	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
 6	0	src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp
 16	0	src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp

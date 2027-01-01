@@ -48,8 +48,23 @@ function createMockElement(tagName, id) {
         parentElement: null,
         onclick: null,
         textContent: '',
+        attributes: Object.create(null),
+        listeners: Object.create(null),
         setAttribute(k, v) {
             this[k] = v;
+            this.attributes[k] = String(v);
+        },
+        getAttribute(k) {
+            if (Object.prototype.hasOwnProperty.call(this.attributes, k)) {
+                return this.attributes[k];
+            }
+            return typeof this[k] === 'string' ? this[k] : null;
+        },
+        addEventListener(type, fn) {
+            if (!this.listeners[type]) {
+                this.listeners[type] = [];
+            }
+            this.listeners[type].push(fn);
         },
         appendChild(child) {
             child.parentElement = this;
@@ -264,4 +279,230 @@ test('refreshView reloads when #summaryView is visible and navigates with select
         sbFallback.location.href,
         'https://clinic.example/carlos/documentManager/InboxManageIndex?selectedCategory=4&inPreview=1'
     );
+});
+
+test('createNewDocEle and createNewHL7Ele return safe dt elements with listeners and null on NaN', () => {
+    const errors = [];
+    const calls = [];
+    const sb = loadScriptSandbox({
+        globals: {
+            console: {
+                ...console,
+                error: (...args) => errors.push(args)
+            }
+        }
+    });
+    sb.resetCurrentFirstDocLab = () => calls.push(['reset']);
+    sb.showSubType = (patientId, subType) => calls.push(['showSubType', patientId, subType]);
+    sb.un_bold = (el) => calls.push(['un_bold', el]);
+
+    assert.equal(sb.createNewDocEle('not-a-number'), null);
+    assert.equal(sb.createNewHL7Ele(''), null);
+    assert.equal(errors.length, 2);
+
+    const docDt = sb.createNewDocEle('42');
+    assert.equal(docDt.tagName, 'DT');
+    assert.equal(docDt.children.length, 1);
+    const docLink = docDt.children[0];
+    assert.equal(docLink.tagName, 'A');
+    assert.equal(docLink.id, 'patient42docs');
+    assert.equal(docLink.href, '#');
+    assert.equal(docLink.getAttribute('title'), 'Documents');
+    assert.equal(docLink.onclick, null);
+    assert.equal(docLink.getAttribute('onclick'), null);
+    assert.equal(docLink.children[0].textContent, 'Documents(');
+    assert.equal(docLink.children[1].tagName, 'SPAN');
+    assert.equal(docLink.children[1].id, 'pDocNum_42');
+    assert.equal(docLink.children[1].textContent, '1');
+    assert.equal(docLink.children[2].textContent, ')');
+
+    let docPrevented = false;
+    docLink.listeners.click[0].call(docLink, { preventDefault() { docPrevented = true; } });
+    assert.equal(docPrevented, true);
+    assert.deepEqual(calls, [
+        ['reset'],
+        ['showSubType', '42', 'DOC'],
+        ['un_bold', docLink]
+    ]);
+
+    calls.length = 0;
+    const hl7Dt = sb.createNewHL7Ele('42');
+    assert.equal(hl7Dt.tagName, 'DT');
+    assert.equal(hl7Dt.children.length, 1);
+    const hl7Link = hl7Dt.children[0];
+    assert.equal(hl7Link.tagName, 'A');
+    assert.equal(hl7Link.id, 'patient42hl7s');
+    assert.equal(hl7Link.href, '#');
+    assert.equal(hl7Link.getAttribute('title'), 'HL7s');
+    assert.equal(hl7Link.onclick, null);
+    assert.equal(hl7Link.getAttribute('onclick'), null);
+    assert.equal(hl7Link.children[0].textContent, 'HL7s(');
+    assert.equal(hl7Link.children[1].tagName, 'SPAN');
+    assert.equal(hl7Link.children[1].id, 'pLabNum_42');
+    assert.equal(hl7Link.children[1].textContent, '1');
+    assert.equal(hl7Link.children[2].textContent, ')');
+
+    let hl7Prevented = false;
+    hl7Link.listeners.click[0].call(hl7Link, { preventDefault() { hl7Prevented = true; } });
+    assert.equal(hl7Prevented, true);
+    assert.deepEqual(calls, [
+        ['reset'],
+        ['showSubType', '42', 'HL7'],
+        ['un_bold', hl7Link]
+    ]);
+});
+
+test('updatePatientDocLabNav appends DOM dt nodes from createNewDocEle and createNewHL7Ele', () => {
+    const patientAll = createMockElement('a', 'patient42all');
+    const sublist = createMockElement('dl', 'labdoc42showSublist');
+    const patientCount = createMockElement('span', 'patientNumDocs42');
+    let countText = '1';
+    Object.defineProperty(patientCount, 'textContent', {
+        get() { return countText; },
+        set(v) { countText = String(v); }
+    });
+    const sb = loadScriptSandbox({
+        elementsById: [
+            ['patient42all', patientAll],
+            ['labdoc42showSublist', sublist],
+            ['patientNumDocs42', patientCount]
+        ],
+        globals: {
+            docType: { '10d': 'DOC', '11': 'HL7' }
+        }
+    });
+
+    assert.equal(sb.updatePatientDocLabNav('10d', '42'), true);
+    assert.equal(sublist.children.length, 1);
+    assert.equal(sublist.children[0].children[0].id, 'patient42docs');
+    assert.equal(patientCount.textContent, '2');
+
+    assert.equal(sb.updatePatientDocLabNav('11', '42'), true);
+    assert.equal(sublist.children.length, 2);
+    assert.equal(sublist.children[1].children[0].id, 'patient42hl7s');
+    assert.equal(patientCount.textContent, '3');
+});
+
+test('createPatientDocLabEle builds DOM nodes with raw patient name and safe listeners', async () => {
+    const patientsContainer = createMockElement('dl', 'patientsdoclabs');
+    const rawName = 'FAKE-DOE, <img src=x onerror=alert(1)> & "JANE"';
+    const calls = [];
+    const addedIds = [];
+    const addedNames = [];
+    const sb = loadScriptSandbox({
+        elementsById: [['patientsdoclabs', patientsContainer]],
+        globals: {
+            ctx: '/carlos',
+            docType: { '10d': 'DOC', '11': 'HL7' }
+        }
+    });
+    sb.postForm = () => Promise.resolve({
+        json: () => Promise.resolve({ demoName: rawName })
+    });
+    sb.addPatientId = (id) => addedIds.push(id);
+    sb.addPatientIdName = (id, name) => addedNames.push([id, name]);
+    sb.showhideSubCat = (kind, id) => calls.push(['toggle', kind, id]);
+    sb.resetCurrentFirstDocLab = () => calls.push(['reset']);
+    sb.showThisPatientDocs = (id) => calls.push(['showPatient', id]);
+    sb.un_bold = (el) => calls.push(['un_bold', el]);
+
+    sb.createPatientDocLabEle('42', '10d');
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.deepEqual(addedIds, [42]);
+    assert.deepEqual(addedNames, [[42, rawName]]);
+    assert.equal(patientsContainer.children.length, 1);
+
+    const dt = patientsContainer.children[0];
+    assert.equal(dt.tagName, 'DT');
+    const [plusImg, minusImg, patientLink, sublist] = dt.children;
+
+    assert.equal(plusImg.tagName, 'IMG');
+    assert.equal(plusImg.id, 'plus42');
+    assert.equal(plusImg.alt, 'plus');
+    assert.equal(plusImg.src, '/carlos/images/plus.png');
+    assert.equal(plusImg.onclick, null);
+    assert.equal(plusImg.getAttribute('onclick'), null);
+    plusImg.listeners.click[0].call(plusImg, {});
+
+    assert.equal(minusImg.tagName, 'IMG');
+    assert.equal(minusImg.id, 'minus42');
+    assert.equal(minusImg.alt, 'minus');
+    assert.equal(minusImg.style.display, 'none');
+    assert.equal(minusImg.src, '/carlos/images/minus.png');
+    assert.equal(minusImg.onclick, null);
+    assert.equal(minusImg.getAttribute('onclick'), null);
+    minusImg.listeners.click[0].call(minusImg, {});
+
+    assert.equal(patientLink.tagName, 'A');
+    assert.equal(patientLink.id, 'patient42all');
+    assert.equal(patientLink.href, '#');
+    assert.equal(patientLink.getAttribute('title'), rawName);
+    assert.equal(patientLink.onclick, null);
+    assert.equal(patientLink.getAttribute('onclick'), null);
+    assert.equal(patientLink.children[0].textContent, rawName + ' (');
+    assert.equal(patientLink.children[1].tagName, 'SPAN');
+    assert.equal(patientLink.children[1].id, 'patientNumDocs42');
+    assert.equal(patientLink.children[1].textContent, '1');
+    assert.equal(patientLink.children[2].textContent, ')');
+
+    let prevented = false;
+    patientLink.listeners.click[0].call(patientLink, { preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+
+    assert.equal(sublist.tagName, 'DL');
+    assert.equal(sublist.id, 'labdoc42showSublist');
+    assert.equal(sublist.style.display, 'none');
+    assert.equal(sublist.children.length, 1);
+    assert.equal(sublist.children[0].children[0].id, 'patient42docs');
+
+    assert.deepEqual(calls, [
+        ['toggle', 'plus', '42'],
+        ['toggle', 'minus', '42'],
+        ['reset'],
+        ['showPatient', '42'],
+        ['un_bold', patientLink]
+    ]);
+});
+
+test('initializeNavigation uses # href with preventDefault and wrapUp schedules function callback', () => {
+    const currentPageNum = createMockElement('span', 'currentPageNum');
+    const pagesContainer = createMockElement('span', 'current_individual_pages');
+    let scheduled = null;
+    let closed = false;
+    const navigated = [];
+    const sb = loadScriptSandbox({
+        elementsById: [
+            ['currentPageNum', currentPageNum],
+            ['current_individual_pages', pagesContainer]
+        ],
+        globals: {
+            current_numberofpages: 2,
+            opener: { callRefreshTabAlerts() {} },
+            setTimeout(fn, delay) {
+                scheduled = { fn, delay };
+            },
+            close() {
+                closed = true;
+            }
+        }
+    });
+    sb.navigatePage = (page) => navigated.push(page);
+
+    sb.initializeNavigation();
+    assert.equal(pagesContainer.children.length, 2);
+    const secondPage = pagesContainer.children[1];
+    assert.equal(secondPage.href, '#');
+    assert.equal(secondPage.getAttribute('data-page'), '2');
+    let prevented = false;
+    secondPage.listeners.click[0].call(secondPage, { preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.deepEqual(navigated, [2]);
+
+    sb.wrapUp();
+    assert.equal(typeof scheduled.fn, 'function');
+    assert.equal(scheduled.delay, 100);
+    assert.equal(closed, false);
+    scheduled.fn();
+    assert.equal(closed, true);
 });

@@ -30,10 +30,11 @@
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <style type="text/css">
     .ui-autocomplete-loading {
-        background: white url('<%= request.getContextPath() %>/images/ui-anim_basic_16x16.gif') right center no-repeat;
+        background: white url('${pageContext.request.contextPath}/images/ui-anim_basic_16x16.gif') right center no-repeat;
     }
 
     .ui-autocomplete {
@@ -59,11 +60,11 @@
     }
 
 </style>
-<link rel="stylesheet" type="text/css" href="${ oscar_context_path }/css/jquery.ui.autocomplete.css"/>
-<script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-<script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-<script src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-<script type="text/javascript" src="${ oscar_context_path }/js/dxJSONCodeSearch.js"></script>
+<carlos:stylesheet href="/css/jquery.ui.autocomplete.css" type="text/css"/>
+<carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+<carlos:script src="/library/jquery/jquery-compat.js"/>
+<carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js"/>
+<carlos:script src="/js/dxJSONCodeSearch.js" type="text/javascript"/>
 
 <table>
     <c:if test="${param.enableCodeSystemSelect == 'true'}">

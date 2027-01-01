@@ -1,9 +1,9 @@
 function deferedSubmit(methodName) {
     if (deferSubmit) {
         if (methodName == '') {
-            setTimeout("submitForm()", 200);
+            setTimeout(() => submitForm(), 200);
         } else {
-            setTimeout("submitForm('" + methodName + "')", 200);
+            setTimeout(() => submitForm(methodName), 200);
         }
     } else {
         if (methodName == '') {
@@ -27,7 +27,7 @@ function onCalBlur(checkedDateName) {
     isDateValid = true;
     deferSubmit = true;
     if (doOnBlur) {
-        timerId = setTimeout("check_date('" + checkedDateName + "')", 100);
+        timerId = setTimeout(() => check_date(checkedDateName), 100);
     }
 }
 

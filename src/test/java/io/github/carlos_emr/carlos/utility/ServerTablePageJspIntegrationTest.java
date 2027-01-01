@@ -176,9 +176,12 @@ class ServerTablePageJspIntegrationTest {
         assertThat(form.parent()).isSameAs(region);
         assertThat(html.select("span.pagebanner").first().parent()).isSameAs(region);
         List<String> scripts = region.select("script").stream()
-                .map(script -> script.attr("src") + (script.hasAttr("defer") ? " defer" : "")).toList();
+                .map(script -> script.attr("src").replaceFirst("\\?.*$", "") + (script.hasAttr("defer") ? " defer" : ""))
+                .toList();
         assertThat(scripts).containsExactly(JspRenderServer.CONTEXT_PATH + "/share/javascript/csrfTokenFetch.js defer",
                 JspRenderServer.CONTEXT_PATH + "/js/server-table-page.js defer");
+        assertThat(region.select("script"))
+                .allSatisfy(script -> assertThat(script.attr("integrity")).startsWith("sha384-"));
     }
 
     @Test
@@ -188,7 +191,7 @@ class ServerTablePageJspIntegrationTest {
         assertThat(html.select("span.pagebanner")).isEmpty();
         assertThat(html.select("form[data-server-page-form]")).isEmpty();
         assertThat(html.select("button[name=tablePage]")).isEmpty();
-        assertThat(html.select("script").stream().map(script -> script.attr("src"))
+        assertThat(html.select("script").stream().map(script -> script.attr("src").replaceFirst("\\?.*$", ""))
                 .filter(src -> src.endsWith("/js/server-table-page.js")).toList()).isEmpty();
         assertThat(html.getElementById("serverTableRegion").text())
                 .isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString("table.msg.emptyList"));

@@ -338,7 +338,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 79	1	0	8	4	0	0	0	WEB-INF/jsp/casemgmt/viewNotes.jsp
 0	0	0	0	0	0	2	1	WEB-INF/jsp/chartspace/chartSpace.jsp
 16	0	1	0	0	0	0	1	WEB-INF/jsp/common/OntarioMDRedirect.jsp
-0	0	0	0	0	0	2	0	WEB-INF/jsp/common/carlosTableAssets.jspf
 0	0	1	0	1	0	0	1	WEB-INF/jsp/common/closenreload.jsp
 0	0	0	2	0	0	1	1	WEB-INF/jsp/common/formSubmissionRefused.jsp
 0	2	0	0	0	0	0	0	WEB-INF/jsp/common/messages.jsp
@@ -412,7 +411,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 5	0	1	0	0	0	2	1	WEB-INF/jsp/documentManager/annotateDocument.jsp
 9	1	1	20	0	0	1	1	WEB-INF/jsp/documentManager/attachDocument.jsp
 84	2	2	12	0	0	0	1	WEB-INF/jsp/documentManager/documentBrowser.jsp
-17	0	1	0	0	0	2	0	WEB-INF/jsp/documentManager/documentMutationScripts.jspf
 121	4	1	11	6	0	5	1	WEB-INF/jsp/documentManager/documentReport.jsp
 0	0	1	0	0	0	4	1	WEB-INF/jsp/documentManager/documentUploader.jsp
 96	2	2	3	0	0	6	1	WEB-INF/jsp/documentManager/editDocument.jsp
@@ -685,7 +683,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	3	1	1	0	0	5	1	WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
 0	0	2	21	0	0	11	1	WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 0	0	0	2	0	0	0	1	WEB-INF/jsp/hospitalReportManager/fetchReports.jsp
-0	0	0	0	0	0	6	0	WEB-INF/jsp/includes/global-head.jspf
 0	0	0	0	0	0	3	1	WEB-INF/jsp/integration/ereferral/adminSettings.jsp
 0	0	0	0	0	0	1	1	WEB-INF/jsp/integration/ereferral/auditLog.jsp
 0	0	0	0	0	0	3	1	WEB-INF/jsp/integration/ereferral/detail.jsp
@@ -711,7 +708,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 35	1	0	1	1	0	0	0	WEB-INF/jsp/lab/DisplayLabValue.jsp
 0	0	0	2	0	0	0	1	WEB-INF/jsp/lab/LinkReq.jsp
 0	0	0	0	0	0	3	1	WEB-INF/jsp/launch/econsultResume.jsp
-7	0	0	0	0	0	7	0	WEB-INF/jsp/layouts/html_top.jspf
 7	1	1	2	0	0	1	1	WEB-INF/jsp/login/3rdpartyLogin.jsp
 23	0	1	2	0	0	0	1	WEB-INF/jsp/login/forcepasswordreset.jsp
 14	0	2	9	1	0	0	1	WEB-INF/jsp/login/index.jsp
@@ -811,7 +807,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	1	2	2	0	9	1	WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp
 16	1	0	3	0	0	6	1	WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp
 12	1	0	0	0	0	0	0	WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp
-4	0	0	0	0	0	5	0	WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp
 0	0	1	2	0	0	0	0	WEB-INF/jsp/oscarResearch/oscarDxResearch/dxQuickList.jsp
 22	2	1	11	0	0	1	1	WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 0	0	1	2	0	0	0	1	WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCodeSearch.jsp
@@ -984,11 +979,9 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 4	1	0	1	9	0	0	0	WEB-INF/jsp/web/inboxhub/InboxhubTopbar.jsp
 3	0	2	0	0	0	0	0	WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp
 13	25	0	0	0	0	0	0	WEB-INF/jspf/administration-menu-gate.jspf
-0	0	0	0	0	0	1	0	WEB-INF/jspf/bootstrap-css.jspf
 23	0	0	0	0	0	0	0	WEB-INF/jspf/demographic-field-length-limits.jspf
 2	0	0	1	0	0	0	0	WEB-INF/jspf/lab-blocked-marker.jspf
 11	0	0	0	0	0	0	0	WEB-INF/jspf/lab-embedded-pdf-preview.jspf
-0	0	0	0	0	0	1	0	WEB-INF/jspf/login-shell-head.jspf
 2	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-calculation.jspf
 0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-custom-name.jspf
 0	0	1	0	0	0	0	0	WEB-INF/jspf/rx-card-history.jspf
@@ -1003,7 +996,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 9	0	0	1	0	0	0	0	WEB-INF/jspf/rx-timeline-graphs.jspf
 23	0	0	0	0	0	0	0	WEB-INF/jspf/rx-timeline-omissions.jspf
 26	0	0	0	0	0	0	0	WEB-INF/jspf/rx-timeline-products.jspf
-0	0	0	0	0	0	2	0	WEB-INF/jspf/server-table-page.jspf
 3	0	0	0	0	0	0	0	WEB-INF/tags/cdsSourceFields.tag
 0	0	1	0	1	0	0	0	carlosrx/close.html
 0	0	0	0	1	0	0	0	carlosrx/error.html
@@ -1020,7 +1012,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	0	0	1	0	0	0	encounter/immunization/error.html
 0	0	0	1	0	0	0	0	gpl.htm
 0	0	0	1	0	0	0	0	hospitalReportManager/hrmActions.js
-0	0	0	0	0	3	0	0	js/checkDate.js
 13	0	1	0	0	0	0	0	js/checkPassword.js.jsp
 0	0	0	2	0	0	0	0	js/ticklerNoteDialog.js
 1	0	1	2	0	0	1	0	lab/lablinks.htm
@@ -1030,4 +1021,3 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	0	0	1	0	0	0	rx/error.html
 0	0	1	0	1	0	0	0	rx/index.html
 0	0	0	1	0	0	0	0	share/javascript/noswfupload.js
-0	0	0	5	4	1	0	0	share/javascript/oscarMDSIndex.js

@@ -165,7 +165,7 @@ class LoginJspMigrationRegressionTest {
         String head = Files.readString(WEBAPP.resolve("WEB-INF/jspf/login-shell-head.jspf"));
         String css = Files.readString(WEBAPP.resolve("share/css/login-shell.css"));
 
-        assertThat(head).contains("/share/css/login-shell.css").containsOnlyOnce("<link ");
+        assertThat(head).contains("/share/css/login-shell.css").containsOnlyOnce("<carlos:stylesheet ").doesNotContain("<link ");
         assertThat(css).contains("font-family: system-ui").doesNotContain("@font-face", "@import");
     }
 

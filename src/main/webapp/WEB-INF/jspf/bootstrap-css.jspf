@@ -38,5 +38,4 @@
     unstyled content.
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<link href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css"
-      rel="stylesheet" type="text/css">
+<carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>

@@ -978,7 +978,7 @@ function checkAllLabs(formId) {
 function wrapUp() {
     if (opener.callRefreshTabAlerts) {
         opener.callRefreshTabAlerts("oscar_new_lab");
-        setTimeout("window.close();", 100);
+        setTimeout(() => window.close(), 100);
     } else {
         window.close();
     }
@@ -1349,11 +1349,12 @@ function initializeNavigation() {
             for (let i = 1; i <= current_numberofpages; i++) {
                 const link = document.createElement('a');
                 link.style.textDecoration = 'none';
-                link.href = 'javascript:void(0);';
+                link.href = '#';
                 link.setAttribute('data-page', i);
                 link.textContent = ' [ ' + i + ' ] ';
-                link.addEventListener('click', function() {
-                    navigatePage(parseInt(this.getAttribute('data-page')));
+                link.addEventListener('click', function(event) {
+                    event.preventDefault();
+                    navigatePage(parseInt(this.getAttribute('data-page'), 10));
                 });
                 currentIndividualPagesEl.appendChild(link);
             }
@@ -1950,7 +1951,7 @@ function updatePatientDocLabNav(num, patientId) {
                     const newEle = createNewDocEle(patientId);
                     //oscarLog($('labdoc'+patientId+'showSublist'));
                     const sublistEl = document.getElementById('labdoc' + patientId + 'showSublist');
-                    if (sublistEl) sublistEl.insertAdjacentHTML('beforeend', newEle);
+                    if (sublistEl && newEle) sublistEl.appendChild(newEle);
                     changed = true;
                 }
             } else if (type == 'HL7') {
@@ -1960,7 +1961,7 @@ function updatePatientDocLabNav(num, patientId) {
                 } else {
                     const newEle = createNewHL7Ele(patientId);
                     const sublistEl = document.getElementById('labdoc' + patientId + 'showSublist');
-                    if (sublistEl) sublistEl.insertAdjacentHTML('beforeend', newEle);
+                    if (sublistEl && newEle) sublistEl.appendChild(newEle);
                     changed = true;
                 }
             }
@@ -2002,30 +2003,63 @@ function createPatientDocLabEle(patientId, doclabid) {
         //oscarLog(json);
         if (json != null) {
             const patientName = json.demoName;//get name from id
-            const safeName = escapeHtml(patientName);
+            const rawName = patientName == null ? '' : String(patientName);
+            const idStr = String(safeId);
             addPatientId(safeId);
             addPatientIdName(safeId, patientName);
-            let e = '<dt><img id="plus' + safeId + '" alt="plus" src="' + ctx + '/images/plus.png" onclick="showhideSubCat(\'plus\',\'' + safeId + '\');"/><img id="minus' + safeId + '" alt="minus" style="display:none;" src="' + ctx + '/images/minus.png" onclick="showhideSubCat(\'minus\',\'' + safeId + '\');"/>' +
-            '<a id="patient' + safeId + 'all" href="javascript:void(0);" onclick="resetCurrentFirstDocLab();showThisPatientDocs(\'' + safeId + '\');un_bold(this);" title="' + safeName + '">' + safeName + ' (<span id="patientNumDocs' + safeId + '">1</span>)</a>' +
-            '<dl id="labdoc' + safeId + 'showSublist" style="display:none">';
             const type = checkType(doclabid);
-            let s;
-            //oscarLog('type='+type);
-            //oscarLog('eee='+e);
+            let subEle;
             if (type == 'DOC') {
-                s = createNewDocEle(safeId);
+                subEle = createNewDocEle(safeId);
             } else if (type == 'HL7') {
-                s = createNewHL7Ele(safeId);
+                subEle = createNewHL7Ele(safeId);
             } else {
-                return '';
+                return null;
             }
-            e += s;
-            e += '</dl></dt>';
-            //oscarLog('jjjjje='+e);
-            //oscarLog('before return e');
+            const dt = document.createElement('dt');
+
+            const plusImg = document.createElement('img');
+            plusImg.id = 'plus' + idStr;
+            plusImg.alt = 'plus';
+            plusImg.src = ctx + '/images/plus.png';
+            plusImg.addEventListener('click', () => showhideSubCat('plus', idStr));
+            dt.appendChild(plusImg);
+
+            const minusImg = document.createElement('img');
+            minusImg.id = 'minus' + idStr;
+            minusImg.alt = 'minus';
+            minusImg.style.display = 'none';
+            minusImg.src = ctx + '/images/minus.png';
+            minusImg.addEventListener('click', () => showhideSubCat('minus', idStr));
+            dt.appendChild(minusImg);
+
+            const patientLink = document.createElement('a');
+            patientLink.id = 'patient' + idStr + 'all';
+            patientLink.href = '#';
+            patientLink.setAttribute('title', rawName);
+            patientLink.appendChild(document.createTextNode(rawName + ' ('));
+            const patientCount = document.createElement('span');
+            patientCount.id = 'patientNumDocs' + idStr;
+            patientCount.textContent = '1';
+            patientLink.appendChild(patientCount);
+            patientLink.appendChild(document.createTextNode(')'));
+            patientLink.addEventListener('click', function(event) {
+                event.preventDefault();
+                resetCurrentFirstDocLab();
+                showThisPatientDocs(idStr);
+                un_bold(this);
+            });
+            dt.appendChild(patientLink);
+
+            const sublist = document.createElement('dl');
+            sublist.id = 'labdoc' + idStr + 'showSublist';
+            sublist.style.display = 'none';
+            if (subEle) sublist.appendChild(subEle);
+            dt.appendChild(sublist);
+
             const patientsdoclabsEl = document.getElementById('patientsdoclabs');
-            if (patientsdoclabsEl) patientsdoclabsEl.insertAdjacentHTML('beforeend', e);
-            return e;
+            if (patientsdoclabsEl) patientsdoclabsEl.appendChild(dt);
+            return dt;
         }
     })
     .catch(error => console.error('Error:', error));
@@ -2036,22 +2070,56 @@ function createNewDocEle(patientId) {
     var safeId = parseInt(patientId, 10);
     if (isNaN(safeId)) {
         console.error('Invalid patientId passed to createNewDocEle:', patientId);
-        return '';
+        return null;
     }
-    const newEle = '<dt><a id="patient' + safeId + 'docs" href="javascript:void(0);" onclick="resetCurrentFirstDocLab();showSubType(\'' + safeId + '\',\'DOC\');un_bold(this);" title="Documents">Documents(<span id="pDocNum_' + safeId + '">1</span>)</a></dt>';
-    //oscarLog('newEle='+newEle);
-    return newEle;
+    const idStr = String(safeId);
+    const dt = document.createElement('dt');
+    const link = document.createElement('a');
+    link.id = 'patient' + idStr + 'docs';
+    link.href = '#';
+    link.setAttribute('title', 'Documents');
+    link.appendChild(document.createTextNode('Documents('));
+    const countSpan = document.createElement('span');
+    countSpan.id = 'pDocNum_' + idStr;
+    countSpan.textContent = '1';
+    link.appendChild(countSpan);
+    link.appendChild(document.createTextNode(')'));
+    link.addEventListener('click', function(event) {
+        event.preventDefault();
+        resetCurrentFirstDocLab();
+        showSubType(idStr, 'DOC');
+        un_bold(this);
+    });
+    dt.appendChild(link);
+    return dt;
 }
 
 function createNewHL7Ele(patientId) {
     var safeId = parseInt(patientId, 10);
     if (isNaN(safeId)) {
         console.error('Invalid patientId passed to createNewHL7Ele:', patientId);
-        return '';
+        return null;
     }
-    const newEle = '<dt><a id="patient' + safeId + 'hl7s" href="javascript:void(0);" onclick="resetCurrentFirstDocLab();showSubType(\'' + safeId + '\',\'HL7\');un_bold(this);" title="HL7s">HL7s(<span id="pLabNum_' + safeId + '">1</span>)</a></dt>';
-    //oscarLog('newEle='+newEle);
-    return newEle;
+    const idStr = String(safeId);
+    const dt = document.createElement('dt');
+    const link = document.createElement('a');
+    link.id = 'patient' + idStr + 'hl7s';
+    link.href = '#';
+    link.setAttribute('title', 'HL7s');
+    link.appendChild(document.createTextNode('HL7s('));
+    const countSpan = document.createElement('span');
+    countSpan.id = 'pLabNum_' + idStr;
+    countSpan.textContent = '1';
+    link.appendChild(countSpan);
+    link.appendChild(document.createTextNode(')'));
+    link.addEventListener('click', function(event) {
+        event.preventDefault();
+        resetCurrentFirstDocLab();
+        showSubType(idStr, 'HL7');
+        un_bold(this);
+    });
+    dt.appendChild(link);
+    return dt;
 }
 
 function increaseCount(eleId) {

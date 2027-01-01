@@ -200,9 +200,79 @@ test('a server refusal of the observation date shows the date message and allows
 });
 test('the shared include publishes the localized refusal messages and the column length', () => {
     const include = read('documentManager/documentMutationScripts.jspf');
-    assert.match(include, /descriptionTooLong:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.descriptionTooLong"\)\)/);
-    assert.match(include, /observationDateInvalid:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.observationDateInvalid"\)\)/);
-    assert.match(include, /CarlosDocumentDescriptionMaxLength = <%= io\.github\.carlos_emr\.carlos\.commn\.model\.Document\.DESCRIPTION_MAX_LENGTH %>/);
+    const documentModel = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java'), 'utf8');
+    const maxLengthMatch = documentModel.match(/DESCRIPTION_MAX_LENGTH\s*=\s*(\d+)/);
+    assert(maxLengthMatch, 'Document.DESCRIPTION_MAX_LENGTH constant exists');
+    const expectedMaxLength = Number(maxLengthMatch[1]);
+
+    const descriptionVar = include.match(/<fmt:message\s+bundle="\$\{documentMutationBundle\}"\s+key="dms\.error\.descriptionTooLong"\s+var="([^"]+)"\s*\/>/);
+    const observationDateVar = include.match(/<fmt:message\s+bundle="\$\{documentMutationBundle\}"\s+key="dms\.error\.observationDateInvalid"\s+var="([^"]+)"\s*\/>/);
+    assert(descriptionVar, 'descriptionTooLong is resolved via fmt:message');
+    assert(observationDateVar, 'observationDateInvalid is resolved via fmt:message');
+
+    const scriptTag = include.match(/<carlos:script\s+src="\/js\/documentMutation\.js"([\s\S]*?)\/>/);
+    assert(scriptTag, 'documentMutation.js is loaded with carlos:script');
+    assert.doesNotMatch(scriptTag[1], /\bdefer\b/, 'documentMutation.js must run synchronously');
+    assert.doesNotMatch(scriptTag[1], /carlos:forHtmlAttribute/, 'LinkedFileTag encodes dynamic attributes once');
+    assert(scriptTag[1].includes(`data-description-too-long="\${${descriptionVar[1]}}"`));
+    assert(scriptTag[1].includes(`data-observation-date-invalid="\${${observationDateVar[1]}}"`));
+    assert(scriptTag[1].includes(`data-max-length="${expectedMaxLength}"`));
+
+    const mutationSource = fs.readFileSync(path.join(web, 'js/documentMutation.js'), 'utf8');
+    const dataset = {
+        context: '/carlos',
+        maxLength: String(expectedMaxLength),
+        sourceChanged: 'Changed',
+        sourceUnavailable: 'Unavailable',
+        queueRejected: 'Queue rejected',
+        queueUncertain: 'Queue uncertain',
+        pending: 'Pending',
+        waiting: 'Waiting',
+        cancel: 'Cancel',
+        cancelled: 'Cancelled',
+        rejected: 'Rejected',
+        uncertain: 'Uncertain',
+        saved: 'Saved',
+        descriptionTooLong: 'Too long',
+        observationDateInvalid: 'Bad date'
+    };
+    const configuredWindow = {};
+    vm.runInContext(mutationSource, vm.createContext({window: configuredWindow, document: {currentScript: {dataset}}}));
+    assert.equal(configuredWindow.CarlosDocumentMetadataContext, '/carlos');
+    assert.equal(configuredWindow.CarlosDocumentDescriptionMaxLength, 255);
+    assert.deepEqual({...configuredWindow.CarlosDocumentMutationMessages}, {
+        sourceChanged: 'Changed',
+        sourceUnavailable: 'Unavailable',
+        queueRejected: 'Queue rejected',
+        queueUncertain: 'Queue uncertain',
+        pending: 'Pending',
+        waiting: 'Waiting',
+        cancel: 'Cancel',
+        cancelled: 'Cancelled',
+        rejected: 'Rejected',
+        uncertain: 'Uncertain',
+        saved: 'Saved',
+        descriptionTooLong: 'Too long',
+        observationDateInvalid: 'Bad date'
+    });
+
+    const rootContextWindow = {};
+    vm.runInContext(mutationSource, vm.createContext({
+        window: rootContextWindow,
+        document: {currentScript: {dataset: {context: '', sourceChanged: "Won't & \"can't\""}}}
+    }));
+    assert.equal(rootContextWindow.CarlosDocumentMetadataContext, '');
+    assert.equal(rootContextWindow.CarlosDocumentMutationMessages.sourceChanged, "Won't & \"can't\"");
+
+    const presetWindow = {
+        CarlosDocumentMetadataContext: '/preset',
+        CarlosDocumentDescriptionMaxLength: 128,
+        CarlosDocumentMutationMessages: {saved: 'Preset saved'}
+    };
+    vm.runInContext(mutationSource, vm.createContext({window: presetWindow, document: {currentScript: {dataset: {}}}}));
+    assert.equal(presetWindow.CarlosDocumentMetadataContext, '/preset');
+    assert.equal(presetWindow.CarlosDocumentDescriptionMaxLength, 128);
+    assert.deepEqual(presetWindow.CarlosDocumentMutationMessages, {saved: 'Preset saved'});
 });
 for (const [name, response] of [
     ['HTML', {contentType: 'text/html'}], ['malformed JSON', {malformed: true}],

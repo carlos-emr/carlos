@@ -40,5 +40,5 @@
           data-last="${carlos:forHtmlAttribute(tableLabelLast)}"
           data-go-to-page="${carlos:forHtmlAttribute(tableLabelGoToPage)}"
           data-pages="${carlos:forHtmlAttribute(tableLabelPages)}"></template>
-<link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/carlos-tables.css"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/carlos-tables.js" defer></script>
+<carlos:stylesheet href="/css/carlos-tables.css"/>
+<carlos:script src="/js/carlos-tables.js" defer="defer"/>
