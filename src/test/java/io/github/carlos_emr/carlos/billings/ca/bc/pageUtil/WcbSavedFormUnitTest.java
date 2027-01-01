@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -82,6 +82,11 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        lenient().doAnswer(call -> {
+            WCB report = call.getArgument(0);
+            report.setId(55);
+            return null;
+        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
         createAndRegisterMock(io.github.carlos_emr.carlos.form.OriginalFormTable.class);
         request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
         request.setContextPath("/carlos");
@@ -141,10 +146,6 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should show the form just saved after a plain Save")
     void shouldShowTheSavedForm_afterAPlainSave() throws Exception {
-        doAnswer(invocation -> {
-            ((WCB) invocation.getArgument(0)).setId(55);
-            return null;
-        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
 
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
 

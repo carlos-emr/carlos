@@ -83,6 +83,11 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        lenient().doAnswer(call -> {
+            WCB report = call.getArgument(0);
+            report.setId(55);
+            return null;
+        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
         originals = createAndRegisterMock(OriginalFormTable.class);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
@@ -111,11 +116,6 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     void shouldReplaySavedReport_whenSubmittedTwice(String button) throws Exception {
         request.setMethod("POST");
         request.setParameter(button, "FAKE");
-        doAnswer(call -> {
-            WCB report = call.getArgument(0);
-            report.setId(55);
-            return null;
-        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
 
         WCBAction22Action first = postedForm();
         first.setW_feeitem("19950");
@@ -131,8 +131,12 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         request.removeAttribute("WCBFormId");
         request.removeAttribute("billingcodes");
         request.removeAttribute("icd9");
+        request.removeParameter(button);
+        request.setParameter("saveandbill".equals(button) ? "saveAndClose" : "saveandbill", "FAKE");
         WCBAction22Action repeat = postedForm();
-        repeat.setW_feeitem("99999");
+        repeat.setW_feeitem("19950");
+        repeat.setW_icd9("250");
+        repeat.setW_servicedate("2026-11-01");
         assertThat(repeat.execute()).isEqualTo(result);
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
         if ("save".equals(button)) {
@@ -147,6 +151,69 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
                 assertThat(result).isEqualTo("saveAndClose");
             }
         }
+    }
+
+    @Test
+    void shouldWarnInsteadOfClosing_whenAnswersChangedAfterSaving() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveAndClose", "FAKE");
+        assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        request.removeAttribute("WCBFormId");
+        WCBAction22Action changed = postedForm();
+        changed.setW_diagnosis("FAKE revised diagnosis");
+
+        assertThat(changed.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
+        assertThat(request.getAttribute("WCBFormId")).isNull();
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+    }
+
+    @Test
+    void shouldRejectNonCanonicalPatient_onReplay() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveAndClose", "FAKE");
+        assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        WCBAction22Action repeat = postedForm();
+        repeat.setDemographic_no(" 42 ");
+        assertThat(repeat.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+    }
+
+    @Test
+    void shouldRefuseBothAttempts_whenStorageReturnsNoReportId() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveandbill", "FAKE");
+        doAnswer(call -> {
+            FormSubmissionGuard.Claim claim = call.getArgument(1);
+            claim.storageStarted();
+            return null;
+        }).when(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+
+        assertThat(postedForm().execute()).isEqualTo("submissionRefused");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(postedForm().execute()).isEqualTo("submissionRefused");
+        assertThat(request.getAttribute("WCBFormId")).isNull();
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+    }
+
+    @Test
+    void shouldRefuseBilling_whenSavedReportNoLongerBelongsToPatient() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveAndClose", "FAKE");
+        assertThat(postedForm().execute()).isEqualTo("saveAndClose");
+        request.removeParameter("saveAndClose");
+        request.removeAttribute("WCBFormId");
+        request.setParameter("saveandbill", "FAKE");
+        WCB transferred = new WCB();
+        transferred.setDemographic_no(43);
+        when(billingmasterDao.getWCBForm("55")).thenReturn(transferred);
+
+        assertThat(postedForm().execute()).isEqualTo("submissionRefused");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute("WCBFormId")).isNull();
+        verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
     }
 
     @Test

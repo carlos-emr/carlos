@@ -500,7 +500,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     void shouldHandOffOnePersistedReport_whenSaveAndBillIsRepeated() {
         var first = postWcb("saveandbill", "19951");
         assertThat(first.result()).isEqualTo("newbill");
-        var repeat = postWcb("saveandbill", "19952", first.request());
+        var repeat = postWcb("saveandbill", "19951", first.request());
 
         assertThat(repeat.result()).isEqualTo("newbill");
         assertThat(repeat.request().getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950", "19951"));
