@@ -140,12 +140,12 @@
         }
 
         function onSaveExit() {
-            //document.forms[0].submit.value="exit";
             var ret = checkAllDates();
             if (ret == true) {
                 reset();
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
+            document.forms[0].submit.value = ret ? "exit" : "save";
             return ret;
         }
 

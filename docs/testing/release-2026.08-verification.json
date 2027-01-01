@@ -1797,7 +1797,10 @@
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 8
+        "CdsExportDataSummaryMariaDbIntegrationTest": 8,
+        "CdsExportHospitalReportReadMariaDbIntegrationTest": 6,
+        "BillingOnFormInpatientMariaDbIntegrationTest": 3,
+        "JdbcConnectorMariaDbIntegrationTest": 27
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -2794,6 +2797,20 @@
         "io.github.carlos_emr.carlos.utility.JdbcConnectorMariaDbIntegrationTest": {
           "check": "java-native-generated",
           "cases": [
+            {
+              "name": "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
             {
               "name": "shouldPreserveGeneratedKeysUnicodeBinaryAndBooleanMetadata_forBothConfigurations(boolean)",
               "container": "",
@@ -5329,7 +5346,7 @@
               "check": "java-cds-transfer-export"
             },
             {
-              "name": "shouldCaptureLegacyPatientSpellings_forTheMapperToHold",
+              "name": "shouldCaptureCanonicalPatientIds_afterIntegerConversion",
               "container": "",
               "check": "java-cds-transfer-export"
             },
@@ -5859,6 +5876,23 @@
             },
             {
               "name": "shouldRemoveOnlyProvisionalDiskOwnership_whenNewOutputCollides(Path)",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormInpatientMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldUseGeneralPractice_whenOntarioSeedHasNoInpatientForm",
+              "container": ""
+            },
+            {
+              "name": "shouldUseGeneralPractice_whenInpatientShortcutsAreDisabled",
+              "container": ""
+            },
+            {
+              "name": "shouldUseClinicLayoutOnlyForInpatientVisits_whenInpatientShortcutsAreActive",
               "container": ""
             }
           ]
@@ -9932,7 +9966,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 49,
+        "JdbcConnectorMariaDbIntegrationTest": 51,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
@@ -10012,7 +10046,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,DxAssociationRebuildDaoIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,DxAssociationRebuildDaoIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFormInpatientMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -10064,6 +10098,7 @@
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
         "BillingOnInvoiceBalanceMariaDbIntegrationTest": 3,
+        "BillingOnFormInpatientMariaDbIntegrationTest": 3,
         "BillingOnFileAccessServiceIntegrationTest": 3,
         "BillingOnOutputFilenamesIntegrationTest": 3,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,
@@ -13456,7 +13491,8 @@
         "CdsExportEngineFormComposerUnitTest": 25,
         "CdsExportPrintedFormUnitTest": 9,
         "CdsExportDataSummaryOccurrenceServiceUnitTest": 5,
-        "CdsExportSavedFormXmlUnitTest": 6
+        "CdsExportSavedFormXmlUnitTest": 6,
+        "CdsExportHospitalReportReadMariaDbIntegrationTest": 6
       },
       "minimumCases": 2477,
       "requireCoverage": true,

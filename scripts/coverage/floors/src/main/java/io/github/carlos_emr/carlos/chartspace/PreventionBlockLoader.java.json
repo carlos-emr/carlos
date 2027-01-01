@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 74.73684210526316,
-    "instructions": 75.67567567567568,
-    "branches": 90.9090909090909,
-    "executableLines": 95,
-    "sourceBlob": "0af4e7d989846b4f277e3549ea488500c3cebcf7"
+    "executableLines": 99,
+    "lines": 75.75757575757575,
+    "instructions": 76.67386609071275,
+    "branches": 92.5925925925926,
+    "sourceBlob": "8b30bcd26f4c2503f52074d9f3aa80ccb1e8ffa3"
   },
-  "evidenceSha256": "a2eb4e2caac63bf3fdb7065f79951febcb43ae14468aa1740131a597f0b93364"
+  "evidenceSha256": "1aeec697406b34f4bf228200ac8d5396d6b9df7b346632d50bd158fcdc4d34fa"
 }

@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.webserv.rest.to.model;
 import java.util.Date;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 
 public class PreventionTo1 {
@@ -101,6 +102,12 @@ public class PreventionTo1 {
         this.deleted = deleted ? '1' : '0';
     }
 
+    /** Preserve the legacy JSON for known outcomes and distinguish unknowns from given doses. */
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    public boolean isStatusUnknown() {
+        return refused == '?';
+    }
+
     public boolean isRefused() {
         return refused == '1';
     }
@@ -164,11 +171,8 @@ public class PreventionTo1 {
     /** Copies the single stored refusal discriminator without boolean setters overwriting it. */
     public void applyClinicalState(boolean deleted, int refusalStatus, boolean never,
             Date creationDate, Date lastUpdateDate) {
-        if (refusalStatus < 0 || refusalStatus > 3) {
-            throw new IllegalArgumentException("Unknown prevention status");
-        }
         setDeleted(deleted);
-        refused = (char) ('0' + refusalStatus);
+        refused = refusalStatus >= 0 && refusalStatus <= 3 ? (char) ('0' + refusalStatus) : '?';
         setNever(never);
         this.creationDate = creationDate;
         this.lastUpdateDate = lastUpdateDate;
