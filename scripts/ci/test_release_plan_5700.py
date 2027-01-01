@@ -94,7 +94,9 @@ class RequiredExecutionsTest(unittest.TestCase):
                           for case in route['cases']},
                          {(name, '', 'java-cds-transfer-export') for name in names})
         self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
-        self.assertEqual(checks['java-cds-transfer-export']['requiredFamilies'][family], len(names))
+        export = checks['java-cds-transfer-export']
+        self.assertEqual(export['requiredFamilies'][family], len(names))
+        self.assertGreaterEqual(export['minimumCases'], sum(export['requiredFamilies'].values()))
 
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
@@ -215,8 +217,10 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
         self.assertEqual(len(parameterized), 24)
-        self.assertIn('shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean)',
-                      {case['name'] for case in parameterized})
+        java = gate.ROOT / 'src/test/java/io/github/carlos_emr/carlos/utility/JdbcConnectorMariaDbIntegrationTest.java'
+        methods = re.findall(r'@ParameterizedTest\s+(?:@[^\n]+\s+)*void\s+(\w+)\(boolean\s+\w+\)',
+                             java.read_text(encoding='utf-8'))
+        self.assertCountEqual([case['name'] for case in parameterized], [name + '(boolean)' for name in methods])
         self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 51)
         for case in parameterized:
             name = case['name']
