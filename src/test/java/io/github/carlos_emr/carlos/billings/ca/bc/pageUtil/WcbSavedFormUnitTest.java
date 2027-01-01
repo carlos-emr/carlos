@@ -140,7 +140,8 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(billingmasterDao);
 
-        response.reset();
+        response = new MockHttpServletResponse();
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
         request.setParameter("wcbFormId", "0");
         request.setParameter("saveAndClose", "Save and Close");
         assertThat(postedForm().execute()).isEqualTo("saveAndClose");
