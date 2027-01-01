@@ -212,10 +212,9 @@ class JspJavaScriptEncodingRegressionTest {
         for (String jspPath : List.of("decision/annualreview/riskedit.jsp", "decision/annualreview/checklistedit.jsp")) {
             assertThat(readJsp(jspPath))
                     .as(jspPath)
-                    .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
                     .contains("<label for=\"annualReviewXml\">", "<textarea id=\"annualReviewXml\"",
-                            "<%= SafeEncode.forHtmlContent(editorXml) %></textarea>")
-                    .doesNotContain("<%= editorXml %>");
+                            "<carlos:encode value=\"${page.xml}\"/></textarea>")
+                    .doesNotContain("${page.xml}<", "<%=");
         }
         for (String jspPath : List.of("decision/antenatal/obarriskedit_99_12.jsp",
                 "decision/antenatal/obarchecklistedit_99_12.jsp")) {
@@ -273,11 +272,15 @@ class JspJavaScriptEncodingRegressionTest {
         String jsp = readJsp("billing/CA/BC/checkEligibility.jsp");
 
         assertThat(jsp)
-                .contains("List<String> msgLines")
-                .contains("request.getAttribute(\"MsgsLines\")")
+                .contains("${page.hasMsgLines}")
+                .contains("${page.msgLines}")
                 .contains("<span style=\"color:red; font-weight:bold;\">")
-                .contains("<carlos:encode value='<%= safeLine %>' context=\"html\"/>")
-                .contains("<carlos:encode value='<%= msgs %>' context=\"html\"/>");
+                .contains("<carlos:encode value=\"${line.text}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.msgs}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.result}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${page.error}\" context=\"html\"/>");
+        assertThat(jsp.replaceAll("(?s)<%--.*?--%>", "").replaceAll("(?s)<%@.*?%>", ""))
+                .doesNotContain("<%");
     }
 
     private static String readJsp(String relativePath) throws Exception {

@@ -15,7 +15,7 @@ const http = require('node:http');
 const { chromium } = require('playwright');
 const { getLaunchOptions } = require('./lib/playwright-harness');
 const web = path.join(__dirname, '../src/main/webapp');
-const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/web/inboxhub/InboxhubForm.jsp'), 'utf8');
+const jsp = fs.readFileSync(path.join(web, 'js/inboxhub/inboxhubForm.js'), 'utf8');
 function slice(from, to) {
   const start = jsp.indexOf(from), end = jsp.indexOf(to, start);
   assert(start >= 0 && end > start, 'Inboxhub source anchors changed');

@@ -21,49 +21,26 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%-- The window in which a bill picks an address of the bill-to address book. --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/onSearch3rdBillAddr.js" defer="defer"/>
         <title>Add/Edit 3rd Bill Address</title>
-        <link rel="stylesheet" type="text/css" href="billingON.css"/>
-        <script language="JavaScript">
-
-            function setfocus() {
-                this.focus();
-                document.forms[0].keyword.focus();
-                document.forms[0].keyword.select();
-            }
-
-            function setOpenerProperty(path, value) {
-                var tokens = path.match(/[^.\[\]'"]+/g);
-                if (!tokens || tokens.length === 0) return;
-                var obj = opener;
-                for (var i = 0; i < tokens.length - 1; i++) {
-                    if (obj == null) return;
-                    obj = obj[tokens[i]];
-                }
-                if (obj != null) obj[tokens[tokens.length - 1]] = value;
-            }
-
-            // Writes the address into the field of the bill that opened this window.
-            function pickAddress(data) {
-                if (opener.updateElement != undefined) {
-                    opener.updateElement('<carlos:encode value="${searchAddrModel.param}" context="javaScriptBlock"/>', data);
-                } else {
-                    setOpenerProperty('<carlos:encode value="${searchAddrModel.param}" context="javaScriptBlock"/>', data);
-                }
-
-                self.close();
-            }
-        </script>
+        <carlos:stylesheet href="/billing/CA/ON/billingON.css"/>
+        <style>
+            tr.third-party-row { cursor: pointer; }
+            tr.third-party-row:hover { background-color: pink; }
+        </style>
     </head>
-    <body bgcolor="white" bgproperties="fixed" onload="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="white" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 
     <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnSearch3rdBillAddr">
         <table border="0" cellpadding="1" cellspacing="0" width="100%" class="myDarkGreen">
@@ -81,7 +58,7 @@
                 <td class="blueText" nowrap><input type="radio"
                                                    name="search_mode" value="telephone"> Tel.
                 </td>
-                <td valign="middle" rowspan="2" align="left"><input type="text"
+                <td valign="middle" rowspan="2" align="left"><input type="text" data-start="focus-and-select"
                                                                     name="keyword" value="" size="17" maxlength="100">
                     <input type="submit" value='Search'>
                 </td>
@@ -99,7 +76,9 @@
         </c:if>
     </form>
     <center>
-        <table width="100%" border="0" cellpadding="0" cellspacing="2" class="myYellow">
+        <table width="100%" border="0" cellpadding="0" cellspacing="2" class="myYellow"
+               data-start="billing.thirdPartySearch"
+               data-param="${carlos:forHtmlAttribute(searchAddrModel.param)}">
             <tr class="title">
                 <th width="20%">Attention</th>
                 <th width="20%">Company name</th>
@@ -112,10 +91,10 @@
 
             <c:forEach var="addr" items="${searchAddrModel.addresses}" varStatus="ctr">
                 <c:set var="bgColor" value="${ctr.index % 2 == 0 ? '#EEEEFF' : 'ivory'}"/>
-                <tr align="center" bgcolor="${bgColor}"
-                    onMouseOver="this.style.cursor='pointer';this.style.backgroundColor='pink';"
-                    onMouseout="this.style.backgroundColor='<carlos:encode value="${bgColor}" context="javaScriptAttribute"/>';"
-                    onClick="pickAddress('<carlos:encode value='${addr.billTo}' context='javaScriptAttribute'/>');">
+                <tr align="center" bgcolor="${bgColor}" class="third-party-row" tabindex="0"
+                    data-on-click="billing.thirdPartySearch.pick"
+                    data-on-keydown="billing.thirdPartySearch.pickKey"
+                    data-bill-to="${carlos:forHtmlAttribute(addr.billTo)}">
                     <td><carlos:encode value='${addr.attention}' context='html'/>
                     </td>
                     <td><carlos:encode value='${addr.companyName}' context='html'/>
@@ -139,10 +118,10 @@
             <input type="hidden" name="keyword" value="<carlos:encode value='${searchAddrModel.keyword}' context='htmlAttribute'/>">
             <input type="hidden" name="search_mode" value="<carlos:encode value='${searchAddrModel.searchMode}' context='htmlAttribute'/>">
             <c:if test="${searchAddrModel.previousOffset != null}">
-                <button type="submit" class="mbttn" name="limit1" value="${searchAddrModel.previousOffset}"><fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/></button>
+                <button type="submit" class="mbttn" name="limit1" value="${carlos:forHtmlAttribute(searchAddrModel.previousOffset)}"><fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/></button>
             </c:if>
             <c:if test="${searchAddrModel.nextOffset != null}">
-                <button type="submit" class="mbttn" name="limit1" value="${searchAddrModel.nextOffset}"><fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/></button>
+                <button type="submit" class="mbttn" name="limit1" value="${carlos:forHtmlAttribute(searchAddrModel.nextOffset)}"><fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/></button>
             </c:if>
         </form>
         <br>

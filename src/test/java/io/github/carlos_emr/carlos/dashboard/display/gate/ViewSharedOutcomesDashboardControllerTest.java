@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.dashboard.display.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,13 +50,15 @@ class ViewSharedOutcomesDashboardControllerTest {
     private static final String ADDRESS = "/web/dashboard/display/sharedOutcomesDashboard";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final DashboardManager dashboards = mock(DashboardManager.class);
     private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
         when(rights.hasPrivilege(any(), eq("_dashboardDisplay"), eq("r"), isNull())).thenReturn(true);
+        when(dashboards.getSharedOutcomesDashboardLaunchURL(any())).thenReturn("https://dashboard.example.invalid?encodedParams=FAKE");
         pages = PageServletFixture.with(rights, ViewSharedOutcomesDashboardController.class,
-                ViewSharedOutcomesDashboardController::new);
+                () -> new ViewSharedOutcomesDashboardController(dashboards));
     }
 
     @AfterEach
@@ -64,8 +69,16 @@ class ViewSharedOutcomesDashboardControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldShowThePage_whenAuthorized(String method) throws Exception {
-        assertThat(pages.send(pages.signedIn(method, ADDRESS)).getForwardedUrl())
+        MockHttpServletRequest request = pages.signedIn(method, ADDRESS);
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp/web/dashboard/display/sharedOutcomesDashboard.jsp");
+        assertThat(request.getAttribute("page")).isInstanceOf(SharedOutcomesDashboardViewModel.class);
+        SharedOutcomesDashboardViewModel page = (SharedOutcomesDashboardViewModel) request.getAttribute("page");
+        assertThat(page.launchUrl()).isEqualTo("https://dashboard.example.invalid?encodedParams=FAKE");
+        assertThat(page.refreshUrl()).isEqualTo("/carlos/web/dashboard/OutcomesDashboard");
+        assertThat(page.drilldownUrl()).isEqualTo("/carlos/web/dashboard/display/DrilldownDisplayBySharedMetricSet");
     }
 
     @Test

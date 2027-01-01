@@ -388,10 +388,9 @@ async function sendOnceChecks(s, onBrokerStarted) {
   const underWay = (page, other) => row(page, other).locator('.teleplan-in-progress');
   /** The upload number a row's Send again posts. */
   const sendAgainNumber = async (page, other) => {
-    const onclick = await sendAgainLink(page, other).getAttribute('onclick');
-    const match = /sendTeleplanFile\('\d+', this, '(\d+)'\)/.exec(onclick || '');
-    h.assert(match, `Send again does not post an upload number: ${JSON.stringify(onclick)}`);
-    return match[1];
+    const attempt = await sendAgainLink(page, other).getAttribute('data-reconciled-attempt');
+    h.assert(attempt && /^\d+$/.test(attempt), `Send again does not post an upload number: ${JSON.stringify(attempt)}`);
+    return attempt;
   };
   /**
    * Resolves when `page` has a new document. The POST's response arrives before the page it returns replaces the

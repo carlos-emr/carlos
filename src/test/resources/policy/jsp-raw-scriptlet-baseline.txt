@@ -49,9 +49,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp
 4	1	src/main/webapp/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp
 26	2	src/main/webapp/WEB-INF/jsp/appointment/editappointment.jsp
-2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/DxReference.jsp
-2	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp
-4	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp
 43	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp
 79	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billStatus.jsp
@@ -97,8 +94,6 @@
 7	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/support/bodypart.jsp
 1	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/support/icd9.jsp
 1	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/support/natureinjury.jsp
-5	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/teleplan/ManageBillingCodes.jsp
-7	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp
 18	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp
 22	0	src/main/webapp/WEB-INF/jsp/carlosrx/AddReaction2.jsp
@@ -162,10 +157,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/uploadimage.jsp
 21	0	src/main/webapp/WEB-INF/jsp/casemgmt/viewNotes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/common/omdDiseaseList.jsp
-1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp
-0	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp
-0	3	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp
-0	2	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp
 5	0	src/main/webapp/WEB-INF/jsp/demographic/AddAlternateContact.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/EnrollmentHistory.jsp
 12	0	src/main/webapp/WEB-INF/jsp/demographic/ManageContacts.jsp
@@ -486,9 +477,6 @@
 26	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint1.jsp
 31	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providerchangepassword.jsp
-1	0	src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
-5	2	src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp
-5	0	src/main/webapp/WEB-INF/jsp/provider/providernewgroup.jsp
 66	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/providerupdatepassword.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp
@@ -554,6 +542,5 @@
 16	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerMain.jsp
 3	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerStaleSelection.jspf
 4	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerSuggestedText.jsp
-2	0	src/main/webapp/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
 13	0	src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf
 8	0	src/main/webapp/js/checkPassword.js.jsp

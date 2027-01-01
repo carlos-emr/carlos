@@ -27,94 +27,49 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao" %>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-<script type="text/javascript">
-    var remote = null;
-    var awnd = null;
-
-    function rs(n, u, w, h, x) {
-        args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-        remote = window.open(u, n, args);
-        return remote;
-    }
-
-    function dxScriptAttach(name2) {
-        ff = eval("document.forms[0].elements['" + name2 + "']");
-        f0 = ff.value;
-        f1 = escape("document.forms[0].elements[\'" + name2 + "\'].value");
-        awnd = rs('att', '<%= request.getContextPath() %>/billing/CA/ON/ViewBillingDigSearch?name=' + f0 + '&search=&name2=' + f1, 600, 600, 1);
-        awnd.focus();
-    }
-</script>
-
-<%
-    /*
-    String start_hour=null;
-    String end_hour = null;
-    String every_min = null;
-    String mygroup_no=null;
-    String color_template=null;
-    String new_tickler_warning_window=null;
-    String default_servicetype=null;
-    String default_caisi_pmm=null;
-    String default_new_oscar_cme=null;
-    boolean defaultDoNotDeleteBilling=false;
-    */
-    String provider_no = null;
-    String defaultDxCode = "";
-
-    provider_no = request.getParameter("provider_no");
-
-    ProviderPreferenceDao preferenceDao = (ProviderPreferenceDao) SpringUtils.getBean(ProviderPreferenceDao.class);
-    ProviderPreference preference = null;
-    preference = preferenceDao.find(provider_no);
-    if (preference != null) {
-        defaultDxCode = preference.getDefaultDxCode();
-    }
-    if (defaultDxCode == null || "null".equalsIgnoreCase(defaultDxCode)) {
-        defaultDxCode = "";
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="provider.providerDefaultDxCode.title"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/providerDefaultDxCode.js" defer="defer"/>
 </head>
 <body>
-<form id="preference_form" name="preference_form" action="<%= request.getContextPath() %>/provider/ViewPreferenceAction" method="post">
-    <input type="hidden" name="provider_no" id="provider_no" value="<carlos:encode value='<%= provider_no %>' context="htmlAttribute"/>"/>
+<form id="preference_form" name="preference_form" action="${pageContext.request.contextPath}/provider/ViewPreferenceAction" method="post">
+    <input type="hidden" name="provider_no" id="provider_no" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
     <input type="hidden" name="new_tickler_warning_window" id="new_tickler_warning_window"
-           value="<carlos:encode value='<%= request.getParameter("new_tickler_warning_window") != null ? request.getParameter("new_tickler_warning_window") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-    <table style="margin-left:auto;margin-right:auto;background-color:#f0f0f0;border-collapse:collapse">
-
-
+           value="${carlos:forHtmlAttribute(page.ticklerWarningWindow)}"/>
+    <table role="presentation" style="margin-left:auto;margin-right:auto;background-color:#f0f0f0;border-collapse:collapse">
         <tr>
-            <td><fmt:message key="provider.providerDefaultDxCode.labelDxCode"/>&nbsp;&nbsp;
-                <input type="text" name="dxCode" size="5" maxlength="4" ondblClick="dxScriptAttach('dxCode')"
-                       value="<carlos:encode value='<%= defaultDxCode %>' context="htmlAttribute"/>"/>
-                <a href="#" onclick="dxScriptAttach('dxCode');"><fmt:message key="provider.providerDefaultDxCode.btnSearch"/></a>
+            <td>
+                <label for="dxCode"><fmt:message key="provider.providerDefaultDxCode.labelDxCode"/></label>&nbsp;&nbsp;
+                <input type="text" id="dxCode" name="dxCode" size="5" maxlength="${carlos:forHtmlAttribute(page.maxLength)}"
+                       data-on-dblclick="provider.dxCodeSearch"
+                       data-field="dxCode"
+                       data-search-url="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingDigSearch"
+                       value="${carlos:forHtmlAttribute(page.defaultDxCode)}"/>
+                <button type="button" class="link-button"
+                        data-on-click="provider.dxCodeSearch"
+                        data-field="dxCode"
+                        data-search-url="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingDigSearch"><fmt:message key="provider.providerDefaultDxCode.btnSearch"/></button>
             </td>
         </tr>
         <tr>
             <td>
                 <input type="submit" name="submit" value="<fmt:message key='provider.providerDefaultDxCode.btnSave'/>"/>
                 &nbsp;&nbsp;&nbsp;&nbsp;
-                <input type="button" name="close" value="<fmt:message key='provider.providerDefaultDxCode.btnClose'/>" onclick="window.close()"/>
+                <input type="button" name="close" value="<fmt:message key='provider.providerDefaultDxCode.btnClose'/>" data-on-click="close-window"/>
             </td>
         </tr>
     </table>
-
 </form>
 </body>
 </html>

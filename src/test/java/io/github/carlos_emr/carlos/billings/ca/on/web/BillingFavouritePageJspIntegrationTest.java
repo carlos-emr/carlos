@@ -10,7 +10,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFavouriteServic
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFavouriteViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -130,11 +129,14 @@ class BillingFavouritePageJspIntegrationTest {
         ResourceBundle french = ResourceBundle.getBundle("oscarResources", Locale.FRENCH);
         assertThat(window.select("html").attr("lang")).isEqualTo("fr");
         assertThat(window.title()).isEqualTo(french.getString("billing.billingOnFavourite.title"));
-        for (String key : List.of("msgConfirmDelete", "msgConfirmSave", "alertInvalidServiceCode", "alertInvalidNumber",
-                "alertInvalidDx")) {
-            assertThat(window.select("script:not([src])").html()).as(key)
-                    .contains("'" + SafeEncode.forJavaScript(french.getString("billing.billingOnFavourite." + key)) + "'");
-        }
+        Element config = window.selectFirst("#billingFavouriteConfig");
+        assertThat(config).isNotNull();
+        assertThat(window.select("script:not([src])")).isEmpty();
+        assertThat(config.attr("data-confirm-delete")).isEqualTo(french.getString("billing.billingOnFavourite.msgConfirmDelete"));
+        assertThat(config.attr("data-confirm-save")).isEqualTo(french.getString("billing.billingOnFavourite.msgConfirmSave"));
+        assertThat(config.attr("data-alert-code")).isEqualTo(french.getString("billing.billingOnFavourite.alertInvalidServiceCode"));
+        assertThat(config.attr("data-alert-num")).isEqualTo(french.getString("billing.billingOnFavourite.alertInvalidNumber"));
+        assertThat(config.attr("data-alert-dx")).isEqualTo(french.getString("billing.billingOnFavourite.alertInvalidDx"));
     }
 
     private static Document page(JspRenderServer.Request request) throws Exception {

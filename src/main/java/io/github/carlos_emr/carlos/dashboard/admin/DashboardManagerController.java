@@ -68,9 +68,10 @@ public class DashboardManagerController {
 
     /** Lists the dashboards. The form below the list is for a new one or, with {@code dashboardId}, for that one. */
     @GetMapping(path = "/web/dashboard/admin/DashboardManager", params = "!operation")
-    public String show(@RequestParam(required = false) Integer dashboardId, LoggedInInfo user, Model model) {
+    public String show(@RequestParam(required = false) Integer dashboardId, LoggedInInfo user,
+            HttpServletRequest request, Model model) {
         requireRight(user, SecurityInfoManager.READ, "Dashboard read access denied");
-        return page(user, dashboardId, model);
+        return page(user, dashboardId, request, model);
     }
 
     @PostMapping("/web/dashboard/admin/DashboardManagerSave")
@@ -78,7 +79,7 @@ public class DashboardManagerController {
             HttpServletResponse response, Model model) {
         requireRightToChange(user);
         return form.dashboardId() == null
-                ? create(form, user, request, response, model) : change(form, user, response, model);
+                ? create(form, user, request, response, model) : change(form, user, request, response, model);
     }
 
     /** Sets the state the form names instead of turning it round, so that a second click does not undo the first. */
@@ -111,7 +112,7 @@ public class DashboardManagerController {
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             if (!form.isValid()) {
-                return refused(HttpStatus.BAD_REQUEST, "dashboard.dashboardmanager.invalid", form, user, response, model);
+                return refused(HttpStatus.BAD_REQUEST, "dashboard.dashboardmanager.invalid", form, user, request, response, model);
             }
             boolean created = Boolean.TRUE.equals(transactions.execute(status -> {
                 claim.storageStarted();
@@ -123,37 +124,43 @@ public class DashboardManagerController {
             }));
             if (!created) {
                 return refused(HttpStatus.INTERNAL_SERVER_ERROR, "dashboard.dashboardmanager.saveFailed",
-                        form, user, response, model);
+                        form, user, request, response, model);
             }
             claim.saved(LIST);
             return "redirect:" + LIST;
         }
     }
 
-    private String change(DashboardForm form, LoggedInInfo user, HttpServletResponse response, Model model) {
+    private String change(DashboardForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
         requireChangeable(user, form.dashboardId(), form.dashboardRevision());
         if (!form.isValid()) {
-            return refused(HttpStatus.BAD_REQUEST, "dashboard.dashboardmanager.invalid", form, user, response, model);
+            return refused(HttpStatus.BAD_REQUEST, "dashboard.dashboardmanager.invalid", form, user, request, response, model);
         }
         if (!dashboardManager.addDashboard(user, form.toDashboard(), form.dashboardRevision())) {
-            return refused(HttpStatus.CONFLICT, "dashboard.dashboardmanager.conflict", form, user, response, model);
+            return refused(HttpStatus.CONFLICT, "dashboard.dashboardmanager.conflict", form, user, request, response, model);
         }
         return "redirect:" + LIST;
     }
 
     private String refused(HttpStatus status, String reason, DashboardForm form, LoggedInInfo user,
-            HttpServletResponse response, Model model) {
+            HttpServletRequest request, HttpServletResponse response, Model model) {
         response.setStatus(status.value());
         model.addAttribute("dashboardManagerError", reason);
-        return page(user, form.dashboardId(), model);
+        return page(user, form.dashboardId(), request, model);
     }
 
-    private String page(LoggedInInfo user, Integer dashboardId, Model model) {
+    private String page(LoggedInInfo user, Integer dashboardId, HttpServletRequest request, Model model) {
         List<Dashboard> dashboards = dashboards(user);
+        boolean canWrite = mayChange(user);
         model.addAttribute("dashboards", dashboards);
-        model.addAttribute("dashboardCanWrite", mayChange(user));
+        model.addAttribute("dashboardCanWrite", canWrite);
         if (dashboardId != null) {
             model.addAttribute("editedDashboard", find(dashboards, dashboardId));
+        } else if (canWrite) {
+            model.addAttribute("dashboardCreateParameter", FormSubmissionGuard.PARAMETER);
+            model.addAttribute("dashboardCreateToken",
+                    FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.DASHBOARD_CREATE, null));
         }
         return PAGE;
     }

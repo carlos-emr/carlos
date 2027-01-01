@@ -39,11 +39,12 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <html>
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/encounter/encounterStyles.css">
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
 
         <title><fmt:message key="provider.setDefaultPrinter.title"/></title>
 

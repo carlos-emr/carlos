@@ -30,6 +30,7 @@ const OSCAR_JS_PATH = path.join(REPO_ROOT, 'src/main/webapp/share/javascript/Osc
 const FLOWSHEET_MGR_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp');
 const EFORM_REPORT_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp');
 const REPORT_INR_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp');
+const REPORT_INR_JS = path.join(REPO_ROOT, 'src/main/webapp/js/billing/CA/ON/inr/reportINR.js');
 const NOTE_BROWSER_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp');
 const SCHEDULE_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/encounter/immunization/Schedule.jsp');
 const CALENDAR_POPUP_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/share/CalendarPopup.jsp');
@@ -111,13 +112,14 @@ h.runCheck({
     const flowsheetMgrSrc = readRepoFile(FLOWSHEET_MGR_JSP);
     const eformReportSrc = readRepoFile(EFORM_REPORT_JSP);
     const reportInrSrc = readRepoFile(REPORT_INR_JSP);
+    const reportInrJsSrc = readRepoFile(REPORT_INR_JS);
     const noteBrowserSrc = readRepoFile(NOTE_BROWSER_JSP);
     const scheduleSrc = readRepoFile(SCHEDULE_JSP);
     const calendarPopupSrc = readRepoFile(CALENDAR_POPUP_JSP);
 
     // Static regression assertions on the actual modified JSP/JS sources.
     h.assert(!oscarJsCode.includes('eval('), 'Oscar.js must not call eval()');
-    h.assert(!reportInrSrc.includes('eval('), 'reportINR.jsp must not call eval()');
+    h.assert(!reportInrSrc.includes('eval(') && !reportInrJsSrc.includes('eval('), 'reportINR.jsp/js must not call eval()');
     h.assert(!scheduleSrc.includes('eval('), 'Schedule.jsp must not call eval()');
     h.assert(!noteBrowserSrc.includes('.innerHTML ='), 'noteBrowser.jsp must not use innerHTML iframe assembly');
     h.assert(flowsheetMgrSrc.includes(".text(fs.displayName"), 'FlowsheetManager.jsp must use text-safe DOM builder');
@@ -287,7 +289,7 @@ h.runCheck({
     // 2. eval() removal, createElement('iframe'), & Schedule.jsp delegated click (#6644, #6717)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
-    const jumpMenuFn = extractFunction(reportInrSrc, 'jumpMenu');
+    const jumpMenuFn = extractFunction(reportInrJsSrc, 'jumpMenu');
     const buildPreviewIframeFn = extractFunction(noteBrowserSrc, 'buildPreviewIframe');
     const grabEnterFn = extractFunction(oscarJsCode, 'grabEnter');
     const returnEditFn = extractFunction(scheduleSrc, 'returnEdit')

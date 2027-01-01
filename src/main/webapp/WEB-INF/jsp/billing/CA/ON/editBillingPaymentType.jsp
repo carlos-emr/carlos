@@ -29,81 +29,26 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
-<html>
-
-<style type="text/css">
-    body {
-        font-size: 18px;
-        font-family: Verdana;
-    }
-</style>
+<html lang="${pageContext.response.locale.language}">
 
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <title><carlos:encode value='${paymentTypeModel.title}' context='html'/>
     </title>
-    <script src="${pageContext.request.contextPath}/billing/CA/ON/payment-type-csrf.js"></script>
-    <script type="text/javascript"
-            src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-            <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript">
-
-        function check() {
-            if (document.getElementById("paymentType").value.length < 1) {
-                alert("Payment type can not be empty!");
-                return false;
-            }
-            return true;
+    <style type="text/css">
+        body {
+            font-size: 18px;
+            font-family: Verdana;
         }
-
-        async function createType() {
-            if (!check()) {
-                return;
-            }
-            const token = await paymentTypeBeginRequest();
-            if (!token) return;
-            $.ajax({
-                type: "POST",
-                async: true,
-                timeout: 30000,
-                data: {"CSRF-TOKEN": token, paymentType: document.getElementById("paymentType").value},
-                url: "${pageContext.request.contextPath}/billing/CA/ON/createPaymentType",
-                dataType: "json",
-                complete: paymentTypeRequestComplete,
-                success: paymentTypeSaveResult,
-                error: paymentTypeRequestFailed
-            });
-        }
-
-        async function saveType() {
-            if (!check()) {
-                return;
-            }
-            const token = await paymentTypeBeginRequest();
-            if (!token) return;
-            $.ajax({
-                type: "POST",
-                async: true,
-                timeout: 30000,
-                data: {
-                    "CSRF-TOKEN": token,
-                    id: "<carlos:encode value='${paymentTypeModel.id}' context='javaScriptBlock'/>",
-                    oldPaymentType: "<carlos:encode value='${paymentTypeModel.type}' context='javaScriptBlock'/>",
-                    paymentType: document.getElementById("paymentType").value
-                },
-                url: "${pageContext.request.contextPath}/billing/CA/ON/updatePaymentType",
-                dataType: "json",
-                complete: paymentTypeRequestComplete,
-                success: paymentTypeSaveResult,
-                error: paymentTypeRequestFailed
-            });
-        }
-    </script>
-
+    </style>
+    <carlos:script src="/billing/CA/ON/payment-type-csrf.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/editBillingPaymentType.js" defer="defer"/>
 </head>
 
 <body>
@@ -125,14 +70,19 @@
            size="38"/>
     <c:choose>
         <c:when test="${paymentTypeModel.modify}">
-            <input name="save" type="button" onclick="saveType()" value="save"/>
+            <input name="save" type="button" data-on-click="billing.editPaymentType.save" value="save"/>
         </c:when>
         <c:otherwise>
-            <input name="create" type="button" onclick="createType()"
+            <input name="create" type="button" data-on-click="billing.editPaymentType.create"
                    value="create"/>
         </c:otherwise>
     </c:choose>
-    <input name="back" type="button" onclick="history.back();" value="back"/>
+    <input name="back" type="button" data-on-click="go-back" value="back"/>
 </center>
+<div id="editPaymentTypeConfig" hidden
+     data-id="<carlos:encode value='${paymentTypeModel.id}' context='htmlAttribute'/>"
+     data-old-type="<carlos:encode value='${paymentTypeModel.type}' context='htmlAttribute'/>"
+     data-create-url="${pageContext.request.contextPath}/billing/CA/ON/createPaymentType"
+     data-update-url="${pageContext.request.contextPath}/billing/CA/ON/updatePaymentType"></div>
 </body>
 </html>

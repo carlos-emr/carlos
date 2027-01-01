@@ -38,6 +38,7 @@
 <fmt:message key="billing.billingOnFavourite.alertInvalidNumber" var="alertInvalidNum"/>
 <fmt:message key="billing.billingOnFavourite.alertInvalidDx" var="alertInvalidDx"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
 <head>
@@ -45,7 +46,9 @@
     <title><fmt:message key="billing.billingOnFavourite.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <%-- jQuery UI JS required for .autocomplete() — CSS is already in global-head.jspf --%>
-    <script src="${ctx}/library/jquery/jquery-ui-1.14.2.min.js"></script>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingONfavourite.js" defer="defer"/>
     <style>
         .billing-ac-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 6px; cursor: pointer; }
         .billing-ac-item strong { font-weight: 600; }
@@ -62,7 +65,8 @@
 
 <h5 class="mb-3"><fmt:message key="billing.billingOnFavourite.title"/></h5>
 
-<div class="alert alert-${favouriteModel.messageLevel} py-1 mb-2 small">
+<c:set var="alertClass" value="${favouriteModel.messageLevel eq 'success' ? 'alert-success' : (favouriteModel.messageLevel eq 'danger' ? 'alert-danger' : (favouriteModel.messageLevel eq 'warning' ? 'alert-warning' : 'alert-info'))}"/>
+<div class="alert ${alertClass} py-1 mb-2 small">
     <fmt:message key="${favouriteModel.messageKey}">
         <c:if test="${not empty favouriteModel.messageName}">
             <fmt:param value="${carlos:forHtml(favouriteModel.messageName)}"/>
@@ -139,7 +143,7 @@
                             <input class="form-control form-control-sm fav-code" type="text"
                                    name="serviceCode"
                                    value="<carlos:encode value='${service.code}' context='htmlAttribute'/>"
-                                   maxlength="5" onblur="upCaseCtrl(this)"/>
+                                   maxlength="5" data-on-blur="billing.favourite.upperCase"/>
                             <span class="text-muted small"><fmt:message key="billing.billingOnFavourite.codeHint"/></span>
                             <label class="fw-semibold mb-0 ms-2">
                                 <fmt:message key="billing.billingOnFavourite.labelUnit"/>
@@ -195,7 +199,7 @@
                 <button type="submit" formaction="${ctx}${saveAddress}" class="btn btn-primary btn-sm" id="btnSave">
                     <fmt:message key="admin.resourcebaseurl.btnSave"/>
                 </button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="window.close()">
+                <button type="button" class="btn btn-secondary btn-sm" data-on-click="close-window">
                     <fmt:message key="admin.resourcebaseurl.btnExit"/>
                 </button>
             </div>
@@ -204,126 +208,13 @@
     </div>
 </div>
 
-<script>
-    // i18n strings for confirm/alert dialogs
-    var i18n = {
-        confirmDelete: '${carlos:forJavaScript(msgConfirmDelete)}',
-        confirmSave:   '${carlos:forJavaScript(msgConfirmSave)}',
-        alertCode:     '${carlos:forJavaScript(alertInvalidCode)}',
-        alertNum:      '${carlos:forJavaScript(alertInvalidNum)}',
-        alertDx:       '${carlos:forJavaScript(alertInvalidDx)}'
-    };
-
-    document.getElementById('btnDelete').addEventListener('click', function (e) {
-        if (!confirm(i18n.confirmDelete)) { e.preventDefault(); }
-    });
-
-    document.getElementById('btnSave').addEventListener('click', function (e) {
-        if (!checkAllFields() || !confirm(i18n.confirmSave)) { e.preventDefault(); }
-    });
-
-    function upCaseCtrl(ctrl) { ctrl.value = ctrl.value.toUpperCase(); }
-
-    function isServiceCode(s) {
-        if (s.length === 0) return true;
-        if (s.length !== 5) return false;
-        if (s.charAt(0) < 'A' || s.charAt(0) > 'Z') return false;
-        if (s.charAt(4) < 'A' || s.charAt(4) > 'Z') return false;
-        for (var i = 1; i < 4; i++) {
-            var c = s.charAt(i);
-            if (c < '0' || c > '9') return false;
-        }
-        return true;
-    }
-
-    function isNumber(s) {
-        for (var i = 0; i < s.length; i++) {
-            var c = s.charAt(i);
-            if (c !== '.' && (c < '0' || c > '9')) return false;
-        }
-        return true;
-    }
-
-    function checkAllFields() {
-        var form = document.forms['baseurl'];
-        for (var code of form.querySelectorAll('input[name="serviceCode"]')) {
-            if (!isServiceCode(code.value)) {
-                alert(i18n.alertCode); return false;
-            }
-        }
-        for (var number of form.querySelectorAll('input[name="serviceUnit"], input[name="serviceAt"]')) {
-            if (!isNumber(number.value)) {
-                alert(i18n.alertNum); return false;
-            }
-        }
-        var dx = form.elements['dx'];
-        if (dx && dx.value.length > 0 && (!isNumber(dx.value) || dx.value.length !== 3)) {
-            alert(i18n.alertDx); return false;
-        }
-        return true;
-    }
-
-    window.addEventListener('load', function () {
-        var f = document.forms['baseurl'];
-        if (f && f.elements['name']) {
-            f.elements['name'].focus();
-            f.elements['name'].select();
-        }
-    });
-
-    // Autocomplete — reuses the same pattern as billingON.jsp
-    jQuery(document).ready(function () {
-        var ctx = '${carlos:forJavaScript(ctx)}';
-
-        function renderCodeItem(ul, item) {
-            var li    = jQuery('<li>').addClass('ui-menu-item');
-            var inner = jQuery('<div>').addClass('billing-ac-item');
-            inner.append(
-                jQuery('<strong>').text(item.code || ''),
-                document.createTextNode(' – ' + (item.description || item.label || ''))
-            );
-            li.append(inner).appendTo(ul);
-            return li;
-        }
-
-        // maxCodeLength (optional): the dx inputs double as the saved favourite value, whose
-        // maxlength is widened so description searches (e.g. "hypertension") fit; a term left
-        // behind without picking a suggestion must never be saved as a code, so anything
-        // longer than a real code is cleared on blur.
-        function initCodeAutocomplete($inputs, ajaxUrl, maxCodeLength) {
-            $inputs.each(function () {
-                var $input = jQuery(this);
-                var inst = $input.autocomplete({
-                    source: function (request, response) {
-                        jQuery.getJSON(ctx + ajaxUrl, { term: request.term }, response);
-                    },
-                    minLength: 2,
-                    delay: 250,
-                    select: function (event, ui) {
-                        this.value = ui.item.code.toUpperCase();
-                        return false;
-                    },
-                    change: function (event, ui) {
-                        if (maxCodeLength && !ui.item && this.value.length > maxCodeLength) {
-                            this.value = '';
-                        }
-                    }
-                }).data('ui-autocomplete');
-                if (inst) { inst._renderItem = renderCodeItem; }
-            });
-        }
-
-        initCodeAutocomplete(
-            jQuery("input[name='serviceCode']"),
-            '/billing/CA/ON/ViewBillingCodeSearchAjax'
-        );
-        // Favourite dx codes remain capped at 4 characters when saved
-        initCodeAutocomplete(
-            jQuery("input[name='dx'], input[name='dx1'], input[name='dx2']"),
-            '/billing/CA/ON/ViewBillingDigSearchAjax',
-            4
-        );
-    });
-</script>
+<div id="billingFavouriteConfig" hidden
+     data-start="billing.favourite"
+     data-context-path="${carlos:forHtmlAttribute(ctx)}"
+     data-confirm-delete="${carlos:forHtmlAttribute(msgConfirmDelete)}"
+     data-confirm-save="${carlos:forHtmlAttribute(msgConfirmSave)}"
+     data-alert-code="${carlos:forHtmlAttribute(alertInvalidCode)}"
+     data-alert-num="${carlos:forHtmlAttribute(alertInvalidNum)}"
+     data-alert-dx="${carlos:forHtmlAttribute(alertInvalidDx)}"></div>
 </body>
 </html>

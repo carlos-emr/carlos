@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -51,6 +52,7 @@ public final class BillingShortcutPg2ViewModel {
 
     private final String errorMsg;
     private final String warningMsg;
+    private final List<NoticeLine> notices;
     private final boolean errorFlagged;
 
     /** True when the Confirmation names something that stops this bill being saved: a service date
@@ -65,6 +67,7 @@ public final class BillingShortcutPg2ViewModel {
      *  — building this incrementally in the view-layer is fragile, so we
      *  hand the JSP a pre-rendered string. */
     private final String calculationHtml;
+    private final List<CalculationRow> calculationRows;
 
     private final String totalAmount;
 
@@ -81,6 +84,7 @@ public final class BillingShortcutPg2ViewModel {
      *  fragment is encoded by the assembler before joining; the JSP outputs
      *  it untouched. */
     private final String billDateHtml;
+    private final List<String> billDates;
     /** Resolved billing-physician label — the legacy JSP read this from a
      *  session-scoped {@code providerBean} keyed by {@code xml_provider}. */
     private final String billingProviderLabel;
@@ -113,6 +117,26 @@ public final class BillingShortcutPg2ViewModel {
     /** {@code referralCode} request-param echo (referral-doctor #). */
     private final String referralCodeParam;
 
+    /**
+     * Plain-text error or warning line displayed in the confirmation banner.
+     *
+     * @param kind String {@code "error"} or {@code "warning"}
+     * @param text String unencoded notice text
+     * @since 2027-01-01
+     */
+    public record NoticeLine(String kind, String text) { }
+
+    /**
+     * Structured row in the confirmation calculation table.
+     *
+     * @param kind String one of {@code heading}, {@code line}, {@code percentage}, {@code adjust}, {@code unpriced}, {@code total}, or {@code grandTotal}
+     * @param code String unencoded service code label when applicable
+     * @param description String unencoded row description or total label
+     * @param amount String adjusted amount for {@code adjust} rows
+     * @since 2027-01-01
+     */
+    public record CalculationRow(String kind, String code, String description, String amount) { }
+
     private BillingShortcutPg2ViewModel(Builder b) {
         this.demoFirst = BillingViewStrings.nullToEmpty(b.demoFirst);
         this.demoLast = BillingViewStrings.nullToEmpty(b.demoLast);
@@ -128,14 +152,17 @@ public final class BillingShortcutPg2ViewModel {
         this.providerRmaNo = BillingViewStrings.nullToEmpty(b.providerRmaNo);
         this.errorMsg = BillingViewStrings.nullToEmpty(b.errorMsg);
         this.warningMsg = BillingViewStrings.nullToEmpty(b.warningMsg);
+        this.notices = b.notices == null ? Collections.emptyList() : List.copyOf(b.notices);
         this.errorFlagged = b.errorFlagged;
         this.saveRefused = b.saveRefused;
         this.calculationHtml = BillingViewStrings.nullToEmpty(b.calculationHtml);
+        this.calculationRows = b.calculationRows == null ? Collections.emptyList() : List.copyOf(b.calculationRows);
         this.totalAmount = BillingViewStrings.nullToEmpty(b.totalAmount);
         this.displaySex = BillingViewStrings.nullToEmpty(b.displaySex);
         this.requestParamEchoes = b.requestParamEchoes == null
                 ? Collections.emptyMap() : Map.copyOf(b.requestParamEchoes);
         this.billDateHtml = BillingViewStrings.nullToEmpty(b.billDateHtml);
+        this.billDates = b.billDates == null ? Collections.emptyList() : List.copyOf(b.billDates);
         this.billingProviderLabel = BillingViewStrings.nullToEmpty(b.billingProviderLabel);
         this.assignedProviderLabel = BillingViewStrings.nullToEmpty(b.assignedProviderLabel);
         this.visitTypeLabel = BillingViewStrings.nullToEmpty(b.visitTypeLabel);
@@ -167,13 +194,34 @@ public final class BillingShortcutPg2ViewModel {
     public String getProviderRmaNo() { return providerRmaNo; }
     public String getErrorMsg() { return errorMsg; }
     public String getWarningMsg() { return warningMsg; }
+    /**
+     * Returns structured error and warning lines for encoded JSP rendering.
+     *
+     * @return List&lt;NoticeLine&gt; immutable list of notices
+     * @since 2027-01-01
+     */
+    public List<NoticeLine> getNotices() { return notices; }
     public boolean isErrorFlagged() { return errorFlagged; }
     public boolean isSaveRefused() { return saveRefused; }
     public String getCalculationHtml() { return calculationHtml; }
+    /**
+     * Returns structured calculation rows for encoded JSP rendering.
+     *
+     * @return List&lt;CalculationRow&gt; immutable list of calculation rows
+     * @since 2027-01-01
+     */
+    public List<CalculationRow> getCalculationRows() { return calculationRows; }
     public String getTotalAmount() { return totalAmount; }
     public String getDisplaySex() { return displaySex; }
     public Map<String, String> getRequestParamEchoes() { return requestParamEchoes; }
     public String getBillDateHtml() { return billDateHtml; }
+    /**
+     * Returns the newline-split service date lines for encoded JSP rendering.
+     *
+     * @return List&lt;String&gt; immutable list of service date strings
+     * @since 2027-01-01
+     */
+    public List<String> getBillDates() { return billDates; }
     public String getBillingProviderLabel() { return billingProviderLabel; }
     public String getAssignedProviderLabel() { return assignedProviderLabel; }
     public String getVisitTypeLabel() { return visitTypeLabel; }
@@ -205,13 +253,16 @@ public final class BillingShortcutPg2ViewModel {
         private String providerRmaNo;
         private String errorMsg;
         private String warningMsg;
+        private List<NoticeLine> notices;
         private boolean errorFlagged;
         private boolean saveRefused;
         private String calculationHtml;
+        private List<CalculationRow> calculationRows;
         private String totalAmount;
         private String displaySex;
         private Map<String, String> requestParamEchoes;
         private String billDateHtml;
+        private List<String> billDates;
         private String billingProviderLabel;
         private String assignedProviderLabel;
         private String visitTypeLabel;
@@ -240,13 +291,39 @@ public final class BillingShortcutPg2ViewModel {
         public Builder providerRmaNo(String v) { this.providerRmaNo = v; return this; }
         public Builder errorMsg(String v) { this.errorMsg = v; return this; }
         public Builder warningMsg(String v) { this.warningMsg = v; return this; }
+        /**
+         * Sets structured notice lines for encoded JSP rendering.
+         *
+         * @param v List&lt;NoticeLine&gt; notices to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder notices(List<NoticeLine> v) { this.notices = v == null ? null : List.copyOf(v); return this; }
         public Builder errorFlagged(boolean v) { this.errorFlagged = v; return this; }
         public Builder saveRefused(boolean v) { this.saveRefused = v; return this; }
         public Builder calculationHtml(String v) { this.calculationHtml = v; return this; }
+        /**
+         * Sets structured calculation rows for encoded JSP rendering.
+         *
+         * @param v List&lt;CalculationRow&gt; rows to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder calculationRows(List<CalculationRow> v) {
+            this.calculationRows = v == null ? null : List.copyOf(v); return this;
+        }
         public Builder totalAmount(String v) { this.totalAmount = v; return this; }
         public Builder displaySex(String v) { this.displaySex = v; return this; }
         public Builder requestParamEchoes(Map<String, String> v) { this.requestParamEchoes = v == null ? null : Map.copyOf(v); return this; }
         public Builder billDateHtml(String v) { this.billDateHtml = v; return this; }
+        /**
+         * Sets the service date lines for encoded JSP rendering.
+         *
+         * @param v List&lt;String&gt; service date lines to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder billDates(List<String> v) { this.billDates = v == null ? null : List.copyOf(v); return this; }
         public Builder billingProviderLabel(String v) { this.billingProviderLabel = v; return this; }
         public Builder assignedProviderLabel(String v) { this.assignedProviderLabel = v; return this; }
         public Builder visitTypeLabel(String v) { this.visitTypeLabel = v; return this; }

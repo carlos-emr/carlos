@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
@@ -98,6 +97,10 @@ class TeleplanFileControllerUnitTest {
     private final BillingmasterDAO bills = mock(BillingmasterDAO.class);
     private final DemographicManager patients = mock(DemographicManager.class);
     private final BillActivityDao activities = mock(BillActivityDao.class);
+    private final TeleplanSubmissionViewModelAssembler submissionViewModel =
+            mock(TeleplanSubmissionViewModelAssembler.class);
+    private final TeleplanSimulationViewModelAssembler simulationViewModel =
+            mock(TeleplanSimulationViewModelAssembler.class);
     private final TeleplanFileController controller = new TeleplanFileController(rights,
             new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers), exports, publisher, bills,
             patients, activities,
@@ -106,7 +109,9 @@ class TeleplanFileControllerUnitTest {
             mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class),
             mock(io.github.carlos_emr.carlos.commn.dao.PropertyDao.class),
             mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao.class),
-            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao.class));
+            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDao.class),
+            submissionViewModel,
+            simulationViewModel);
     private final LoggedInInfo user = new LoggedInInfo();
     private final Model model = new ExtendedModelMap();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -182,19 +187,23 @@ class TeleplanFileControllerUnitTest {
         void shouldTellThePageWhatToOffer_whenItIsOpened(String right, boolean generatesOwn, boolean readsOwn,
                 boolean generatesAll) {
             held.add(right);
+            TeleplanSubmissionViewModelAssembler realAssembler = new TeleplanSubmissionViewModelAssembler(
+                    activities, providerData, mock(io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.class),
+                    new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers));
+            when(submissionViewModel.assemble(eq("2025"), eq(user), nullable(String.class), eq(false)))
+                    .thenAnswer(call -> realAssembler.assemble(
+                            call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
 
-            controller.show(user, model);
+            controller.show("2025", user, model);
 
-            assertThat(scope(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE)).satisfies(scope -> {
-                assertThat(scope.permitsOhipNo(PRACTITIONER)).isEqualTo(generatesOwn);
-                assertThat(scope.permitsOhipNo(OTHER_PRACTITIONER)).isEqualTo(generatesAll);
-            });
-            assertThat(scope(TeleplanSubmissionPage.SCOPE_ATTRIBUTE).permitsOhipNo(PRACTITIONER)).isEqualTo(readsOwn);
-            assertThat(model.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(generatesAll);
-        }
-
-        private BcTeleplanAccessValidator.Scope scope(String name) {
-            return (BcTeleplanAccessValidator.Scope) model.getAttribute(name);
+            TeleplanSubmissionViewModel page = (TeleplanSubmissionViewModel) model.getAttribute("page");
+            assertThat(page.thisYear()).isEqualTo("2025");
+            assertThat(page.canGenerate()).isEqualTo(generatesOwn);
+            assertThat(page.canGenerateAll()).isEqualTo(generatesAll);
+            assertThat(page.providers().stream().map(TeleplanSubmissionViewModel.ProviderOption::ohipNo).toList())
+                    .isEqualTo(generatesAll ? List.of(PRACTITIONER, OTHER_PRACTITIONER)
+                            : (generatesOwn ? List.of(PRACTITIONER) : List.of()));
+            assertThat(readsOwn).isTrue();
         }
     }
 
@@ -343,9 +352,13 @@ class TeleplanFileControllerUnitTest {
         }
 
         private void generate(String selection) {
-            assertThat(controller.generate(selection, user, response, model))
+            TeleplanSubmissionViewModel page = new TeleplanSubmissionViewModel(
+                    "2026", "#B1D3EF", List.of("2026"), true, true, List.of(), List.of(), null, moreInvoices);
+            when(submissionViewModel.assemble(nullable(String.class), eq(user), nullable(String.class),
+                    eq(moreInvoices))).thenReturn(page);
+            assertThat(controller.generate(selection, null, user, response, model))
                     .isEqualTo("billing/CA/BC/TeleplanSubmission");
-            assertThat(model.containsAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE)).isTrue();
+            assertThat(model.containsAttribute("page")).isTrue();
         }
 
         private Object error() {
@@ -392,9 +405,17 @@ class TeleplanFileControllerUnitTest {
 
         @Test
         void shouldPreviewEveryPractitioner_whenAllAreChosen() throws Exception {
+            TeleplanSimulationViewModelAssembler realAssembler = new TeleplanSimulationViewModelAssembler(providerData);
+            when(simulationViewModel.assemble(eq("all"), nullable(String.class), nullable(String.class),
+                    nullable(String.class), eq("preview")))
+                    .thenAnswer(call -> realAssembler.assemble(call.getArgument(0), call.getArgument(1),
+                            call.getArgument(2), call.getArgument(3), call.getArgument(4)));
+
             controller.simulate("all", null, null, user, model);
 
-            assertThat(model.getAttribute("TeleplanHtmlFile")).isEqualTo("preview");
+            TeleplanSimulationViewModel page = (TeleplanSimulationViewModel) model.getAttribute("page");
+            assertThat(page.hasReport()).isTrue();
+            assertThat(page.fallbackText()).isEqualTo("preview");
             var chosen = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.providers.data.ProviderData[].class);
             verify(writers.constructed().getFirst()).preview(any(), chosen.capture(), any(), eq(null), eq(null));
             assertThat(practitionerNumbers(chosen)).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
@@ -404,10 +425,15 @@ class TeleplanFileControllerUnitTest {
         @NullSource
         @ValueSource(strings = {"", " "})
         void shouldOnlyShowTheForm_whenNoPractitionerIsChosen(String selection) throws Exception {
+            TeleplanSimulationViewModel empty = new TeleplanSimulationViewModel(
+                    List.of(), selection, "2026-11-01", null, null, false, List.of(), null);
+            when(simulationViewModel.assemble(nullable(String.class), eq("2026-11-01"), eq(null), eq(null), eq(null)))
+                    .thenReturn(empty);
+
             assertThat(controller.simulate(selection, "2026-11-01", null, user, model))
                     .isEqualTo("billing/CA/BC/TeleplanSimulation");
 
-            assertThat(model.asMap()).isEmpty();
+            assertThat(model.getAttribute("page")).isSameAs(empty);
             assertNothingRead();
         }
 

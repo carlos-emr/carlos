@@ -6,8 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/billing/CA/ON');
 const csrfScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/billing/CA/ON/payment-type-csrf.js'), 'utf8');
-const jsp = fs.readFileSync(path.join(root, 'editBillingPaymentType.jsp'), 'utf8');
-const script = jsp.match(/<script type="text\/javascript">\s*([\s\S]*?)<\/script>/)[1].replace(/<carlos:encode[\s\S]*?\/>/g, 'fixture');
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/billing/CA/ON/editBillingPaymentType.js'), 'utf8');
 for (const action of ['createType', 'saveType']) {
   test(`${action} waits for bootstrap and sends one protected form parameter without a manual header`, async () => {
     let resolve;
@@ -54,37 +53,88 @@ for (const tokenInput of [null, { value: '' }]) {
     assert.equal(alerts.length, 1);
   });
 }
+const managePaymentTypeScript = fs.readFileSync(
+  path.join(__dirname, '../src/main/webapp/js/billing/CA/ON/manageBillingPaymentType.js'), 'utf8');
+const managePaymentTypeDataset = {
+  dtLanguageUrl: '/carlos/library/DataTables/i18n/en-GB.json',
+  deleteUrl: '/carlos/billing/CA/ON/removePaymentType',
+  listUrl: '/carlos/billing/CA/ON/managePaymentType',
+  msgResponseError: 'Error happened after getting response!',
+  msgDeleteSuccess: 'Successed deleting the payment type!',
+  msgDeleteFailed: 'Failed to delete the payment type, reason:',
+  msgUnknownError: 'Unknown error happened!',
+};
+
+function managePaymentTypeFixture(send) {
+  const alerts = [];
+  const dtCalls = [];
+  const location = { href: 'payment-list' };
+  const clickActions = {};
+  const starters = {};
+  const table = { dataset: { ...managePaymentTypeDataset } };
+  const context = vm.createContext({
+    window: {
+      alert: text => alerts.push(text),
+      location,
+      jQuery: () => ({ DataTable: options => dtCalls.push(options) }),
+    },
+    carlosPage: {
+      start: (name, fn) => { starters[name] = fn; },
+      on: (type, handlers) => { if (type === 'click') Object.assign(clickActions, handlers); },
+      send,
+    },
+  });
+  vm.runInContext(managePaymentTypeScript, context);
+  starters['billing.paymentType'](table);
+  return {
+    alerts,
+    dtCalls,
+    location,
+    click: (id = '17') => {
+      let prevented = false;
+      const done = clickActions['billing.paymentType.remove'](
+        { getAttribute: name => (name === 'data-paymentTypeId' ? id : null) },
+        { preventDefault() { prevented = true; } }
+      );
+      return Promise.resolve(done).then(() => prevented);
+    },
+  };
+}
+
 for (const rejected of [false, true]) {
-  test(`delete ${rejected ? 'rejects failed bootstrap' : 'waits for the token and sends the selected id'}`, async () => {
-    let resolve; let reject; let handler;
-    const ready = new Promise((yes,no) => { resolve = yes; reject = no; });
-    const requests = []; const alerts = [];
-    const tokenInput = { value: '' };
-    const doc = { querySelector: () => tokenInput };
-    function jquery() { return { ready: callback => callback(), on: (_event,_selector,callback) => { handler = callback; }, DataTable: () => {} }; }
-    jquery.ajax = request => requests.push(request);
-    const context = vm.createContext({ window: { csrfTokenReady: ready }, document: doc, jQuery: jquery, alert: text => alerts.push(text) });
-    const source = fs.readFileSync(path.join(root, 'manageBillingPaymentType.jsp'), 'utf8');
-    const code = deleteScript(source);
-    assert.ok(code, 'the actual delete handler must be executed');
-    vm.runInContext(csrfScript, context); vm.runInContext(code, context);
-    let prevented = false;
-    const pending = handler({ preventDefault() { prevented = true; }, target: { getAttribute: () => '17' } });
-    await handler({ preventDefault() {}, target: { getAttribute: () => '17' } });
-    await Promise.resolve(); assert.equal(requests.length, 0); assert.equal(prevented, true);
-    if (rejected) reject(new Error('fixture')); else { tokenInput.value = 'synthetic-token'; resolve(); }
-    await pending;
-    if (rejected) { assert.equal(requests.length, 0); assert.equal(alerts.length, 1); }
-    else {
-      assert.equal(requests.length, 1); assert.equal(requests[0].data.paymentTypeId, '17');
-      assert.equal(requests[0].data['CSRF-TOKEN'], 'synthetic-token'); assert.equal(requests[0].headers, undefined);
-      assert.equal(alerts.length, 0);
-      await handler({ preventDefault() {}, target: { getAttribute: () => '17' } });
-      assert.equal(requests.length, 1, 'pending delete is not repeated');
-      requests[0].complete();
-      await handler({ preventDefault() {}, target: { getAttribute: () => '17' } });
-      assert.equal(requests.length, 2);
+  test(`delete ${rejected ? 'alerts and unlocks after failed send' : 'guards in-flight request and sends the selected id'}`, async () => {
+    let resolve;
+    let reject;
+    const requests = [];
+    const fixture = managePaymentTypeFixture((url, data) => new Promise((yes, no) => {
+      requests.push({ url, data });
+      resolve = yes;
+      reject = no;
+    }));
+    assert.deepEqual(JSON.parse(JSON.stringify(fixture.dtCalls)), [{
+      order: [],
+      language: { url: '/carlos/library/DataTables/i18n/en-GB.json' },
+    }]);
+    const first = fixture.click('17');
+    await fixture.click('17');
+    assert.equal(requests.length, 1, 'pending delete is not repeated');
+    assert.equal(requests[0].url, '/carlos/billing/CA/ON/removePaymentType');
+    assert.deepEqual(JSON.parse(JSON.stringify(requests[0].data)), { paymentTypeId: '17' });
+    if (rejected) {
+      reject(new Error('Security token unavailable'));
+      assert.equal(await first, true);
+      assert.deepEqual(fixture.alerts, ['Security token unavailable']);
+      assert.equal(fixture.location.href, 'payment-list');
+    } else {
+      resolve({ json: async () => ({ ret: 1, reason: 'In use' }) });
+      assert.equal(await first, true);
+      assert.deepEqual(fixture.alerts, ['Failed to delete the payment type, reason:In use']);
     }
+    const second = fixture.click('17');
+    assert.equal(requests.length, 2, 'completed or failed request permits retry');
+    resolve({ json: async () => ({ ret: 0 }) });
+    await second;
+    assert.equal(fixture.location.href, '/carlos/billing/CA/ON/managePaymentType');
   });
 }
 
@@ -108,68 +158,45 @@ test('transport failure produces readable text and does not navigate', () => {
   assert.deepEqual(alerts, ['timeout', 'Error: synthetic failure', 'Unknown error happened!']);
 });
 
-function deleteScript(source) {
-  return [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)]
-    .map(match => match[1]).find(value => value.includes('data-paymentTypeId'));
-}
-
-function deleteFixture() {
-  let handler;
-  const requests = []; const alerts = [];
-  const location = { href: 'payment-list' };
-  function jquery() {
-    return { ready: callback => callback(), on: (_event, _selector, callback) => { handler = callback; } };
-  }
-  jquery.ajax = request => requests.push(request);
-  const context = vm.createContext({
-    window: { csrfTokenReady: Promise.resolve() },
-    document: { querySelector: () => ({ value: 'synthetic-token' }) },
-    jQuery: jquery, alert: text => alerts.push(text), location,
-  });
-  vm.runInContext(csrfScript, context);
-  vm.runInContext(deleteScript(fs.readFileSync(path.join(root, 'manageBillingPaymentType.jsp'), 'utf8')), context);
-  return {
-    requests, alerts, location,
-    click: () => handler({ preventDefault() {}, target: { getAttribute: () => '17' } }),
-  };
-}
-
 for (const result of [null, {}, { ret: 1, reason: 'This payment type has been used in some payment!' },
   { ret: '1', reason: 'Invalid paymentTypeId' }, { ret: '0invalid' }, { ret: '0' }, { ret: 0 }]) {
   test(`delete response ${JSON.stringify(result)} only redirects after explicit success`, async () => {
-    const fixture = deleteFixture();
+    let calls = 0;
+    const fixture = managePaymentTypeFixture(async () => {
+      calls++;
+      return { json: async () => result };
+    });
     await fixture.click();
-    fixture.requests[0].success(result);
     const success = result && (result.ret === '0' || result.ret === 0);
     assert.equal(fixture.location.href, success
-      ? '${pageContext.request.contextPath}/billing/CA/ON/managePaymentType' : 'payment-list');
+      ? '/carlos/billing/CA/ON/managePaymentType' : 'payment-list');
     assert.equal(fixture.alerts.length, 1);
     if (result?.reason) assert.equal(fixture.alerts[0], 'Failed to delete the payment type, reason:' + result.reason);
     if (success) assert.match(fixture.alerts[0], /deleting the payment type/);
-    // jQuery runs complete after the success callback, including application errors.
-    fixture.requests[0].complete();
     await fixture.click();
-    assert.equal(fixture.requests.length, 2, 'application errors must not leave delete locked');
+    assert.equal(calls, 2, 'application errors must not leave delete locked');
   });
 }
 
-test('delete transport failure shows the server reason, stays on the list and permits retry', async () => {
-  const fixture = deleteFixture();
+test('delete transport failure alerts, stays on the list and permits retry', async () => {
+  let calls = 0;
+  const fixture = managePaymentTypeFixture(async () => {
+    calls++;
+    throw Object.assign(new Error('The answer has the status 503'), { status: 503 });
+  });
   await fixture.click();
-  fixture.requests[0].error({ responseJSON: { reason: 'Synthetic delete failure' }, status: 503 }, 'error', 'Unavailable');
-  assert.deepEqual(fixture.alerts, ['Synthetic delete failure']);
+  assert.deepEqual(fixture.alerts, ['The answer has the status 503']);
   assert.equal(fixture.location.href, 'payment-list');
-  fixture.requests[0].complete();
   await fixture.click();
-  assert.equal(fixture.requests.length, 2);
+  assert.equal(calls, 2);
 });
 
-for (const closing of ['</SCRIPT >', '</script data-ignored="fixture">']) {
-  test(`script extraction accepts HTML closing tag variation ${closing}`, () => {
-    const source = fs.readFileSync(path.join(root, 'manageBillingPaymentType.jsp'), 'utf8');
-    assert.equal(deleteScript(source.replaceAll('</script>', closing)), deleteScript(source));
-  });
-}
+test('manageBillingPaymentType.jsp wires DataTable and delete handler without inline scripts', () => {
+  const source = fs.readFileSync(path.join(root, 'manageBillingPaymentType.jsp'), 'utf8');
+  assert.match(source, /<carlos:scriptPolicy\/>/);
+  assert.match(source, /data-on-click="billing\.paymentType\.remove"/);
+  assert.doesNotMatch(source, /<script\b/i);
+});
 
 test('transport failure prefers server reason, then error detail, then HTTP status', () => {
   const alerts = [];

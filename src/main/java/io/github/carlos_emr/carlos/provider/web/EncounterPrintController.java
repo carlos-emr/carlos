@@ -37,23 +37,35 @@ public class EncounterPrintController {
 
     private final EncounterDao encounters;
     private final SecurityInfoManager rights;
+    private final EncounterPrintViewModelAssembler assembler;
 
-    public EncounterPrintController(EncounterDao encounters, SecurityInfoManager rights) {
+    public EncounterPrintController(EncounterDao encounters, SecurityInfoManager rights,
+            EncounterPrintViewModelAssembler assembler) {
         this.encounters = encounters;
         this.rights = rights;
+        this.assembler = assembler;
     }
 
     @GetMapping("/provider/ViewProviderEncounterSingle")
-    public String showEncounter(@RequestParam(name = "encounter_no", required = false) String encounterNo, LoggedInInfo user,
+    public String showEncounter(
+            @RequestParam(name = "encounter_no", required = false) String encounterNo,
+            @RequestParam(name = "demographic_no", required = false) String demographicNo,
+            @RequestParam(name = "username", required = false) String username,
+            @RequestParam(name = "template", required = false) String template,
+            LoggedInInfo user,
             Model model) {
-        model.addAttribute("authorizedEncounter", readable(encounterNo, user));
+        Encounter encounter = readable(encounterNo, user);
+        model.addAttribute("authorizedEncounter", encounter);
+        model.addAttribute("page", assembler.assembleSingle(encounter, encounterNo, demographicNo, username, template));
         return "provider/providerencountersingle";
     }
 
     @GetMapping("/provider/ViewProviderEncounterPrint")
     public String printEncounter(@RequestParam(name = "encounter_no", required = false) String encounterNo, LoggedInInfo user,
             Model model) {
-        model.addAttribute("authorizedEncounter", readable(encounterNo, user));
+        Encounter encounter = readable(encounterNo, user);
+        model.addAttribute("authorizedEncounter", encounter);
+        model.addAttribute("page", assembler.assemblePrint(encounter));
         return "provider/providerencounterprint";
     }
 

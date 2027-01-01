@@ -557,7 +557,7 @@ async function workflow(s) {
       search.waitForNavigation({ waitUntil: 'domcontentloaded' }),
       search.locator('form[name="titlesearch"] input[type="submit"][value="Search"]').click(),
     ]);
-    const hit = search.locator('tr[onclick*="pickAddress"]').filter({ hasText: 'Claims Desk' });
+    const hit = search.locator('tr[data-on-click="billing.thirdPartySearch.pick"]').filter({ hasText: 'Claims Desk' });
     h.assert(await hit.count() === 1, 'The bill-to search did not list exactly the owned address');
     await Promise.all([
       search.waitForEvent('close', { timeout: 10000 }),

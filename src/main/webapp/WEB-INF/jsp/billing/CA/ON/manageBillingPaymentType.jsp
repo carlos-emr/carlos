@@ -30,44 +30,42 @@
     Shows ${paymentTypeList}.
     @since 2001
 --%>
-<!DOCTYPE html>
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<fmt:message key="global.i18n.datatablescode" var="dtCode"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Manage Billing Payment Type</title>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-    <!-- Bootstrap 2.3.1 -->
-    <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-    <script src="${pageContext.request.contextPath}/billing/CA/ON/payment-type-csrf.js"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/js/global.js"></script>
-    <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-    <script>
-        jQuery(document).ready(function () {
-            jQuery('#tblBillType').DataTable({
-                "order": [],
-                "language": {
-                    "url": "${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                }
-            });
-        });
-    </script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/manageBillingPaymentType.js" defer="defer"/>
 </head>
 <body>
-<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 &nbsp;<h4>Manage Billing Payment Type</h4>
 
 <div class="card card-body bg-body-tertiary">
-    <table style="width:80%" id="tblBillType" class="table table-striped">
+    <table style="width:80%" id="tblBillType" class="table table-striped"
+           data-start="billing.paymentType"
+           data-dt-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(dtCode)}.json"
+           data-delete-url="${pageContext.request.contextPath}/billing/CA/ON/removePaymentType"
+           data-list-url="${pageContext.request.contextPath}/billing/CA/ON/managePaymentType"
+           data-msg-response-error="Error happened after getting response!"
+           data-msg-delete-success="Successed deleting the payment type!"
+           data-msg-delete-failed="Failed to delete the payment type, reason:"
+           data-msg-unknown-error="Unknown error happened!">
         <thead>
         <tr>
             <th>Id</th>
@@ -84,10 +82,11 @@
                 <td><carlos:encode value="${paymentType.paymentType}" context="html"/>
                 </td>
                 <td>
-                    <a href="${pageContext.request.contextPath}/billing/CA/ON/EditBillingPaymentType?id=${carlos:forUriComponent(paymentType.id)}&type=${carlos:forUriComponent(paymentType.paymentType)}">Edit</a>
+                    <a href="${pageContext.request.contextPath}/billing/CA/ON/EditBillingPaymentType?id=${carlos:forUriComponent(paymentType.id)}&amp;type=${carlos:forUriComponent(paymentType.paymentType)}">Edit</a>
                 </td>
                 <td>
-                    <a href="#" data-paymentTypeId="<carlos:encode value='${paymentType.id}' context='htmlAttribute'/>">Delete</a>
+                    <a href="#" data-paymentTypeId="<carlos:encode value='${paymentType.id}' context='htmlAttribute'/>"
+                       data-on-click="billing.paymentType.remove">Delete</a>
                 </td>
             </tr>
         </c:forEach>
@@ -101,39 +100,5 @@
 
 </div>
 
-
-<script type="text/javascript">
-
-    jQuery(document).ready(function () {
-        jQuery("tr td:nth-child(4)").on("click", "a", async function (event) {
-            event.preventDefault();
-            const token = await paymentTypeBeginRequest();
-            if (!token) return;
-            jQuery.ajax({
-                url: "${pageContext.request.contextPath}/billing/CA/ON/removePaymentType",
-                type: "post",
-                timeout: 30000,
-                dataType: "json",
-                complete: paymentTypeRequestComplete,
-                data: {"CSRF-TOKEN": token, paymentTypeId: event.target.getAttribute("data-paymentTypeId")},
-                success: function (data) {
-                    if (data == null) {
-                        alert("Error happened after getting response!");
-                        return;
-                    }
-                    if (data.ret === "0" || data.ret === 0) {
-                        alert("Successed deleting the payment type!");
-                        location.href = "${pageContext.request.contextPath}/billing/CA/ON/managePaymentType";
-                    } else {
-                        alert("Failed to delete the payment type, reason:" + data.reason);
-                    }
-                },
-                error: paymentTypeRequestFailed
-            });
-            return false;
-        });
-    })
-
-</script>
 </body>
 </html>

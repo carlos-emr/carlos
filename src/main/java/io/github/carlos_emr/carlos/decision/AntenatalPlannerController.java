@@ -67,30 +67,33 @@ public class AntenatalPlannerController {
     private final PlannerPlanPersister plans;
     private final AntenatalChecklistConfigService checklists;
     private final AntenatalRiskConfigService riskLists;
+    private final AntenatalPlannerViewModelAssembler viewModels;
 
     public AntenatalPlannerController(SecurityInfoManager rights, PlannerPlanPersister plans,
                                       AntenatalChecklistConfigService checklists,
-                                      AntenatalRiskConfigService riskLists) {
+                                      AntenatalRiskConfigService riskLists,
+                                      AntenatalPlannerViewModelAssembler viewModels) {
         this.rights = rights;
         this.plans = plans;
         this.checklists = checklists;
         this.riskLists = riskLists;
+        this.viewModels = viewModels;
     }
 
     /** @param formId the number of the antenatal record that the planner was opened from; 0 for an unsaved one */
     @GetMapping(value = "/decision/antenatal/antenatalplanner", params = "!submit")
     public String showPlanner(@RequestParam("demographic_no") int patient,
                               @RequestParam(name = "formId", defaultValue = "0") int formId,
-                              LoggedInInfo user, Model model) {
-        openPlan(patient, formId, user, model);
+                              HttpServletRequest request, LoggedInInfo user, Model model) throws IOException {
+        openPlan(patient, formId, true, request, user, model);
         return "decision/antenatal/antenatalplanner";
     }
 
     @GetMapping("/decision/antenatal/antenatalplannerprint")
     public String printPlan(@RequestParam("demographic_no") int patient,
                             @RequestParam(name = "formId", defaultValue = "0") int formId,
-                            LoggedInInfo user, Model model) {
-        openPlan(patient, formId, user, model);
+                            HttpServletRequest request, LoggedInInfo user, Model model) throws IOException {
+        openPlan(patient, formId, false, request, user, model);
         return "decision/antenatal/antenatalplannerprint";
     }
 
@@ -155,11 +158,13 @@ public class AntenatalPlannerController {
         return "redirect:" + LocalAddress.of("/decision/antenatal/obarriskedit_99_12").with("saved", true);
     }
 
-    /** The page reads these checked numbers, never the parameters, so it shows the plan of this patient only. */
-    private void openPlan(int patient, int formId, LoggedInInfo user, Model model) {
+    /** The page reads these checked numbers and view model, never the parameters, so it shows the plan of this patient only. */
+    private void openPlan(int patient, int formId, boolean includeRisks, HttpServletRequest request,
+                          LoggedInInfo user, Model model) throws IOException {
         requirePatient(patient, user, SecurityInfoManager.READ);
         model.addAttribute("demographicNo", patient);
         model.addAttribute("formId", formId);
+        model.addAttribute("page", viewModels.assemble(patient, formId, includeRisks, request.getServletContext()));
     }
 
     private void store(int patient, int formId, HttpServletRequest request, LoggedInInfo user) {

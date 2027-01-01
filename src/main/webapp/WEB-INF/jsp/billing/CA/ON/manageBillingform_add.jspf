@@ -32,7 +32,7 @@
 <%-- A real action is required: CSRFGuard injects its token only into forms
      that have one, and without it the Add posted with no token and was
      refused (#4130). valid() in manageBillingform.jsp submits the same URL. --%>
-<form name="servicetypeform" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/DbManageBillingformAdd" onsubmit="return validateServiceType();">
+<form name="servicetypeform" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/DbManageBillingformAdd" data-on-submit="billing.manageForm.submitAdd">
 <table width="92%" border="0" height="285">
 	<tr>
 		<td width="5%">&nbsp;</td>
@@ -93,7 +93,7 @@
 			<tr>
 				<td class="white"><input type="button" name="addForm"
 					value="<fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.btnAdd"/>"
-					onClick="valid(this.form)"></td>
+					data-on-click="billing.manageForm.add"></td>
 				<td class="white">&nbsp;</td>
 			</tr>
 
@@ -133,12 +133,16 @@
 						<tr>
 							<td width="30%" valign="top" class="black">
 								<a href="#"
-										onClick='manageType("<carlos:encode value="${serviceRow.typeId}" context="javaScriptAttribute"/>","<carlos:encode value="${serviceRow.typeName}" context="javaScriptAttribute"/>");return false;'
+										data-on-click="billing.manageForm.openType"
+										data-type-id="${carlos:forHtmlAttribute(serviceRow.typeId)}"
+										data-type-name="${carlos:forHtmlAttribute(serviceRow.typeName)}"
 									title="Manage Billing Form"><carlos:encode value="${serviceRow.typeId}" context="html"/></a>
 							</td>
 							<td class="black">
 								<a href="#"
-										onClick='manageType("<carlos:encode value="${serviceRow.typeId}" context="javaScriptAttribute"/>","<carlos:encode value="${serviceRow.typeName}" context="javaScriptAttribute"/>");return false;'
+										data-on-click="billing.manageForm.openType"
+										data-type-id="${carlos:forHtmlAttribute(serviceRow.typeId)}"
+										data-type-name="${carlos:forHtmlAttribute(serviceRow.typeName)}"
 									title="Manage Billing Form"><carlos:encode value="${serviceRow.typeName}" context="html"/></a>
 							</td>
 						</tr>

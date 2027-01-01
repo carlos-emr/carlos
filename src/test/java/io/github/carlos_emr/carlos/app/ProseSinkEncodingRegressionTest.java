@@ -87,7 +87,7 @@ class ProseSinkEncodingRegressionTest extends CarlosUnitTestBase {
                 Arguments.of("src/main/webapp/WEB-INF/jsp/admin/providertemplate.jsp",
                         "<%=tValue%>", "SafeEncode.forHtml(tValue)"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp",
-                        "out.println(val)", "out.println(SafeEncode.forHtml(val))"));
+                        "out.println(val)", "<carlos:encode value=\"${templateValue}\" context=\"html\"/>"));
     }
 
     /**

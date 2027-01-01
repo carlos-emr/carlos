@@ -11,13 +11,15 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(path.join(__dirname,
+const formJsp = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubForm.jsp'), 'utf8');
+const jsp = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/inboxhub/inboxhubForm.js'), 'utf8');
 
-/** One named function from the page, delimited by brace matching. */
+/** One named function from the script, delimited by brace matching. */
 function extractFunction(name) {
   const start = jsp.indexOf('    function ' + name + '(');
-  assert.ok(start >= 0, name + ' not found in InboxhubForm.jsp');
+  assert.ok(start >= 0, name + ' not found in inboxhubForm.js');
   let depth = 0;
   for (let at = jsp.indexOf('{', start); at < jsp.length; at++) {
     if (jsp[at] === '{') depth++;
@@ -26,22 +28,22 @@ function extractFunction(name) {
   throw new Error('unbalanced braces reading ' + name);
 }
 
-// The request path exactly as the page ships it. The list URL carries a JSP encoder tag,
-// which is not JavaScript; the fixture checks only the request's data, not its address.
+// The request path exactly as the page ships it.
 const source = ['toggleAcknowledged', 'fetchInboxhubData', 'syncAcknowledgedTodayField', 'fetchInboxhubListData',
   'ownsInboxhubPageFetch', 'settleInboxhubPageFetch']
-  .map(extractFunction).join('\n').replace(/<carlos:encode[^>]*\/>/g, '/carlos');
+  .map(extractFunction).join('\n');
 
-/** The onclick handler the search panel's review-status radio carries, exactly as rendered. */
-function statusRadioOnclick(id) {
-  // Plain string search, not a RegExp built from the id: the tag is the <input ...> around it.
-  const at = jsp.indexOf('id="' + id + '"');
-  const start = jsp.lastIndexOf('<input', at);
-  const end = jsp.indexOf('>', at);
+/** The status value carried by the search panel's review-status radio, exactly as rendered. */
+function statusRadioValue(id) {
+  const at = formJsp.indexOf('id="' + id + '"');
+  const start = formJsp.lastIndexOf('<input', at);
+  const end = formJsp.indexOf('>', at);
   assert.ok(at >= 0 && start >= 0 && end > at, 'no #' + id + ' radio in InboxhubForm.jsp');
-  const handler = jsp.slice(start, end + 1).match(/onclick="([^"]*)"/);
-  assert.ok(handler, '#' + id + ' has no onclick handler');
-  return handler[1];
+  const tag = formJsp.slice(start, end + 1);
+  assert.match(tag, /data-on-click="inboxhub\.status-radio"/);
+  const match = tag.match(/data-status="([^"]*)"/);
+  assert.ok(match, '#' + id + ' has no data-status attribute');
+  return match[1];
 }
 
 /**
@@ -90,14 +92,12 @@ function inbox() {
     context.isFetchingData = false;
   };
   vm.runInContext(source, context);
-  // Any helper a status radio's handler calls has to come from the page as well.
-  for (const id of ['statusAll', 'statusNew', 'statusAcknowledged', 'statusFiled']) {
-    for (const [, name] of statusRadioOnclick(id).matchAll(/([A-Za-z_$][\w$]*)\(/g)) {
-      if (typeof context[name] !== 'function') vm.runInContext(extractFunction(name), context);
-    }
-  }
-  /** Clicks a search-panel status radio by running the handler the page renders for it. */
-  const clickStatusRadio = id => vm.runInContext(statusRadioOnclick(id), context);
+  vm.runInContext(extractFunction('clearAcknowledgedToggle'), context);
+  /** Clicks a search-panel status radio via the inboxhub.status-radio handler contract. */
+  const clickStatusRadio = id => {
+    context.changeValueElementByName('status', statusRadioValue(id));
+    context.clearAcknowledgedToggle();
+  };
   /** Answers the latest request with a page of rows; a later click can ask for another. */
   const answerLatestPage = () => {
     const { options, xhr } = requests[requests.length - 1];
@@ -200,12 +200,14 @@ test('the Search button keeps the toggle, because the form itself carries it', (
 test('the page rendered for a submitted search starts with the toggle it asked for', () => {
   // The returned page re-ticks the box (restoreToolbarState) and keeps sending the bound only when
   // the submitted search was the toggle's own: Acknowledged status plus the flag.
-  const field = jsp.slice(jsp.lastIndexOf('<input', jsp.indexOf('id="acknowledgedTodayId"')),
-    jsp.indexOf('/>', jsp.indexOf('id="acknowledgedTodayId"')) + 2);
+  const field = formJsp.slice(formJsp.lastIndexOf('<input', formJsp.indexOf('id="acknowledgedTodayId"')),
+    formJsp.indexOf('/>', formJsp.indexOf('id="acknowledgedTodayId"')) + 2);
   assert.match(field, /name="acknowledgedToday"/);
   assert.match(field, /value="true"/);
   assert.ok(field.includes("${query.acknowledgedToday and query.status eq 'A' ? '' : 'disabled'}"),
     'the field is sent only for the toggle\'s own search');
-  assert.ok(jsp.includes("var ackToggleState = ${query.acknowledgedToday and query.status eq 'A' ? 'true' : 'false'};"),
+  assert.ok(formJsp.includes("data-ack-toggle=\"${query.acknowledgedToday and query.status eq 'A' ? 'true' : 'false'}\""),
     'the toggle state starts from the submitted search');
+  assert.ok(jsp.includes("ackToggleState = part.dataset.ackToggle === 'true';"),
+    'the script initializes ackToggleState from data-ack-toggle');
 });

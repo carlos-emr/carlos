@@ -76,8 +76,9 @@ public final class BillingShortcutPg1ViewModel {
     private final String visitDate;
     private final String dxCode;
 
-    // Pre-rendered banner (msg seed)
+    // Pre-rendered banner (msg seed) and structured notices for safe JSP rendering
     private final String msg;
+    private final List<BannerNotice> notices;
 
     // Vectors / maps preserved for downstream JSP rendering
     private final List<Properties> billingHistory;
@@ -116,6 +117,15 @@ public final class BillingShortcutPg1ViewModel {
 
     public record ServiceTypeEntry(String code, String name) { }
     public record DxCodeEntry(String code, String description) { }
+    /**
+     * Structured banner notice displayed on page 1 without embedding HTML in the model.
+     *
+     * @param kind String {@code "error"} or {@code "warning"}
+     * @param text String plain-text notice message to HTML-encode in the view
+     * @param bold boolean whether to emphasize the notice text in bold
+     * @since 2027-01-01
+     */
+    public record BannerNotice(String kind, String text, boolean bold) { }
 
     private BillingShortcutPg1ViewModel(Builder b) {
         // Composed-record resolution. Shortcut doesn't carry a hin-version
@@ -160,6 +170,7 @@ public final class BillingShortcutPg1ViewModel {
         this.visitDate = BillingViewStrings.nullToEmpty(b.visitDate);
         this.dxCode = BillingViewStrings.nullToEmpty(b.dxCode);
         this.msg = BillingViewStrings.nullToEmpty(b.msg);
+        this.notices = b.notices == null ? Collections.emptyList() : List.copyOf(b.notices);
         this.billingHistory = b.billingHistory == null ? Collections.emptyList() : List.copyOf(b.billingHistory);
         this.billingHistoryDetails = b.billingHistoryDetails == null ? Collections.emptyList() : List.copyOf(b.billingHistoryDetails);
         this.providers = b.providers == null ? Collections.emptyList() : List.copyOf(b.providers);
@@ -234,6 +245,13 @@ public final class BillingShortcutPg1ViewModel {
     /** Alias of {@link #getMessagesAggregate()} (legacy). */
     public BillingValidationMessages getValidationMessages() { return messages; }
     public String getMsg() { return msg; }
+    /**
+     * Returns the structured validation notices for safe view rendering.
+     *
+     * @return List&lt;BannerNotice&gt; immutable list of error and warning notices
+     * @since 2027-01-01
+     */
+    public List<BannerNotice> getNotices() { return notices; }
     public List<Properties> getBillingHistory() { return billingHistory; }
     public List<Properties> getBillingHistoryDetails() { return billingHistoryDetails; }
     public List<Properties> getProviders() { return providers; }
@@ -352,6 +370,7 @@ public final class BillingShortcutPg1ViewModel {
         private String errorMessage;
         private String warningMessage;
         private String msg;
+        private List<BannerNotice> notices;
         private List<Properties> billingHistory;
         private List<Properties> billingHistoryDetails;
         private List<Properties> providers;
@@ -394,6 +413,16 @@ public final class BillingShortcutPg1ViewModel {
         public Builder errorMessage(String v) { this.errorMessage = v; return this; }
         public Builder warningMessage(String v) { this.warningMessage = v; return this; }
         public Builder msg(String v) { this.msg = v; return this; }
+        /**
+         * Sets the structured validation notices rendered by {@code billingShortcutPg1.jsp}.
+         *
+         * @param v List&lt;BannerNotice&gt; notices to copy, or {@code null} for empty
+         * @return Builder this builder
+         * @since 2027-01-01
+         */
+        public Builder notices(List<BannerNotice> v) {
+            this.notices = v == null ? null : List.copyOf(v); return this;
+        }
         public Builder billingHistory(List<Properties> v) { this.billingHistory = v; return this; }
         public Builder billingHistoryDetails(List<Properties> v) { this.billingHistoryDetails = v; return this; }
         public Builder providers(List<Properties> v) { this.providers = v; return this; }

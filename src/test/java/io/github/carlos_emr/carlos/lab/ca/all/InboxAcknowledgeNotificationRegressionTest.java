@@ -66,7 +66,9 @@ class InboxAcknowledgeNotificationRegressionTest {
     private static final Path SHOW_DOCUMENT_JSP = Path.of(
             "src", "main", "webapp", "WEB-INF", "jsp", "documentManager", "showDocument.jsp");
     private static final Path INBOXHUB_FORM_JSP = Path.of(
-            "src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubForm.jsp");
+            "src", "main", "webapp", "js", "inboxhub", "inboxhubForm.js");
+    private static final Path INBOXHUB_LIST_MODE_JS = Path.of(
+            "src", "main", "webapp", "js", "inboxhub", "inboxhubListMode.js");
     private static final Path INBOXHUB_LIST_MODE_JSP = Path.of(
             "src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubListMode.jsp");
     private static final Path INBOXHUB_VIEW_MODE_JSP = Path.of(
@@ -163,7 +165,7 @@ class InboxAcknowledgeNotificationRegressionTest {
 
         assertThat(inboxhubForm)
                 .contains("candidates.filter('[data-lab-type=\"' + labType + '\"]')");
-        assertThat(read(INBOXHUB_LIST_MODE_JSP))
+        assertThat(read(INBOXHUB_LIST_MODE_JS))
                 .as("removeReport must resolve its row through the type-qualified lookup")
                 .contains("inboxhubItemElement(reportId, labType)")
                 .doesNotContain("jQuery(\"#labdoc_\" + reportId)");
@@ -250,7 +252,7 @@ class InboxAcknowledgeNotificationRegressionTest {
     void shouldDecrementStoredTotals_whenRemovingAnInboxRow() throws IOException {
         // The badges are repainted from the hidden inputs on every list draw, so a badge-only
         // edit here is silently undone by the refresh that follows an acknowledgement.
-        String listMode = read(INBOXHUB_LIST_MODE_JSP);
+        String listMode = read(INBOXHUB_LIST_MODE_JS);
 
         assertThat(listMode)
                 .as("removeReport reaches the stored totals through the shared contract, which counts")
@@ -292,7 +294,7 @@ class InboxAcknowledgeNotificationRegressionTest {
         // matching row. The separate cleared count controls routing totals. Making that
         // count conditional on a row being present dropped older versions from the badge; the inbox
         // collapses a chain and only the newest version ever has a row.
-        assertThat(read(INBOXHUB_LIST_MODE_JSP))
+        assertThat(read(INBOXHUB_LIST_MODE_JS))
                 .as("removeReport counts its call, whether or not a row was on screen, through the "
                         + "shared contract; an unsaid cleared count is one routing row")
                 .contains("dropAcknowledgedInboxhubItem(reportId, resolvedType);")

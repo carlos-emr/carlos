@@ -37,41 +37,25 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingReportControl.js" defer="defer"/>
     <title>Billing Report</title>
 
-    <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/share/css/extractedFromPages.css"/>
-    <script language="JavaScript">
-        <!--
-
-        function selectprovider(s) {
-            if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-            else a = self.location.href;
-            self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-        }
-
-        function openBrWindow(theURL, winName, features) { //v2.0
-            window.open(theURL, winName, features);
-        }
-
-        function refresh() {
-            history.go(0);
-
-        }
-
-        //-->
-    </script>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" type="text/css" media="all"/>
 </head>
 
 <body bgcolor="#FFFFFF" text="#000000" leftmargin="0" rightmargin="0"
       topmargin="10">
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr>
-        <td align="right"><a href=#
-                             onClick="popupPage(700,720,'${pageContext.request.contextPath}/oscarReport/ViewManageProvider?action=billingreport')">
+        <td align="right"><a href="${pageContext.request.contextPath}/oscarReport/ViewManageProvider?action=billingreport"
+                             data-on-click="open-window" data-window="attachment" data-window-size="720x700">
             <font size="1">Manage Provider List </font></a></td>
     </tr>
 </table>
@@ -120,11 +104,11 @@
         <tr>
             <td></td>
             <td align="right"><B>Date</B> &nbsp; <font size="1"
-                                                       face="Arial, Helvetica, sans-serif"> <a href="#"
-                                                                                               onClick="openBrWindow('${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?type=admission&amp;year=${billingReportControlModel.curYear}&amp;month=${billingReportControlModel.curMonth}','','width=300,height=300')">From:</a></font>
+                                                       face="Arial, Helvetica, sans-serif"> <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?type=admission&amp;year=${carlos:forUriComponent(billingReportControlModel.curYear)}&amp;month=${carlos:forUriComponent(billingReportControlModel.curMonth)}"
+                                                                                               data-on-click="open-window" data-window-size="300x300">From:</a></font>
                 <input type="text" name="xml_vdate" size="10" value="<carlos:encode value='${billingReportControlModel.xmlVdate}' context='htmlAttribute'/>">
-                <font size="1" face="Arial, Helvetica, sans-serif"> <a href="#"
-                                                                       onClick="openBrWindow('${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?type=end&amp;year=${billingReportControlModel.curYear}&amp;month=${billingReportControlModel.curMonth}','','width=300,height=300')">
+                <font size="1" face="Arial, Helvetica, sans-serif"> <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCalendarPopup?type=end&amp;year=${carlos:forUriComponent(billingReportControlModel.curYear)}&amp;month=${carlos:forUriComponent(billingReportControlModel.curMonth)}"
+                                                                       data-on-click="open-window" data-window-size="300x300">
                     To:</a></font> <input type="text" name="xml_appointment_date" size="10"
                                           value="<carlos:encode value='${billingReportControlModel.xmlAppointmentDate}' context='htmlAttribute'/>"></td>
             <td></td>
@@ -171,10 +155,10 @@
 <hr width="100%">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr>
-        <td><a href=# onClick="javascript:history.go(-1);return false;">
+        <td><a href="#" data-on-click="billing.reportControl.back">
             <img src="images/leftarrow.gif" border="0" width="25" height="20"
                  align="absmiddle"> Back </a></td>
-        <td align="right"><a href="" onClick="self.close();">Close
+        <td align="right"><a href="#" data-on-click="billing.reportControl.close">Close
             the Window<img src="images/rightarrow.gif" border="0" width="25"
                            height="20" align="absmiddle"></a></td>
     </tr>

@@ -28,139 +28,97 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page  errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.Encounter" %>
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title><fmt:message key="provider.providerencounterprint.title"/></title>
-    <script language="JavaScript">
-        <!--
-
-
-        //-->
-    </script>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/providerEncounterPrint.js" defer="defer"/>
+    <style>
+        body { margin: 0; }
+    </style>
 </head>
-<body bgproperties="fixed" onLoad="setfocus()" topmargin="0"
-      leftmargin="0" rightmargin="0">
-<center>
-    <table BORDER=0 width="100%">
+<body>
+<div class="align-center" data-start="provider.encounterPrint">
+    <table role="presentation" style="border: 0; width: 100%;">
         <tr>
             <td>
-
                 <div style="text-align: right">
                     <input type="button" name="Submit" value="<fmt:message key='provider.providerencounterprint.print'/>"
-                           onClick="window.print()">
+                           data-on-click="print-page">
                     <input type="button" name="Submit2" value="<fmt:message key='provider.providerencounterprint.cancel'/>"
-                           onClick="window.close()">
+                           data-on-click="close-window">
                 </div>
 
-                <%
-                    Encounter enc = (Encounter) request.getAttribute("authorizedEncounter");
-                    String encounter_date = null, encounter_time = null, subject = null, content = null, provider_no = null;
-                    if (enc != null) {
-                        encounter_date = ConversionUtils.toDateString(enc.getEncounterDate());
-                        encounter_time = ConversionUtils.toTimeString(enc.getEncounterTime());
-                        provider_no = enc.getProviderNo();
-                        subject = enc.getSubject();
-                        content = enc.getContent();
-                    }
-                %>
-                <xml id="xml_list">
-                    <encounter><carlos:encode value='<%= content %>' context="xml"/>
-                    </encounter>
-                </xml>
-                <table width="100%" border="1" datasrc='#xml_list'>
+                <table class="cell-borders" style="width: 100%;">
                     <tr>
-                        <td width="65%"><b><fmt:message key="provider.providerencounterprint.name"/>: </b><span datafld='xml_name'></td>
-                        <td><b><fmt:message key="provider.providerencounterprint.phone"/>: </b><span datafld='xml_hp'></td>
+                        <td style="width: 65%;"><strong><fmt:message key="provider.providerencounterprint.name"/>: </strong><span><carlos:encode value="${page.name}" context="html"/></span></td>
+                        <td><strong><fmt:message key="provider.providerencounterprint.phone"/>: </strong><span><carlos:encode value="${page.phone}" context="html"/></span></td>
                     </tr>
                     <tr>
-                        <td colspan='2'><b><fmt:message key="provider.providerencounterprint.address"/>: </b><span datafld='xml_address'></td>
+                        <td colspan="2"><strong><fmt:message key="provider.providerencounterprint.address"/>: </strong><span><carlos:encode value="${page.address}" context="html"/></span></td>
                     </tr>
                     <tr>
-                        <td width="50%"><b><fmt:message key="provider.providerencounterprint.dob"/></b>(yyyy/mm/dd): <span
-                                datafld='xml_dob'></td>
-                        <td><b><fmt:message key="provider.providerencounterprint.age"/>: </b><span datafld='xml_age'> <span
-                                datafld='xml_sex'></td>
+                        <td style="width: 50%;"><strong><fmt:message key="provider.providerencounterprint.dob"/></strong>(yyyy/mm/dd): <span><carlos:encode value="${page.dob}" context="html"/></span></td>
+                        <td><strong><fmt:message key="provider.providerencounterprint.age"/>: </strong><span><carlos:encode value="${page.age}" context="html"/></span> <span><carlos:encode value="${page.sex}" context="html"/></span></td>
                     </tr>
                     <tr>
-                        <td width="50%"><b><fmt:message key="provider.providerencounterprint.rosterStatus"/>: </b><span
-                                datafld='xml_roster'></td>
-                        <td><b><fmt:message key="provider.providerencounterprint.hin"/>: </b><span datafld='xml_hin'> <span
-                                datafld='xml_ver'></td>
+                        <td style="width: 50%;"><strong><fmt:message key="provider.providerencounterprint.rosterStatus"/>: </strong><span><carlos:encode value="${page.rosterStatus}" context="html"/></span></td>
+                        <td><strong><fmt:message key="provider.providerencounterprint.hin"/>: </strong><span><carlos:encode value="${page.hin}" context="html"/></span> <span><carlos:encode value="${page.hinVersion}" context="html"/></span></td>
                     </tr>
                     <tr>
-                        <td colspan='2'><b><fmt:message key="provider.providerencounterprint.familyDoctor"/>: </b><span datafld='xml_fd'></td>
+                        <td colspan="2"><strong><fmt:message key="provider.providerencounterprint.familyDoctor"/>: </strong><span><carlos:encode value="${page.familyDoctor}" context="html"/></span></td>
                     </tr>
                 </table>
-
 
                 <br>
-                <p>
-                <table width="100%" cellspacing="0" cellpadding="1" border="1"
-                       datasrc='#xml_list'>
+                <table class="cell-borders cell-spacing-0 cell-padding-1" style="width: 100%;">
                     <tr>
-                        <td width="50%" valign="top"><b><fmt:message key="provider.providerencounterprint.problemList"/>:</b><br>
-                            <div datafld='xml_Problem_List'>
+                        <td class="valign-top" style="width: 50%;"><strong><fmt:message key="provider.providerencounterprint.problemList"/>:</strong><br>
+                            <div><carlos:encode value="${page.problemList}" context="html"/></div>
                         </td>
-                        <td valign="top"><b><fmt:message key="provider.providerencounterprint.medication"/>:</b><br>
-                            <div datafld='xml_Medication'>
+                        <td class="valign-top"><strong><fmt:message key="provider.providerencounterprint.medication"/>:</strong><br>
+                            <div><carlos:encode value="${page.medication}" context="html"/></div>
                         </td>
                     </tr>
                     <tr>
-                        <td valign="top"><b><fmt:message key="provider.providerencounterprint.allergyAlert"/>:</b><br>
-                            <div datafld='xml_Alert'>
+                        <td class="valign-top"><strong><fmt:message key="provider.providerencounterprint.allergyAlert"/>:</strong><br>
+                            <div><carlos:encode value="${page.allergyAlert}" context="html"/></div>
                         </td>
-                        <td valign="top"><b><fmt:message key="provider.providerencounterprint.familySocialHistory"/>:</b><br>
-                            <div datafld='xml_Family_Social_History'>
+                        <td class="valign-top"><strong><fmt:message key="provider.providerencounterprint.familySocialHistory"/>:</strong><br>
+                            <div><carlos:encode value="${page.familySocialHistory}" context="html"/></div>
                         </td>
-                    </tr>
-                </table>
-                <br>
-                <p>
-                        <%
-                        %>
-
-                <table width="100%" cellspacing="0" cellpadding="2" border="1"
-                       datasrc='#xml_list'>
-                    <%
-                        String encounterReason = (subject != null && subject.length() >= 2)
-                                ? subject.substring(2).replace("|", " ")
-                                : "";
-                    %>
-                    <tr>
-                        <td><carlos:encode value='<%= encounter_date %>' context="html"/> <carlos:encode value='<%= encounter_time %>' context="html"/><br>
-                            <b><fmt:message key="provider.providerencounterprint.reason"/>:</b><carlos:encode value='<%= encounterReason %>' context="html"/><br>
-                            <b><fmt:message key="provider.providerencounterprint.content"/>:</b>
-                            <div datafld='xml_content'>
-                        </td>
-                    </tr>
-                </table>
-                <br>
-                <table width="100%" cellspacing="0" cellpadding="0" border="0"
-                       datasrc='#xml_list'>
-                    <tr>
-                        <td><b><fmt:message key="provider.providerencounterprint.by"/>: </b><span datafld='xml_username'><br></td>
                     </tr>
                 </table>
 
+                <br>
+                <table class="cell-borders cell-spacing-0 cell-padding-2" style="width: 100%;">
+                    <tr>
+                        <td><carlos:encode value="${page.encounterDate}" context="html"/> <carlos:encode value="${page.encounterTime}" context="html"/><br>
+                            <strong><fmt:message key="provider.providerencounterprint.reason"/>:</strong><carlos:encode value="${page.encounterReason}" context="html"/><br>
+                            <strong><fmt:message key="provider.providerencounterprint.content"/>:</strong>
+                            <div><carlos:encode value="${page.content}" context="html"/></div>
+                        </td>
+                    </tr>
+                </table>
+
+                <br>
+                <table class="cell-spacing-0 cell-padding-0" style="width: 100%; border: 0;">
+                    <tr>
+                        <td><strong><fmt:message key="provider.providerencounterprint.by"/>: </strong><span><carlos:encode value="${page.username}" context="html"/></span><br></td>
+                    </tr>
+                </table>
             </td>
         </tr>
     </table>
-</center>
+</div>
 </body>
 </html>

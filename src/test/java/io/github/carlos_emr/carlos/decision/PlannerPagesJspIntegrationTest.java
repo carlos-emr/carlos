@@ -108,6 +108,15 @@ class PlannerPagesJspIntegrationTest {
                         "/WEB-INF/jsp/decision/antenatal/obarchecklistedit_99_12.jsp",
                         "/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp")
                 .file("/close.html", shipped("close.html"))
+                .file("/js/carlosPage.js", shipped("js/carlosPage.js"))
+                .file("/js/decision/plannerActions.js", shipped("js/decision/plannerActions.js"))
+                .file("/js/decision/antenatalplanner.js", shipped("js/decision/antenatalplanner.js"))
+                .file("/decision/annualreview/annualreviewplanner.js",
+                        shipped("decision/annualreview/annualreviewplanner.js"))
+                .file("/decision/antenatal/antenatalrecord.css",
+                        shipped("decision/antenatal/antenatalrecord.css"))
+                .file("/share/css/extractedFromPages.css",
+                        shipped("share/css/extractedFromPages.css"))
                 .file("/decision/annualreview/desannualreviewplannerrisk.xml",
                         shipped("decision/annualreview/desannualreviewplannerrisk.xml"))
                 .file("/decision/annualreview/desannualreviewplannerriskchecklist.xml",
@@ -121,9 +130,11 @@ class PlannerPagesJspIntegrationTest {
                 .bean(DesAnnualReviewPlanDao.class, annualPlans)
                 .bean(DesapriskDao.class, antenatalPlans)
                 .bean(AntenatalReportDao.class, records)
-                .controller(AnnualReviewController.class, () -> new AnnualReviewController(rights, plans))
-                .controller(AntenatalPlannerController.class, () -> new AntenatalPlannerController(rights, plans,
-                        new AntenatalChecklistConfigService(), new AntenatalRiskConfigService()))
+                .controller(AnnualReviewController.class, () -> new AnnualReviewController(
+                        rights, plans, new AnnualReviewViewModelAssembler(patients, annualPlans)))
+                .controller(AntenatalPlannerController.class, () -> new AntenatalPlannerController(
+                        rights, plans, new AntenatalChecklistConfigService(), new AntenatalRiskConfigService(),
+                        new AntenatalPlannerViewModelAssembler(records, antenatalPlans)))
                 .start();
     }
 
@@ -206,9 +217,9 @@ class PlannerPagesJspIntegrationTest {
             assertThat(plan.getRiskContent()).contains("<risk_PVD>checked</risk_PVD>");
             assertThat(plan.getDesDate()).isNotNull();
         });
-        assertThat(next.getElementById("checked_fields").data()).contains("\"risk_pvd\"");
-        assertThat(open(ANNUAL + "?demographic_no=" + PATIENT + "&formId=10").getElementById("checked_fields").data())
-                .as("the plan of another form").isEqualTo("[]");
+        assertThat(next.getElementById("checked_fields").attr("data-checked-fields")).contains("\"risk_pvd\"");
+        assertThat(open(ANNUAL + "?demographic_no=" + PATIENT + "&formId=10").getElementById("checked_fields")
+                .attr("data-checked-fields")).as("the plan of another form").isEqualTo("[]");
     }
 
     @Test
@@ -243,8 +254,8 @@ class PlannerPagesJspIntegrationTest {
     @CsvSource({ANNUAL + ", FAKE-<i>Patient</i>", ANTENATAL + ", FAKE-<b>Mother</b>"})
     void shouldPrintTheChecklistWithTheName_asText(String planner, String name) throws Exception {
         Document page = open(planner + IDS);
-        String print = page.expectFirst("input[value=Print]").attr("onclick");
-        assertThat(print).contains("'" + JspRenderServer.CONTEXT_PATH + planner + "print" + IDS + "'");
+        String print = page.expectFirst("input[value=Print]").attr("data-popup-url");
+        assertThat(print).isEqualTo(JspRenderServer.CONTEXT_PATH + planner + "print" + IDS);
 
         Document printed = open(planner + "print" + IDS);
 

@@ -6,14 +6,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService;
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
-import io.github.carlos_emr.carlos.test.web.JspAccountRights;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,7 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Renders Manage Teleplan as the billing superuser, for accounts that hold different billing rights. */
+/** Renders Manage Teleplan for accounts that hold different billing rights and superuser flags. */
 @DisplayName("Manage Teleplan page")
 @Tag("integration")
 @Tag("billing")
@@ -34,14 +30,10 @@ class ManageTeleplanJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
-    private static String previousSuperuser;
-    private static final JspAccountRights ACCOUNT = new JspAccountRights();
 
     @BeforeAll
     static void startServer() throws Exception {
-        previousSuperuser = CarlosProperties.getInstance().getProperty("BILLING_SUPERUSER");
-        CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", JspAccountRights.PROVIDER_NO);
-        server = ACCOUNT.register(JspRenderServer.builder(directory)).jsp(PAGE).start();
+        server = JspRenderServer.builder(directory).jsp(PAGE).start();
     }
 
     @AfterAll
@@ -49,24 +41,19 @@ class ManageTeleplanJspIntegrationTest {
         if (server != null) {
             server.close();
         }
-        if (previousSuperuser == null) {
-            CarlosProperties.getInstance().remove("BILLING_SUPERUSER");
-        } else {
-            CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", previousSuperuser);
-        }
     }
 
     /** The server refuses Get Remittance without the billing administration right, so the page does not offer it. */
     @Test
     void shouldNotOfferGetRemittance_whenTheAccountOnlyHoldsTheBillingRight() throws Exception {
-        assertThat(formsOffered(render(Map.of("_billing", "w", "_admin.billing", "r"))))
+        assertThat(formsOffered(render(true, true, true, false, null)))
                 .contains("FetchBillingCodes", "UpdateExplanatoryCodes", "UpdateDiagnosticCodes")
                 .doesNotContain("FetchRemittance");
     }
 
     @Test
     void shouldOfferEveryForm_forTheBillingAdministrationRightAlone() throws Exception {
-        assertThat(formsOffered(render(Map.of("_admin.billing", "w")))).containsExactlyInAnyOrder(
+        assertThat(formsOffered(render(true, true, true, true, null))).containsExactlyInAnyOrder(
                 "SetSequenceNumber", "SetUserNameAndPassword", "FetchSequenceNumber", "FetchBillingCodes",
                 "UpdateExplanatoryCodes", "UpdateDiagnosticCodes", "ChangePassword", "SetPassword", "FetchRemittance");
     }
@@ -74,19 +61,14 @@ class ManageTeleplanJspIntegrationTest {
     /** The others are refused, so the page does not show them to anybody else. */
     @Test
     void shouldOfferTheLogOnAndTheSequence_onlyToTheBillingSuperuser() throws Exception {
-        CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", "828693");
-        try {
-            assertThat(formsOffered(render(Map.of("_admin.billing", "w")))).containsExactlyInAnyOrder(
-                    "FetchBillingCodes", "UpdateExplanatoryCodes", "UpdateDiagnosticCodes", "FetchRemittance");
-        } finally {
-            CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", JspAccountRights.PROVIDER_NO);
-        }
+        assertThat(formsOffered(render(true, true, false, true, null))).containsExactlyInAnyOrder(
+                "FetchBillingCodes", "UpdateExplanatoryCodes", "UpdateDiagnosticCodes", "FetchRemittance");
     }
 
     /** The browser does not send a user name or password form with an empty box. */
     @Test
     void shouldRequireTheUserNameAndPasswords_inEachFormThatSavesThem() throws Exception {
-        Document page = render(Map.of("_billing", "w"));
+        Document page = render(true, true, true, false, null);
 
         assertThat(fields(page, "SetUserNameAndPassword", "[required]")).containsExactly("user", "pass");
         assertThat(fields(page, "ChangePassword", "[required]")).containsExactly("newpass", "confpass");
@@ -95,14 +77,14 @@ class ManageTeleplanJspIntegrationTest {
 
     @Test
     void shouldNameTheUserNameAndPasswordBoxes_forAScreenReader() throws Exception {
-        assertThat(FieldNames.of(render(Map.of("_billing", "w")), "input[required]")).containsExactly(
+        assertThat(FieldNames.of(render(true, true, true, false, null), "input[required]")).containsExactly(
                 "Username:", "Password:", "New Password:", "Confirm Password:", "New Password:");
     }
 
     /** Teleplan is asked with the stored password, so the page does not ask for the current one. */
     @Test
     void shouldAskOnlyForTheNewPassword_whenTheTeleplanPasswordIsChanged() throws Exception {
-        assertThat(fields(render(Map.of("_billing", "w")), "ChangePassword", "")).containsExactly("newpass", "confpass");
+        assertThat(fields(render(true, true, true, false, null), "ChangePassword", "")).containsExactly("newpass", "confpass");
     }
 
     private static List<String> fields(Document page, String operation, String condition) {
@@ -112,22 +94,20 @@ class ManageTeleplanJspIntegrationTest {
 
     @Test
     void shouldOfferOnlyTheLogOnAndTheSequence_whenNoUserNameIsStored() throws Exception {
-        ACCOUNT.hold(Map.of("_admin.billing", "w")::get);
-
-        assertThat(formsOffered(render(false, null))).containsExactlyInAnyOrder("SetSequenceNumber", "SetUserNameAndPassword");
+        assertThat(formsOffered(render(false, true, true, true, null)))
+                .containsExactlyInAnyOrder("SetSequenceNumber", "SetUserNameAndPassword");
     }
 
     @Test
     void shouldShowTheSequenceNumber_ofTheLastClaim() throws Exception {
-        assertThat(render(Map.of("_billing", "r")).select(".alert-info").text()).contains("Last Sequence # = 262112");
+        assertThat(render(true, false, false, false, null).select(".alert-info").text())
+                .contains("Last Sequence # = 262112");
     }
 
     /** A result is shown as one, line by line, and as text: a code's description is Teleplan's, not markup. */
     @Test
     void shouldShowAResultAsLinesOfText_whenTheControllerReportsOne() throws Exception {
-        ACCOUNT.hold(Map.of("_billing", "w")::get);
-
-        Document page = render(true, "FAKE RESULT\nZA -- FAKE <b>TEXT</b>");
+        Document page = render(true, true, false, false, "FAKE RESULT\nZA -- FAKE <b>TEXT</b>");
 
         assertThat(page.select(".alert-danger")).isEmpty();
         assertThat(page.select(".alert-success [style*=pre-line]")).singleElement()
@@ -139,16 +119,11 @@ class ManageTeleplanJspIntegrationTest {
                 .toList();
     }
 
-    private static Document render(Map<String, String> held) throws Exception {
-        ACCOUNT.hold(held::get);
-        return render(true, null);
-    }
-
-    private static Document render(boolean userNameStored, String message) throws Exception {
-        return server.render(PAGE, request -> {
-            ACCOUNT.signIn(request);
-            request.setAttribute("teleplanAccount", new TeleplanAccountService.Overview(userNameStored, "262112"));
-            request.setAttribute("message", message);
-        }).assertOk().document();
+    private static Document render(boolean userNameStored, boolean canWriteBilling, boolean billingSuperuser,
+            boolean canFetchRemittance, String message) throws Exception {
+        ManageTeleplanViewModel model = new ManageTeleplanViewModel(
+                userNameStored, "262112", "T0000", canWriteBilling, billingSuperuser,
+                canFetchRemittance, null, message);
+        return server.render(PAGE, request -> request.setAttribute("page", model)).assertOk().document();
     }
 }

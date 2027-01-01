@@ -16,6 +16,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -242,6 +244,29 @@ class AntenatalConfigLocationUnitTest {
         Files.delete(documentDirectory.resolve(FILE_NAME));
         assertThatThrownBy(() -> AntenatalConfigLocation.read(FILE_NAME, mock(ServletContext.class)))
                 .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    @DisplayName("should reject non-UTF-8 files when reading for the editor")
+    void shouldRejectNonUtf8File_whenReadingForEditor() throws Exception {
+        byte[] latin1 = "<?xml version='1.0' encoding='ISO-8859-1'?><riskFactors>FAKE \u00e9lan</riskFactors>"
+                .getBytes(StandardCharsets.ISO_8859_1);
+        when(configuration.getProperty("DOCUMENT_DIR")).thenReturn(documentDirectory.toString());
+        Path override = documentDirectory.resolve(FILE_NAME);
+        Files.write(override, latin1);
+
+        assertThatThrownBy(() -> AntenatalConfigLocation.read(FILE_NAME, mock(ServletContext.class)))
+                .isInstanceOf(MalformedInputException.class)
+                .isInstanceOf(CharacterCodingException.class);
+
+        Files.delete(override);
+        ServletContext context = mock(ServletContext.class);
+        when(context.getResourceAsStream("/decision/antenatal/" + FILE_NAME))
+                .thenReturn(new ByteArrayInputStream(latin1));
+
+        assertThatThrownBy(() -> AntenatalConfigLocation.read(FILE_NAME, context))
+                .isInstanceOf(MalformedInputException.class)
+                .isInstanceOf(CharacterCodingException.class);
     }
 
     @Test

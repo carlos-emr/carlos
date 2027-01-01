@@ -28,111 +28,83 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     The checklist of the pregnancy for the printer, with what was ticked in the plan that was saved last.
 
-    demographicNo, formId  the patient, checked by AntenatalPlannerController, and the antenatal record (0: not saved yet)
+    page  AntenatalPlannerViewModel assembled by AntenatalPlannerController
 --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
-         import="java.util.Properties,
-                 io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao,
-                 io.github.carlos_emr.carlos.commn.dao.DesapriskDao,
-                 io.github.carlos_emr.carlos.commn.model.Desaprisk,
-                 io.github.carlos_emr.carlos.decision.AntenatalConfigLocation,
-                 io.github.carlos_emr.carlos.decision.AntenatalPlanner,
-                 io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields,
-                 io.github.carlos_emr.carlos.decision.PlannerSelections,
-                 io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="risks" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
-<jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
-<%
-    int patient = (Integer) request.getAttribute("demographicNo");
-    int formId = (Integer) request.getAttribute("formId");
-    DesapriskDao desapriskDao = SpringUtils.getBean(DesapriskDao.class);
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>Antenatal Planner</title>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/decision/antenatalplanner.js" defer="defer"/>
 </head>
-<body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
-<%
-    AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
-            formId, patient);
-    String finalEDB = AntenatalPlanner.deliveryDate(plannerRow);
-    String patientName = plannerRow == null ? null : plannerRow.patientName();
-    //get the risk data from table desaprisk for other risk factors
-    Desaprisk darp = desapriskDao.search(formId, patient);
-    Properties riskDataBean = new Properties();
-    String checkedFieldsJson = "[]";
-
-    if (darp != null) {
-        String risk_content = darp.getRiskContent();
-        String checklist_content = darp.getChecklistContent();
-        checkedFieldsJson = AntenatalPlannerCheckedFields.toJsonArray(risk_content, checklist_content);
-
-        String riskFileLocation = AntenatalConfigLocation.readableResourceLocation(
-                AntenatalConfigLocation.RISK_FILE_NAME,
-                application.getResource(
-                        "/decision/antenatal/" + AntenatalConfigLocation.RISK_FILE_NAME));
-        riskDataBean = PlannerSelections.savedRisks(risks.getRiskName(riskFileLocation), risk_content);
-    }
-%>
-<div id="checked_fields" data-checked-fields="<carlos:encode value='<%= checkedFieldsJson %>' context="htmlAttribute"/>" hidden></div>
-<table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>
+<body style="margin: 0 1px;">
+<div id="checked_fields" data-checked-fields="${carlos:forHtmlAttribute(page.checkedFieldsJson)}" hidden></div>
+<table role="presentation" style="background-color: silver; width: 100%; border-collapse: collapse;">
     <tr>
-        <td><font color='blue'><carlos:encode value='<%= patientName %>' context="html"/> | EDB: <carlos:encode value='<%= finalEDB %>' context="html"/>
-        </font></td>
-        <td align="right">
-            <input type="button" value="Print" onclick="window.print();"/>
-            <input type="button" value="  Exit  " onclick="window.close();"/>
+        <td style="color: blue;"><carlos:encode value="${page.patientName}"/> | EDB: <carlos:encode value="${page.finalEdb}"/></td>
+        <td style="text-align: right;">
+            <input type="button" value="Print" data-on-click="print-page"/>
+            <input type="button" value="  Exit  " data-on-click="close-window"/>
         </td>
     </tr>
 </table>
-
-<%
-    AntenatalPlanner.apply(plannerRow, riskDataBean);
-    if (finalEDB == null) {
-        out.println("************No EDB, no check list!**************");
-    } else {
-        riskDataBean.setProperty("finalEDB", finalEDB);
-        String checklistName = "desantenatalplannerchecklist_99_12.xml";
-        String checklistLocation = AntenatalConfigLocation.readableResourceLocation(checklistName,
-                application.getResource("/decision/antenatal/" + checklistName));
-        out.println(checklist.doStuff(checklistLocation, riskDataBean));
-    }
-%>
-
-<script type="text/javascript">
-    (function () {
-        var dataEl = document.getElementById("checked_fields");
-        if (!dataEl || !dataEl.dataset.checkedFields) {
-            return;
-        }
-        var ids;
-        try {
-            ids = JSON.parse(dataEl.dataset.checkedFields);
-        } catch (e) {
-            return;
-        }
-        if (!Array.isArray(ids)) {
-            return;
-        }
-        for (var i = 0; i < ids.length; i++) {
-            if (typeof ids[i] !== "string") {
-                continue;
-            }
-            var ele = document.getElementById(ids[i]);
-            if (ele && ele.type === "checkbox") {
-                ele.checked = true;
-            }
-        }
-    })();
-</script>
+<c:choose>
+    <c:when test="${not page.hasEdb}">
+        ************No EDB, no check list!**************
+    </c:when>
+    <c:when test="${not empty page.checklistError}">
+        <carlos:encode value="${page.checklistError}"/>
+    </c:when>
+    <c:otherwise>
+        <table style="width: 100%; border: 0; border-collapse: collapse; background-color: #009966;">
+            <tr>
+                <th scope="col" style="width: 5%; background-color: ivory; color: black; text-align: center;">Done</th>
+                <th scope="col" style="width: 5%; background-color: ivory; color: black; text-align: center;">N/A</th>
+                <th scope="col" style="color: white; text-align: center;">Antenatal Checklist</th>
+            </tr>
+        </table>
+        <table role="presentation" style="width: 100%; border: 0; border-collapse: collapse; background-color: ivory;">
+            <c:forEach items="${page.checklistWeeks}" var="week">
+                <c:if test="${not empty week.heading}">
+                    <tr style="background-color: #CCFFCC;">
+                        <td style="width: 5%;"></td>
+                        <td style="width: 5%;"></td>
+                        <td><carlos:encode value="${week.heading}"/></td>
+                    </tr>
+                </c:if>
+                <c:forEach items="${week.items}" var="item">
+                    <tr>
+                        <c:choose>
+                            <c:when test="${item.hasCheckboxes}">
+                                <td style="width: 5%; text-align: center;">
+                                    <input type="checkbox" name="${carlos:forHtmlAttribute(item.doneFieldName)}" value="checked" id="${carlos:forHtmlAttribute(item.doneFieldName)}"/>
+                                </td>
+                                <td style="width: 5%; text-align: center;">
+                                    <input type="checkbox" name="${carlos:forHtmlAttribute(item.naFieldName)}" value="checked" id="${carlos:forHtmlAttribute(item.naFieldName)}"/>
+                                </td>
+                            </c:when>
+                            <c:otherwise>
+                                <td style="width: 5%;"></td>
+                                <td style="width: 5%;"></td>
+                            </c:otherwise>
+                        </c:choose>
+                        <td>
+                            <c:if test="${item.riskHighlighted}"><b></c:if><c:forEach items="${item.segments}" var="seg"><c:choose><c:when test="${not empty seg.href}"><a href="${carlos:forHtmlAttribute(seg.href)}" data-on-click="open-window" data-window="editxml" data-window-size="500x400"><c:if test="${not empty seg.style}"><span style="${carlos:forHtmlAttribute(seg.style)}"></c:if><c:if test="${seg.bold}"><b></c:if><c:if test="${seg.italic}"><i></c:if><carlos:encode value="${seg.text}"/><c:if test="${seg.italic}"></i></c:if><c:if test="${seg.bold}"></b></c:if><c:if test="${not empty seg.style}"></span></c:if></a></c:when><c:otherwise><c:if test="${not empty seg.style}"><span style="${carlos:forHtmlAttribute(seg.style)}"></c:if><c:if test="${seg.bold}"><b></c:if><c:if test="${seg.italic}"><i></c:if><carlos:encode value="${seg.text}"/><c:if test="${seg.italic}"></i></c:if><c:if test="${seg.bold}"></b></c:if><c:if test="${not empty seg.style}"></span></c:if></c:otherwise></c:choose></c:forEach><c:if test="${item.riskHighlighted}"></b></c:if>
+                        </td>
+                    </tr>
+                </c:forEach>
+            </c:forEach>
+        </table>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

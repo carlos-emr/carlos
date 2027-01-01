@@ -32,26 +32,31 @@
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/genRADesc.js" defer="defer"/>
     <title>CARLOS EMR</title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css">
+    <carlos:stylesheet href="/web.css"/>
 </head>
 
-<body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+<body data-start="billing.genRADesc" topmargin="0" leftmargin="0" rightmargin="0">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
         <th align="left">
-            <form><input type="button" onclick="window.print()"
+            <form><input type="button" data-on-click="print-page"
                          value="Print"></form>
         </th>
         <th align="center"><font face="Helvetica" color="#FFFFFF">
             Reconcillation Report </font></th>
         <th align="right">
             <form><input type="button"
-                         onClick="popupPage(700,600,'${pageContext.request.contextPath}/billing/CA/ON/ViewBillingClipboard')" value="Clipboard"></form>
+                         data-on-click="billing.genRADesc.clipboard"
+                         data-popup-url="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingClipboard" value="Clipboard"></form>
         </th>
     </tr>
 </table>

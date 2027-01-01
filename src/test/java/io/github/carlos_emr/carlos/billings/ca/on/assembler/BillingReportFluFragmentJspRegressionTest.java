@@ -54,7 +54,7 @@ class BillingReportFluFragmentJspRegressionTest {
         assertThat(jsp)
                 .contains("<fmt:setBundle basename=\"oscarResources\"/>")
                 .contains("items=\"${billingReportFragmentModel.fluRows}\"")
-                .contains("<fmt:message key=\"billing.flu.count\"><fmt:param value=\"${billingReportFragmentModel.fluCount}\"/></fmt:message>")
+                .contains("<fmt:message key=\"billing.flu.count\"><fmt:param value=\"${carlos:forHtmlAttribute(billingReportFragmentModel.fluCount)}\"/></fmt:message>")
                 .contains("${billingReportFragmentModel.fluTotal}")
                 .doesNotContain("<TH align")
                 .doesNotContain("<font")

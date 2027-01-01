@@ -138,7 +138,7 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
             case "PrivateStatementController" -> PageServletFixture.with(security, PrivateStatementController.class,
                     () -> new PrivateStatementController(privateStatementLoader));
             case "BillFormWindowController" -> PageServletFixture.with(security, BillFormWindowController.class,
-                    () -> new BillFormWindowController(billingmasterDao));
+                    () -> new BillFormWindowController(billingmasterDao, mock(DxReferenceViewModelAssembler.class)));
             default -> throw new IllegalArgumentException("Unexpected controller: " + route.controllerType);
         };
     }

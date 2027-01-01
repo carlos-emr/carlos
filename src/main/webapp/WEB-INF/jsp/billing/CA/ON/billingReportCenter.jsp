@@ -46,39 +46,19 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Billing Report Center</title>
 
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-    <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/share/css/searchBox.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
+    <carlos:stylesheet href="/share/css/searchBox.css" type="text/css" media="all"/>
 
-    <script src="${pageContext.request.contextPath}/js/global.js"></script>
-
-    <script>
-        function selectprovider(s) {
-            var a;
-            if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-            else a = self.location.href;
-            self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-        }
-
-        function openBrWindow(theURL, winName, features) {
-            window.open(theURL, winName, features);
-        }
-
-        function refresh() {
-            var u = self.location.href;
-            if (u.lastIndexOf("view=1") > 0) {
-                var idx = u.lastIndexOf("view=1");
-                self.location.href = u.substring(0, idx) + "view=0" + u.substring(idx + 6);
-            } else {
-                history.go(0);
-            }
-        }
-    </script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 
     <style type="text/css" media="print">
         .searchBox { display: none; }
@@ -97,7 +77,7 @@
             &nbsp;Billing Report Center
         </h4>
         <span style="float:right;">
-            <a href="#" onClick="popupPage(700,720,'${pageContext.request.contextPath}/oscarReport/ViewManageProvider?action=billingreport'); return false;" class="btn btn-sm btn-secondary">Manage Provider List</a>
+            <a href="${pageContext.request.contextPath}/oscarReport/ViewManageProvider?action=billingreport" data-on-click="open-window" data-window="attachment" data-window-size="720x700" class="btn btn-sm btn-secondary">Manage Provider List</a>
         </span>
     </div>
 

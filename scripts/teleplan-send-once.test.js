@@ -6,8 +6,8 @@
 // claim twice. The server now commits a claim for the whole file before uploading it
 // (TeleplanBatchSendService, pinned by its unit and integration tests). The page also
 // stops a second click from asking again while the first Send is on its way, and gives Send
-// back when no request could be sent at all. This runs the page's own script against a small
-// fake DOM.
+// back when no request could be sent at all. This runs the page's extracted script against
+// a small fake DOM and carlosPage registry.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,25 +18,18 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp'),
   'utf8');
+const SCRIPT = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/billing/CA/BC/teleplanSubmission.js'),
+  'utf8');
 
 // The year of the archive the page shows. A Send names it, so the page that comes back after the
 // Send shows the same year's batches rather than the current year's (CodeRabbit review of #7019).
 const SHOWN_YEAR = '2025';
-const YEAR_EL = '${carlos:forJavaScript(thisYear)}';
-
-// The inline script that defines sendTeleplanFile, with its context-path scriptlet and the
-// encoded year of the shown archive replaced by fixed values.
-function sendScript() {
-  const blocks = [...PAGE.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((m) => m[1]);
-  const script = blocks.find((block) => block.includes('function sendTeleplanFile('));
-  assert.ok(script, 'the page defines sendTeleplanFile in an inline script');
-  assert.ok(script.includes(YEAR_EL), 'a Send names the shown year through the null-safe JavaScript encoder');
-  return script.replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos').split(YEAR_EL).join(SHOWN_YEAR);
-}
+const SEND_ACTION = '/carlos/billing/CA/BC/ManageTeleplanSendFile';
 
 class FakeElement {
-  constructor(tag) {
+  constructor(tag, dataset = {}) {
     this.tagName = tag.toUpperCase();
+    this.dataset = { ...dataset };
     this.children = [];
     this.attributes = new Map();
     this.textContent = '';
@@ -45,13 +38,19 @@ class FakeElement {
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.has(name) ? this.attributes.get(name) : null; }
   removeAttribute(name) { this.attributes.delete(name); }
+  closest(selector) {
+    assert.equal(selector, '[data-send-action]');
+    return { dataset: { sendAction: SEND_ACTION, year: SHOWN_YEAR } };
+  }
 }
 
-// Loads the page script with carlosSubmitForm answering each submit with the next of `answers`, and
-// window.confirm answering each question with the next of `confirms` (true when none are left).
+// Loads the extracted page script with carlosSubmitForm answering each submit with the next of
+// `answers`, and window.confirm answering each question with the next of `confirms` (true when none are left).
 function loadPage(answers, confirms = []) {
   const submitted = [];
   const listeners = {};
+  const handlers = {};
+  const starters = {};
   const links = [];
   const body = new FakeElement('body');
   const document = {
@@ -61,6 +60,7 @@ function loadPage(answers, confirms = []) {
       assert.equal(selector, '[data-send-label]');
       return links.filter((link) => link.getAttribute('data-send-label') !== null);
     },
+    getElementById: () => null,
   };
   const asked = [];
   const window = {
@@ -70,9 +70,16 @@ function loadPage(answers, confirms = []) {
       return confirms.length ? confirms.shift() : true;
     },
   };
+  const carlosPage = {
+    start: (name, fn) => { starters[name] = fn; },
+    on: (type, map) => {
+      handlers[type] = { ...(handlers[type] || {}), ...map };
+    },
+  };
   const context = {
     document,
     window,
+    carlosPage,
     carlosSubmitForm: (form) => {
       const fields = Object.fromEntries(form.children.map((input) => [input.name, input.value]));
       submitted.push({ action: form.action, method: form.method, fields });
@@ -80,27 +87,43 @@ function loadPage(answers, confirms = []) {
     },
   };
   vm.createContext(context);
-  vm.runInContext(sendScript(), context);
-  const newLink = () => {
-    const link = new FakeElement('button');
+  vm.runInContext(SCRIPT, context);
+  assert.equal(typeof starters['billing.teleplan.submission'], 'function');
+  starters['billing.teleplan.submission']({ dataset: { sendAction: SEND_ACTION, year: SHOWN_YEAR } });
+  const sendAction = handlers.click['billing.teleplan.send'];
+  assert.equal(typeof sendAction, 'function');
+  const newLink = (batchId, reconciledAttempt) => {
+    const dataset = { batchId };
+    if (reconciledAttempt) dataset.reconciledAttempt = reconciledAttempt;
+    const link = new FakeElement('button', dataset);
     link.textContent = '\n                        Send\n                    ';
     links.push(link);
     return link;
   };
-  return { context, submitted, listeners, newLink, asked };
+  return { sendAction, submitted, listeners, newLink, asked };
 }
+
+test('the page links the extracted script with scriptPolicy and zero inline scripts or handlers', () => {
+  assert.match(PAGE, /<carlos:scriptPolicy\s*\/>/);
+  assert.match(PAGE, /<carlos:script\s+src="\/js\/billing\/CA\/BC\/teleplanSubmission\.js"/);
+  assert.match(PAGE, /data-start="billing\.teleplan\.submission"/);
+  assert.match(PAGE, /data-send-action="\$\{pageContext\.request\.contextPath\}\/billing\/CA\/BC\/ManageTeleplanSendFile"/);
+  assert.match(PAGE, /data-year="\$\{carlos:forHtmlAttribute\(page\.thisYear\)\}"/);
+  assert.doesNotMatch(PAGE, /<script(?![^>]*\bsrc=)/i);
+  assert.doesNotMatch(PAGE, /\sonclick\s*=/i);
+});
 
 test('a double click on Send posts one Send', async () => {
   const page = loadPage([]);
-  const link = page.newLink();
+  const link = page.newLink('7');
 
-  page.context.sendTeleplanFile('7', link);
-  page.context.sendTeleplanFile('7', link);
+  page.sendAction(link);
+  page.sendAction(link);
   await Promise.resolve();
 
   assert.equal(page.submitted.length, 1);
   assert.deepEqual(page.submitted[0], {
-    action: '/carlos/billing/CA/BC/ManageTeleplanSendFile',
+    action: SEND_ACTION,
     method: 'post',
     fields: { id: '7', year: SHOWN_YEAR },
   });
@@ -111,8 +134,8 @@ test('a double click on Send posts one Send', async () => {
 test('a second batch is not sent while the first Send is on its way', () => {
   const page = loadPage([]);
 
-  page.context.sendTeleplanFile('7', page.newLink());
-  page.context.sendTeleplanFile('8', page.newLink());
+  page.sendAction(page.newLink('7'));
+  page.sendAction(page.newLink('8'));
 
   assert.equal(page.submitted.length, 1);
   assert.equal(page.submitted[0].fields.id, '7');
@@ -120,22 +143,22 @@ test('a second batch is not sent while the first Send is on its way', () => {
 
 test('Send works again when no request could be sent', async () => {
   const page = loadPage([Promise.reject(new Error('no CSRF token'))]);
-  const link = page.newLink();
+  const link = page.newLink('7');
   const label = link.textContent;
 
-  page.context.sendTeleplanFile('7', link);
+  page.sendAction(link);
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(link.textContent, label);
   assert.equal(link.getAttribute('aria-disabled'), null);
-  page.context.sendTeleplanFile('7', link);
+  page.sendAction(link);
   assert.equal(page.submitted.length, 2);
 });
 
 test('Back to a cached page gives Send back without posting anything', () => {
   const page = loadPage([new Promise(() => {})]);
-  const link = page.newLink();
-  page.context.sendTeleplanFile('7', link);
+  const link = page.newLink('7');
+  page.sendAction(link);
   assert.ok(page.listeners.pageshow, 'the page listens for pageshow');
 
   page.listeners.pageshow({ persisted: false });
@@ -145,18 +168,18 @@ test('Back to a cached page gives Send back without posting anything', () => {
   assert.match(link.textContent, /Send/);
   assert.doesNotMatch(link.textContent, /Sending/);
   assert.equal(page.submitted.length, 1);
-  page.context.sendTeleplanFile('7', link);
+  page.sendAction(link);
   assert.equal(page.submitted.length, 2);
 });
 
-test('the Send link passes itself to the guard', () => {
-  assert.match(PAGE, /onclick="sendTeleplanFile\('\$\{billAct\.id\}', this\);"/);
+test('the Send button passes its batch id through data attributes', () => {
+  assert.match(PAGE, /data-on-click="billing\.teleplan\.send"\s+data-batch-id="\$\{carlos:forHtmlAttribute\(batch\.id\)\}"/);
 });
 
 test('Send and Send again are buttons that look like the links they were', () => {
   // A Send posts; it is not a link to anywhere, so keyboard and screen-reader users get a button.
-  assert.match(PAGE, /<button type="button" class="btn btn-link p-0 teleplan-send-button"\s+onclick="sendTeleplanFile\('\$\{billAct\.id\}', this\);">/);
-  assert.doesNotMatch(PAGE, /<a\b[^>]*sendTeleplanFile/);
+  assert.match(PAGE, /<button type="button" class="btn btn-link p-0 teleplan-send-button"\s+data-on-click="billing\.teleplan\.send"\s+data-batch-id="\$\{carlos:forHtmlAttribute\(batch\.id\)\}">/);
+  assert.doesNotMatch(PAGE, /<a\b[^>]*billing\.teleplan\.send/);
   assert.match(PAGE, /\.teleplan-send-button \{ font: inherit; vertical-align: baseline; \}/);
 });
 
@@ -165,10 +188,10 @@ test('Send and Send again are buttons that look like the links they were', () =>
 // earlier upload did not arrive.
 test('Send again names the unconfirmed upload once the user confirms', async () => {
   const page = loadPage([]);
-  const link = page.newLink();
+  const link = page.newLink('7', '1765000000123');
   link.setAttribute('data-confirm', 'Send it again now?');
 
-  page.context.sendTeleplanFile('7', link, '1765000000123');
+  page.sendAction(link);
 
   assert.deepEqual(page.asked, ['Send it again now?']);
   assert.equal(page.submitted.length, 1);
@@ -178,28 +201,27 @@ test('Send again names the unconfirmed upload once the user confirms', async () 
 
 test('Send again posts nothing when the user does not confirm, and stays usable', () => {
   const page = loadPage([], [false]);
-  const link = page.newLink();
+  const link = page.newLink('7', '1765000000123');
   link.setAttribute('data-confirm', 'Send it again now?');
   const label = link.textContent;
 
-  page.context.sendTeleplanFile('7', link, '1765000000123');
+  page.sendAction(link);
 
   assert.equal(page.submitted.length, 0);
   assert.equal(link.textContent, label);
-  page.context.sendTeleplanFile('7', link, '1765000000123');
+  page.sendAction(link);
   assert.equal(page.submitted.length, 1);
 });
 
 test('a plain Send asks nothing and names no upload', () => {
   const page = loadPage([]);
 
-  page.context.sendTeleplanFile('7', page.newLink());
+  page.sendAction(page.newLink('7'));
 
   assert.deepEqual(page.asked, []);
   assert.deepEqual(page.submitted[0].fields, { id: '7', year: SHOWN_YEAR });
 });
 
-test('the Send again link asks first and names the upload the page warns about', () => {
-  assert.match(PAGE, /<button type="button" class="teleplan-send-again btn btn-link p-0 teleplan-send-button"\s+data-confirm="<carlos:encode value='\$\{sendAgainConfirm\}' context='htmlAttribute'\/>"/);
-  assert.match(PAGE, /onclick="sendTeleplanFile\('\$\{billAct\.id\}', this, '<carlos:encode value='\$\{unconfirmedAttempt\[billAct\.id\]\}' context='javaScriptAttribute'\/>'\);"/);
+test('the Send again button asks first and names the upload the page warns about', () => {
+  assert.match(PAGE, /<button type="button" class="teleplan-send-again btn btn-link p-0 teleplan-send-button"\s+data-on-click="billing\.teleplan\.send"\s+data-batch-id="\$\{carlos:forHtmlAttribute\(batch\.id\)\}"\s+data-reconciled-attempt="\$\{carlos:forHtmlAttribute\(batch\.unconfirmedAttempt\)\}"\s+data-confirm="\$\{carlos:forHtmlAttribute\(sendAgainConfirm\)\}">/);
 });

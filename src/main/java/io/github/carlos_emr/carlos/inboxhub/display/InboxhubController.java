@@ -27,6 +27,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
@@ -92,6 +93,10 @@ public class InboxhubController {
         model.addAttribute("totalLabsCount", counts.labs());
         model.addAttribute("totalHRMCount", counts.hospitalReports());
         model.addAttribute("totalResultsCount", counts.total());
+        model.addAttribute("currentUser", user.getLoggedInProviderNo());
+        model.addAttribute("legacyDocumentUpload",
+                CarlosProperties.getInstance().getBooleanProperty("legacy_document_upload_enabled", "true"));
+        addRegionFlags(model);
         HrmPageNoticeLoader notices = new HrmPageNoticeLoader(
                 rights, hrmAlerts.getIfAvailable(), hrmSettings.getIfAvailable());
         notices.loadOpenAlerts(request, user);
@@ -122,6 +127,7 @@ public class InboxhubController {
         model.addAttribute("patientPage", page);
         model.addAttribute("morePatients", found.size() > PATIENTS_PER_PAGE);
         model.addAttribute("patientRows", found.subList(0, Math.min(found.size(), PATIENTS_PER_PAGE)));
+        addRegionFlags(model);
         return "web/inboxhub/InboxhubPatients";
     }
 
@@ -149,7 +155,13 @@ public class InboxhubController {
         List<LabResultData> results = loadResults(query, part, user, request, model);
         viewModelAssembler.preloadListFlags(results);
         model.addAttribute("unreadMarkers", viewModelAssembler.unreadMarkers(results, user.getLoggedInProviderNo()));
+        model.addAttribute("currentUser", user.getLoggedInProviderNo());
+        addRegionFlags(model);
         return "web/inboxhub/InboxhubListMode";
+    }
+
+    private static void addRegionFlags(Model model) {
+        model.addAttribute("bcBillingRegion", CarlosProperties.getInstance().isBritishColumbiaBillingRegion());
     }
 
     /** Shows one page of the preview: the reports themselves, one below the other. */

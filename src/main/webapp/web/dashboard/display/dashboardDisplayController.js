@@ -205,6 +205,13 @@ function findCsrfToken() {
     return single?.value || '';
 }
 
+function getCtx() {
+    if (typeof ctx === 'string') {
+        return ctx;
+    }
+    return document.body?.dataset?.contextPath || '';
+}
+
 function resolveCsrfToken() {
     var existing = findCsrfToken();
     if (existing) {
@@ -223,7 +230,7 @@ function resolveCsrfToken() {
             if (typeof fetchCsrfToken !== 'function') {
                 throw new Error('CSRF token unavailable');
             }
-            return fetchCsrfToken(ctx);
+            return fetchCsrfToken(getCtx());
         })
         .then(function (resolved) {
             var token = (typeof resolved === 'string' && resolved) ? resolved : findCsrfToken();
@@ -245,7 +252,7 @@ function sendData(path, param, target) {
     if (target === "indicatorId") {
         // AJAX load for indicator panels — sanitize HTML before DOM insertion
         $.ajax({
-            url: dashboardProviderUrl(ctx + path),
+            url: dashboardProviderUrl(getCtx() + path),
             type: 'POST',
             data: param,
             dataType: 'html',
@@ -271,7 +278,7 @@ function sendData(path, param, target) {
             }
             var form = document.createElement('form');
             form.method = 'POST';
-            form.action = dashboardProviderUrl(ctx + path);
+            form.action = dashboardProviderUrl(getCtx() + path);
             if (typeof param === 'string') {
                 param.split('&').forEach(function(pair) {
                     var parts = pair.split('=', 2);

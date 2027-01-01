@@ -98,7 +98,8 @@ class InrRowPageJspIntegrationTest {
 
         verify(records).update(7, new Change("9876543225", "19850615", "A007A", "250"));
         verifyNoMoreInteractions(records);
-        assertThat(answer).contains("window.opener.location.reload();", "window.close();", "update Bill number 7");
+        assertThat(answer).contains("data-start=\"billing.inrUpdateResult.close\"", "update Bill number 7")
+                .doesNotContain("<script>");
     }
 
     @Test
@@ -107,7 +108,8 @@ class InrRowPageJspIntegrationTest {
 
         verify(records).delete(7);
         verifyNoMoreInteractions(records);
-        assertThat(answer).contains("window.opener.location.reload();", "delete Bill number 7");
+        assertThat(answer).contains("data-start=\"billing.inrUpdateResult.close\"", "delete Bill number 7")
+                .doesNotContain("<script>");
     }
 
     @Test
@@ -117,7 +119,8 @@ class InrRowPageJspIntegrationTest {
 
         String answer = press(server, window().selectFirst("[value=delete]"), request -> { }).assertOk().body();
 
-        assertThat(answer).contains("FAKE &lt;problem&gt;.").doesNotContain("window.opener.location.reload();");
+        assertThat(answer).contains("FAKE &lt;problem&gt;.")
+                .doesNotContain("data-start=\"billing.inrUpdateResult.close\"");
     }
 
     private static Document window() throws Exception {

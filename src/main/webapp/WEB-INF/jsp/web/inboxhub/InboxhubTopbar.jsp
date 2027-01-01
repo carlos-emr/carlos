@@ -58,45 +58,37 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 
     @since 2025-02-12
 --%>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" language="java" %>
+<%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/js/inboxhub/inboxhubTopbar.js" defer="defer"/>
 
-
-<c:set var="providerNo" value="${sessionScope.user}" />
-<c:set var="contextPath" value="${pageContext.request.contextPath}" />
 
 <%-- Ordered by workflow: incoming → pending → uploads → create → config --%>
 <%-- Incoming Docs uses container-fluid, so it intentionally keeps a wider popup. --%>
 
 <!-- Preview button -->
-<input type="checkbox" class="btn-check btn-sm" name="viewMode2" id="btnViewMode2" autocomplete="off" onchange="fetchInboxhubDataByMode(this)" ${query.viewMode ? 'checked' : ''}>
+<input type="checkbox" class="btn-check btn-sm" name="viewMode2" id="btnViewMode2" autocomplete="off" data-on-change="inboxhub.mode" ${query.viewMode ? 'checked' : ''}>
 <label class="btn btn-secondary btn-sm" id="btnViewModeLabel" for="btnViewMode2"><c:choose><c:when test="${query.viewMode}"><fmt:message key="inboxhub.form.listMode"/></c:when><c:otherwise><fmt:message key="inboxhub.form.previewMode"/></c:otherwise></c:choose></label>
 
-<a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/documentManager/ViewIncomingDocs',800,1200)" class="nav-link"><fmt:message key="inboxmanager.document.incomingDocs"/></a>
-<a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/documentManager/InboxManageDocumentsInQueues',800,1000)" class="nav-link"><fmt:message key="inboxmanager.document.pendingDocs"/></a>
-<%-- A scriptlet, deliberately, matching oscarMDS/Index.jsp. The previous
-     ${CarlosProperties.getInstance()...} EL test looked identical but never
-     worked: <%@ page import %> exposes a class to scriptlets, not to EL, so EL
-     resolved "CarlosProperties" as a scoped attribute, found nothing, and the
-     test was always false — this hub always offered the modern uploader while
-     the MDS inbox honoured the property, two entry points serving different
-     uploaders on one install. --%>
-<% if (CarlosProperties.getInstance().getBooleanProperty("legacy_document_upload_enabled", "true")) { %>
-    <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/documentManager/ViewHtml5AddDocuments',600,500)" class="nav-link"><fmt:message key="inboxmanager.document.uploadDoc"/></a>
-<% } else { %>
-    <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/documentManager/ViewDocumentUploader',800,1000)" class="nav-link"><fmt:message key="inboxmanager.document.uploadDoc"/></a>
-<% } %>
-<a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/lab/CA/ALL/ViewInsideLabUpload',800,1000)" class="nav-link"><fmt:message key="admin.admin.hl7LabUpload"/></a>
-<a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/oscarMDS/ViewCreateLab',800,1000)" class="nav-link"><fmt:message key="global.createLab" /></a>
-<a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/oscarMDS/ForwardingRules?providerNo=${carlos:forJavaScript(carlos:forUriComponent(providerNo))}',800,1000);" class="nav-link"><fmt:message key="inboxhub.topbar.forwardingRules"/></a>
+<a href="${pageContext.request.contextPath}/documentManager/ViewIncomingDocs" data-on-click="open-window" data-window="labreport" data-window-size="1200x800" class="nav-link"><fmt:message key="inboxmanager.document.incomingDocs"/></a>
+<a href="${pageContext.request.contextPath}/documentManager/InboxManageDocumentsInQueues" data-on-click="open-window" data-window="labreport" data-window-size="1000x800" class="nav-link"><fmt:message key="inboxmanager.document.pendingDocs"/></a>
+<c:choose>
+    <c:when test="${legacyDocumentUpload}">
+        <a href="${pageContext.request.contextPath}/documentManager/ViewHtml5AddDocuments" data-on-click="open-window" data-window="labreport" data-window-size="500x600" class="nav-link"><fmt:message key="inboxmanager.document.uploadDoc"/></a>
+    </c:when>
+    <c:otherwise>
+        <a href="${pageContext.request.contextPath}/documentManager/ViewDocumentUploader" data-on-click="open-window" data-window="labreport" data-window-size="1000x800" class="nav-link"><fmt:message key="inboxmanager.document.uploadDoc"/></a>
+    </c:otherwise>
+</c:choose>
+<a href="${pageContext.request.contextPath}/lab/CA/ALL/ViewInsideLabUpload" data-on-click="open-window" data-window="labreport" data-window-size="1000x800" class="nav-link"><fmt:message key="admin.admin.hl7LabUpload"/></a>
+<a href="${pageContext.request.contextPath}/oscarMDS/ViewCreateLab" data-on-click="open-window" data-window="labreport" data-window-size="1000x800" class="nav-link"><fmt:message key="global.createLab" /></a>
+<a href="${pageContext.request.contextPath}/oscarMDS/ForwardingRules?providerNo=${carlos:forUriComponent(currentUser)}" data-on-click="open-window" data-window="labreport" data-window-size="1000x800" class="nav-link"><fmt:message key="inboxhub.topbar.forwardingRules"/></a>
 <c:if test="${hrmFetchOffered}">
-    <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/hospitalReportManager/ViewFetchReports',500,700);" class="nav-link" id="hrmFetchReports"><fmt:message key="hrm.fetch.title"/></a>
+    <a href="${pageContext.request.contextPath}/hospitalReportManager/ViewFetchReports" data-on-click="open-window" data-window="labreport" data-window-size="700x500" class="nav-link" id="hrmFetchReports"><fmt:message key="hrm.fetch.title"/></a>
 </c:if>
 <c:if test="${hrmOpenAlertCount gt 0}">
-    <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/admin/ViewHrmConfig',800,1000);" class="nav-link text-danger hrm-open-alerts"><fmt:message key="hrm.admin.nav.openAlerts"><fmt:param value="${hrmOpenAlertCount}"/></fmt:message></a>
+    <a href="${pageContext.request.contextPath}/admin/ViewHrmConfig" data-on-click="open-window" data-window="labreport" data-window-size="1000x800" class="nav-link text-danger hrm-open-alerts"><fmt:message key="hrm.admin.nav.openAlerts"><fmt:param value="${carlos:forHtmlAttribute(hrmOpenAlertCount)}"/></fmt:message></a>
 </c:if>

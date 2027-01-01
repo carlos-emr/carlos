@@ -1,9 +1,3 @@
-<%@ page import="io.github.carlos_emr.Misc" %>
-<%@ page import="java.util.List" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -32,36 +26,10 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
-<%
-    String result = Misc.safeString((String) request.getAttribute("Result"));
-    String msgs = Misc.safeString((String) request.getAttribute("Msgs"));
-    @SuppressWarnings("unchecked")
-    List<String> msgLines = (List<String>) request.getAttribute("MsgsLines");
-    String error = Misc.safeString((String) request.getAttribute("error"));
-    if (error.length() != 0) {
-        error = "Error in teleplan connection : " + error;
-    }
-%><carlos:encode value='<%= result %>' context="html"/>-<%
-    if (msgLines != null) {
-        for (String msgLine : msgLines) {
-            String safeLine = Misc.safeString(msgLine);
-            boolean eligibilityFailure = false;
-            if (safeLine.startsWith("ELIG_ON_DOS:")) {
-                eligibilityFailure = "no".equalsIgnoreCase(safeLine.substring(12).trim());
-            }
-            if (eligibilityFailure) {
-%><span style="color:red; font-weight:bold;"><%
-            }
-%><carlos:encode value='<%= safeLine %>' context="html"/><%
-            if (eligibilityFailure) {
-%></span><%
-            }
-%><br><%
-        }
-    } else {
-%><carlos:encode value='<%= msgs %>' context="html"/><%
-    }
-%><carlos:encode value='<%= error %>' context="html"/>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:encode value="${page.result}" context="html"/>-<c:choose><c:when test="${page.hasMsgLines}"><c:forEach items="${page.msgLines}" var="line"><c:choose><c:when test="${line.eligibilityFailure}"><span style="color:red; font-weight:bold;"><carlos:encode value="${line.text}" context="html"/></span></c:when><c:otherwise><carlos:encode value="${line.text}" context="html"/></c:otherwise></c:choose><br></c:forEach></c:when><c:otherwise><carlos:encode value="${page.msgs}" context="html"/></c:otherwise></c:choose><carlos:encode value="${page.error}" context="html"/>

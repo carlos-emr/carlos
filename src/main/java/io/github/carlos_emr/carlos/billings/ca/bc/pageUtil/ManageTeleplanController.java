@@ -121,20 +121,25 @@ public class ManageTeleplanController {
     private final BcFeeScheduleService schedule;
     private final BcBillingCodeService codes;
     private final TeleplanResponseLogDao responseLogDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final ManageBillingCodesViewModelAssembler billingCodesViewModel;
 
     public ManageTeleplanController(TeleplanAccountService account, DemographicManager patients,
-            BcFeeScheduleService schedule, BcBillingCodeService codes, TeleplanResponseLogDao responseLogDao) {
+            BcFeeScheduleService schedule, BcBillingCodeService codes, TeleplanResponseLogDao responseLogDao,
+            SecurityInfoManager securityInfoManager, ManageBillingCodesViewModelAssembler billingCodesViewModel) {
         this.account = account;
         this.patients = patients;
         this.schedule = schedule;
         this.codes = codes;
         this.responseLogDao = responseLogDao;
+        this.securityInfoManager = securityInfoManager;
+        this.billingCodesViewModel = billingCodesViewModel;
     }
 
     @GetMapping(value = "/billing/CA/BC/ManageTeleplan", params = "!method")
     @RequiresPrivilege({"_billing", "_admin.billing"})
-    public String show(Model model) {
-        return page(model);
+    public String show(LoggedInInfo user, Model model) {
+        return page(user, model);
     }
 
     @PostMapping("/billing/CA/BC/ManageTeleplanSetUserNameAndPassword")
@@ -144,10 +149,10 @@ public class ManageTeleplanController {
             Model model) {
         requireBillingSuperuser(user);
         if (StringUtils.isAnyBlank(userName, password)) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterUserNameAndPassword"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterUserNameAndPassword"), user, model);
         }
         account.saveLogOn(userName, password);
-        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.userNameAndPasswordSaved"), model);
+        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.userNameAndPasswordSaved"), user, model);
     }
 
     /** Stores the password in CARLOS only. An empty box must not replace the one that every log on needs. */
@@ -157,10 +162,10 @@ public class ManageTeleplanController {
             Locale locale, Model model) {
         requireBillingSuperuser(user);
         if (StringUtils.isBlank(password)) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterPassword"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterPassword"), user, model);
         }
         account.savePassword(password);
-        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordSaved"), model);
+        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordSaved"), user, model);
     }
 
     /** Changes the password at Teleplan, and stores it in CARLOS once Teleplan has confirmed the change. */
@@ -171,26 +176,26 @@ public class ManageTeleplanController {
             Model model) {
         requireBillingSuperuser(user);
         if (StringUtils.isBlank(password)) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterPassword"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterPassword"), user, model);
         }
         if (!password.equals(repeated)) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordsDiffer"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordsDiffer"), user, model);
         }
         LogOn stored = account.logOn();
         TeleplanAPI teleplan = new TeleplanAPI(responseLogDao);
         String refusal = logOnToChangePassword(teleplan, stored, locale);
         if (refusal != null) {
-            return failed(refusal, model);
+            return failed(refusal, user, model);
         }
         TeleplanResponse reply = teleplan.changePassword(stored.userName(), stored.password(), password, repeated);
         if (reply == null) {
-            return failed(NO_PASSWORD_CHANGE_ANSWER, model);
+            return failed(NO_PASSWORD_CHANGE_ANSWER, user, model);
         }
         if (!reply.isSuccess()) {
-            return failed(StringUtils.defaultIfBlank(reply.getMsgs(), PASSWORD_CHANGE_REFUSED).trim(), model);
+            return failed(StringUtils.defaultIfBlank(reply.getMsgs(), PASSWORD_CHANGE_REFUSED).trim(), user, model);
         }
         account.savePassword(password);
-        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordChanged"), model);
+        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordChanged"), user, model);
     }
 
     @PostMapping("/billing/CA/BC/ManageTeleplanFetchSequenceNumber")
@@ -199,19 +204,19 @@ public class ManageTeleplanController {
         requireBillingSuperuser(user);
         String dataCenter = CarlosProperties.getInstance().getProperty("dataCenterId", "");
         if (dataCenter.length() != 5) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.dataCenterNotSet"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.dataCenterNotSet"), user, model);
         }
         TeleplanService service = new TeleplanService(responseLogDao);
         TeleplanAPI teleplan = logOn(service, locale, model);
         if (teleplan == null) {
-            return page(model);
+            return page(user, model);
         }
         OptionalInt sequenceNumber = service.getSequenceNumber(teleplan, dataCenter);
         if (sequenceNumber.isEmpty()) {
-            return failed(NO_SEQUENCE_ANSWER, model);
+            return failed(NO_SEQUENCE_ANSWER, user, model);
         }
         account.saveSequenceNumber(sequenceNumber.getAsInt());
-        return page(model);
+        return page(user, model);
     }
 
     /** @param number read as text, so that the page can say why it is refused (issue #5066) */
@@ -224,38 +229,43 @@ public class ManageTeleplanController {
         try {
             sequenceNumber = Integer.parseInt(number);
         } catch (NumberFormatException _) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.sequenceNotNumber"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.sequenceNotNumber"), user, model);
         }
         if (sequenceNumber < 0 || sequenceNumber > HIGHEST_SEQUENCE_NUMBER) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.sequenceOutOfRange"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.sequenceOutOfRange"), user, model);
         }
         account.saveSequenceNumber(sequenceNumber);
-        return page(model);
+        return page(user, model);
     }
 
     /** Lists the codes that are new or have another price at MSP; the user chooses which of them CARLOS takes over. */
     @PostMapping("/billing/CA/BC/ManageTeleplanFetchBillingCodes")
     @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
-    public String fetchBillingCodes(Locale locale, Model model) throws IOException {
+    public String fetchBillingCodes(LoggedInInfo user, Locale locale, Model model) throws IOException {
         File list = download(BILLING_CODES, locale, model);
         if (list == null) {
-            return page(model);
+            return page(user, model);
         }
-        model.addAttribute("codes", new TeleplanCodesManager().parse(list));
+        // Preserve the existing page-level privilege check (DEF-236 is owner-deferred).
+        if (!securityInfoManager.hasPrivilege(user, "_admin.billing", SecurityInfoManager.WRITE, null)
+                && !securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)) {
+            return "redirect:/securityError?type=_admin&type=_admin.billing";
+        }
+        model.addAttribute("page", billingCodesViewModel.assemble(new TeleplanCodesManager().parse(list)));
         return "billing/CA/BC/teleplan/ManageBillingCodes";
     }
 
     /** @param chosen the chosen lines of MSP's list: the code in five columns, its fee in eight, then its text */
     @PostMapping("/billing/CA/BC/ManageTeleplanCommitBillingCodes")
     @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
-    public String commitBillingCodes(@RequestParam(name = "codes", required = false) String[] chosen, Locale locale,
-            Model model) {
+    public String commitBillingCodes(@RequestParam(name = "codes", required = false) String[] chosen,
+            LoggedInInfo user, Locale locale, Model model) {
         if (chosen == null) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.noBillingCodesChosen"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.noBillingCodesChosen"), user, model);
         }
         int added = schedule.takeOver(Arrays.stream(chosen).map(ManageTeleplanController::publishedFee).toList());
         return done(MessageFormat.format(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.billingCodesUpdated"),
-                added, chosen.length - added), model);
+                added, chosen.length - added), user, model);
     }
 
     private static PublishedFee publishedFee(String line) {
@@ -267,10 +277,10 @@ public class ManageTeleplanController {
 
     @PostMapping("/billing/CA/BC/ManageTeleplanUpdateDiagnosticCodes")
     @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
-    public String updateDiagnosticCodes(Locale locale, Model model) throws IOException {
+    public String updateDiagnosticCodes(LoggedInInfo user, Locale locale, Model model) throws IOException {
         File list = download(DIAGNOSTIC_CODES, locale, model);
         if (list == null) {
-            return page(model);
+            return page(user, model);
         }
         SortedMap<String, String> received;
         try (BufferedReader lines = open(list)) {
@@ -278,33 +288,33 @@ public class ManageTeleplanController {
         }
         int added = codes.addUnknownDiagnoses(received);
         return done(MessageFormat.format(
-                LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.diagnosticCodesUpdated"), added), model);
+                LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.diagnosticCodesUpdated"), added), user, model);
     }
 
     @PostMapping("/billing/CA/BC/ManageTeleplanUpdateExplanatoryCodes")
     @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
-    public String updateExplanatoryCodes(Locale locale, Model model) throws IOException {
+    public String updateExplanatoryCodes(LoggedInInfo user, Locale locale, Model model) throws IOException {
         File list = download(EXPLANATORY_CODES, locale, model);
         if (list == null) {
-            return page(model);
+            return page(user, model);
         }
         SortedMap<String, String> received;
         try (BufferedReader lines = open(list)) {
             received = TeleplanExplanatoryCodeParser.parse(lines);
         }
         if (received.isEmpty()) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesNotFound"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesNotFound"), user, model);
         }
         MspErrorCodes explanations = new MspErrorCodes();
         explanations.putAll(received);
         if (!explanations.save()) {
-            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesNotSaved"), model);
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesNotSaved"), user, model);
         }
         logger.info("Msp error codes {}", explanations.size());
         StringBuilder result = new StringBuilder(
                 LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesUpdated"));
         new TreeMap<>(explanations).forEach((code, text) -> result.append('\n').append(code).append(" -- ").append(text));
-        return done(result.toString(), model);
+        return done(result.toString(), user, model);
     }
 
     /**
@@ -313,14 +323,14 @@ public class ManageTeleplanController {
      */
     @PostMapping("/billing/CA/BC/ManageTeleplanFetchRemittance")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    public String fetchRemittance(Locale locale, Model model) {
+    public String fetchRemittance(LoggedInInfo user, Locale locale, Model model) {
         TeleplanAPI teleplan = logOn(new TeleplanService(responseLogDao), locale, model);
         if (teleplan == null) {
-            return page(model);
+            return page(user, model);
         }
         TeleplanResponse reply = teleplan.getRemittance(true);
         if (!bringsFile(reply, locale, model)) {
-            return page(model);
+            return page(user, model);
         }
         model.addAttribute("filename", reply.getRealFilename());
         return "forward:/billing/CA/BC/ProcessRemittance";
@@ -338,6 +348,8 @@ public class ManageTeleplanController {
         TeleplanAPI teleplan = logOn(new TeleplanService(responseLogDao), locale, model);
         if (teleplan != null) {
             askForEligibility(teleplan, patient, model);
+        } else {
+            model.addAttribute("page", CheckEligibilityViewModel.of(null, null, null, (String) model.getAttribute(ERROR)));
         }
         return ELIGIBILITY_PAGE;
     }
@@ -351,21 +363,21 @@ public class ManageTeleplanController {
                 true, true, true); // also the charge for a visit, the last eye exam and restrictions
         if (reply == null) {
             model.addAttribute(ERROR, TeleplanMessages.NO_ANSWER);
+            model.addAttribute("page", CheckEligibilityViewModel.of(null, null, null, TeleplanMessages.NO_ANSWER));
             return;
         }
-        model.addAttribute("Result", reply.getResult());
         if (StringUtils.isBlank(reply.getRealFilename())) {
-            model.addAttribute("Msgs", reply.getMsgs());
+            model.addAttribute("page", CheckEligibilityViewModel.of(reply.getResult(), reply.getMsgs(), null, null));
             return;
         }
         List<String> answer;
         try (BufferedReader lines = open(reply.getFile())) {
             answer = lines.lines().toList();
         }
-        model.addAttribute("MsgsLines", answer);
-        if (answer.stream().anyMatch(ManageTeleplanController::saysNotEligible)) {
-            model.addAttribute("Result", "Failure");
-        }
+        String result = answer.stream().anyMatch(ManageTeleplanController::saysNotEligible)
+                ? "Failure"
+                : reply.getResult();
+        model.addAttribute("page", CheckEligibilityViewModel.of(result, null, answer, null));
     }
 
     /** Teleplan answers a check with success also for a patient who is not covered on the day of service. */
@@ -459,18 +471,37 @@ public class ManageTeleplanController {
         return new BufferedReader(new FileReader(validated)); // codeql[java/path-injection] -- checked just above
     }
 
-    private String page(Model model) {
-        model.addAttribute("teleplanAccount", account.overview());
+    private static boolean isBillingSuperuser(LoggedInInfo user) {
+        String superuser = CarlosProperties.getInstance().getProperty("BILLING_SUPERUSER");
+        return user != null && StringUtils.isNotEmpty(superuser) && superuser.equals(user.getLoggedInProviderNo());
+    }
+
+    private String page(LoggedInInfo user, Model model) {
+        TeleplanAccountService.Overview overview = account.overview();
+        String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId", "Not Set");
+        boolean canWriteBilling = securityInfoManager.hasPrivilege(user, "_billing", SecurityInfoManager.WRITE, null)
+                || securityInfoManager.hasPrivilege(user, "_admin.billing", SecurityInfoManager.WRITE, null);
+        boolean billingSuperuser = isBillingSuperuser(user);
+        boolean canFetchRemittance = securityInfoManager.hasPrivilege(user, "_admin.billing", SecurityInfoManager.WRITE, null);
+        model.addAttribute("page", new ManageTeleplanViewModel(
+                overview.userNameStored(),
+                overview.lastSequenceNumber(),
+                dataCenterId,
+                canWriteBilling,
+                billingSuperuser,
+                canFetchRemittance,
+                (String) model.getAttribute(ERROR),
+                (String) model.getAttribute(MESSAGE)));
         return PAGE;
     }
 
-    private String failed(String reason, Model model) {
+    private String failed(String reason, LoggedInInfo user, Model model) {
         model.addAttribute(ERROR, reason);
-        return page(model);
+        return page(user, model);
     }
 
-    private String done(String result, Model model) {
+    private String done(String result, LoggedInInfo user, Model model) {
         model.addAttribute(MESSAGE, result);
-        return page(model);
+        return page(user, model);
     }
 }

@@ -6,7 +6,6 @@
 # Remove entries as files are migrated to forJavaScriptAttribute; never add new entries.
 
 src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONPayment.jsp
-src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp
 src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp
 src/main/webapp/WEB-INF/jsp/casemgmt/search.jsp
 src/main/webapp/WEB-INF/jsp/demographic/add-form-clinical.jsp
@@ -16,6 +15,4 @@ src/main/webapp/WEB-INF/jsp/eform/efmformmanager.jsp
 src/main/webapp/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp
 src/main/webapp/WEB-INF/jsp/messenger/ViewAttachment.jsp
 src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
-src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp
-src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp

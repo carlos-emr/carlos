@@ -54,7 +54,8 @@ class BillingOnJspRoutingTest {
                     .toList();
 
             for (Path jspFile : jspFiles) {
-                String content = readJspContent(jspFile);
+                String content = readJspContent(jspFile)
+                        .replaceAll("<carlos:(?:stylesheet|script)\\b[^>]*>", "");
                 assertThat(content)
                         .as("billing ON HTML routes should stay context-aware in %s", jspFile)
                         .doesNotContain("action=\"/billing/")
@@ -79,8 +80,8 @@ class BillingOnJspRoutingTest {
         assertThat(billingOn).doesNotContain("ctx + \"/billing/CA/ON/ViewBillingDigSearchAjax\"");
         assertThat(billingOn).doesNotContain("ctx + \"/billing/CA/ON/ViewBillingCodeSearchAjax\"");
 
-        String billingShortcutPg1 = readJspContent(BILLING_ON_JSP_DIR.resolve("billingShortcutPg1.jsp"));
-        assertThat(billingShortcutPg1)
+        String billingShortcutPg1Js = readJspContent(Path.of("src/main/webapp/js/billing/CA/ON/billingShortcutPg1.js"));
+        assertThat(billingShortcutPg1Js)
                 .contains("var billingContextPath =")
                 .contains("self.location.href = billingContextPath + \"/billing\" + a;");
 

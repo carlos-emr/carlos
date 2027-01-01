@@ -27,9 +27,9 @@ import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.UnconfirmedSend;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanScopeResolver;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
-import io.github.carlos_emr.carlos.test.web.JspAccountRights;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,12 +51,11 @@ class TeleplanSubmissionJspIntegrationTest {
 
     @TempDir
     static Path directory;
-    private static final JspAccountRights ACCOUNT = new JspAccountRights();
     private static JspRenderServer server;
+    private static TeleplanSubmissionViewModelAssembler assembler;
 
     @BeforeAll
     static void startServer() throws Exception {
-        ACCOUNT.hold(Map.of("_billing", "w")::get);
         List<BillActivity> batches = new ArrayList<>(List.of(
                 batch(7, "A", "HJ_OWN", "12345", "12345"), batch(8, "S", "HJ_SENT", "12345", "12345"),
                 batch(9, "A", "HJ_SHARED", "54321", "12345"), batch(10, "A", "HJ_OTHER", "54321", "54321"),
@@ -72,8 +71,9 @@ class TeleplanSubmissionJspIntegrationTest {
         List<ProviderData> practitioners = List.of(practitioner("12345", "OWN"), practitioner("54321", "OTHER"));
         ProviderDataDao providers = mock(ProviderDataDao.class);
         when(providers.findAllBilling("1")).thenReturn(practitioners);
-        server = ACCOUNT.register(JspRenderServer.builder(directory)).jsp(PAGE).bean(BillActivityDao.class, activities)
-                .bean(TeleplanBatchSendService.class, sends).bean(ProviderDataDao.class, providers).start();
+        assembler = new TeleplanSubmissionViewModelAssembler(
+                activities, providers, sends, mock(TeleplanScopeResolver.class));
+        server = JspRenderServer.builder(directory).jsp(PAGE).start();
     }
 
     @AfterAll
@@ -139,19 +139,17 @@ class TeleplanSubmissionJspIntegrationTest {
 
     /** The batches that the page can send, and after which upload one is sent again. */
     private static List<String> sent(Document page) {
-        return page.select("button[onclick^=sendTeleplanFile]").stream().map(Element::attributes)
-                .map(attributes -> attributes.get("onclick")
-                        .replaceAll("sendTeleplanFile\\('(\\d+)', this\\);", "$1")
-                        .replaceAll("sendTeleplanFile\\('(\\d+)', this, '(\\d+)'\\);", "$1 again after $2")).toList();
+        return page.select("button[data-on-click=billing.teleplan.send]").stream().map(Element::attributes)
+                .map(attributes -> {
+                    String id = attributes.get("data-batch-id");
+                    String attempt = attributes.get("data-reconciled-attempt");
+                    return attempt.isEmpty() ? id : id + " again after " + attempt;
+                }).toList();
     }
 
     private static Document render(Scope read, Scope generate, boolean everybody) throws Exception {
-        return server.render(PAGE, request -> {
-            ACCOUNT.signIn(request);
-            request.setAttribute(TeleplanSubmissionPage.SCOPE_ATTRIBUTE, read);
-            request.setAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE, generate);
-            request.setAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE, everybody);
-        }).assertOk().document();
+        TeleplanSubmissionViewModel model = assembler.assemble(null, read, generate, everybody, null, false);
+        return server.render(PAGE, request -> request.setAttribute("page", model)).assertOk().document();
     }
 
     /** The names end in a character that a link must encode. */

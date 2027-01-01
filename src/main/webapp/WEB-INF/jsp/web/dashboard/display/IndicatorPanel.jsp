@@ -44,11 +44,11 @@
     <div class="row indicatorData">
         <div class="col-md-12">
 
-            <input type="hidden" id="graphPlots_${indicatorPanel.id}" value="${carlos:forHtmlAttribute(indicatorPanel.stringArrayPlots)}"/>
-            <input type="hidden" id="graphLabels_${indicatorPanel.id}"
+            <input type="hidden" id="graphPlots_${carlos:forHtmlAttribute(indicatorPanel.id)}" value="${carlos:forHtmlAttribute(indicatorPanel.stringArrayPlots)}"/>
+            <input type="hidden" id="graphLabels_${carlos:forHtmlAttribute(indicatorPanel.id)}"
                    value="${carlos:forHtmlAttribute(indicatorPanel.stringArrayTooltips)}"/>
-            <div class="indicatorGraph" id="graphContainer_${indicatorPanel.id}">
-                <canvas id="graphCanvas_${indicatorPanel.id}" role="img" aria-label="${carlos:forHtmlAttribute(indicatorPanel.name)} chart"></canvas>
+            <div class="indicatorGraph" id="graphContainer_${carlos:forHtmlAttribute(indicatorPanel.id)}">
+                <canvas id="graphCanvas_${carlos:forHtmlAttribute(indicatorPanel.id)}" role="img" aria-label="${carlos:forHtmlAttribute(indicatorPanel.name)} chart"></canvas>
             </div>
         </div>
     </div>
@@ -56,22 +56,22 @@
     <div class="row indicatorFooter">
         <div class="col-md-12 text-end">
             <div class="dropdown d-inline-block">
-            <a href="javascript:void(0)" class="dropdown-toggle" data-bs-toggle="dropdown" role="button"
-               aria-haspopup="true" aria-expanded="false">
+            <button type="button" class="btn btn-link p-0 dropdown-toggle" data-bs-toggle="dropdown"
+                    aria-haspopup="true" aria-expanded="false">
                 options
-            </a>
+            </button>
 
             <ul class="dropdown-menu float-end text-start">
                 <li>
-                    <a class="dropdown-item" href="javascript:void(0)" data-bs-toggle="modal"
-                       data-bs-target="#indicatorInfo_${indicatorPanel.id}">
+                    <button type="button" class="dropdown-item" data-bs-toggle="modal"
+                            data-bs-target="#indicatorInfo_${carlos:forHtmlAttribute(indicatorPanel.id)}">
                         Indicator Info
-                    </a>
+                    </button>
                 </li>
                 <li>
-                    <a class="dropdown-item indicatorDrilldownBtn" href="javascript:void(0)" id="getDrilldown_${indicatorPanel.id}">
+                    <button type="button" class="dropdown-item indicatorDrilldownBtn" id="getDrilldown_${carlos:forHtmlAttribute(indicatorPanel.id)}">
                         Drill Down
-                    </a>
+                    </button>
                 </li>
             </ul>
 
@@ -81,12 +81,12 @@
 
 
     <!-- modal panel for displaying this indicators details -->
-    <div id="indicatorInfo_${indicatorPanel.id}" class="modal fade" tabindex="-1" aria-labelledby="indicatorTitle_${indicatorPanel.id}">
+    <div id="indicatorInfo_${carlos:forHtmlAttribute(indicatorPanel.id)}" class="modal fade" tabindex="-1" aria-labelledby="indicatorTitle_${carlos:forHtmlAttribute(indicatorPanel.id)}">
         <div class="modal-dialog">
 
             <div class="modal-content">
                 <div class="modal-header">
-                    <h4 class="modal-title" id="indicatorTitle_${indicatorPanel.id}">
+                    <h4 class="modal-title" id="indicatorTitle_${carlos:forHtmlAttribute(indicatorPanel.id)}">
                         ${carlos:forHtml(indicatorPanel.name)}
                     </h4>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

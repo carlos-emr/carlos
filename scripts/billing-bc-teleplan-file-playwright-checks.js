@@ -253,9 +253,9 @@ async function workflow(s) {
   };
   // A claim's row links its invoice to the adjust page; the red rows under it are the report's validation
   // messages (the synthetic PHNs fail MSP's check digit), which link there too and are not claims.
-  const claimLinks = frame => frame.locator('tr:not([bgcolor="red"]) > td > a[onclick*="reprocessBill?billingmaster_no="]');
+  const claimLinks = frame => frame.locator('tr:not([bgcolor="red"]) > td > a[href*="reprocessBill?billingmaster_no="]');
   const claimLink = (frame, master) => frame.locator(
-    `tr:not([bgcolor="red"]) > td > a[onclick*="billingmaster_no=${master.padStart(7, '0')}'"]`);
+    `tr:not([bgcolor="red"]) > td > a[href*="billingmaster_no=${master.padStart(7, '0')}"]`);
 
   await s.step(STEP.openSim, async () => {
     const frame = await openMenu(SIM_ROUTE, 'The Teleplan simulation');
@@ -278,8 +278,9 @@ async function workflow(s) {
       const [omittedInvoice, omittedFault] = [`Invoice ${invalid.billingNo} — Local ID ${invalid.billingmasterNo.padStart(7, '0')} — `,
         ` — not in the file: ${fault}`];
       const correction = frame.getByRole('link', { name: omittedInvoice }).filter({ hasText: omittedFault });
+      const href = (await correction.getAttribute('href')) || '';
       h.assert(await correction.isVisible() &&
-        (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${invalid.billingmasterNo}'`),
+        new RegExp(`reprocessBill\\?billingmaster_no=${invalid.billingmasterNo}$`).test(href),
         'The validation error does not link to the affected claim');
       for (const claim of claims) {
         h.assert(await claimLink(frame, claim.billingmasterNo).count() === (claim === invalid ? 0 : 1),

@@ -25,27 +25,22 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/onGenRAsettle.js" defer="defer"/>
+    <title>Billing Reconciliation</title>
+</head>
+<body>
 <%-- Opened as a popup (the legacy admin menu), refresh the opener and close.
      Opened in the Administration panel's frame or a tab there is no opener,
      the unguarded self.opener.refresh() threw and left a blank page after a
      settle that had already succeeded (issue #4130); return to the RA list,
      which now shows the remittance's new status. --%>
-<script LANGUAGE="JavaScript">
-    (function () {
-        var raList = '${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/ViewGenRA';
-        try {
-            if (self.opener && !self.opener.closed && typeof self.opener.refresh === 'function') {
-                self.opener.refresh();
-                self.close();
-                return;
-            }
-        } catch (e) {
-            // A closed, cross-origin or failing opener: fall through to the RA list.
-        }
-        location.replace(raList);
-    })();
-</script>
+<div data-start="billing.raSettle" data-ra-list="${pageContext.request.contextPath}/billing/CA/ON/ViewGenRA"></div>
+</body>
+</html>

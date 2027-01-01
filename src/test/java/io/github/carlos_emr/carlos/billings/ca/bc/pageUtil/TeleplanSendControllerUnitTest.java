@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService.LogOn;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
@@ -114,9 +113,15 @@ class TeleplanSendControllerUnitTest {
     private final ProviderDataDao providerData = mock(ProviderDataDao.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final TeleplanAccountService account = mock(TeleplanAccountService.class);
+    private final TeleplanScopeResolver scopeResolver =
+            new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers);
+    private final TeleplanSubmissionViewModelAssembler submissionViewModel =
+            new TeleplanSubmissionViewModelAssembler(activities, providerData,
+                    mock(TeleplanBatchSendService.class), scopeResolver);
     private final TeleplanSendController controller = new TeleplanSendController(
-            batches, activities, new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers), account,
-            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao.class));
+            batches, activities, scopeResolver, account,
+            mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao.class),
+            submissionViewModel);
     private final LoggedInInfo user = new LoggedInInfo();
     private final Model model = new ExtendedModelMap();
 
@@ -183,9 +188,9 @@ class TeleplanSendControllerUnitTest {
         assertThat(model.getAttribute("error")).isNull();
         verify(batches).sendOnce(eq(7), isNull(), any(), any());
         verifyUploaded();
-        assertThat(model.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(true);
-        assertThat(model.getAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE))
-                .isEqualTo(new BcTeleplanAccessValidator.Scope(true, Set.of(), Set.of()));
+        TeleplanSubmissionViewModel page = (TeleplanSubmissionViewModel) model.getAttribute("page");
+        assertThat(page.canGenerateAll()).isTrue();
+        assertThat(page.canGenerate()).isTrue();
         assertThat(storedBatches.constructed()).allSatisfy(dao -> verify(dao, never()).setStatusToSent(any()));
     }
 
@@ -199,7 +204,8 @@ class TeleplanSendControllerUnitTest {
 
         assertThat(model.getAttribute("error")).isNull();
         verifyUploaded();
-        assertThat(model.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
+        TeleplanSubmissionViewModel page = (TeleplanSubmissionViewModel) model.getAttribute("page");
+        assertThat(page.canGenerateAll()).isFalse();
     }
 
     @Test
@@ -307,7 +313,8 @@ class TeleplanSendControllerUnitTest {
         send(BATCH, null);
 
         assertThat(model.getAttribute("error")).isEqualTo(message);
-        assertThat(model.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(true);
+        TeleplanSubmissionViewModel page = (TeleplanSubmissionViewModel) model.getAttribute("page");
+        assertThat(page.canGenerateAll()).isTrue();
         // Only the service lets the upload start, once it has claimed the file: no log on, no upload beside it.
         assertThat(clients.constructed()).isEmpty();
     }
@@ -378,7 +385,7 @@ class TeleplanSendControllerUnitTest {
     }
 
     private void send(String id, String reconciledAttempt) {
-        assertThat(controller.send(id, reconciledAttempt, user, Locale.ENGLISH, model))
+        assertThat(controller.send(id, reconciledAttempt, null, user, Locale.ENGLISH, model))
                 .isEqualTo("billing/CA/BC/TeleplanSubmission");
     }
 

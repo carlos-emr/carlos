@@ -534,6 +534,7 @@ public class BillingShortcutPg1ViewModelAssembler {
                 .errorMessage(demoLoad.errorMessage)
                 .warningMessage(demoLoad.warningMessage)
                 .msg(msg)
+                .notices(demoLoad.notices)
                 .billingHistory(billingHistory)
                 .billingHistoryDetails(billingHistoryDetails)
                 .historyUnavailable(historyUnavailable)
@@ -696,20 +697,31 @@ public class BillingShortcutPg1ViewModelAssembler {
         StringBuilder warning = new StringBuilder();
         String errorFlag = "";
 
+        List<BillingShortcutPg1ViewModel.BannerNotice> errorNotices = new ArrayList<>();
+        List<BillingShortcutPg1ViewModel.BannerNotice> warningNotices = new ArrayList<>();
+
         if (demo.getHin() == null || demo.getHin().isEmpty()) {
             warning.append("<br><b><font color='orange'>Warning: The patient does not have a valid HIN. </font></b><br>");
+            warningNotices.add(new BillingShortcutPg1ViewModel.BannerNotice(
+                    "warning", "Warning: The patient does not have a valid HIN. ", true));
         }
         if (!load.referralDoctorOhip.isEmpty() && load.referralDoctorOhip.length() != 6) {
             warning.append("<br><font color='orange'>Warning: the referral doctor's no is wrong. </font><br>");
+            warningNotices.add(new BillingShortcutPg1ViewModel.BannerNotice(
+                    "warning", "Warning: the referral doctor's no is wrong. ", false));
         }
         if (load.dob.length() != 8) {
             errorFlag = "1";
             error.append("<br><b><font color='red'>Error: The patient does not have a valid DOB. </font></b><br>");
+            errorNotices.add(new BillingShortcutPg1ViewModel.BannerNotice(
+                    "error", "Error: The patient does not have a valid DOB. ", true));
         }
 
         load.errorFlag = errorFlag;
         load.errorMessage = error.toString();
         load.warningMessage = warning.toString();
+        load.notices = new ArrayList<>(errorNotices);
+        load.notices.addAll(warningNotices);
         return load;
     }
 
@@ -729,6 +741,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         String errorFlag = "";
         String errorMessage = "";
         String warningMessage = "";
+        List<BillingShortcutPg1ViewModel.BannerNotice> notices = new ArrayList<>();
     }
 
 

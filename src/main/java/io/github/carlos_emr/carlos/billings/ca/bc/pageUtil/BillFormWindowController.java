@@ -41,10 +41,18 @@ public class BillFormWindowController {
     private static final String SCRIPT_NAME = "[A-Za-z_][A-Za-z0-9_]*";
 
     private final BillingmasterDAO claims;
+    private final DxReferenceViewModelAssembler dxReferences;
 
-    /** @param claims is qualified, because the context has a second one under another name */
-    public BillFormWindowController(@Qualifier("billingmasterDAO") BillingmasterDAO claims) {
+    /**
+     * Creates the controller for BC billing lookup windows.
+     *
+     * @param claims       BillingmasterDAO qualified because the context has a second one under another name
+     * @param dxReferences DxReferenceViewModelAssembler used to build the diagnosis reference picker model
+     */
+    public BillFormWindowController(@Qualifier("billingmasterDAO") BillingmasterDAO claims,
+            DxReferenceViewModelAssembler dxReferences) {
         this.claims = claims;
+        this.dxReferences = dxReferences;
     }
 
     /** One month; {@code delta} is the number of months from it to the one to show. */
@@ -59,7 +67,9 @@ public class BillFormWindowController {
 
     /** The diagnoses that the patient has in the chart and had on earlier bills. */
     @GetMapping("/billing/CA/BC/ViewDxReference")
-    public String diagnosesOfThePatient() {
+    public String diagnosesOfThePatient(@RequestParam(name = "demographicNo", required = false) String demographicNo,
+            Model model) {
+        model.addAttribute("page", dxReferences.assemble(demographicNo));
         return "billing/CA/BC/DxReference";
     }
 

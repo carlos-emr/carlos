@@ -27,11 +27,14 @@ function restoreCheckboxStates() {
   const dataEl = document.getElementById('checked_fields');
   if (!dataEl) return;
 
+  const raw = dataEl.dataset.checkedFields || dataEl.textContent;
+  if (!raw) return;
+
   let checkedNames;
   try {
     // JSON.parse is not an HTML sink, preventing DOM-based XSS (js/xss-through-dom)
-    checkedNames = JSON.parse(dataEl.textContent);
-  } catch (e) {
+    checkedNames = JSON.parse(raw);
+  } catch {
     return;
   }
 

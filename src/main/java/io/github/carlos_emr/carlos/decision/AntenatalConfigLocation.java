@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -137,13 +138,13 @@ public final class AntenatalConfigLocation {
     public static String read(String fileName, ServletContext context) throws IOException {
         File override = readableOverride(fileName);
         if (override != null) {
-            return Files.readString(override.toPath());
+            return Files.readString(override.toPath(), StandardCharsets.UTF_8);
         }
         try (InputStream packaged = context.getResourceAsStream(PACKAGED_DIRECTORY + fileName)) {
             if (packaged == null) {
                 throw new IOException("The packaged antenatal configuration is unavailable: " + fileName);
             }
-            return new String(packaged.readAllBytes(), StandardCharsets.UTF_8);
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(packaged.readAllBytes())).toString();
         }
     }
 

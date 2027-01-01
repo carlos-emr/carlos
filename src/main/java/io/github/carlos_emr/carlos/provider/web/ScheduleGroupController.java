@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.util.Enumeration;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.stereotype.Controller;
@@ -45,10 +47,13 @@ public class ScheduleGroupController {
 
     private final UserAdminTargetValidator scope;
     private final MyGroupMembershipService memberships;
+    private final ScheduleGroupViewModelAssembler assembler;
 
-    public ScheduleGroupController(UserAdminTargetValidator scope, MyGroupMembershipService memberships) {
+    public ScheduleGroupController(UserAdminTargetValidator scope, MyGroupMembershipService memberships,
+            ScheduleGroupViewModelAssembler assembler) {
         this.scope = scope;
         this.memberships = memberships;
+        this.assembler = assembler;
     }
 
     /** The groups in the administration; an administrator of single sites sees only the members who work there. */
@@ -92,21 +97,42 @@ public class ScheduleGroupController {
     /** The groups in the preferences of a provider. {@code providercontrol.jsp} includes this page, for GET and for POST. */
     @GetOrPostMapping("/provider/ViewProviderDisplayMyGroup")
     @RequiresPrivilege("_admin")
-    public String showGroups() {
+    public String showGroups(Model model) {
+        model.addAttribute("page", assembler.assembleList());
         return "provider/providerdisplaymygroup";
     }
 
     /** {@code providercontrol.jsp} includes this page as well, for GET and for POST. */
     @GetOrPostMapping("/provider/ViewProviderNewGroup")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    public String showNewGroup() {
+    public String showNewGroup(LoggedInInfo user, Model model) {
+        model.addAttribute("page", assembler.assembleNewGroup(user));
         return "provider/providernewgroup";
     }
 
-    /** The page stores the group. */
+    /** The page stores the group. An administrator of single sites may only take providers who work there. */
     @PostMapping("/provider/SaveMyGroup")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    public String saveNewGroup() {
+    public String saveNewGroup(HttpServletRequest request, LoggedInInfo user) {
+        if (scope.isSiteScoped(user)) {
+            Enumeration<String> parameterNames = request.getParameterNames();
+            while (parameterNames.hasMoreElements()) {
+                String parameterName = parameterNames.nextElement();
+                if (!parameterName.matches("data[0-9]+")) {
+                    continue;
+                }
+                String[] rowNumbers = request.getParameterValues(parameterName);
+                if (rowNumbers == null) {
+                    continue;
+                }
+                for (String rowNumber : rowNumbers) {
+                    String providerNo = rowNumber == null ? null : request.getParameter("provider_no" + rowNumber);
+                    if (!scope.sharesActiveSiteWith(user, providerNo)) {
+                        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                    }
+                }
+            }
+        }
         return "provider/providersavemygroup";
     }
 

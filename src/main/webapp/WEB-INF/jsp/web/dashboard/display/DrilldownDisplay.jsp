@@ -30,40 +30,32 @@
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<!DOCTYPE html >
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Dashboard Drilldown</title>
 
-    <link rel="stylesheet" type="text/css"
-          href="${ pageContext.request.contextPath }/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-    <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/css/fontawesome-all.min.css"/>
-    <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/web/css/Dashboard.css"/>
-    <link rel="stylesheet" type="text/css"
-          href="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
-    <script>var ctx = "${pageContext.request.contextPath}"</script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js"></script>
-            <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <script type="text/javascript" src="${ pageContext.request.contextPath }/library/datetime-sort.js"></script>
-    <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/library/flatpickr/flatpickr.min.css"/>
-    <script type="text/javascript" src="${ pageContext.request.contextPath }/library/flatpickr/flatpickr.min.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/library/dompurify/purify.min.js"></script>
-    <script src="${ pageContext.request.contextPath }/web/dashboard/display/dashboard-provider-context.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.request.contextPath }/web/dashboard/display/drilldownDisplayController.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/web/css/Dashboard.css"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/library/datetime-sort.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/library/dompurify/purify.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/web/dashboard/display/dashboard-provider-context.js" defer="defer"/>
+    <carlos:script src="/web/dashboard/display/drilldownDisplayController.js" defer="defer"/>
 </head>
-<body>
+<body data-context-path="${pageContext.request.contextPath}">
 <input type="hidden" id="dashboardProviderNo" value="${carlos:forHtmlAttribute(requestScope.dashboardProviderNo)}">
 
 <div class="container">
@@ -71,23 +63,23 @@
     <nav class="navbar bg-light fixed-top" data-bs-theme="light">
         <div class="container">
 
-            <button class="btn btn-secondary backtoDashboardBtn" id="getDashboard_${ drilldown.dashboardId }"
+            <button class="btn btn-secondary backtoDashboardBtn" id="getDashboard_${carlos:forHtmlAttribute(drilldown.dashboardId)}"
                     type="button">
                 <span class="fa-solid fa-circle-arrow-left text-center" aria-hidden="true"></span>
                 Dashboard
             </button>
 
-            <button class="btn btn-secondary" type="button" onclick="window.print();">
+            <button class="btn btn-secondary" type="button" data-on-click="print-page">
                 <span class="fa-solid fa-print text-center" aria-hidden="true"></span>
                 Print
             </button>
 
             <form action="${ pageContext.request.contextPath }/web/dashboard/display/ExportResults" method="POST"
                   class="inlineForm">
-                <input type="hidden" name="indicatorId" value="${ drilldown.id }">
+                <input type="hidden" name="indicatorId" value="${carlos:forHtmlAttribute(drilldown.id)}">
                 <input type="hidden" name="dashboardProviderNo" value="${carlos:forHtmlAttribute(requestScope.dashboardProviderNo)}">
                 <input type="hidden" name="sharedMetricLabel" value="${carlos:forHtmlAttribute(requestScope.sharedMetricLabel)}">
-                <button class="btn btn-secondary exportResults" type="submit" id="exportResults_${ drilldown.id }">
+                <button class="btn btn-secondary exportResults" type="submit" id="exportResults_${carlos:forHtmlAttribute(drilldown.id)}">
                     <span class="fa-solid fa-download text-center" aria-hidden="true"></span>
                     Export
                 </button>
@@ -171,25 +163,24 @@
             <tr>
                 <th class="donotprint" id="0">
                     <div class="dropdown" id="actionMenu">
-                        <a href="javascript:void(0)" class="btn btn-secondary dropdown-toggle" data-bs-toggle="dropdown"
-                           role="button"
-                           aria-haspopup="true" aria-expanded="false" id="actionMenuLink">
+                        <button type="button" class="btn btn-secondary dropdown-toggle" data-bs-toggle="dropdown"
+                                aria-haspopup="true" aria-expanded="false" id="actionMenuLink">
                             <span class="fa-solid fa-check"></span>
                             Actions
-                        </a>
+                        </button>
 
                         <ul class="dropdown-menu" aria-labelledby="actionMenuLink">
                             <li>
-                                <a href="javascript:void(0)" class="dropdown-item" id="selectAllDrilldown"
-                                   title="Select all rows in the current view.">
+                                <button type="button" class="dropdown-item" id="selectAllDrilldown"
+                                        title="Select all rows in the current view.">
                                     Select All in View
-                                </a>
+                                </button>
                             </li>
                             <li>
-                                <a href="javascript:void(0)" class="dropdown-item" id="selectNoneDrilldown"
-                                   title="Deselect all checked rows.">
+                                <button type="button" class="dropdown-item" id="selectNoneDrilldown"
+                                        title="Deselect all checked rows.">
                                     Select None
-                                </a>
+                                </button>
                             </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
@@ -212,22 +203,22 @@
 
                             <c:if test="${fn:contains(drilldown.actionIds, 'demoExcl')}">
                                 <li>
-                                    <a href="javascript:void(0)"
-                                       class="dropdown-item"
-                                       title="Exclude Checked Patients from Indicator Results."
-                                       id="excludePatientsChecked">
+                                    <button type="button"
+                                            class="dropdown-item"
+                                            title="Exclude Checked Patients from Indicator Results."
+                                            id="excludePatientsChecked">
                                         Exclude Patients From Indicator Results
-                                    </a>
+                                    </button>
                                 </li>
                             </c:if>
 
                             <c:if test="${fn:contains(drilldown.actionIds, 'patientStatusUpdate')}">
                                 <li>
-                                    <a href="javascript:void(0)"
-                                       class="dropdown-item"
-                                       title="Set Checked Patients Status Inactive." id="patientStatusUpdateChecked">
+                                    <button type="button"
+                                            class="dropdown-item"
+                                            title="Set Checked Patients Status Inactive." id="patientStatusUpdateChecked">
                                         Set Status Inactive
-                                    </a>
+                                    </button>
                                 </li>
                             </c:if>
                         </ul>

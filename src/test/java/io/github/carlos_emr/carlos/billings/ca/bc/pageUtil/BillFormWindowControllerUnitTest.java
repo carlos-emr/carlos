@@ -45,8 +45,9 @@ class BillFormWindowControllerUnitTest {
     private final Set<String> held = new HashSet<>(Set.of("_billing:r", "_report:r"));
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final BillingmasterDAO claims = mock(BillingmasterDAO.class);
+    private final DxReferenceViewModelAssembler dxReferences = mock(DxReferenceViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, BillFormWindowController.class,
-            () -> new BillFormWindowController(claims), BillingReportController.class);
+            () -> new BillFormWindowController(claims, dxReferences), BillingReportController.class);
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -121,6 +122,17 @@ class BillFormWindowControllerUnitTest {
         send("GET", "ViewWcbForms?demographicNo=9");
 
         assertThat(request.getAttribute("wcbForms")).isSameAs(reports);
+    }
+
+    @Test
+    void shouldHandTheDiagnosisModel_toTheDxReferencePicker() throws Exception {
+        DxReferenceViewModel model = new DxReferenceViewModel(List.of(
+                new DxReferenceViewModel.DxEntry("780", "General symptoms", 3)));
+        when(dxReferences.assemble("9")).thenReturn(model);
+
+        send("GET", "ViewDxReference?demographicNo=9");
+
+        assertThat(request.getAttribute("page")).isSameAs(model);
     }
 
     @ParameterizedTest

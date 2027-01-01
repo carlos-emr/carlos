@@ -7,11 +7,11 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubForm.jsp'), 'utf8');
+  '../src/main/webapp/js/inboxhub/inboxhubForm.js'), 'utf8');
 const fetchStart = jsp.indexOf('    function fetchInboxhubListData()');
 const fetchEnd = jsp.indexOf('    function addDataInInboxhubListTable(data)', fetchStart);
 assert(fetchStart >= 0 && fetchEnd > fetchStart);
-const source = jsp.slice(fetchStart, fetchEnd).replace(/<carlos:encode[^>]*\/>/g, '/carlos');
+const source = jsp.slice(fetchStart, fetchEnd);
 function fixture(mode, appendPreview) {
   const requests = [];
   const added = [];
@@ -105,7 +105,7 @@ for (const mode of ['list', 'preview']) {
 }
 
 test('preview pages past hidden rows without an incomplete notice until it can scroll or reaches the end', () => {
-  const viewStart = jsp.indexOf('    function addDataInInboxhubViewTable(');
+  const viewStart = jsp.indexOf('    function consumeInboxHasMoreMarker(');
   const viewEnd = jsp.indexOf('    function autoCompleteProvider()', viewStart);
   const endCheckStart = jsp.indexOf('    function isInboxhubPreviewScrolledToEnd()');
   const endCheckEnd = jsp.indexOf('    /**', endCheckStart);
@@ -125,7 +125,7 @@ test('preview pages past hidden rows without an incomplete notice until it can s
     inbox.fetch();
     inbox.success(0, '');
     inbox.success(1, '');
-    inbox.success(2, lastPage ? 'end' : 'cards');
+    inbox.success(2, lastPage ? '<template data-inbox-has-more="false"></template>' : 'cards');
     assert.deepEqual(inbox.requests.map(({options}) => new URLSearchParams(options.data).get('page')), ['1', '2', '3']);
     assert.equal(context.isFetchingData, false);
   }

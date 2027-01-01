@@ -176,7 +176,10 @@ public class ProviderPreferencesController {
     /** The window that has only the default diagnostic code. */
     @GetMapping("/provider/ViewProviderDefaultDxCode")
     @RequiresPrivilege("_appointment")
-    public String showDefaultDxCode() {
+    public String showDefaultDxCode(
+            @RequestParam(name = "new_tickler_warning_window", required = false) String ticklerWindow,
+            LoggedInInfo user, Model model) {
+        model.addAttribute("page", assembler.assembleDefaultDxCode(user.getLoggedInProviderNo(), ticklerWindow));
         return "provider/providerDefaultDxCode";
     }
 

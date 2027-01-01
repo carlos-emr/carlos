@@ -27,60 +27,22 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.btnBillingReconciliation"/></title>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/report-print.css">
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
-
-    <script language="JavaScript">
-        <!--
-        var remote = null;
-
-        function rs(n, u, w, h, x) {
-            args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-            remote = window.open(u, n, args);
-            if (remote != null) {
-                if (remote.opener == null)
-                    remote.opener = self;
-            }
-            if (x == 1) {
-                return remote;
-            }
-        }
-
-        var awnd = null;
-
-        function popPage(url) {
-            awnd = rs('', url, 400, 200, 1);
-            awnd.focus();
-        }
-
-        function postTo(action, rano, target) {
-            // carlosPostForm attaches the CSRF token, which CSRFGuard cannot
-            // inject into a runtime-built form in time (#4130).
-            carlosPostForm(action, {rano: rano}, {target: target});
-        }
-
-        function checkReconcile(action, rano) {
-            if (confirm("You are about to reconcile the file, are you sure?")) {
-                postTo(action, rano);
-            } else {
-                alert("You have cancel the action!");
-            }
-        }
-
-        //-->
-    </SCRIPT>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/css/report-print.css"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/onGenRA.js" defer="defer"/>
 </head>
 
 <body>
@@ -152,7 +114,7 @@
 
 <div class="container-fluid card card-body bg-body-tertiary report-print-plain">
     <button class="btn btn-primary float-end d-print-none report-print-hide" type='button' name='print' value='Print'
-            onClick='window.print(); return false;'><i class="fa-solid fa-print"></i> Print
+            data-on-click="print-page"><i class="fa-solid fa-print"></i> Print
     </button>
     <span class="report-print-hide"><br/><br/></span>
 
@@ -177,27 +139,45 @@
                 <td align="center"><carlos:encode value="${row.claimsCount}" context="html"/>/<carlos:encode value="${row.recordsCount}" context="html"/></td>
                 <td align="right"><carlos:encode value="${row.total}" context="html"/></td>
                 <td align="center" class="report-print-hide">
-                    <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAError?rano=<carlos:encode value='${row.raNo}' context='uriComponent'/>&proNo="
+                    <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAError?rano=${carlos:forUriComponent(row.raNo)}&amp;proNo="
                        target="_blank">Error</a>
                     | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Summary</button>
+                              data-on-click="billing.raList.post"
+                              data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary"
+                              data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                              data-target="_blank">Summary</button>
                     | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Report</button>
+                              data-on-click="billing.raList.post"
+                              data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc"
+                              data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                              data-target="_blank">Report</button>
                 </td>
                 <td>
                     <c:choose>
                         <c:when test="${row.status == 'N'}">
                             <span class="report-print-hide">
                             <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">Settle</button>
+                                    data-on-click="billing.raList.reconcile"
+                                    data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle"
+                                    data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                                    data-confirm-message="You are about to reconcile the file, are you sure?"
+                                    data-cancel-message="You have cancel the action!">Settle</button>
                             <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
+                                    data-on-click="billing.raList.reconcile"
+                                    data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35"
+                                    data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                                    data-confirm-message="You are about to reconcile the file, are you sure?"
+                                    data-cancel-message="You have cancel the action!">S35</button>
                             </span>
                         </c:when>
                         <c:when test="${row.status == 'S'}">
                             <span class="report-print-hide">
                             <button type="button" class="btn btn-link border-0 p-0 align-baseline"
-                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
+                                    data-on-click="billing.raList.reconcile"
+                                    data-action="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35"
+                                    data-rano="${carlos:forHtmlAttribute(row.raNo)}"
+                                    data-confirm-message="You are about to reconcile the file, are you sure?"
+                                    data-cancel-message="You have cancel the action!">S35</button>
                             </span>
                         </c:when>
                         <c:otherwise>

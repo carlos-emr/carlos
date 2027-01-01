@@ -114,6 +114,8 @@ public class TeleplanFileController {
     private final PropertyDao propertyDao;
     private final LogTeleplanTxDao logTeleplanTxDao;
     private final TeleplanSubmissionLinkDao teleplanSubmissionLinkDao;
+    private final TeleplanSubmissionViewModelAssembler submissionViewModel;
+    private final TeleplanSimulationViewModelAssembler simulationViewModel;
 
     public TeleplanFileController(SecurityInfoManager securityInfoManager, TeleplanScopeResolver scopes,
             TeleplanExportCoordinator exportCoordinator,
@@ -121,7 +123,9 @@ public class TeleplanFileController {
             DemographicManager demographicManager, BillActivityDao billActivityDao,
             @Qualifier("billingBCDaoImpl") BillingDao billingDao, BillingNoteDao billingNoteDao,
             BillingServiceDao billingServiceDao, PropertyDao propertyDao, LogTeleplanTxDao logTeleplanTxDao,
-            TeleplanSubmissionLinkDao teleplanSubmissionLinkDao) {
+            TeleplanSubmissionLinkDao teleplanSubmissionLinkDao,
+            TeleplanSubmissionViewModelAssembler submissionViewModel,
+            TeleplanSimulationViewModelAssembler simulationViewModel) {
         this.securityInfoManager = securityInfoManager;
         this.scopes = scopes;
         this.exportCoordinator = exportCoordinator;
@@ -135,13 +139,17 @@ public class TeleplanFileController {
         this.propertyDao = propertyDao;
         this.logTeleplanTxDao = logTeleplanTxDao;
         this.teleplanSubmissionLinkDao = teleplanSubmissionLinkDao;
+        this.submissionViewModel = submissionViewModel;
+        this.simulationViewModel = simulationViewModel;
     }
 
     /** The second address is the one of the former group report, which bookmarks still open. */
     @GetMapping({"/billing/CA/BC/GenerateTeleplanFile", "/billing/CA/BC/ViewBillingTeleplanGroupReport"})
     @RequiresPrivilege({"_admin.billing", "_billing"})
-    public String show(LoggedInInfo user, Model model) {
-        TeleplanSubmissionPage.publishScopes(model, user, scopes);
+    public String show(@RequestParam(name = "year", required = false) String year, LoggedInInfo user, Model model) {
+        String error = (String) model.getAttribute(ERROR);
+        boolean moreInvoices = Boolean.TRUE.equals(model.getAttribute("teleplanMoreInvoices"));
+        model.addAttribute("page", submissionViewModel.assemble(year, user, error, moreInvoices));
         return PAGE;
     }
 
@@ -149,15 +157,17 @@ public class TeleplanFileController {
      * Writes the claim file into HOME_DIR, records the batch in billactivity and marks its claims as billed.
      *
      * @param selection the practitioner number whose claims are billed, or {@code all}
+     * @param year      optional 4-digit archive year for the displayed Activity List
      */
     @PostMapping("/billing/CA/BC/GenerateTeleplanFile")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String generate(@RequestParam(name = "providers", required = false) String selection, LoggedInInfo user,
+    public String generate(@RequestParam(name = "providers", required = false) String selection,
+            @RequestParam(name = "year", required = false) String year, LoggedInInfo user,
             HttpServletResponse response, Model model) {
         if (StringUtils.isBlank(selection)) {
             // With no practitioner chosen the lookup matches none, and the commit still wrote an empty batch.
             model.addAttribute(ERROR, "Select a provider to generate the Teleplan file.");
-            return show(user, model);
+            return show(year, user, model);
         }
         // Check both the provider selection and the practitioners on the final claim lines.
         BcTeleplanAccessValidator.Scope scope = scopes.requireBillable(user, selection);
@@ -182,7 +192,7 @@ public class TeleplanFileController {
             response.setStatus(error.status());
             model.addAttribute(ERROR, TeleplanExportErrors.operatorMessage(failure));
         }
-        return show(user, model);
+        return show(year, user, model);
     }
 
     private TeleplanBatchPublisher.Batch prepareBatch(TeleplanFileWriter writer, ProviderData[] providers,
@@ -213,9 +223,9 @@ public class TeleplanFileController {
                 && !securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_admin.billing or _admin)");
         }
-        if (StringUtils.isNotBlank(selection)) {
-            model.addAttribute("TeleplanHtmlFile", preview(selection, from, through, user));
-        }
+        String reportHtml = StringUtils.isNotBlank(selection) ? preview(selection, from, through, user) : null;
+        model.addAttribute("page", simulationViewModel.assemble(selection, from, through,
+                (String) model.getAttribute(ERROR), reportHtml));
         return SIMULATION_PAGE;
     }
 

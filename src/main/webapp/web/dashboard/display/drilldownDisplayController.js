@@ -211,6 +211,13 @@ function paintErrorField(fieldobject) {
 }
 
 
+function getCtx() {
+    if (typeof ctx === 'string') {
+        return ctx;
+    }
+    return document.body?.dataset?.contextPath || '';
+}
+
 //*--> MASTER AJAX METHOD <--*//
 function sendData(path, param, target, button) {
     if (target == "close" || target == "modal") {
@@ -218,7 +225,7 @@ function sendData(path, param, target, button) {
         if (button) button.disabled = true;
         // AJAX for modal interactions — sanitize HTML before DOM insertion
         $.ajax({
-            url: dashboardProviderUrl(ctx + path),
+            url: dashboardProviderUrl(getCtx() + path),
             type: 'POST',
             data: param,
             dataType: target === 'close' ? 'json' : 'html',
@@ -272,7 +279,7 @@ function sendData(path, param, target, button) {
         // the response natively (including scripts, stylesheets, etc.)
         var form = document.createElement('form');
         form.method = 'POST';
-        form.action = dashboardProviderUrl(ctx + path);
+        form.action = dashboardProviderUrl(getCtx() + path);
         if (typeof param === 'string') {
             param.split('&').forEach(function(pair) {
                 var parts = pair.split('=', 2);

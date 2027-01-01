@@ -9,13 +9,15 @@ const path = require('node:path');
 const {launchBrowser} = require('./lib/playwright-harness');
 const web = path.resolve(__dirname, '../src/main/webapp');
 const jsp = name => fs.readFileSync(path.join(web, 'WEB-INF/jsp/web/inboxhub', name + '.jsp'), 'utf8');
-const form = jsp('InboxhubForm');
+const form = fs.readFileSync(path.join(web, 'js/inboxhub/inboxhubForm.js'), 'utf8');
+const bootstrapJs = fs.readFileSync(path.join(web, 'js/inboxhub/inboxhubBootstrap.js'), 'utf8');
 
 function handler(name, source = form) {
-    const start = source.indexOf('    function ' + name + '(');
-    const end = source.indexOf('\n    }', start);
+    const jsStart = source.indexOf('    function ' + name + '(');
+    const start = jsStart >= 0 ? jsStart : source.indexOf('function ' + name + '(');
+    const end = jsStart >= 0 ? source.indexOf('\n    }', start) : source.indexOf('\n}', start);
     assert(start >= 0 && end > start, name);
-    return source.slice(start, end + 6);
+    return source.slice(start, end + (jsStart >= 0 ? 6 : 2));
 }
 
 function result(number, patient, unmatched = 2) {
@@ -78,7 +80,7 @@ async function checkPatients() {
             ${handler('isInboxhubItemHandled')}
             ${handler('inboxhubItemKey')}
             ${handler('isInboxhubItemToken')}
-            ${handler('toggleInboxSidebar', jsp('Inboxhub'))}
+            ${handler('toggleInboxSidebar', bootstrapJs)}
             ${handler('restoreInboxhubAfterHrmRevoke')}
             ${handler('highlightClickedLink')}
             ${handler('filterView')}

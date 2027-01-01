@@ -154,6 +154,13 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
   assert.match(helper, /Pattern\.compile\("\^\[a-zA-Z0-9_-\]\+\$"\)/);
   assert.match(helper, /OBJECT_MAPPER/);
 
+  const assembler = read('src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlannerViewModelAssembler.java');
+  assert.match(assembler, /AntenatalPlannerCheckedFields\.toJsonArray\(riskContent,\s*checklistContent\)/);
+
+  const script = read('src/main/webapp/js/decision/antenatalplanner.js');
+  assert.match(script, /JSON\.parse\(dataEl\.dataset\.checkedFields\)/);
+  assert.match(script, /ele\.type\s*===\s*"checkbox"/);
+
   for (const relPath of [
     'src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp',
     'src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp',
@@ -161,16 +168,15 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
     const jsp = read(relPath);
     assert.doesNotMatch(jsp, /xmlText\s*=\s*"<xml>/);
     assert.doesNotMatch(jsp, /<xml\s+id="xml_list">/);
-    assert.match(jsp, /AntenatalPlannerCheckedFields\.toJsonArray\(risk_content,\s*checklist_content\)/);
-    assert.match(jsp, /id="checked_fields"\s+data-checked-fields="<carlos:encode\s+value='<%=\s*checkedFieldsJson\s*%>'\s+context="htmlAttribute"\s*\/>"\s+hidden/);
-    assert.match(jsp, /JSON\.parse\(dataEl\.dataset\.checkedFields\)/);
-    assert.match(jsp, /ele\.type\s*===\s*"checkbox"/);
+    assert.doesNotMatch(jsp, /getParameter\(/);
+    assert.doesNotMatch(jsp, /<%(?![@-])/);
+    assert.match(jsp, /id="checked_fields"\s+data-checked-fields="\$\{carlos:forHtmlAttribute\(page\.checkedFieldsJson\)\}"\s+hidden/);
+    assert.match(jsp, /<carlos:script\s+src="\/js\/decision\/antenatalplanner\.js"\s+defer="defer"\s*\/>/);
   }
 
-  const planner = read('src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp');
-  assert.match(planner, /int patient = \(Integer\) request\.getAttribute\("demographicNo"\)/);
-  assert.match(planner, /int formId = \(Integer\) request\.getAttribute\("formId"\)/);
-  assert.doesNotMatch(planner, /getParameter\(/);
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlannerController.java');
+  assert.match(controller, /model\.addAttribute\("demographicNo",\s*patient\)/);
+  assert.match(controller, /model\.addAttribute\("formId",\s*formId\)/);
 });
 
 test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OWASP/DOM protections', () => {

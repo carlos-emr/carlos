@@ -82,7 +82,7 @@ test('billing reconciliation hides its own Print button in print', () => {
   assert.match(src, /<th class="report-print-hide">Action<\/th>/);
   assert.match(src, /<td align="center" class="report-print-hide">\s*<a href="[^"]*ViewOnGenRAError/);
   const settlementCounts = [...src.matchAll(/<span class="report-print-hide">([\s\S]*?)<\/span>/g)]
-    .map(([, markup]) => (markup.match(/<button\b[^>]*onclick="checkReconcile\(/g) || []).length)
+    .map(([, markup]) => (markup.match(/<button\b[^>]*data-on-click="billing\.raList\.reconcile"/g) || []).length)
     .filter(count => count > 0);
   assert.deepEqual(settlementCounts, [2, 1], 'both Settle/S35 button groups are print-hidden');
 });

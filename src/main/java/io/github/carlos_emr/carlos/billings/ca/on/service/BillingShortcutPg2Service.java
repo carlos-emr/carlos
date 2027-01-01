@@ -91,9 +91,13 @@ public class BillingShortcutPg2Service {
     private static final String BILL_TYPE_PARAMETER = "xml_billtype";
     /** A service date as page 1's calendar writes it. */
     private static final Pattern SERVICE_DAY = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+    private static final String UNIT_ERROR_TEXT =
+            "Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.";
     private static final String UNIT_ERROR =
             errorLine("service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.");
     /** Every other bill's unit count must be a number, as the main billing review requires. */
+    private static final String UNIT_NUMBER_ERROR_TEXT =
+            "Error: service units must be decimal numbers of at most four characters, such as 1 or 0.5.";
     private static final String UNIT_NUMBER_ERROR =
             errorLine("service units must be decimal numbers of at most four characters, such as 1 or 0.5.");
     /** Refuses a stale or replayed Save of a bill that is not a Ministry claim and has such a count. */
@@ -172,9 +176,23 @@ public class BillingShortcutPg2Service {
         }
         applyDemoToBuilder(b, patient);
         applyJspViewFieldsToBuilder(b, request);
-        return b.calculationHtml(review.html).totalAmount(review.total)
+        List<BillingShortcutPg2ViewModel.NoticeLine> notices = new ArrayList<>();
+        for (String text : patient.errorNotices) {
+            notices.add(new BillingShortcutPg2ViewModel.NoticeLine("error", text));
+        }
+        for (String text : review.errorNotices) {
+            notices.add(new BillingShortcutPg2ViewModel.NoticeLine("error", text));
+        }
+        for (String text : patient.warningNotices) {
+            notices.add(new BillingShortcutPg2ViewModel.NoticeLine("warning", text));
+        }
+        for (String text : review.warningNotices) {
+            notices.add(new BillingShortcutPg2ViewModel.NoticeLine("warning", text));
+        }
+        return b.calculationHtml(review.html).calculationRows(review.rows).totalAmount(review.total)
                 .warningMsg(patient.warningMsg + String.join("", review.warnings))
                 .errorMsg(patient.errorMsg + String.join("", review.errors))
+                .notices(notices)
                 .saveRefused(!review.errors.isEmpty())
                 .build();
     }
@@ -196,28 +214,32 @@ public class BillingShortcutPg2Service {
         List<String> serviceDates = Arrays.stream(nullToEmpty(request.getParameter("billDate")).split("\\s+"))
                 .filter(text -> !text.isEmpty()).toList();
         if (serviceDates.isEmpty()) {
-            review.errors.add(errorLine("no service date was chosen." + PICK_FROM_CALENDAR));
+            addError(review, "no service date was chosen." + PICK_FROM_CALENDAR,
+                    "no service date was chosen." + PICK_FROM_CALENDAR);
         }
         Set<LocalDate> chosen = new HashSet<>();
         for (String text : serviceDates) {
             LocalDate day = serviceDay(text);
             if (day == null) {
-                review.errors.add(errorLine("\"" + SafeEncode.forHtml(text) + "\" is not a service date."
-                        + PICK_FROM_CALENDAR));
+                addError(review, "\"" + SafeEncode.forHtml(text) + "\" is not a service date."
+                        + PICK_FROM_CALENDAR,
+                        "\"" + text + "\" is not a service date." + PICK_FROM_CALENDAR);
                 continue;
             }
             if (!chosen.add(day)) {
                 // The calendar takes a day off the list when it is picked again, so only an edited
                 // or replayed request names a day twice; it would bill that day twice.
-                review.errors.add(errorLine("service date " + day + " is listed more than once."
-                        + PICK_FROM_CALENDAR));
+                String message = "service date " + day + " is listed more than once." + PICK_FROM_CALENDAR;
+                addError(review, message, message);
                 continue;
             }
             CalcResult calc = calculate(request, day.toString());
             review.claims.add(new DatedClaim(day.toString(), calc));
             review.unitRefused |= calc.unitRefused;
             review.errors.addAll(calc.errors);
+            review.errorNotices.addAll(calc.errorNotices);
             review.warnings.addAll(calc.warnings);
+            review.warningNotices.addAll(calc.warningNotices);
         }
         if (review.unitRefused || review.claims.isEmpty()) {
             // No calculation, as a refused single date has always shown: a unit that is not a
@@ -227,6 +249,9 @@ public class BillingShortcutPg2Service {
         if (review.claims.size() == 1) {
             CalcResult only = review.claims.getFirst().calc();
             review.html = "<tr><td colspan='2'>Calculation</td></tr>" + only.rowsHtml + totalRow("Total: ", only.total);
+            review.rows.add(new BillingShortcutPg2ViewModel.CalculationRow("heading", "", "Calculation", ""));
+            review.rows.addAll(only.rows);
+            review.rows.add(new BillingShortcutPg2ViewModel.CalculationRow("total", "", "Total: " + only.total, ""));
             review.total = only.total;
             return review;
         }
@@ -236,13 +261,25 @@ public class BillingShortcutPg2Service {
             html.append("<tr><td colspan='2'>Calculation for ").append(claim.serviceDate()).append(ROW_END)
                     .append(claim.calc().rowsHtml)
                     .append(totalRow("Total for " + claim.serviceDate() + ": ", claim.calc().total));
+            review.rows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                    "heading", "", "Calculation for " + claim.serviceDate(), ""));
+            review.rows.addAll(claim.calc().rows);
+            review.rows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                    "total", "", "Total for " + claim.serviceDate() + ": " + claim.calc().total, ""));
             total = total.add(claim.calc().amount);
         }
         html.append("<tr><td align='right' colspan='2'><b>Total for ").append(review.claims.size())
                 .append(" claims: ").append(total).append("</b></td></tr>");
+        review.rows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                "grandTotal", "", "Total for " + review.claims.size() + " claims: " + total, ""));
         review.html = html.toString();
         review.total = total.toPlainString();
         return review;
+    }
+
+    private static void addError(Review review, String encodedBody, String plainBody) {
+        review.errors.add(errorLine(encodedBody));
+        review.errorNotices.add("Error: " + plainBody);
     }
 
     /** {@code text} as the calendar day it names in YYYY-MM-DD form, or null when it names none. */
@@ -321,13 +358,16 @@ public class BillingShortcutPg2Service {
         StringBuilder err = new StringBuilder();
         if (demo.getHin() == null || demo.getHin().isEmpty()) {
             warn.append("<br><font color='orange'>Warning: The patient does not have a valid HIN. </font><br>");
+            ctx.warningNotices.add("Warning: The patient does not have a valid HIN. ");
         }
         if (ctx.refDoctorOhip != null && !ctx.refDoctorOhip.isEmpty() && ctx.refDoctorOhip.length() != 6) {
             warn.append("<br><font color='orange'>Warning: the referral doctor's no is wrong. </font><br>");
+            ctx.warningNotices.add("Warning: the referral doctor's no is wrong. ");
         }
         if (ctx.dob.length() != 8) {
             ctx.errorFlagged = true;
             err.append("<br><font color='red'>Error: The patient does not have a valid DOB. </font><br>");
+            ctx.errorNotices.add("Error: The patient does not have a valid DOB. ");
         }
         ctx.warningMsg = warn.toString();
         ctx.errorMsg = err.toString();
@@ -391,6 +431,7 @@ public class BillingShortcutPg2Service {
         String billDateRaw = request.getParameter("billDate");
         if (billDateRaw == null) {
             b.billDateHtml("");
+            b.billDates(List.of());
         } else {
             StringBuilder sb = new StringBuilder();
             String[] parts = billDateRaw.split("\\n");
@@ -399,6 +440,7 @@ public class BillingShortcutPg2Service {
                 sb.append(SafeEncode.forHtml(parts[i]));
             }
             b.billDateHtml(sb.toString());
+            b.billDates(Arrays.asList(parts));
         }
 
         // Hidden-input loop echo map — capture every request param verbatim
@@ -452,6 +494,7 @@ public class BillingShortcutPg2Service {
         List<BillingServiceLine> lines = new ArrayList<>();
         List<PercentageCodeRow> percentageRows = new ArrayList<>();
         StringBuilder unpricedRows = new StringBuilder();
+        List<BillingShortcutPg2ViewModel.CalculationRow> unpricedCalcRows = new ArrayList<>();
 
         String rulePerc = request.getParameter("rulePerc");
         if (rulePerc == null) rulePerc = ALL_CODES_ABOVE;
@@ -473,7 +516,7 @@ public class BillingShortcutPg2Service {
 
         java.util.Date billDate = ConversionUtils.fromDateString(serviceDate);
         for (int i = 0; i < recordCount; i++) {
-            BillingService fee = feeInForce(billrec[i], billDate, serviceDate, result, unpricedRows);
+            BillingService fee = feeInForce(billrec[i], billDate, serviceDate, result, unpricedRows, unpricedCalcRows);
             if (fee == null) {
                 continue;
             }
@@ -505,7 +548,7 @@ public class BillingShortcutPg2Service {
             if (unit == null || unit.isEmpty()) {
                 unit = "1";
             }
-            BillingService fee = feeInForce(code, billDate, serviceDate, result, unpricedRows);
+            BillingService fee = feeInForce(code, billDate, serviceDate, result, unpricedRows, unpricedCalcRows);
             if (fee == null) {
                 continue;
             }
@@ -527,7 +570,14 @@ public class BillingShortcutPg2Service {
                         + " Only Above, which takes a percentage of the codes typed above a percentage code, has"
                         + " nothing to take it of. Use Back to Edit and choose Cal.% mode All, or untick " + shown
                         + " and type it below the codes it applies to."));
+                result.errorNotices.add("Error: percentage code " + row.code()
+                        + " is ticked in the code list, so Cal.% mode"
+                        + " Only Above, which takes a percentage of the codes typed above a percentage code, has"
+                        + " nothing to take it of. Use Back to Edit and choose Cal.% mode All, or untick " + row.code()
+                        + " and type it below the codes it applies to.");
                 unpricedRows.append(unpricedRow(shown, "Not priced in Cal.% mode Only Above"));
+                unpricedCalcRows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                        "unpriced", row.code(), "Not priced in Cal.% mode Only Above", ""));
             }
             percentageRows.clear();
         }
@@ -540,6 +590,8 @@ public class BillingShortcutPg2Service {
                 result.warnings.add("<br><font color='orange'>Warning: percentage code "
                         + SafeEncode.forHtml(row.code())
                         + " is billed once; its unit count was ignored.</font><br>");
+                result.warningNotices.add("Warning: percentage code " + row.code()
+                        + " is billed once; its unit count was ignored.");
             }
         }
 
@@ -552,6 +604,7 @@ public class BillingShortcutPg2Service {
             if (refusal != null) {
                 result.unitRefused = true;
                 result.errors.add(refusal);
+                result.errorNotices.add(ministryBill ? UNIT_ERROR_TEXT : UNIT_NUMBER_ERROR_TEXT);
                 return result;
             }
         }
@@ -586,6 +639,11 @@ public class BillingShortcutPg2Service {
                     .append("<td align='right'>").append(i == 0 ? "" : " + ")
                     .append(price).append(" x ").append(unit).append(" = ")
                     .append(bdTotal).append(ROW_END);
+            result.rows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                    "line",
+                    line.code() + " (" + Math.round(unit.floatValue()) + ")",
+                    (i == 0 ? "" : " + ") + price + " x " + unit + " = " + bdTotal,
+                    ""));
         }
 
         if (ALL_CODES_ABOVE.equals(rulePerc)) {
@@ -601,6 +659,11 @@ public class BillingShortcutPg2Service {
                     .append(" (1)</td><td align='right'>Percentage : ")
                     .append(bdPercBase).append(" x ").append(perc).append(" = ")
                     .append(bdPerc).append(ROW_END);
+            result.rows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                    "percentage",
+                    row.code() + " (1)",
+                    "Percentage : " + bdPercBase + " x " + perc + " = " + bdPerc,
+                    ""));
             if (aLimits[idx3]) {
                 bdPerc = bdPerc.min(BillingMoney.amount(aMaxFee[idx3]));
                 bdPerc = bdPerc.max(BillingMoney.amount(aMinFee[idx3]));
@@ -608,12 +671,18 @@ public class BillingShortcutPg2Service {
                         .append(SafeEncode.forHtml(aMinFee[idx3])).append(", ")
                         .append(SafeEncode.forHtml(aMaxFee[idx3])).append("): </td>")
                         .append("<td align='right'>").append(bdPerc).append(ROW_END);
+                result.rows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                        "adjust",
+                        "",
+                        "Adjust to (" + aMinFee[idx3] + ", " + aMaxFee[idx3] + "): ",
+                        bdPerc.toPlainString()));
             }
             bdTotal = bdTotal.add(bdPerc);
             bdPercs[idx3] = bdPerc;
         }
 
         msg.append(unpricedRows);
+        result.rows.addAll(unpricedCalcRows);
 
         result.rowsHtml = msg.toString();
         result.total = "" + bdTotal;
@@ -634,7 +703,8 @@ public class BillingShortcutPg2Service {
      * and returns {@code null}.
      */
     private BillingService feeInForce(String code, java.util.Date day, String serviceDate,
-                                      CalcResult result, StringBuilder unpricedRows) {
+                                      CalcResult result, StringBuilder unpricedRows,
+                                      List<BillingShortcutPg2ViewModel.CalculationRow> unpricedCalcRows) {
         BillingService fee = null;
         for (BillingService row : billingServiceDao.findByServiceCodeAndLatestDate(code, day)) {
             // Two rows can share an effective date, such as an administrator's edit beside an
@@ -651,7 +721,11 @@ public class BillingShortcutPg2Service {
             // 0.00 is a fee, and is billed as one.
             result.errors.add(errorLine(SERVICE_CODE_ERROR + shown + " has no fee on " + serviceDate
                     + ". Use Back to Edit to change the date or the code; an administrator can add the fee."));
+            result.errorNotices.add("Error: " + SERVICE_CODE_ERROR + code + " has no fee on " + serviceDate
+                    + ". Use Back to Edit to change the date or the code; an administrator can add the fee.");
             unpricedRows.append(unpricedRow(shown, "No fee on " + serviceDate));
+            unpricedCalcRows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                    "unpriced", code, "No fee on " + serviceDate, ""));
             return null;
         }
         if (billingServiceDao.findBillingCodesByCodeAndTerminationDate(code, day).isEmpty()) {
@@ -662,7 +736,11 @@ public class BillingShortcutPg2Service {
                     : "its fee's termination date is " + ConversionUtils.toDateString(fee.getTerminationDate());
             result.errors.add(errorLine(SERVICE_CODE_ERROR + shown + " is not billable on " + serviceDate + ": "
                     + ended + ". Use Back to Edit to change the date or the code."));
+            result.errorNotices.add("Error: " + SERVICE_CODE_ERROR + code + " is not billable on " + serviceDate + ": "
+                    + ended + ". Use Back to Edit to change the date or the code.");
             unpricedRows.append(unpricedRow(shown, "Not billable on " + serviceDate));
+            unpricedCalcRows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                    "unpriced", code, "Not billable on " + serviceDate, ""));
             return null;
         }
         boolean feeLine = isFeeLine(fee);
@@ -673,7 +751,12 @@ public class BillingShortcutPg2Service {
             result.errors.add(errorLine(SERVICE_CODE_ERROR + shown + " has no fee on " + serviceDate + ": its stored "
                     + stored + " is not a number. Use Back to Edit to change the date or the code; an administrator"
                     + " can correct the " + stored + "."));
+            result.errorNotices.add("Error: " + SERVICE_CODE_ERROR + code + " has no fee on " + serviceDate + ": its stored "
+                    + stored + " is not a number. Use Back to Edit to change the date or the code; an administrator"
+                    + " can correct the " + stored + ".");
             unpricedRows.append(unpricedRow(shown, "No fee on " + serviceDate));
+            unpricedCalcRows.add(new BillingShortcutPg2ViewModel.CalculationRow(
+                    "unpriced", code, "No fee on " + serviceDate, ""));
             return null;
         }
         return fee;
@@ -894,6 +977,8 @@ public class BillingShortcutPg2Service {
         String refDoctorOhip = "";
         String warningMsg = "";
         String errorMsg = "";
+        List<String> warningNotices = new ArrayList<>();
+        List<String> errorNotices = new ArrayList<>();
         boolean errorFlagged;
     }
 
@@ -907,11 +992,14 @@ public class BillingShortcutPg2Service {
     private static class CalcResult {
         /** The date's calculation rows, without the heading and total the review adds. */
         String rowsHtml = "";
+        List<BillingShortcutPg2ViewModel.CalculationRow> rows = new ArrayList<>();
         String total = "0.00";
         BigDecimal amount = new BigDecimal("0.00");
         List<String> warnings = new ArrayList<>();
+        List<String> warningNotices = new ArrayList<>();
         /** Encoded error lines; any one of them refuses the save. */
         List<String> errors = new ArrayList<>();
+        List<String> errorNotices = new ArrayList<>();
         /**
          * A unit count cannot be priced, so nothing was: a Ministry claim's is not a whole number from 1
          * to 99, or another bill's is not a number.
@@ -941,9 +1029,12 @@ public class BillingShortcutPg2Service {
     private static class Review {
         final List<DatedClaim> claims = new ArrayList<>();
         final Set<String> errors = new LinkedHashSet<>();
+        final Set<String> errorNotices = new LinkedHashSet<>();
         final Set<String> warnings = new LinkedHashSet<>();
+        final Set<String> warningNotices = new LinkedHashSet<>();
         boolean unitRefused;
         String html = "";
+        final List<BillingShortcutPg2ViewModel.CalculationRow> rows = new ArrayList<>();
         String total = "0.00";
     }
 

@@ -28,36 +28,23 @@
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
-
-<html xmlns="http://www.w3.org/1999/xhtml">
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingShortcutPg2.js" defer="defer"/>
     <title>CARLOS Billing</title>
-    <script language="JavaScript">
-        <!--
-        function onSave() {
-            var submitTypeString = document.forms[0].submitType.value;
-            var ret = true;
-            if (ret == true) {
-                ret = confirm("Are you sure you want to " + submitTypeString + "?");
-            }
-            return ret;
-        }
-
-        //-->
-    </script>
 </head>
 
 <body topmargin="0">
 
 <table border="0" cellpadding="0" cellspacing="2" width="100%"
        bgcolor="#CCCCFF">
-    <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/billing/CA/ON/BillingShortcutPg2Save" onsubmit="return onSave();">
+    <form method="post" name="titlesearch" action="${pageContext.request.contextPath}/billing/CA/ON/BillingShortcutPg2Save" data-on-submit="billing.shortcut.pg2.save">
         <input type="hidden" value="" name="submitType"/>
         <%-- One bill per rendering of this confirmation (issue #4225); FormSubmissionGuard.PARAMETER. --%>
         <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
@@ -80,10 +67,8 @@
                             DOB: <carlos:encode value="${shortcutPg2Model.demoDobYy}" context="html"/>/<carlos:encode value="${shortcutPg2Model.demoDobMm}" context="html"/>/<carlos:encode value="${shortcutPg2Model.demoDobDd}" context="html"/>
                             HIN: <carlos:encode value="${shortcutPg2Model.demoHin}" context="html"/>
                         </td>
-                        <%-- combinedMsgs is pre-rendered HTML with deliberate
-                             font/color tags from the assembler — output
-                             unescaped to preserve the legacy warning markup. --%>
-                        <td bgcolor="#99CCCC" align="center">${shortcutPg2Model.combinedMsgs}
+                        <%-- Notices are rendered as encoded text from structured model entries. --%>
+                        <td bgcolor="#99CCCC" align="center"><c:forEach var="__notice" items="${shortcutPg2Model.notices}"><br><span style="color:${__notice.kind eq 'error' ? 'red' : 'orange'};"><carlos:encode value="${__notice.text}" context="html"/></span><br></c:forEach>
                         </td>
                     </tr>
                 </table>
@@ -100,10 +85,8 @@
                                 <tr>
                                     <td nowrap width="30%" align="center" valign="top"><b>Service
                                         Date</b><br>
-                                        <%-- billDateHtml is pre-rendered: each
-                                             newline-split date is HTML-encoded
-                                             and joined with <br>. --%>
-                                        ${shortcutPg2Model.billDateHtml}
+                                        <%-- Each newline-split service date is encoded individually and separated by <br>. --%>
+                                        <c:forEach var="__day" items="${shortcutPg2Model.billDates}" varStatus="__dayStatus"><c:if test="${__dayStatus.index > 0}"><br></c:if><carlos:encode value="${__day}" context="html"/></c:forEach>
                                     </td>
                                     <td align="center" width="33%"><b>Diagnostic Code</b><br>
                                         <carlos:encode value="${shortcutPg2Model.dxCode}" context="html"/>
@@ -181,14 +164,30 @@
                 <table border="1" width="50%" bordercolorlight="#99A005"
                        bordercolordark="#FFFFFF">
 
-                    <%-- Calculation HTML is pre-rendered by the assembler, with
-                         every request value encoded there: one block per service
-                         date, at that date's fees, and the bill's total when there
-                         are several dates (#7283). The JSP previously built the
-                         first date's block inline as it walked the per-line and
-                         percent-code vectors. Output unescaped to preserve the
-                         legacy table markup. --%>
-                    ${shortcutPg2Model.calculationHtml}
+                    <%-- Calculation rows are rendered from structured model entries with
+                         every value encoded in the view (#7283). --%>
+                    <c:forEach var="__calc" items="${shortcutPg2Model.calculationRows}">
+                        <c:choose>
+                            <c:when test="${__calc.kind eq 'heading'}">
+                                <tr><td colspan="2"><carlos:encode value="${__calc.description}" context="html"/></td></tr>
+                            </c:when>
+                            <c:when test="${__calc.kind eq 'line' or __calc.kind eq 'percentage'}">
+                                <tr bgcolor="#EEEEFF"><td align="right" width="20%"><carlos:encode value="${__calc.code}" context="html"/></td><td align="right"><carlos:encode value="${__calc.description}" context="html"/></td></tr>
+                            </c:when>
+                            <c:when test="${__calc.kind eq 'adjust'}">
+                                <tr bgcolor="ivory"><td align="right" colspan="2"><carlos:encode value="${__calc.description}" context="html"/></td><td align="right"><carlos:encode value="${__calc.amount}" context="html"/></td></tr>
+                            </c:when>
+                            <c:when test="${__calc.kind eq 'unpriced'}">
+                                <tr bgcolor="#FFDDDD"><td align="right" width="20%"><carlos:encode value="${__calc.code}" context="html"/></td><td align="right"><carlos:encode value="${__calc.description}" context="html"/></td></tr>
+                            </c:when>
+                            <c:when test="${__calc.kind eq 'total'}">
+                                <tr><td align="right" colspan="2"><carlos:encode value="${__calc.description}" context="html"/></td></tr>
+                            </c:when>
+                            <c:when test="${__calc.kind eq 'grandTotal'}">
+                                <tr><td align="right" colspan="2"><b><carlos:encode value="${__calc.description}" context="html"/></b></td></tr>
+                            </c:when>
+                        </c:choose>
+                    </c:forEach>
                     <c:if test="${hospitalBillSaved}"><br>Billing records were added.<br></c:if>
 
                     <tr>
@@ -196,16 +195,16 @@
                         <td colspan='2' align='center' bgcolor="silver">
                             <input type="submit" value="Back to Edit"
                                    formaction="${pageContext.request.contextPath}/billing/CA/ON/billingShortcutPg1View"
-                                   onclick="document.forms[0].submitType.value='Back to Edit'" style="width: 120px;"/>
+                                   data-on-click="billing.shortcut.pg2.submitType" data-submit-type="Back to Edit" style="width: 120px;"/>
                             <%-- No Save while the page names an error (a service date a code has no
                                  fee on, a missing date, a unit Ministry claims cannot carry): the save
                                  would be refused, and Back to Edit keeps the entries (#7300). --%>
                             <c:if test="${not shortcutPg2Model.saveRefused and not hospitalBillSaved}">
                             <input type="submit" value="Save"
-                                   onclick="document.forms[0].submitType.value='Save'" style="width: 120px;"/>
+                                   data-on-click="billing.shortcut.pg2.submitType" data-submit-type="Save" style="width: 120px;"/>
                             <input type="submit" value="Save and Back"
                                    formaction="${pageContext.request.contextPath}/billing/CA/ON/BillingShortcutPg2SaveAndBack"
-                                   onclick="document.forms[0].submitType.value='Save and Back'" style="width: 120px;"/>
+                                   data-on-click="billing.shortcut.pg2.submitType" data-submit-type="Save and Back" style="width: 120px;"/>
                             </c:if>
                         </td>
                     </tr>
@@ -227,7 +226,7 @@
 </table>
 
 <c:if test="${hospitalBillSaved}">
-<script language="JavaScript"> self.close();</script>
+<div data-start="billing.shortcut.pg2.saved"></div>
 </c:if>
 
 </body>

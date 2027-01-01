@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModel;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -49,7 +50,8 @@ class BillingShortcutPg2JspIntegrationTest {
     @Test
     void shouldOfferSave_whenTheConfirmationNamesNoError() throws Exception {
         Document page = render(BillingShortcutPg2ViewModel.builder()
-                .calculationHtml("<tr><td colspan='2'>Calculation for 2026-11-02</td></tr>")
+                .calculationRows(List.of(new BillingShortcutPg2ViewModel.CalculationRow(
+                        "heading", "", "Calculation for 2026-11-02", "")))
                 .build());
 
         assertThat(page.forms().getFirst().elements().select("input[type=submit]")).extracting(button -> button.attr("value"))
@@ -71,7 +73,8 @@ class BillingShortcutPg2JspIntegrationTest {
         }).assertOk().document();
 
         assertThat(page.text()).contains("Billing records were added.");
-        assertThat(page.select("body script").html()).contains("self.close();");
+        assertThat(page.select("body script")).isEmpty();
+        assertThat(page.select("[data-start=billing.shortcut.pg2.saved]")).hasSize(1);
         assertThat(page.forms().getFirst().elements().select("input[type=submit]")).extracting(button -> button.attr("value"))
                 .containsExactly("Back to Edit");
     }
@@ -79,9 +82,10 @@ class BillingShortcutPg2JspIntegrationTest {
     @Test
     void shouldOfferOnlyBackToEdit_whenTheConfirmationNamesAnError() throws Exception {
         Document page = render(BillingShortcutPg2ViewModel.builder()
-                .calculationHtml("<tr bgcolor='#FFDDDD'><td align='right' width='20%'>X730A</td>"
-                        + "<td align='right'>No fee on 2026-11-04</td></tr>")
-                .errorMsg("<br><font color='red'>Error: service code X730A has no fee on 2026-11-04.</font><br>")
+                .calculationRows(List.of(new BillingShortcutPg2ViewModel.CalculationRow(
+                        "unpriced", "X730A", "No fee on 2026-11-04", "")))
+                .notices(List.of(new BillingShortcutPg2ViewModel.NoticeLine(
+                        "error", "Error: service code X730A has no fee on 2026-11-04.")))
                 .saveRefused(true)
                 .build());
 

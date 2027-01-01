@@ -29,26 +29,15 @@
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingResearchCodeSearch.js" defer="defer"/>
     <title>Research Code Search</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0) {
-
-            self.close();
-            self.opener.document.serviceform.xml_research1.value = File0;
-            self.opener.document.serviceform.xml_research2.value = '';
-            self.opener.document.serviceform.xml_research3.value = '';
-        }
-
-        -->
-    </script>
-
 </head>
 
 <body bgcolor="#FFFFFF" text="#000000">
@@ -88,16 +77,13 @@
         </c:if>
 
         <c:if test="${codeSearchModel.autoSelect}">
-        <script LANGUAGE="JavaScript">
-            <!--
-            CodeAttach('<carlos:encode value="${codeSearchModel.autoSelectCode}" context="javaScriptBlock"/>');
-            -->
-        </script>
+        <div data-start="billing.researchCodeSearch.autoSelect"
+             data-code="${carlos:forHtmlAttribute(codeSearchModel.autoSelectCode)}"></div>
         </c:if>
     </table>
     <input type="submit" value="Confirm"><input
         type="button" name="cancel" value="Cancel"
-        onclick="javascript:window.close()">
+        data-on-click="close-window">
     <p></p>
 </form>
 </body>

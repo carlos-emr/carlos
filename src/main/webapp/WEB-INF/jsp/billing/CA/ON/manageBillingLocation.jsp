@@ -26,36 +26,19 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
-<%--
-    manageBillingLocation.jsp (view) - Ontario billing clinic-location admin.
-    Shows the locations and adds or deletes them; the controller passes them in manageLocationModel.
-    @since 2006
---%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.btnAddBillingLocation"/></title>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <script language="JavaScript">
-            <!--
-
-            function confirmthis(lno) {
-                if (confirm("Are you sure that you want to delete the location " + lno + "?")) {
-                    return true;
-                } else {
-                    return false;
-                }
-            }
-
-            //-->
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/manageBillingLocation.js" defer="defer"/>
     </head>
 
     <body>
@@ -106,7 +89,9 @@
                                     <tr>
                                         <form name="serviceform" method="post"
                                               action="${pageContext.request.contextPath}/billing/CA/ON/ManageBillingLocationDelete"
-                                              onsubmit="return confirmthis('<carlos:encode value='${clinicLocation.clinicLocationNo}' context='javaScriptAttribute'/>');">
+                                              data-on-submit="billing.manageLocation.confirmDelete"
+                                              data-confirm-prefix="Are you sure that you want to delete the location "
+                                              data-location-no="${carlos:forHtmlAttribute(clinicLocation.clinicLocationNo)}">
                                             <td align="center"><carlos:encode value="${clinicLocation.clinicLocationNo}" context="html"/>
                                             </td>
                                             <td><carlos:encode value="${clinicLocation.clinicLocationName}" context="html"/>

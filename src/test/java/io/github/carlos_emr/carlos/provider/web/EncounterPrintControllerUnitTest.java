@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,9 +36,10 @@ class EncounterPrintControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final EncounterDao encounters = mock(EncounterDao.class);
+    private final EncounterPrintViewModelAssembler assembler = mock(EncounterPrintViewModelAssembler.class);
     private final Encounter encounter = new Encounter();
     private final PageServletFixture pages = PageServletFixture.with(rights, EncounterPrintController.class,
-            () -> new EncounterPrintController(encounters, rights));
+            () -> new EncounterPrintController(encounters, rights, assembler));
     private MockHttpServletRequest request;
 
     @BeforeEach
@@ -45,6 +47,10 @@ class EncounterPrintControllerUnitTest {
         encounter.setDemographicNo(PATIENT);
         when(encounters.find(41)).thenReturn(encounter);
         when(rights.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
+        when(assembler.assembleSingle(same(encounter), any(), any(), any(), any()))
+                .thenReturn(mock(EncounterSingleViewModel.class));
+        when(assembler.assemblePrint(same(encounter)))
+                .thenReturn(mock(EncounterPrintViewModel.class));
     }
 
     @AfterEach
@@ -68,10 +74,12 @@ class EncounterPrintControllerUnitTest {
         when(rights.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("101"))).thenReturn(true);
         assertThat(ask(address, "41")).isEqualTo(403);
         assertThat(request.getAttribute("authorizedEncounter")).isNull();
+        assertThat(request.getAttribute("page")).isNull();
 
         when(rights.isAllowedAccessToPatientRecord(any(), eq(PATIENT))).thenReturn(true);
         assertThat(ask(address, "41")).isEqualTo(200);
         assertThat(request.getAttribute("authorizedEncounter")).isSameAs(encounter);
+        assertThat(request.getAttribute("page")).isNotNull();
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/" + page + ".jsp");
     }
 

@@ -34,42 +34,27 @@
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingResearchCodeUpdate.js" defer="defer"/>
     <title>Billing Summary</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0, File1, File2) {
-
-            self.close();
-            self.opener.document.serviceform.xml_research1.value = File0;
-            self.opener.document.serviceform.xml_research2.value = File1;
-            self.opener.document.serviceform.xml_research3.value = File2;
-        }
-
-        -->
-    </script>
-
 </head>
 <body>
 <c:choose>
     <c:when test="${empty codeSelection.first}">
         <p>No input selected</p>
-        <input type="button" name="back" value="back"
-               onClick="javascript:history.go(-1);return false;">
+        <input type="button" name="back" value="back" data-on-click="go-back">
     </c:when>
     <c:otherwise>
-        <script LANGUAGE="JavaScript">
-            <!--
-            CodeAttach('<carlos:encode value="${codeSelection.first}" context="javaScript"/>', '<carlos:encode value="${codeSelection.second}" context="javaScript"/>', '<carlos:encode value="${codeSelection.third}" context="javaScript"/>');
-            -->
-
-        </script>
+        <div data-start="billing.researchCodeUpdate"
+             data-first="${carlos:forHtmlAttribute(codeSelection.first)}"
+             data-second="${carlos:forHtmlAttribute(codeSelection.second)}"
+             data-third="${carlos:forHtmlAttribute(codeSelection.third)}"></div>
     </c:otherwise>
 </c:choose>
 </body>

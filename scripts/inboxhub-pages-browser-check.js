@@ -10,15 +10,11 @@ const {launchBrowser} = require('./lib/playwright-harness');
 const {listScript, loadInboxhubAssets} = require('./lib/inboxhub-browser');
 
 const jsp = name => fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/web/inboxhub', name), 'utf8');
-const form = jsp('InboxhubForm.jsp');
+const form = fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/js/inboxhub/inboxhubForm.js'), 'utf8');
 const list = jsp('InboxhubListMode.jsp');
 const display = jsp('../../lab/CA/ALL/labDisplay.jsp');
 const macro = display.slice(display.indexOf('    function notifyInboxhubAfterMacro('), display.indexOf('    // Fetch CSRF token', display.indexOf('    function dropFromInboxhubDirectly(')));
-const functions = form.slice(form.indexOf('    var page = 1;'), form.lastIndexOf('</script>'))
-    .replace(/jQuery\(document\)\.ready[\s\S]*?\n    \}\);/, '')
-    .replace(/<fmt:message[^>]*\/>/g, '')
-    .replace(/<carlos:encode[^>]*\/>/g, '/carlos')
-    .replace(/\$\{[^}]+\}/g, 'false');
+const functions = form.slice(form.indexOf('    var page = 1;'));
 const toolbar = list.slice(list.indexOf('<span class="ms-2 me-2" role="status">'), list.indexOf('<div class="inbox-table-responsive">'))
     .replace(/<fmt:message[^>]*\/>/g, 'label');
 
@@ -73,17 +69,18 @@ async function check() {
                     <td><input type="checkbox" name="flaggedLabs"></td><td><a onclick="opened.push('${key}')">${key}</a></td><td></td><td></td><td></td>
                     <td data-order="2026-01-01">2026</td><td></td><td></td><td></td><td></td></tr>`;
             };
-            window.first = rows => `<div>${toolbar}<table id="inbox_table">
+            window.first = rows => `<div>${toolbar}<table id="inbox_table" data-start="inboxhub.list">
                 <thead><tr><th><input type="checkbox" name="checkA"></th>${'<th>Test</th>'.repeat(9)}</tr></thead>
-                <tbody id="inboxhubListModeTableBody">${rows}</tbody></table><script>${listScript}</script>`;
+                <tbody id="inboxhubListModeTableBody">${rows}</tbody></table>`;
             window.ids = () => Array.from(document.querySelectorAll('#inbox_table tbody tr[id]'), tr => tr.id.slice(7));
             window.ack = (id, type) => dropAcknowledgedInboxhubItem(String(id), type, 1, []);
             window.last = () => queue.at(-1);
             window.more = () => document.getElementById('loadMoreInboxList').click();
             window.stopPage = () => document.getElementById('stopLoadingInboxList').click();
             window.tables = () => jQuery.fn.dataTable.settings.length;
-        }, {toolbar, listScript});
-        await tab.addScriptTag({content: functions + macro});
+        }, {toolbar});
+        await tab.addScriptTag({path: path.resolve(__dirname, '../src/main/webapp/js/carlosPage.js')});
+        await tab.addScriptTag({content: functions + macro + '\n' + listScript});
         assert.deepEqual(errors, []);
         const state = () => tab.evaluate(() => ({
             requests: queue.map(r => r.number), rows: ids(), opened,
@@ -177,7 +174,7 @@ async function check() {
                 fetchInboxhubDataByMode({checked: true});
                 old.send(first(row('HL7', 999)));
                 old.fail();
-                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                last().reply('<div id="inboxViewItems"></div><template data-inbox-has-more="false"></template>');
                 return [old.aborted, tables(), jQuery.hasData(table), !!document.getElementById('inbox_table')];
             }, i);
             assert.deepEqual(released, [true, 0, false, false]);
@@ -448,7 +445,7 @@ async function check() {
             btnLab.checked = true;
             const roundTrip = () => {
                 fetchInboxhubDataByMode({checked: true});
-                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                last().reply('<div id="inboxViewItems"></div><template data-inbox-has-more="false"></template>');
                 fetchInboxhubDataByMode({checked: false});
             };
             roundTrip();
@@ -475,7 +472,7 @@ async function check() {
                 };
                 fetchInboxhubDataByMode({checked: true});
                 const preview = scope();
-                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                last().reply('<div id="inboxViewItems"></div><template data-inbox-has-more="false"></template>');
                 fetchInboxhubDataByMode({checked: false});
                 last().send(first(row('DOC', 7) + (category === 'all' ? row('HL7', 8) : '')));
                 return [preview, scope()];

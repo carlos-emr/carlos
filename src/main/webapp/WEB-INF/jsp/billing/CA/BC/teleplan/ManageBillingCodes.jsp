@@ -26,69 +26,33 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
-"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.*, java.util.*, java.math.BigDecimal, io.github.carlos_emr.carlos.commn.model.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.BillingServiceDao,io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.commn.model.*" %>
-<%BillingServiceDao billingServiceDao = (BillingServiceDao) SpringUtils.getBean(BillingServiceDao.class); %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
-<%@ page import="io.github.carlos_emr.Misc" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>
             Manage Billing Codes
-        </title><!--I18n-->
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
+        </title>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/BC/manageBillingCodes.js" defer="defer"/>
 
         <style type="text/css">
             div.ImmSet {
                 background-color: #ffffff;
                 clear: left;
                 margin-top: 10px;
-            }
-
-            div.ImmSet h2 {
-            }
-
-            div.ImmSet h2 span {
-                font-size: smaller;
-            }
-
-            div.ImmSet ul {
-            }
-
-            div.ImmSet li {
             }
 
             div.ImmSet li a {
@@ -106,69 +70,12 @@
                 color: blue;
             }
 
-            /*h3{font-size: 100%;margin:0 0 10px;padding: 2px 0;color: #497B7B;text-align: center}*/
-
             div.onPrint {
                 display: none;
             }
-        </style>
 
-        <script type="text/javascript">
-            function display(elements) {
-
-                for (var idx = 0; idx < elements.length; ++idx)
-                    elements[idx].style.display = 'block';
-            }
-
-            function EnablePrint(button) {
-                if (button.value == "Enable Print") {
-                    button.value = "Print";
-                    var checkboxes = document.getElementsByName("printHP");
-                    display(checkboxes);
-                    var spaces = document.getElementsByName("printSp");
-                    display(spaces);
-                } else {
-                    if (onPrint())
-                        document.printFrm.submit();
-                }
-            }
-
-            function onPrint() {
-                var checked = document.getElementsByName("printHP");
-                var thereIsData = false;
-
-                for (var idx = 0; idx < checked.length; ++idx) {
-                    if (checked[idx].checked) {
-                        thereIsData = true;
-                        break;
-                    }
-                }
-
-                if (!thereIsData) {
-                    alert("You should check at least one prevention by selecting a checkbox next to a prevention");
-                    return false;
-                }
-
-                return true;
-            }
-        </script>
-
-
-        <script type="text/javascript">
-            <!--
-            //if (document.all || document.layers)  window.resizeTo(790,580);
-            function newWindow(file, window) {
-                msgWindow = open(file, window, 'scrollbars=yes,width=760,height=520,screenX=0,screenY=0,top=0,left=10');
-                if (msgWindow.opener == null) msgWindow.opener = self;
-            }
-
-            //-->
-        </script>
-
-
-        <style type="text/css">
             body {
-                font-size: 100%
+                font-size: 100%;
             }
 
             div.leftBox {
@@ -181,10 +88,9 @@
 
             div.leftBox h3 {
                 background-color: #ccccff;
-                /*font-size: 1.25em;*/
                 font-size: 8pt;
                 font-variant: small-caps;
-                font: bold;
+                font-weight: bold;
                 margin-top: 0px;
                 padding-top: 0px;
                 margin-bottom: 0px;
@@ -192,8 +98,6 @@
             }
 
             div.leftBox ul {
-                /*border-top: 1px solid #F11;*/
-                /*border-bottom: 1px solid #F11;*/
                 font-size: 1.0em;
                 list-style: none;
                 list-style-type: none;
@@ -211,7 +115,6 @@
                 white-space: nowrap;
             }
 
-
             div.headPrevention {
                 position: relative;
                 float: left;
@@ -221,9 +124,7 @@
 
             div.headPrevention p {
                 background: #EEF;
-                font-family: verdana, tahoma, sans-serif;
                 margin: 0;
-
                 padding: 4px 5px;
                 line-height: 1.3;
                 text-align: justify;
@@ -236,22 +137,12 @@
                 text-decoration: none;
             }
 
-            div.headPrevention a:active {
-                color: blue;
-            }
-
-            div.headPrevention a:hover {
-                color: blue;
-            }
-
-            div.headPrevention a:link {
-                color: blue;
-            }
-
+            div.headPrevention a:active,
+            div.headPrevention a:hover,
+            div.headPrevention a:link,
             div.headPrevention a:visited {
                 color: blue;
             }
-
 
             div.preventionProcedure {
                 width: 10em;
@@ -266,13 +157,11 @@
                 background: #F0F0E7;
                 margin: 0;
                 padding: 1px 2px;
-                /*line-height: 1.3;*/
-                /*text-align: justify*/
             }
 
             div.preventionSection {
                 width: 100%;
-                postion: relative;
+                position: relative;
                 margin-top: 5px;
                 float: left;
                 clear: left;
@@ -297,10 +186,6 @@
                 padding-bottom: 0px;
             }
 
-            div.recommendations li {
-
-            }
-
             tr.newCode {
                 background-color: #66FF66;
             }
@@ -316,14 +201,11 @@
             tr.up {
                 background-color: #33FF33;
             }
-
-
         </style>
 
     </head>
 
     <body class="BodyStyle">
-    <!--  -->
 
     <table class="MainTable" id="scrollNumber1">
         <tr class="MainTableTopRow">
@@ -334,16 +216,13 @@
                 <table class="TopStatusBar">
                     <tr>
                         <td>
-
                             manage billing codes
                         </td>
                         <td>&nbsp;
-
                         </td>
                         <td style="text-align:right">
-                            <a href="javascript:popupStart(300,400,'<%=request.getContextPath()%>/encounter/ViewHelp')"><fmt:message key="global.help"/></a> |
-                            <a href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a>
-                            | <a href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a>
+                            <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewHelp" target="_blank" rel="noopener" data-on-click="open-window" data-window-size="400x300"><fmt:message key="global.help"/></a> |
+                            <%@ include file="/WEB-INF/jsp/includes/about-license-links.jspf" %>
                         </td>
                     </tr>
                 </table>
@@ -351,10 +230,7 @@
         </tr>
         <tr>
             <td class="MainTableLeftColumn" valign="top">
-
-
                 &nbsp;
-
             </td>
 
             <td valign="top" class="MainTableRightColumn">
@@ -370,58 +246,23 @@
                             <th>Desc</th>
                             <th>Status</th>
                         </tr>
-                        <%
-                            List<HashMap> list = (List) request.getAttribute("codes");
-                            for (HashMap h : list) {
-                                BillingService thisCode = billingServiceDao.searchBillingCode((String) h.get("code"), "BC");
-                                String oldFee = "---";
-                                String classStyle = "newCode";
-                                String selected = "checked";
-                                if (thisCode != null) {
-                                    oldFee = thisCode.getValue();
-                                    try {
-                                        double newDoub = Double.parseDouble(thisCode.getValue());
-                                        BigDecimal oldPriceDec = new BigDecimal(newDoub).setScale(2, BigDecimal.ROUND_HALF_UP);
-                                        BigDecimal newPriceDec = (BigDecimal) h.get("fee");
-
-                                        if (oldPriceDec.compareTo(newPriceDec) == 0) {
-                                            classStyle = "nochange";
-                                            selected = "";
-                                        } else if (oldPriceDec.compareTo(newPriceDec) > 0) {
-                                            classStyle = "down";
-                                        } else if (oldPriceDec.compareTo(newPriceDec) < 0) {
-                                            classStyle = "up";
-                                        }
-                                    } catch (Exception e) {
-                                        MiscUtils.getLogger().error("ERROR: oldfee " + oldFee);
-                                        classStyle = "error";
-                                    }
-
-                                }
-                                String lin = Misc.forwardSpace("" + h.get("code"), 5) + Misc.forwardSpace("" + h.get("fee"), 8) + Misc.forwardSpace("" + h.get("desc"), 50);
-                        %>
-
-                        <tr class="<%=classStyle%>">
-                            <td><input type="checkbox" name="codes" value="<%=SafeEncode.forHtmlAttribute(lin)%>" <%=selected%>/></td>
-                            <td><%=SafeEncode.forHtmlContent((String) h.get("code"))%>
-                            </td>
-                            <td><%=SafeEncode.forHtmlContent(oldFee)%>
-                            </td>
-                            <td><%=SafeEncode.forHtmlContent(String.valueOf(h.get("fee")))%>
-                            </td>
-                            <td><%=SafeEncode.forHtmlContent((String) h.get("desc"))%>
-                            </td>
-                            <td><%=classStyle%>
-                            </td>
-                        </tr>
-                        <%}%>
+                        <c:forEach items="${page.codes}" var="code">
+                            <tr class="${carlos:forHtmlAttribute(code.status)}">
+                                <td><input type="checkbox" name="codes" value="${carlos:forHtmlAttribute(code.line)}"<c:if test="${code.selected}"> checked="checked"</c:if>/></td>
+                                <td><carlos:encode value="${code.code}"/></td>
+                                <td><carlos:encode value="${code.oldFee}"/></td>
+                                <td><carlos:encode value="${code.newFee}"/></td>
+                                <td><carlos:encode value="${code.desc}"/></td>
+                                <td><carlos:encode value="${code.status}"/></td>
+                            </tr>
+                        </c:forEach>
                     </table>
                 </form>
             </td>
         </tr>
         <tr>
             <td class="MainTableBottomRowLeftColumn">
-                <input type="button" class="noPrint" name="printButton" onclick="EnablePrint(this)"
+                <input type="button" class="noPrint" name="printButton" data-on-click="billing.codes.enablePrint"
                        value="Enable Print"/>
                 &nbsp;
             </td>

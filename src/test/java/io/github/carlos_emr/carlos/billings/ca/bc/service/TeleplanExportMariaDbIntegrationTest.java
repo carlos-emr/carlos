@@ -168,7 +168,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var controller = newController(TeleplanFileController.class, security);
         var generated = new MockHttpServletResponse();
         var page = new ExtendedModelMap();
-        controller.generate("91234", login, generated, page);
+        controller.generate("91234", null, login, generated, page);
         assertThat(generated.getStatus()).isEqualTo(200);
         assertThat(page.getAttribute("error")).isNull();
         var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename, "

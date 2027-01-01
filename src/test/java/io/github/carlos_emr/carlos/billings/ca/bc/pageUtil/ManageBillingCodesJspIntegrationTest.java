@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
-import io.github.carlos_emr.carlos.test.web.JspAccountRights;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -39,16 +38,12 @@ class ManageBillingCodesJspIntegrationTest {
         known.setValue("30.00");
         BillingServiceDao codes = mock(BillingServiceDao.class);
         when(codes.searchBillingCode("00100", "BC")).thenReturn(known);
-        JspAccountRights account = new JspAccountRights();
-        account.hold(Map.of("_admin.billing", "w")::get);
+        ManageBillingCodesViewModel model = new ManageBillingCodesViewModelAssembler(codes).assemble(
+                List.of(new HashMap<>(Map.of("code", "00100", "fee", new BigDecimal("31.50"), "desc", text))));
 
-        try (JspRenderServer server = account.register(JspRenderServer.builder(directory)).jsp(PAGE)
-                .bean(BillingServiceDao.class, codes).start()) {
-            Document page = server.render(PAGE, request -> {
-                account.signIn(request);
-                request.setAttribute("codes", List.of(new HashMap<>(
-                        Map.of("code", "00100", "fee", new BigDecimal("31.50"), "desc", text))));
-            }).assertOk().document();
+        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(PAGE).start()) {
+            Document page = server.render(PAGE, request -> request.setAttribute("page", model))
+                    .assertOk().document();
 
             assertThat(page.select("form input[name=codes]")).singleElement()
                     .satisfies(line -> assertThat(line.attr("value")).isEqualTo("00100   31.50" + text));

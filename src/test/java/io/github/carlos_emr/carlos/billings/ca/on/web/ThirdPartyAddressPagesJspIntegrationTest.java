@@ -88,8 +88,8 @@ class ThirdPartyAddressPagesJspIntegrationTest {
         address.setAddress("1 FAKE street");
         when(stored.findAddresses("search_name", "company_name", "FAKE O'Neil", "0", "20")).thenReturn(List.of(address));
 
-        assertThat(page(search("FAKE O'Neil")).select("tr[onclick]").eachAttr("onclick"))
-                .containsExactly("pickAddress('FAKE O\\x27Neil \\x26 \\x22Sons\\x22\\n1 FAKE street\\n');");
+        assertThat(page(search("FAKE O'Neil")).select("tr[data-on-click=\"billing.thirdPartySearch.pick\"]").eachAttr("data-bill-to"))
+                .containsExactly("FAKE O'Neil & \"Sons\"\n1 FAKE street\n");
     }
 
     @Test

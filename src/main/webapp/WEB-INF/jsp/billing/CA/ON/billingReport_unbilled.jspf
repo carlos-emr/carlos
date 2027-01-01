@@ -41,8 +41,8 @@
             <td width="10%"><b><font size="2" face="Arial, Helvetica, sans-serif"><carlos:encode value='${row.demoName}' context='html'/></font></b></td>
             <td width="20%"><b><font size="2" face="Arial, Helvetica, sans-serif"><carlos:encode value='${row.reason}' context='html'/></font></b></td>
             <td width="10%"><b><font size="2" face="Arial, Helvetica, sans-serif">
-                <a href="#"
-                   onClick='popupPage(700, 1000, "<carlos:encode value="${row.popupUrl}" context="javaScriptAttribute"/>")'
+                <a href="${carlos:forHtmlAttribute(row.popupUrl)}"
+                   data-on-click="open-window" data-window="attachment" data-window-size="1000x700"
                    title="<carlos:encode value='${row.reason}' context='htmlAttribute'/>">Bill |$|</a>
             </font></b></td>
         </tr>

@@ -146,8 +146,8 @@ test('admin popup links retain their real destinations and context path', () => 
 test('remittance row actions keep Error navigation and submit reconciliation through native buttons', () => {
   const source = jsp('billing/CA/ON/onGenRA.jsp')
     .replaceAll('${pageContext.request.contextPath}', '/carlos')
-    .replaceAll('<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>', '42')
-    .replaceAll("<carlos:encode value='${row.raNo}' context='uriComponent'/>", '42');
+    .replaceAll('${carlos:forHtmlAttribute(row.raNo)}', '42')
+    .replaceAll('${carlos:forUriComponent(row.raNo)}', '42');
   const anchors = source.match(/<a\b[\s\S]*?<\/a>/g) || [];
   assert.equal(anchors.length, 1, 'Only Error is a navigation link');
   assert.equal(attribute(anchors[0], 'href'), '/carlos/billing/CA/ON/ViewOnGenRAError?rano=42&proNo=');
@@ -155,22 +155,35 @@ test('remittance row actions keep Error navigation and submit reconciliation thr
   assert.doesNotMatch(anchors[0], /\bonclick=/i);
 
   const postButtons = (source.match(/<button\b[\s\S]*?<\/button>/g) || [])
-    .filter(button => /\b(?:postTo|checkReconcile)\(/.test(button));
+    .filter(button => /data-on-click="billing\.raList\.(?:post|reconcile)"/.test(button));
   assert.equal(postButtons.length, 5);
   const calls = [];
   const prompts = [];
   const alerts = [];
+  const clickActions = {};
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/billing/CA/ON/onGenRA.js'), 'utf8');
   const context = vm.createContext({
-    carlosPostForm: (action, {rano}, {target}) => calls.push([action, rano, target]),
-    confirm: message => { prompts.push(message); return context.accept; },
-    alert: message => alerts.push(message),
+    carlosPage: { on: (type, handlers) => { if (type === 'click') Object.assign(clickActions, handlers); } },
+    window: {
+      carlosPostForm: (action, {rano}, {target}) => calls.push([action, rano, target]),
+      confirm: message => { prompts.push(message); return context.accept; },
+      alert: message => alerts.push(message),
+    },
     accept: true,
   });
-  vm.runInContext(source.match(/<script language="JavaScript">([\s\S]*?)<\/script>/i)[1], context);
+  vm.runInContext(script, context);
+  const controlOf = button => {
+    const dataset = {};
+    for (const [, name, , value] of button.matchAll(/\bdata-([\w-]+)=(['"])([\s\S]*?)\2/g)) {
+      const key = name.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      dataset[key] = decodeHTML(value);
+    }
+    return { dataset };
+  };
   for (const button of postButtons) {
     assert.equal(attribute(button, 'type'), 'button');
     assert.match(attribute(button, 'class'), /\bbtn-link\b/);
-    vm.runInContext(attribute(button, 'onclick'), context);
+    clickActions[attribute(button, 'data-on-click')](controlOf(button));
   }
   assert.deepEqual(calls.map(([action, ...args]) => [action.replace('/carlos/billing/CA/ON/', ''), ...args]), [
     ['ViewOnGenRASummary', '42', '_blank'], ['ViewGenRADesc', '42', '_blank'],
@@ -180,7 +193,7 @@ test('remittance row actions keep Error navigation and submit reconciliation thr
   assert.equal(prompts.length, 3);
   assert.equal(alerts.length, 0);
   context.accept = false;
-  vm.runInContext(attribute(postButtons[2], 'onclick'), context);
+  clickActions[attribute(postButtons[2], 'data-on-click')](controlOf(postButtons[2]));
   assert.equal(calls.length, 5, 'Cancelling Settle must leave the form unsubmitted');
   assert.equal(alerts.length, 1);
 });

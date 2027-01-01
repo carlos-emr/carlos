@@ -82,6 +82,28 @@ public class ProviderPreferenceViewModelAssembler {
                 encounterForms(stored), eForms(stored), quickLinks(stored));
     }
 
+    /**
+     * Builds the view model for the standalone default diagnostic code window. Reads only the signed-in provider's
+     * stored preference so a request parameter cannot disclose another provider's default code.
+     *
+     * @param signedInProviderNo   String provider number of the signed-in user
+     * @param ticklerWarningWindow String optional {@code new_tickler_warning_window} parameter value
+     * @return ProviderDefaultDxCodeViewModel immutable model for {@code provider/providerDefaultDxCode.jsp}
+     * @since 2026-12-31
+     */
+    ProviderDefaultDxCodeViewModel assembleDefaultDxCode(String signedInProviderNo, String ticklerWarningWindow) {
+        ProviderPreference stored = signedInProviderNo == null ? null : preferences.find(signedInProviderNo);
+        String defaultDxCode = stored == null ? "" : Objects.toString(stored.getDefaultDxCode(), "");
+        if ("null".equalsIgnoreCase(defaultDxCode)) {
+            defaultDxCode = "";
+        }
+        return new ProviderDefaultDxCodeViewModel(
+                Objects.toString(signedInProviderNo, ""),
+                Objects.toString(ticklerWarningWindow, ""),
+                defaultDxCode,
+                ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH);
+    }
+
     private List<Choice> encounterForms(ProviderPreference stored) {
         Set<String> ticked = new HashSet<>(stored.getAppointmentScreenForms());
         return encounterForms.findAll().stream().sorted(EncounterForm.FORM_NAME_COMPARATOR)

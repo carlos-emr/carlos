@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
@@ -46,7 +48,8 @@ class ScheduleGroupControllerUnitTest {
 
     private final UserAdminTargetValidator scope = mock(UserAdminTargetValidator.class);
     private final MyGroupMembershipService memberships = mock(MyGroupMembershipService.class);
-    private final ScheduleGroupController controller = new ScheduleGroupController(scope, memberships);
+    private final ScheduleGroupViewModelAssembler assembler = mock(ScheduleGroupViewModelAssembler.class);
+    private final ScheduleGroupController controller = new ScheduleGroupController(scope, memberships, assembler);
     private final LoggedInInfo user = new LoggedInInfo();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
@@ -99,6 +102,81 @@ class ScheduleGroupControllerUnitTest {
         assertThat(controller.saveGroup(request, user)).isEqualTo("admin/adminsavemygroup");
 
         verify(scope, never()).sharesActiveSiteWith(any(), any());
+    }
+
+    @Nested
+    @DisplayName("New provider group saved by an administrator of single sites")
+    class NewGroupSavedForSites {
+
+        @BeforeEach
+        void setUp() {
+            when(scope.isSiteScoped(user)).thenReturn(true);
+            when(scope.sharesActiveSiteWith(user, "200")).thenReturn(true);
+            request.setParameter("provider_no1", "200");
+            request.setParameter("provider_no2", "300");
+        }
+
+        @Test
+        void shouldRefuseTheNewGroup_whenOneProviderWorksOnlyElsewhere() {
+            request.setParameter("data1", "1");
+            request.setParameter("data2", "2");
+
+            assertThatThrownBy(() -> controller.saveNewGroup(request, user)).isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldRefuseTheNewGroup_whenDuplicateRowParameterTargetsAnotherSite() {
+            request.setParameter("data1", "1", "2");
+
+            assertThatThrownBy(() -> controller.saveNewGroup(request, user)).isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldRefuseTheNewGroup_whenSelectedRowHasNoProviderNumber() {
+            request.setParameter("data3", "3");
+
+            assertThatThrownBy(() -> controller.saveNewGroup(request, user)).isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldGoToThePageThatStoresTheNewGroup_whenAllProvidersWorkThere() {
+            request.setParameter("data1", "1");
+
+            assertThat(controller.saveNewGroup(request, user)).isEqualTo("provider/providersavemygroup");
+        }
+
+        @Test
+        void shouldGoToThePageThatStoresTheNewGroup_whenNobodyIsChosen() {
+            assertThat(controller.saveNewGroup(request, user)).isEqualTo("provider/providersavemygroup");
+        }
+    }
+
+    @Test
+    void shouldTakeAnyProviderForNewGroup_whenTheAdministratorIsNotBoundToSites() {
+        request.setParameter("data1", "1");
+        request.setParameter("provider_no1", "300");
+
+        assertThat(controller.saveNewGroup(request, user)).isEqualTo("provider/providersavemygroup");
+
+        verify(scope, never()).sharesActiveSiteWith(any(), any());
+    }
+
+    @Test
+    void shouldPopulatePageModel_whenShowingGroupsOrNewGroup() {
+        ScheduleGroupListViewModel listModel = mock(ScheduleGroupListViewModel.class);
+        ScheduleNewGroupViewModel newGroupModel = mock(ScheduleNewGroupViewModel.class);
+        when(assembler.assembleList()).thenReturn(listModel);
+        when(assembler.assembleNewGroup(user)).thenReturn(newGroupModel);
+        Model listPageModel = new ExtendedModelMap();
+        Model newGroupPageModel = new ExtendedModelMap();
+
+        assertThat(controller.showGroups(listPageModel)).isEqualTo("provider/providerdisplaymygroup");
+        assertThat(listPageModel.getAttribute("page")).isSameAs(listModel);
+        assertThat(controller.showNewGroup(user, newGroupPageModel)).isEqualTo("provider/providernewgroup");
+        assertThat(newGroupPageModel.getAttribute("page")).isSameAs(newGroupModel);
     }
 
     @Nested
@@ -197,12 +275,14 @@ class ScheduleGroupControllerUnitTest {
                 .contains("/provider/DeleteMyGroupMembers\">")
                 .contains("/provider/ViewProviderNewGroup\"")
                 .doesNotContain("name=\"displaymode\"")
-                .doesNotContain("name=\"submit_form\"");
+                .doesNotContain("name=\"submit_form\"")
+                .doesNotContain("/logout.htm");
         assertThat(newGroup)
                 .contains("/provider/SaveMyGroup\"")
                 .doesNotContain("name=\"displaymode\"")
                 .doesNotContain("deleteGroupMember")
-                .doesNotContain("getParameterNames");
+                .doesNotContain("getParameterNames")
+                .doesNotContain("/logout.htm");
         assertThat(savedGroup)
                 .contains("/provider/ViewProviderDisplayMyGroup\"")
                 .doesNotContain("displaymode=displaymygroup");

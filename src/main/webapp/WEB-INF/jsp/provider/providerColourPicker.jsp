@@ -34,15 +34,17 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
 "http://www.w3.org/TR/html4/loose.dtd">
 <html>
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
         <title><fmt:message key="provider.setColour.title"/></title>
-        <link rel="stylesheet" type="text/css"
-              href="${pageContext.request.contextPath}/encounter/encounterStyles.css">
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlos-colour-picker.js" defer="defer"/>
+        <carlos:script src="/js/provider/providerColourPicker.js" defer="defer"/>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
@@ -60,7 +62,7 @@
                         <fmt:message key="provider.setColour.msgSuccess"/>
                     </c:when>
                     <c:otherwise>
-                        <form action="${pageContext.request.contextPath}/setProviderColour" method="post">
+                        <form action="${pageContext.request.contextPath}/setProviderColour" method="post" data-start="provider.colourPicker">
                             <input type="hidden" name="colour" id="colour" value="${carlos:forHtmlAttribute(colour)}"/>
                             <label for="colourSwatch"><fmt:message key="provider.setColour.msgEdit"/></label>
                             <input type="color" id="colourSwatch" aria-label="<fmt:message key="provider.setColour.msgProviderColour"/>"/>
@@ -68,16 +70,6 @@
                             <div id="cdisp" style="width: 33%">&nbsp;</div>
                             <p><input type="submit" value="<fmt:message key="provider.setColour.btnSubmit"/>"/></p>
                         </form>
-                        <script src="${pageContext.request.contextPath}/share/javascript/carlos-colour-picker.js"></script>
-                        <script>
-                            CarlosColourPicker.bind({
-                                swatch: document.getElementById('colourSwatch'),
-                                field: document.getElementById('colour'),
-                                preview: document.getElementById('cdisp'),
-                                fallbackSwatch: '#ffffff',
-                                fallbackPreview: ''
-                            });
-                        </script>
                     </c:otherwise>
                 </c:choose>
             </td>

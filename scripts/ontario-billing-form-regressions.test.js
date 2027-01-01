@@ -261,8 +261,8 @@ test('an unselected provider and a missing admission date are still refused with
   assert.deepEqual(alerts, ['Need an admission date.']);
 });
 
-// ---- Hospital billing page 1 (billingShortcutPg1.jsp): the checks Next runs before it posts ----
-const hospitalPage1 = fs.readFileSync(path.join(base, 'billingShortcutPg1.jsp'), 'utf8').replace(/<\/?c:if[^>]*>/g, '');
+// ---- Hospital billing page 1 (billingShortcutPg1.js): the checks Next runs before it posts ----
+const hospitalPage1 = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/billing/CA/ON/billingShortcutPg1.js'), 'utf8');
 function hospitalChecks(fields, alerts) {
   const f = {
     billDate: { value: '2026-01-15\n' }, xml_vdate: { value: '2026-01-10' },

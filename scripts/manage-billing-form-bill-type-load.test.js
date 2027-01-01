@@ -6,20 +6,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// Run the production manageType() from the Ontario Manage Billing Form page. Only the DOM and
+// Run the production manageBillingform.js openType handler. Only the DOM and
 // transport are synthetic (#7154 D4).
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/manageBillingform.jsp'), 'utf8');
-const start = jsp.indexOf('function manageType(');
-const end = jsp.indexOf('function postToPopup(');
-assert.ok(start > 0 && end > start, 'manageType must be present in the page');
-const source = jsp.slice(start, end).replace(/\$\{pageContext\.request\.contextPath\}/g, '/carlos');
+const source = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/billing/CA/ON/manageBillingform.js'), 'utf8');
 
 function load(response) {
   let html = '';
   let text = '';
+  let loadTurn = 0;
   const attributes = new Map();
   const panel = {
+    style: { display: '' },
     get innerHTML() { return html; },
     set innerHTML(value) { html = value; text = ''; },
     get textContent() { return text; },
@@ -29,17 +27,44 @@ function load(response) {
     removeAttribute(name) { attributes.delete(name); },
   };
   const requests = [];
+  const starters = {};
+  const clickActions = {};
   const context = {
     URLSearchParams,
     String,
     Error,
-    msgLoadBillTypeFailed: 'The bill type could not be loaded.',
-    document: { getElementById: id => (id === 'manage_type' ? panel : null) },
-    fetch: (url, options) => { requests.push({ url, options }); return Promise.resolve(typeof response === "function" ? response() : response); },
-    showManageType: () => {},
+    window: { self: { location: { href: '/carlos/billing/CA/ON/ManageBillingform' } }, history: { go() {} } },
+    document: { getElementById: id => (id === 'manage_type' ? panel : null), forms: {} },
+    carlosPage: {
+      start: (name, fn) => { starters[name] = fn; },
+      on: (type, handlers) => { if (type === 'click') Object.assign(clickActions, handlers); },
+      load: async (target, url) => {
+        const turn = ++loadTurn;
+        requests.push({ url, options: { method: 'get' } });
+        const answer = await (typeof response === 'function' ? response() : response);
+        if (turn !== loadTurn) return;
+        if (!answer.ok) throw Object.assign(new Error('The answer has the status ' + answer.status), { status: answer.status });
+        const body = await answer.text();
+        if (turn !== loadTurn) return;
+        target.innerHTML = body;
+      },
+    },
   };
   vm.runInNewContext(source, context);
-  return { panel, requests, manageType: context.manageType };
+  starters['billing.manageForm']({
+    dataset: {
+      billtypeUrl: '/carlos/billing/CA/ON/ManageBillingformBilltype',
+      msgLoadBillTypeFailed: 'The bill type could not be loaded.',
+    },
+  });
+  return {
+    panel,
+    requests,
+    manageType: (typeId, typeName) => clickActions['billing.manageForm.openType'](
+      { dataset: { typeId, typeName } },
+      { preventDefault() {} }
+    ),
+  };
 }
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));

@@ -82,9 +82,12 @@ class ManageTeleplanControllerUnitTest {
     private final BcBillingCodeService billingCodes = mock(BcBillingCodeService.class);
     private final DemographicManager patients = mock(DemographicManager.class);
     private final BcFeeScheduleService schedule = mock(BcFeeScheduleService.class);
+    private final ManageBillingCodesViewModelAssembler billingCodesViewModel =
+            mock(ManageBillingCodesViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, ManageTeleplanController.class,
             () -> new ManageTeleplanController(account, patients, schedule, billingCodes,
-                    mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao.class)));
+                    mock(io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDao.class),
+                    rights, billingCodesViewModel));
 
     /** What Teleplan answers, whichever client asks it. */
     private final TeleplanAPI teleplan = mock(TeleplanAPI.class);
@@ -184,6 +187,52 @@ class ManageTeleplanControllerUnitTest {
                         "num", "42");
                 assertRefused();
             }
+        }
+
+        @Test
+        void shouldExposeViewModelRightsFlags_forSuperuserBillingWriteReadOnlyAndNonSuperuser() throws Exception {
+            held.addAll(Set.of("_billing:r", "_admin.billing:r"));
+            request = pages.signedIn("GET", ADDRESS);
+            response = pages.send(request);
+            assertThat(response.getStatus()).isEqualTo(200);
+            ManageTeleplanViewModel full = (ManageTeleplanViewModel) request.getAttribute("page");
+            assertThat(full.canWriteBilling()).isTrue();
+            assertThat(full.billingSuperuser()).isTrue();
+            assertThat(full.canFetchRemittance()).isTrue();
+
+            held.clear();
+            held.addAll(Set.of("_billing:r", "_billing:w"));
+            request = pages.signedIn("GET", ADDRESS);
+            response = pages.send(request);
+            assertThat(response.getStatus()).isEqualTo(200);
+            ManageTeleplanViewModel billingOnly = (ManageTeleplanViewModel) request.getAttribute("page");
+            assertThat(billingOnly.canWriteBilling()).isTrue();
+            assertThat(billingOnly.canFetchRemittance()).isFalse();
+
+            held.clear();
+            held.add("_billing:r");
+            request = pages.signedIn("GET", ADDRESS);
+            response = pages.send(request);
+            assertThat(response.getStatus()).isEqualTo(200);
+            ManageTeleplanViewModel readOnly = (ManageTeleplanViewModel) request.getAttribute("page");
+            assertThat(readOnly.canWriteBilling()).isFalse();
+            assertThat(readOnly.canFetchRemittance()).isFalse();
+
+            held.clear();
+            held.addAll(Set.of("_billing:r", "_billing:w", "_admin.billing:r", "_admin.billing:w"));
+            settings.set("BILLING_SUPERUSER", "");
+            request = pages.signedIn("GET", ADDRESS);
+            response = pages.send(request);
+            assertThat(response.getStatus()).isEqualTo(200);
+            ManageTeleplanViewModel blankSuperuser = (ManageTeleplanViewModel) request.getAttribute("page");
+            assertThat(blankSuperuser.billingSuperuser()).isFalse();
+
+            settings.set("BILLING_SUPERUSER", "828693");
+            request = pages.signedIn("GET", ADDRESS);
+            response = pages.send(request);
+            assertThat(response.getStatus()).isEqualTo(200);
+            ManageTeleplanViewModel otherSuperuser = (ManageTeleplanViewModel) request.getAttribute("page");
+            assertThat(otherSuperuser.billingSuperuser()).isFalse();
         }
 
         private void assertRefused() {
@@ -535,12 +584,27 @@ class ManageTeleplanControllerUnitTest {
 
         @Test
         void shouldListTheBillingCodes_whenTeleplanSendsThem() throws Exception {
+            ManageBillingCodesViewModel expected = new ManageBillingCodesViewModel(List.of());
+            when(billingCodesViewModel.assemble(List.of())).thenReturn(expected);
             sendFile(List.of());
 
             post("FetchBillingCodes");
 
             assertPage("teleplan/ManageBillingCodes");
-            assertThat(request.getAttribute("codes")).isEqualTo(List.of());
+            assertThat(request.getAttribute("page")).isSameAs(expected);
+        }
+
+        @Test
+        void shouldRedirectToSecurityError_whenFetchingBillingCodesWithOnlyBillingWrite() throws Exception {
+            held.remove("_admin.billing:w");
+            held.remove("_admin:w");
+            sendFile(List.of());
+
+            post("FetchBillingCodes");
+
+            assertThat(response.getStatus()).isEqualTo(302);
+            assertThat(response.getRedirectedUrl()).contains("/securityError?type=_admin&type=_admin.billing");
+            verifyNoInteractions(billingCodesViewModel);
         }
 
         @Test
@@ -699,9 +763,13 @@ class ManageTeleplanControllerUnitTest {
 
             checkEligibility();
 
-            assertThat(request.getAttribute("Result")).isEqualTo(result);
-            assertThat(request.getAttribute("MsgsLines")).isEqualTo(List.of("claim <unsafe>", "ELIG_ON_DOS: " + covered));
-            assertThat(request.getAttribute("Msgs")).isNull();
+            CheckEligibilityViewModel page = (CheckEligibilityViewModel) request.getAttribute("page");
+            assertThat(page.result()).isEqualTo(result);
+            assertThat(page.hasMsgLines()).isTrue();
+            assertThat(page.msgLines().stream().map(CheckEligibilityViewModel.Line::text).toList())
+                    .isEqualTo(List.of("claim <unsafe>", "ELIG_ON_DOS: " + covered));
+            assertThat(page.msgLines().get(1).eligibilityFailure()).isEqualTo("Failure".equals(result));
+            assertThat(page.msgs()).isEmpty();
         }
 
         @Test
@@ -710,8 +778,10 @@ class ManageTeleplanControllerUnitTest {
 
             checkEligibility();
 
-            assertThat(request.getAttribute("Result")).isEqualTo("FAILURE");
-            assertThat(request.getAttribute("Msgs")).isEqualTo("SYNTHETIC REFUSAL");
+            CheckEligibilityViewModel page = (CheckEligibilityViewModel) request.getAttribute("page");
+            assertThat(page.result()).isEqualTo("FAILURE");
+            assertThat(page.hasMsgLines()).isFalse();
+            assertThat(page.msgs()).isEqualTo("SYNTHETIC REFUSAL");
         }
 
         @Test
@@ -719,7 +789,9 @@ class ManageTeleplanControllerUnitTest {
             checkEligibility();
 
             assertThat(error()).isEqualTo(TeleplanMessages.NO_ANSWER);
-            assertThat(request.getAttribute("Result")).isNull();
+            CheckEligibilityViewModel page = (CheckEligibilityViewModel) request.getAttribute("page");
+            assertThat(page.result()).isEmpty();
+            assertThat(page.error()).isEqualTo("Error in teleplan connection : " + TeleplanMessages.NO_ANSWER);
         }
 
         @Test
@@ -761,7 +833,9 @@ class ManageTeleplanControllerUnitTest {
 
         private void assertNothingAsked(String reason) {
             assertThat(error()).isEqualTo(reason);
-            assertThat(request.getAttribute("Result")).isNull();
+            CheckEligibilityViewModel page = (CheckEligibilityViewModel) request.getAttribute("page");
+            assertThat(page.result()).isEmpty();
+            assertThat(page.error()).isEqualTo("Error in teleplan connection : " + reason);
             verify(teleplan).login("fake-user", "fake-pass");
             verifyNoMoreInteractions(teleplan);
         }
@@ -807,8 +881,13 @@ class ManageTeleplanControllerUnitTest {
     private void assertPage(String page) {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp");
-        assertThat(request.getAttribute("teleplanAccount"))
-                .isEqualTo(page.equals("teleplan/ManageTeleplan") ? OVERVIEW : null);
+        if (page.equals("teleplan/ManageTeleplan")) {
+            ManageTeleplanViewModel model = (ManageTeleplanViewModel) request.getAttribute("page");
+            assertThat(model.userNameStored()).isEqualTo(OVERVIEW.userNameStored());
+            assertThat(model.lastSequenceNumber()).isEqualTo(OVERVIEW.lastSequenceNumber());
+            assertThat(model.dataCenterId()).isEqualTo(
+                    io.github.carlos_emr.CarlosProperties.getInstance().getProperty("dataCenterId", "Not Set"));
+        }
     }
 
     private String error() {

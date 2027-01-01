@@ -28,53 +28,23 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     The checklist of the annual review for the printer, with what was ticked in the plan that was saved last.
 
-    demographicNo, formId  the patient, checked by AnnualReviewController, and the annual form (0: not saved yet)
+    page  AnnualReviewViewModel assembled by AnnualReviewController
 --%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
-         import="java.io.StringReader,
-                 java.util.ArrayList,
-                 java.util.List,
-                 java.util.Properties,
-                 javax.xml.parsers.DocumentBuilder,
-                 javax.xml.parsers.DocumentBuilderFactory,
-                 org.w3c.dom.Document,
-                 org.w3c.dom.Node,
-                 org.w3c.dom.NodeList,
-                 org.xml.sax.InputSource,
-                 io.github.carlos_emr.carlos.commn.dao.DemographicDao,
-                 io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao,
-                 io.github.carlos_emr.carlos.commn.model.Demographic,
-                 io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan,
-                 io.github.carlos_emr.carlos.decision.AnnualReviewConfig,
-                 io.github.carlos_emr.carlos.decision.PlannerSelections,
-                 io.github.carlos_emr.carlos.util.UtilDateUtilities,
-                 io.github.carlos_emr.carlos.utility.SafeEncode,
-                 io.github.carlos_emr.carlos.utility.SpringUtils,
-                 io.github.carlos_emr.carlos.utility.XmlUtils" %>
-<jsp:useBean id="risks"
-             class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerRisk" scope="page"/>
-<jsp:useBean id="checklist"
-             class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
-<%
-    int patient = (Integer) request.getAttribute("demographicNo");
-    int formId = (Integer) request.getAttribute("formId");
-    DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    DesAnnualReviewPlanDao desAnnualReviewPlanDao = SpringUtils.getBean(DesAnnualReviewPlanDao.class);
-    String riskLocation = AnnualReviewConfig.RISK.location(application);
-    String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
-%>
-
-<html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/decision/annualreview/annualreviewplanner.js"></script>
     <title>Planner</title>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/decision/annualreview/annualreviewplanner.js" defer="defer"/>
     <style type="text/css">
         @media print {
             /* Force background colors and borders to print */
@@ -109,74 +79,54 @@
         }
     </style>
 </head>
-<body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
-<%
-
-    DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(formId, patient);
-
-    if (darp != null) {
-        String checklist_content = darp.getChecklistContent();
-%>
-<script type="application/json" id="checked_fields"><%
-        // Generate a JSON array of checked field names server-side to avoid DOM-based XSS
-        // (js/xss-through-dom: prevents DOM text from being re-parsed as HTML/XML in JS)
-        List<String> checkedFieldNames = new ArrayList<>();
-        try {
-            String combinedXml = "<planner>"
-                    + (checklist_content != null ? checklist_content : "")
-                    + "</planner>";
-            DocumentBuilderFactory dbFactory = XmlUtils.createSecureDocumentBuilderFactory();
-            DocumentBuilder db = dbFactory.newDocumentBuilder();
-            Document xmlDoc = db.parse(new InputSource(new StringReader(combinedXml)));
-            NodeList children = xmlDoc.getDocumentElement().getChildNodes();
-            for (int ci = 0; ci < children.getLength(); ci++) {
-                Node child = children.item(ci);
-                if (child.getNodeType() == Node.ELEMENT_NODE
-                        && "checked".equals(child.getTextContent())) {
-                    checkedFieldNames.add(child.getNodeName().toLowerCase());
-                }
-            }
-        } catch (Exception xmlEx) {
-            // XML parse failure: checkedFieldNames stays empty, checkboxes won't be pre-checked
-        }
-        StringBuilder checkedJson = new StringBuilder("[");
-        for (int ci = 0; ci < checkedFieldNames.size(); ci++) {
-            if (ci > 0) checkedJson.append(",");
-            checkedJson.append("\"").append(SafeEncode.forJson(checkedFieldNames.get(ci))).append("\"");
-        }
-        checkedJson.append("]");
-        out.print(checkedJson.toString());
-%></script>
-
-<%
-    }
-
-    //find the age and sex of the patient from demographic table
-    Demographic d = demographicDao.getDemographic(String.valueOf(patient));
-    int age = 0;
-    String sex = null, patientName = null;
-    if (d != null) {
-        age = UtilDateUtilities.calcAge(d.getYearOfBirth(), d.getMonthOfBirth(), d.getDateOfBirth());
-        sex = d.getSex();
-        patientName = d.getFormattedName();
-    }
-    Properties riskDataBean = PlannerSelections.annualReview(
-            risks.getRiskName(riskLocation), darp, age, sex);
-
-%>
-<table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>
+<body style="margin: 0 1px;">
+<div id="checked_fields" data-checked-fields="${carlos:forJsonAttribute(page.checkedFieldNames)}" hidden></div>
+<table role="presentation" style="background-color: silver; width: 100%; border-collapse: collapse;">
     <tr>
-        <td style="color: blue"><%= SafeEncode.forHtmlContent(patientName) %> <%= SafeEncode.forHtmlContent(sex) %> <%= SafeEncode.forHtmlContent(Integer.toString(age)) %></td>
-        <td align="right">
-            <input type="button" value="Print" onclick="window.print();"/>
-            <input type="button" value="  Exit  " onclick="window.close();"/>
+        <td style="color: blue;"><carlos:encode value="${page.patientName}"/> <carlos:encode value="${page.patientSex}"/> <carlos:encode value="${page.patientAge}"/></td>
+        <td style="text-align: right;">
+            <input type="button" value="Print" data-on-click="print-page"/>
+            <input type="button" value="  Exit  " data-on-click="close-window"/>
         </td>
     </tr>
 </table>
-
-<%
-    out.println(checklist.doStuff(checklistLocation, riskDataBean));
-%>
-
+<c:choose>
+    <c:when test="${not empty page.checklistError}">
+        <carlos:encode value="${page.checklistError}"/>
+    </c:when>
+    <c:otherwise>
+        <table style="width: 100%; border: 0; border-collapse: collapse; background-color: #009966;">
+            <tr>
+                <th scope="col" style="width: 5%; color: yellow; text-align: left;">Done</th>
+                <th scope="col" style="width: 5%; color: yellow; text-align: left;">N/A</th>
+                <th scope="col" style="width: 90%; color: #FFFFFF; text-align: center; font-size: small;">Long Term Care Checklist Based on Presented Risk Factors</th>
+            </tr>
+        </table>
+        <table role="presentation" style="width: 100%; border: 0; border-collapse: collapse; background-color: ivory;">
+            <c:forEach items="${page.checklistSections}" var="section">
+                <tr style="background-color: #CCFFCC;">
+                    <td colspan="3" style="text-align: center;"><carlos:encode value="${section.heading}"/></td>
+                </tr>
+                <c:forEach items="${section.items}" var="item">
+                    <tr>
+                        <td style="width: 5%;">
+                            <c:if test="${not empty item.doneFieldName}">
+                                <input type="checkbox" name="${carlos:forHtmlAttribute(item.doneFieldName)}" value="checked" id="${carlos:forHtmlAttribute(item.doneFieldName)}"/>
+                            </c:if>
+                        </td>
+                        <td style="width: 5%;">
+                            <c:if test="${not empty item.naFieldName}">
+                                <input type="checkbox" name="${carlos:forHtmlAttribute(item.naFieldName)}" value="checked" id="${carlos:forHtmlAttribute(item.naFieldName)}"/>
+                            </c:if>
+                        </td>
+                        <td style="width: 90%;">
+                            <c:forEach items="${item.segments}" var="seg"><c:choose><c:when test="${not empty seg.href}"><a href="${carlos:forHtmlAttribute(seg.href)}" data-on-click="open-window" data-window="editxml" data-window-size="500x400"><c:if test="${not empty seg.style}"><span style="${carlos:forHtmlAttribute(seg.style)}"></c:if><c:if test="${seg.bold}"><b></c:if><c:if test="${seg.italic}"><i></c:if><carlos:encode value="${seg.text}"/><c:if test="${seg.italic}"></i></c:if><c:if test="${seg.bold}"></b></c:if><c:if test="${not empty seg.style}"></span></c:if></a></c:when><c:otherwise><c:if test="${not empty seg.style}"><span style="${carlos:forHtmlAttribute(seg.style)}"></c:if><c:if test="${seg.bold}"><b></c:if><c:if test="${seg.italic}"><i></c:if><carlos:encode value="${seg.text}"/><c:if test="${seg.italic}"></i></c:if><c:if test="${seg.bold}"></b></c:if><c:if test="${not empty seg.style}"></span></c:if></c:otherwise></c:choose></c:forEach>
+                        </td>
+                    </tr>
+                </c:forEach>
+            </c:forEach>
+        </table>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

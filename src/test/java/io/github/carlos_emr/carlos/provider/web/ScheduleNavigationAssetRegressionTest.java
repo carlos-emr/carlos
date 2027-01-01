@@ -70,6 +70,8 @@ class ScheduleNavigationAssetRegressionTest {
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "messenger", "messengerScheduleNav.jspf");
     private static final Path INBOXHUB_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "Inboxhub.jsp");
+    private static final Path INBOXHUB_BOOTSTRAP_JS =
+            Path.of("src", "main", "webapp", "js", "inboxhub", "inboxhubBootstrap.js");
     private static final Path TICKLER_MAIN_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "tickler", "ticklerMain.jsp");
     private static final Path MAIN_MENU_JSP =
@@ -237,8 +239,11 @@ class ScheduleNavigationAssetRegressionTest {
                 .contains("<% if (showScheduleNav) { %> <jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/> <% } %>");
         assertThat(inboxhub)
                 .contains("<c:if test=\"${param.scheduleNav eq '1'}\">")
-                .contains("<link rel=\"stylesheet\" type=\"text/css\" href=\"${pageContext.request.contextPath}/css/topnav.css\"/>")
+                .contains("<carlos:stylesheet href=\"/css/topnav.css\"/>")
                 .contains("<jsp:include page=\"/WEB-INF/jsp/provider/mainMenu.jsp\"/>")
+                .contains("<carlos:script src=\"/js/inboxhub/inboxhubBootstrap.js\"")
+                .doesNotContain("const contextPath =");
+        assertThat(Files.readString(INBOXHUB_BOOTSTRAP_JS, StandardCharsets.UTF_8))
                 .contains("const inboxContextPath =")
                 .doesNotContain("const contextPath =");
         assertThat(ticklerMain)

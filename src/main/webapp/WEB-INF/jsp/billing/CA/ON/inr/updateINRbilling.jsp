@@ -41,17 +41,20 @@
     @since 2026-04-26
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/inr/updateINRbilling.js" defer="defer"/>
     <title>UPDATE INR BILLING</title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css"/>
+    <carlos:stylesheet href="/web.css"/>
 </head>
 
-<body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+<body topmargin="0" leftmargin="0" rightmargin="0">
+<div data-start="billing.inrUpdate.focus"></div>
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#486ebd">
         <th align=CENTER NOWRAP><font face="Helvetica" color="#FFFFFF">UPDATE

@@ -82,14 +82,17 @@ public class TeleplanSendController {
     private final TeleplanScopeResolver scopes;
     private final TeleplanAccountService account;
     private final TeleplanResponseLogDao responseLogDao;
+    private final TeleplanSubmissionViewModelAssembler submissionViewModel;
 
     public TeleplanSendController(TeleplanBatchSendService batches, BillActivityDao billActivityDao,
-            TeleplanScopeResolver scopes, TeleplanAccountService account, TeleplanResponseLogDao responseLogDao) {
+            TeleplanScopeResolver scopes, TeleplanAccountService account, TeleplanResponseLogDao responseLogDao,
+            TeleplanSubmissionViewModelAssembler submissionViewModel) {
         this.batches = batches;
         this.billActivityDao = billActivityDao;
         this.scopes = scopes;
         this.account = account;
         this.responseLogDao = responseLogDao;
+        this.submissionViewModel = submissionViewModel;
     }
 
     /**
@@ -103,13 +106,14 @@ public class TeleplanSendController {
     @PostMapping("/billing/CA/BC/ManageTeleplanSendFile")
     @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
     public String send(@RequestParam(name = "id", required = false) String id,
-            @RequestParam(name = "reconciledAttempt", required = false) String reconciledAttempt, LoggedInInfo user,
+            @RequestParam(name = "reconciledAttempt", required = false) String reconciledAttempt,
+            @RequestParam(name = "year", required = false) String year, LoggedInInfo user,
             Locale locale, Model model) {
         String problem = sendBatch(parseBatchId(id), parseAttempt(reconciledAttempt), user, locale);
         if (problem != null) {
             model.addAttribute("error", problem);
         }
-        TeleplanSubmissionPage.publishScopes(model, user, scopes);
+        model.addAttribute("page", submissionViewModel.assemble(year, user, problem, false));
         return "billing/CA/BC/TeleplanSubmission";
     }
 

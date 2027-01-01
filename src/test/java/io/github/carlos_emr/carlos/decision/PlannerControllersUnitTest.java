@@ -33,7 +33,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+
 import java.io.IOException;
+import java.nio.charset.MalformedInputException;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,17 +78,25 @@ class PlannerControllersUnitTest {
     private final DesapriskDao antenatalPlans = mock(DesapriskDao.class);
     private final AntenatalChecklistConfigService checklists = mock(AntenatalChecklistConfigService.class);
     private final AntenatalRiskConfigService riskLists = mock(AntenatalRiskConfigService.class);
+    private final AnnualReviewViewModelAssembler annualViewModels = mock(AnnualReviewViewModelAssembler.class);
+    private final AntenatalPlannerViewModelAssembler antenatalViewModels = mock(AntenatalPlannerViewModelAssembler.class);
     private final PlannerPlanPersister plans = new PlannerPlanPersister(antenatalPlans, annualPlans);
     private PageServletFixture annual;
     private PageServletFixture antenatal;
     private MockedStatic<LogAction> audit;
 
     @BeforeEach
-    void startServlets() {
+    void startServlets() throws Exception {
+        when(annualViewModels.assemble(anyInt(), anyInt(), anyBoolean(), any()))
+                .thenReturn(new AnnualReviewViewModel("4711", "9", "FAKE Patient", "F", "76",
+                        List.of(), List.of(), null, List.of(), null));
+        when(antenatalViewModels.assemble(anyInt(), anyInt(), anyBoolean(), any()))
+                .thenReturn(new AntenatalPlannerViewModel("4711", "9", "FAKE Patient", "2026-10-08", true,
+                        "[]", List.of(), null, List.of(), null));
         annual = PageServletFixture.with(rights, AnnualReviewController.class,
-                () -> new AnnualReviewController(rights, plans));
+                () -> new AnnualReviewController(rights, plans, annualViewModels));
         antenatal = PageServletFixture.with(rights, AntenatalPlannerController.class,
-                () -> new AntenatalPlannerController(rights, plans, checklists, riskLists));
+                () -> new AntenatalPlannerController(rights, plans, checklists, riskLists, antenatalViewModels));
         audit = mockStatic(LogAction.class);
         grant("_form", "r", null);
         grant("_form", "w", null);
@@ -141,6 +154,7 @@ class PlannerControllersUnitTest {
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp" + address + ".jsp");
         assertThat(request.getAttribute("demographicNo")).isEqualTo(4711);
         assertThat(request.getAttribute("formId")).isEqualTo(9);
+        assertThat(request.getAttribute("page")).isNotNull();
     }
 
     @ParameterizedTest
@@ -279,6 +293,25 @@ class PlannerControllersUnitTest {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp" + ANNUAL + editor + ".jsp");
         assertThat(request.getAttribute("annualReviewXml")).isEqualTo(XML);
+        assertThat(request.getAttribute("page")).isInstanceOf(AnnualReviewEditorViewModel.class);
         audit.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {CHECKLIST_EDITOR, RISK_EDITOR})
+    void shouldExplainUtf8Requirement_whenAntenatalListIsNotUtf8(String address) throws Exception {
+        try (MockedStatic<AntenatalConfigLocation> location = mockStatic(AntenatalConfigLocation.class)) {
+            location.when(() -> AntenatalConfigLocation.readOnlyReason(anyString())).thenReturn(null);
+            location.when(() -> AntenatalConfigLocation.read(anyString(), any()))
+                    .thenThrow(new MalformedInputException(1));
+
+            MockHttpServletRequest request = signedIn("GET", address);
+            MockHttpServletResponse response = send(request);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp" + address + ".jsp");
+            assertThat(String.valueOf(request.getAttribute("readOnlyReason"))).contains("UTF-8");
+            assertThat(request.getAttribute("xml")).isNull();
+        }
     }
 }

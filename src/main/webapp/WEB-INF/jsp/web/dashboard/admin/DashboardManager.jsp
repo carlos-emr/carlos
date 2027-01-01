@@ -29,21 +29,20 @@
   @since 2026-11-03
 --%>
 <%@ page contentType="text/html; charset=UTF-8" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="carlos" uri="carlos" %>
-<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
+<fmt:setLocale value="${pageContext.response.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <c:url var="managerUrl" value="/web/dashboard/admin/DashboardManager"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="dashboard.dashboardmanager.title"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="p-3">
 <main>
@@ -60,7 +59,7 @@
         </tr></thead>
         <tbody>
         <c:forEach var="dashboard" items="${dashboards}">
-            <tr data-dashboard-id="${dashboard.id}">
+            <tr data-dashboard-id="${carlos:forHtmlAttribute(dashboard.id)}">
                 <th scope="row">${carlos:forHtmlContent(dashboard.name)}</th>
                 <td>${carlos:forHtmlContent(dashboard.description)}</td>
                 <td>
@@ -75,7 +74,7 @@
                         <a href="${carlos:forHtmlAttribute(editUrl)}"><fmt:message key="dashboard.dashboardmanager.dashboard.edit"/></a>
                         <c:url var="setActiveUrl" value="/web/dashboard/admin/DashboardManagerSetActive"/>
                         <form method="post" action="${carlos:forHtmlAttribute(setActiveUrl)}" class="d-inline">
-                            <input type="hidden" name="dashboardId" value="${dashboard.id}">
+                            <input type="hidden" name="dashboardId" value="${carlos:forHtmlAttribute(dashboard.id)}">
                             <input type="hidden" name="dashboardRevision" value="${carlos:forHtmlAttribute(dashboard.administrationRevision)}">
                             <input type="hidden" name="active" value="${not dashboard.active}">
                             <button type="submit" class="btn btn-sm btn-secondary">
@@ -101,14 +100,14 @@
         <c:url var="saveUrl" value="/web/dashboard/admin/DashboardManagerSave"/>
         <form method="post" action="${carlos:forHtmlAttribute(saveUrl)}" id="dashboard-editor">
             <c:if test="${not empty editedDashboard}">
-                <input type="hidden" name="dashboardId" value="${editedDashboard.id}">
+                <input type="hidden" name="dashboardId" value="${carlos:forHtmlAttribute(editedDashboard.id)}">
                 <%-- After a refusal the form keeps the revision it was sent with: with the one of a newer
                      dashboard, sending it again would overwrite what somebody else has saved. --%>
                 <input type="hidden" name="dashboardRevision" value="${carlos:forHtmlAttribute(dashboardForm != null ? dashboardForm.dashboardRevision : editedDashboard.administrationRevision)}">
             </c:if>
             <c:if test="${empty editedDashboard}">
-                <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
-                    value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DASHBOARD_CREATE, null) %>' context="htmlAttribute"/>">
+                <input type="hidden" name="${carlos:forHtmlAttribute(dashboardCreateParameter)}"
+                    value="${carlos:forHtmlAttribute(dashboardCreateToken)}">
             </c:if>
             <div class="mb-3">
                 <label for="dashboard-name" class="form-label"><fmt:message key="dashboard.dashboardmanager.dashboard.name"/></label>

@@ -23,7 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("provider")
 @DisplayName("Default diagnostic code on the Preferences page")
 class ProviderPreferenceDxCodeJspIntegrationTest {
-    private static final String SINGLE_SETTING_PAGE = "/WEB-INF/jsp/provider/providerDefaultDxCode.jsp";
+    private static final String SINGLE_SETTING_ROUTE = "/provider/ViewProviderDefaultDxCode";
     private static final String BILL_REGION = "billregion";
 
     @TempDir
@@ -35,7 +35,7 @@ class ProviderPreferenceDxCodeJspIntegrationTest {
     @BeforeAll
     static void openPages() throws Exception {
         billRegionBefore = CarlosProperties.getInstance().get(BILL_REGION);
-        pages = new ProviderPreferencePages(directory, SINGLE_SETTING_PAGE);
+        pages = new ProviderPreferencePages(directory);
         pages.preference.setDefaultDxCode("401");
     }
 
@@ -66,8 +66,10 @@ class ProviderPreferenceDxCodeJspIntegrationTest {
                 .containsExactly(longest);
         assertThat(page.select("#dxCode").val()).isEqualTo("401");
         assertThat(page.select("[data-bs-target=#dxSearchModal]")).hasSize(1);
-        assertThat(pages.open(SINGLE_SETTING_PAGE).select("input[name=dxCode]").eachAttr("maxlength"))
+        Document singlePage = pages.open(SINGLE_SETTING_ROUTE);
+        assertThat(singlePage.select("input[name=dxCode]").eachAttr("maxlength"))
                 .containsExactly(longest);
+        assertThat(singlePage.select("#dxCode").val()).isEqualTo("401");
     }
 
     @Test

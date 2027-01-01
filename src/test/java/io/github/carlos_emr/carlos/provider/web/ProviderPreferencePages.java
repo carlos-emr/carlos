@@ -104,7 +104,7 @@ final class ProviderPreferencePages implements AutoCloseable {
 
     /** Opens one of the other pages. */
     Document open(String page) throws Exception {
-        return render(server.request(page).parameter("provider_no", PROVIDER)).document();
+        return render(server.open(page).parameter("provider_no", PROVIDER)).document();
     }
 
     /** The control of a setting on the Preferences page. */

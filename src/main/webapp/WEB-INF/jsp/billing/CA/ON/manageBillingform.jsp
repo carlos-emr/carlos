@@ -26,131 +26,36 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="billing.manageBillingform.title"/></title>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <!-- Bootstrap -->
-
-        <fmt:message var="msgLoadBillTypeFailed" key="billing.manageBillingform.msgLoadBillTypeFailed"/>
-        <script>
-            var msgLoadBillTypeFailed = '${carlos:forJavaScript(msgLoadBillTypeFailed)}';
-
-            function selectprovider(s) {
-                if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-                else a = self.location.href;
-                self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-            }
-
-            function openBrWindow(theURL, winName, features) {
-                window.open(theURL, winName, features);
-            }
-
-            function setfocus() {
-                this.focus();
-                document.ADDAPPT.keyword.focus();
-                document.ADDAPPT.keyword.select();
-            }
-
-            function valid(form) {
-                if (validateServiceType(form)) {
-                    form.action = "${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformAdd";
-                    carlosSubmitForm(form);
-                }
-            }
-
-            function validateServiceType() {
-                if (document.servicetypeform.typeid.value == "MFP") {
-                    alert("<fmt:message key="billing.manageBillingform.msgIDExists"/>");
-                    return false;
-                }
-
-                if (document.servicetypeform.typeid.value == '') {
-                    alert("<fmt:message key="billing.manageBillingform.btnManage.msgRequiredField"/>");
-                    return false;
-                }
-                return true;
-            }
-
-            function refresh() {
-                var u = self.location.href;
-                if (u.lastIndexOf("view=1") > 0) {
-                    self.location.href = u.substring(0, u.lastIndexOf("view=1")) + "view=0" + u.substring(eval(u.lastIndexOf("view=1") + 6));
-                } else {
-                    history.go(0);
-                }
-            }
-
-            function manageType(stype, stype_name) {
-                var url = "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype";
-                var selection = {};
-                var panel = document.getElementById("manage_type");
-                manageType.selection = selection;
-                // The previous fragment's buttons still target its form until the fragment is removed.
-                panel.textContent = "";
-                panel.setAttribute("aria-busy", "true");
-                showManageType(true);
-                var params = new URLSearchParams({type_id: stype, type_name: stype_name});
-                fetch(url + "?" + params.toString(), {method: "get"})
-                    .then(function (response) {
-                        if (!response.ok) {
-                            throw new Error(String(response.status));
-                        }
-                        return response.text();
-                    })
-                    .then(function (html) {
-                        if (manageType.selection === selection) panel.innerHTML = html;
-                    })
-                    .catch(function () {
-                        if (manageType.selection === selection) panel.textContent = msgLoadBillTypeFailed;
-                    })
-                    .finally(function () {
-                        if (manageType.selection === selection) panel.removeAttribute("aria-busy");
-                    });
-            }
-
-            function postToPopup(action, params, winName, w, h) {
-                // Open the popup inside the click handler (popup blockers), then
-                // post into it. carlosPostForm attaches the CSRF token, which
-                // CSRFGuard cannot inject into a runtime-built form in time (#4130).
-                var popup = window.open('', winName, 'width=' + w + ',height=' + h);
-                carlosPostForm(action, params, {target: winName, popup: popup});
-            }
-
-            function onUnbilled(servicetype) {
-                if (confirm("<fmt:message key="billing.manageBillingform.msgDeleteBillingConfirm"/>")) {
-                    postToPopup('${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformDelete',
-                        {servicetype: servicetype}, 'deletePopup', 700, 720);
-                }
-            }
-
-            function showManageType(cmd) {
-                var el = document.getElementById("manage_type");
-                if (el == null) {
-                    return;
-                }
-                if (cmd) el.style.display = "block";
-                else el.style.display = "none";
-            }
-
-            function manageBillType(id, oldtype, newtype) {
-                postToPopup('${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformBilltype',
-                    {servicetype: id, billtype_old: oldtype, billtype: newtype},
-                    'billtypePopup', 700, 720);
-            }
-
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/ON/manageBillingform.js" defer="defer"/>
     </head>
-    <body onload="showManageType(false);">
+    <body>
+    <fmt:message var="msgLoadBillTypeFailed" key="billing.manageBillingform.msgLoadBillTypeFailed"/>
+    <fmt:message var="msgIdExists" key="billing.manageBillingform.msgIDExists"/>
+    <fmt:message var="msgRequiredField" key="billing.manageBillingform.btnManage.msgRequiredField"/>
+    <fmt:message var="msgDeleteBillingConfirm" key="billing.manageBillingform.msgDeleteBillingConfirm"/>
+    <div id="billingFormPage" data-start="billing.manageForm"
+         data-billtype-url="${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype"
+         data-add-url="${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformAdd"
+         data-delete-url="${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformDelete"
+         data-save-billtype-url="${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformBilltype"
+         data-msg-load-bill-type-failed="${carlos:forHtmlAttribute(msgLoadBillTypeFailed)}"
+         data-msg-id-exists="${carlos:forHtmlAttribute(msgIdExists)}"
+         data-msg-required-field="${carlos:forHtmlAttribute(msgRequiredField)}"
+         data-msg-delete-confirm="${carlos:forHtmlAttribute(msgDeleteBillingConfirm)}">
     <h4><b>oscar<fmt:message key="billing.manageBillingform.msgBilling"/></h4>
 
     <form name="serviceform" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ManageBillingform">
@@ -204,6 +109,7 @@
             <%@ include file="manageBillingform_dx.jspf" %>
         </c:when>
     </c:choose>
+    </div>
     </div>
 
     </body>
