@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 750,
+    "executableLines": 765,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "dc0181f29cd772fb7e5271cc438345d98b1a6f1f"
+    "sourceBlob": "0dcfe3623ce170d2adbd03bc991b626afbc140bc"
   },
-  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
+  "evidenceSha256": "804538cf9fb03934277bf669baa08f817df578dca2b918384d2b7395e90c2bfd"
 }

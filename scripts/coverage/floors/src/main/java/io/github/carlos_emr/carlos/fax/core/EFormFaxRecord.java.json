@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/EFormFaxRecord.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e7e8e2e6e6d6554d95e6b59d65bd7504fccf402a"
+  },
+  "evidenceSha256": "804538cf9fb03934277bf669baa08f817df578dca2b918384d2b7395e90c2bfd"
+}
