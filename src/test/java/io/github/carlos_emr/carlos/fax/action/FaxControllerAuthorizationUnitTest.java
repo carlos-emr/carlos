@@ -478,6 +478,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY,
                 new java.util.HashMap<>(java.util.Map.of(APP_TEMP_ROOT + "/fax.pdf", new FaxPreviewClaim(TransactionType.EFORM, 7, 42, "999998", false))));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         var eformDao = mock(io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class, eformDao);
         var form = new io.github.carlos_emr.carlos.commn.model.EFormData();

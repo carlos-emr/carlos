@@ -124,8 +124,7 @@ class PreventionDataExtensionLookupUnitTest extends CarlosUnitTestBase {
             assertThat(logs.messages()).hasSize(1);
             assertThat(logs.messages().get(0))
                     .startsWith("PREVENTION_SOURCE_UNAVAILABLE shown as unreadable by flowsheet")
-                    .contains("demographicNo=7")
-                    .doesNotContain("\r", "\n");
+                    .doesNotContain("demographicNo", "7", "\r", "\n");
         }
     }
 

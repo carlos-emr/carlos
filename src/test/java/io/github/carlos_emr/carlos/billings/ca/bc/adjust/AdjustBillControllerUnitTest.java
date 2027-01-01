@@ -1384,4 +1384,49 @@ class AdjustBillControllerUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getOinRegistrationNo()).isEqualTo(number);
     }
+
+    @Test
+    void shouldFlushChangesBeforeArchiving_whenSavingBillWithoutAdjustment() throws Exception {
+        edit("O");
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            submit();
+            assertSaved();
+            BillingHistoryDAO archive = archivesUsed(histories).getFirst();
+            var order = Mockito.inOrder(mockBillingDao, archive);
+            order.verify(mockBillingDao).flush();
+            order.verify(archive).createBillingHistoryArchive("41");
+        }
+    }
+
+    @Test
+    void shouldFlushChangesBeforeArchiving_whenSavingBillWithAdjustment() throws Exception {
+        edit("");
+        field("adjAmount", "12.50");
+        field("adjType", "0");
+        when(mockBillingDao.findByBillingMasterNo(41)).thenReturn(List.<Object[]>of(new Object[] {claim, invoice}));
+        when(mockBillingHistoryDao.getTotalPaidFromHistory(41, false)).thenReturn(12.5);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            submit();
+            assertSaved();
+            BillingHistoryDAO archive = archivesUsed(histories).getFirst();
+            var order = Mockito.inOrder(mockBillingDao, archive);
+            order.verify(mockBillingDao).flush();
+            order.verify(archive).createBillingHistoryArchive("41", 12.5, MSPReconcile.PAYTYPE_IA);
+        }
+    }
+
+    @Test
+    void shouldFlushChangesBeforeArchiving_whenResubmittingSelectedBill() throws Exception {
+        editFromBillStatus("R");
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            send();
+            assertBackOnBillStatus();
+            BillingHistoryDAO archive = archivesUsed(histories).getFirst();
+            var order = Mockito.inOrder(mockBillingDao, archive);
+            order.verify(mockBillingDao).flush();
+            order.verify(archive).createBillingHistoryArchive("41");
+        }
+    }
 }

@@ -94,9 +94,9 @@ public class DocumentFaxValidator {
         if (StringUtils.isBlank(document.getFilePath())) {
             return "Document file path is not available.";
         }
-        File directory = new File(
-                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"));
         try {
+            File directory = PathValidationUtils.resolveConfiguredDirectory(
+                    CarlosProperties.getInstance().getDocumentDirectory(), "DOCUMENT_DIR");
             Path file = Path.of(document.getFilePath());
             PathValidationUtils.validateExistingPath(file.toFile(), directory);
             if (Files.isRegularFile(file)) {

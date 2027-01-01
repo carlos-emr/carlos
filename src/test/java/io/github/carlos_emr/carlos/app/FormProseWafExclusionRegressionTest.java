@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.MatchResult;
@@ -101,8 +102,9 @@ class FormProseWafExclusionRegressionTest {
                     + "\\.formAction\\s*=(?!=)|\\sformaction\\s*=\\s*[\"'])[^\\n]*", Pattern.CASE_INSENSITIVE);
     private static final Pattern VARIABLE = Pattern.compile("[A-Za-z_$][\\w$]*");
     private static final Pattern OWN_ACTION = Pattern.compile("[\\w.$\\[\\]()\"']+\\.action");
-    private static final Pattern SCRIPT_FILE = Pattern.compile(
-            "\\bsrc\\s*=\\s*[\"'][^\\n]*?([\\w./-]+\\.js)(?:\\?[^\"'\\n]*)?[\"']");
+    // Matches src attributes without overlapping quantifiers; scriptPath() extracts the .js path linearly.
+    private static final Pattern SCRIPT_SRC = Pattern.compile(
+            "\\bsrc\\s*=\\s*(?:\"([^\"\\n]*)\"|'([^'\\n]*)')");
     /**
      * Addresses that a script puts together or that stand on a button, read by hand. Each is the address that saves the
      * form. {@code formselect.jsp} is no form of a patient: it sends the names of the forms that are ticked, and no text.
@@ -394,9 +396,38 @@ class FormProseWafExclusionRegressionTest {
 
     /** The script files that a page loads, as paths under the web root; one of a jar or of another host is not there. */
     private static List<String> scriptFiles(String source) {
-        return SCRIPT_FILE.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).results()
-                .map(found -> found.group(1).replaceFirst("^/+", "")).distinct()
+        return SCRIPT_SRC.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).results()
+                .map(FormProseWafExclusionRegressionTest::scriptPath)
+                .filter(Objects::nonNull).distinct()
                 .filter(name -> Files.isRegularFile(WEBAPP.resolve(name))).toList();
+    }
+
+    /** Extracts a relative {@code .js} path ending at the value's end or query string, or {@code null}. */
+    private static String scriptPath(MatchResult found) {
+        String value = found.group(1) != null ? found.group(1) : found.group(2);
+        for (int ext = value.indexOf(".js"); ext >= 0; ext = value.indexOf(".js", ext + 3)) {
+            int end = ext + 3;
+            if (end < value.length() && value.charAt(end) != '?') {
+                continue;
+            }
+            int start = ext;
+            while (start > 0 && isScriptPathChar(value.charAt(start - 1))) {
+                start--;
+            }
+            if (start == ext) {
+                continue;
+            }
+            while (start < end && value.charAt(start) == '/') {
+                start++;
+            }
+            return value.substring(start, end);
+        }
+        return null;
+    }
+
+    private static boolean isScriptPathChar(char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+                || ch == '_' || ch == '.' || ch == '/' || ch == '-';
     }
 
     /**

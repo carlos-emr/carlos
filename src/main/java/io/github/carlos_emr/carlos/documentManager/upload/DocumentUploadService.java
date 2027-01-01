@@ -50,8 +50,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -72,7 +74,24 @@ public class DocumentUploadService {
 
     private static final String PDF_SUFFIX = ".pdf";
     private static final String PDF_CONTENT_TYPE = "application/pdf";
+    private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
+    private static final byte[] PDF_HEADER = {'%', 'P', 'D', 'F', '-'};
+    private static final int MAX_SOURCE_LENGTH = 60;
+    private static final int MAX_CONTENT_TYPE_LENGTH = 255;
     private static final Pattern SIGNED_INTEGER_PATTERN = Pattern.compile("^-?\\d+$");
+    private static final Pattern SAFE_CONTENT_TYPE = Pattern.compile(
+            "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$");
+    private static final Set<String> DANGEROUS_CONTENT_TYPES = Set.of(
+            "text/html",
+            "application/xhtml+xml",
+            "image/svg+xml",
+            "text/xml",
+            "application/xml",
+            "text/javascript",
+            "application/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "text/ecmascript");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
     private static final Pattern DISALLOWED_INCOMING_CHARS = Pattern.compile("[^\\p{L}\\p{M}\\p{N}._-]");
 
@@ -169,6 +188,10 @@ public class DocumentUploadService {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
         }
 
+        if (!hasPdfHeader(command.uploadedFile())) {
+            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.documentUpload.onlyPdf"));
+        }
+
         File incomingRoot;
         try {
             incomingRoot = PathValidationUtils.validateConfiguredDirectory(
@@ -219,8 +242,9 @@ public class DocumentUploadService {
         // Pre-write queue validation & authorization BEFORE writing any bytes to DOCUMENT_DIR.
         Integer validatedQueueId = null;
         String trimmedQueue = command.queueId() == null ? "" : command.queueId().trim();
-        if (!trimmedQueue.isEmpty() && !"-1".equals(trimmedQueue) && SIGNED_INTEGER_PATTERN.matcher(trimmedQueue).matches()) {
-            if (!IncomingDocumentCapacityResponse.positiveId(trimmedQueue)) {
+        if (!trimmedQueue.isEmpty() && !"-1".equals(trimmedQueue)) {
+            if (!SIGNED_INTEGER_PATTERN.matcher(trimmedQueue).matches()
+                    || !IncomingDocumentCapacityResponse.positiveId(trimmedQueue)) {
                 return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
             }
             try {
@@ -237,8 +261,19 @@ public class DocumentUploadService {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorZeroSize"));
         }
 
+        boolean isPdf = validatedFileName.toLowerCase(Locale.ROOT).endsWith(PDF_SUFFIX);
+        String normalizedContentType = isPdf
+                ? PDF_CONTENT_TYPE
+                : normalizeContentType(command.uploadedFile().getContentType());
+        if (isPdf && !hasPdfHeader(command.uploadedFile())) {
+            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.error.uploadError"));
+        }
+        if (!isPdf && PDF_CONTENT_TYPE.equals(normalizedContentType) && !hasPdfHeader(command.uploadedFile())) {
+            normalizedContentType = DEFAULT_CONTENT_TYPE;
+        }
+
         String providerUser = command.loggedInInfo().getLoggedInProviderNo();
-        String safeSource = command.source() == null ? "" : command.source();
+        String safeSource = boundSource(command.source());
         EDoc newDoc = new EDoc(
                 "",
                 "",
@@ -257,12 +292,7 @@ public class DocumentUploadService {
         newDoc.setDocPublic("0");
         assignActiveProgram(newDoc, command.loggedInInfo());
 
-        boolean isPdf = validatedFileName.toLowerCase(Locale.ROOT).endsWith(PDF_SUFFIX);
-        if (isPdf) {
-            newDoc.setContentType(PDF_CONTENT_TYPE);
-        } else if (command.uploadedFile().getContentType() != null && !command.uploadedFile().getContentType().isBlank()) {
-            newDoc.setContentType(command.uploadedFile().getContentType());
-        }
+        newDoc.setContentType(normalizedContentType);
 
         File documentDir;
         File targetFile;
@@ -380,6 +410,47 @@ public class DocumentUploadService {
         } catch (IOException cleanupEx) {
             logger.warn("Could not remove the file of a failed upload: {}", LogSafe.exceptionTrace(cleanupEx));
         }
+    }
+
+    private static boolean hasPdfHeader(MultipartFile file) {
+        try (InputStream in = file.getInputStream()) {
+            byte[] header = in.readNBytes(PDF_HEADER.length);
+            return Arrays.equals(header, PDF_HEADER);
+        } catch (IOException ex) {
+            logger.warn("Failed reading uploaded file header for PDF validation: {}", LogSafe.exceptionTrace(ex));
+            return false;
+        }
+    }
+
+    private static String boundSource(String rawSource) {
+        if (rawSource == null) {
+            return "";
+        }
+        String trimmed = rawSource.trim();
+        if (trimmed.codePointCount(0, trimmed.length()) <= MAX_SOURCE_LENGTH) {
+            return trimmed;
+        }
+        return trimmed.substring(0, trimmed.offsetByCodePoints(0, MAX_SOURCE_LENGTH));
+    }
+
+    private static String normalizeContentType(String rawContentType) {
+        if (rawContentType == null || rawContentType.isBlank()) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        String trimmed = rawContentType.trim();
+        if (trimmed.indexOf('\r') >= 0 || trimmed.indexOf('\n') >= 0) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        int semicolon = trimmed.indexOf(';');
+        String mediaType = (semicolon >= 0 ? trimmed.substring(0, semicolon) : trimmed)
+                .trim().toLowerCase(Locale.ROOT);
+        if (mediaType.length() > MAX_CONTENT_TYPE_LENGTH
+                || !SAFE_CONTENT_TYPE.matcher(mediaType).matches()
+                || DANGEROUS_CONTENT_TYPES.contains(mediaType)
+                || mediaType.endsWith("+xml")) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        return mediaType;
     }
 
     private ResourceBundle resolveBundle(Locale locale) {

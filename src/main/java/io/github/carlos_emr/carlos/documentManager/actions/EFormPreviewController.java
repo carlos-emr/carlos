@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -38,6 +40,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.eform.SavedEFormAccess;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.Operation;
@@ -86,6 +89,11 @@ public class EFormPreviewController {
     public void preview(@RequestParam int eFormId, @RequestParam int demographicNo,
             @RequestParam(required = false) String renderApproval, LoggedInInfo user, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
+        if (renderApproval != null && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return;
+        }
         String patient = String.valueOf(demographicNo);
         requireEFormOfPatient(user, eFormId, demographicNo);
         EFormRenderApproval approval =
@@ -97,8 +105,9 @@ public class EFormPreviewController {
         }
 
         ObjectNode answer;
+        EformDataManager.EformPdfRender rendered = null;
         try {
-            EformDataManager.EformPdfRender rendered = attachments.renderEform(user, eFormId, approval);
+            rendered = attachments.renderEform(user, eFormId, approval);
             answer = JsonNodeFactory.instance.objectNode()
                     .put("base64Data", attachments.convertPDFToBase64(rendered.path()));
             // Something that the user should know, but that does not keep the document back.
@@ -122,6 +131,8 @@ public class EFormPreviewController {
             answer = e instanceof EformTextOverflowException
                     ? message("eform_text_overflow", EFormRenderMessage.TEXT_OVERFLOW, request)
                     : message("eform_render_failed", EFormRenderMessage.PREVIEW_RENDER_FAILED, request);
+        } finally {
+            delete(rendered == null ? null : rendered.path());
         }
         JsonResponseWriter.write(response, answer);
     }
@@ -130,12 +141,23 @@ public class EFormPreviewController {
         if (!rights.hasPrivilege(user, "_eform", SecurityInfoManager.READ, String.valueOf(demographicNo))) {
             throw new SecurityException("missing required sec object (_eform)");
         }
+        if (demographicNo <= 0 || !rights.isAllowedAccessToPatientRecord(user, demographicNo)) {
+            throw new SecurityException("Patient record access denied");
+        }
         EFormData eForm = eForms.find(eFormId);
         if (eForm == null || !demographicNo.equals(eForm.getDemographicId())) {
             throw new SecurityException("eForm does not match demographic");
         }
-        if (demographicNo <= 0 || !rights.isAllowedAccessToPatientRecord(user, demographicNo)) {
-            throw new SecurityException("Patient record access denied");
+        SavedEFormAccess.requireRole(rights, user, eForm);
+    }
+
+    private static void delete(Path pdf) {
+        try {
+            if (pdf != null) {
+                Files.deleteIfExists(pdf);
+            }
+        } catch (IOException failure) {
+            logger.warn("Could not delete a temporary eForm preview PDF:{}", LogSafe.exceptionTrace(failure));
         }
     }
 

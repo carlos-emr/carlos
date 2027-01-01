@@ -84,13 +84,21 @@ public class DocumentUploadPreferencesService {
         store(providerNo, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER, folder);
     }
 
-    /** Two windows can choose at the same time. The lock lets the second one find the entry of the first. */
+    /** Two windows can choose at the same time. The lock lets the second one find the entry of the first without trusting cached reads. */
     private void store(String providerNo, String name, String value) {
         if (!properties.lockProviderPreferences(providerNo)) {
             throw new SecurityException("Unknown owner of a preference");
         }
-        if (!value.equals(chosen(providerNo, name))) {
-            properties.saveProp(providerNo, name, value);
+        UserProperty existing = properties.getPropUncached(providerNo, name);
+        if (existing == null) {
+            UserProperty created = new UserProperty();
+            created.setProviderNo(providerNo);
+            created.setName(name);
+            created.setValue(value);
+            properties.saveProp(created);
+        } else if (!value.equals(existing.getValue())) {
+            existing.setValue(value);
+            properties.saveProp(existing);
         }
     }
 }

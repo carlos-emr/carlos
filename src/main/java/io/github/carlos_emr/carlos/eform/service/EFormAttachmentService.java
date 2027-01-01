@@ -80,6 +80,9 @@ public class EFormAttachmentService {
     public void replace(LoggedInInfo user, int fdid, int demographicNo, Selection selection) {
         EFormData letter = storedForms.find(Integer.valueOf(fdid));
         if (letter != null) {
+            if (letter.getDemographicId() == null || letter.getDemographicId() != demographicNo) {
+                throw new SecurityException("eForm does not match demographic");
+            }
             SavedEFormAccess.requireRole(security, user, letter);
         }
         // The eForms come first: they take the lock of the patient, also when none is chosen.

@@ -81,17 +81,17 @@ public class PreventionData {
     }
 
     /**
-     * Records which caller answered a failed prevention read with its "could not be read" result,
-     * and for which chart. The failure and its stack trace are logged once where the read failed
-     * (see {@link PreventionSourceUnavailableException}), so this line carries identifiers only.
+     * Records which caller answered a failed prevention read with its "could not be read" result.
+     * The failure and its stack trace are logged once where the read failed
+     * (see {@link PreventionSourceUnavailableException}). The chart identifier is intentionally
+     * omitted to avoid writing patient identifiers to application logs.
      *
      * @param caller        a fixed name for the page, report or service that shows the result
-     * @param demographicNo the chart the read was for, or {@code null} when the caller has none
+     * @param demographicNo retained for caller compatibility; not logged
      */
     public static void logUnreadable(String caller, Object demographicNo) {
-        log.warn("{} shown as unreadable by {} for demographicNo={}", PreventionSourceUnavailableException.MESSAGE,
-                io.github.carlos_emr.carlos.utility.LogSafe.sanitize(caller),
-                io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(demographicNo));
+        log.warn("{} shown as unreadable by {}", PreventionSourceUnavailableException.MESSAGE,
+                io.github.carlos_emr.carlos.utility.LogSafe.sanitize(caller));
     }
 
     private static PreventionDateDTO dateOf(Prevention prevention) {

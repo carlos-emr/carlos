@@ -485,6 +485,7 @@ class StandardControllerUnitTest {
 
             assertThat(restricted.send(request).getStatus()).isEqualTo(403);
             assertThat(mockingDetails(request).getInvocations()).extracting(call -> call.getMethod().getName())
+                    .isNotEmpty()
                     .doesNotContain("getParameter", "getParameterValues", "getParameterMap", "getParameterNames");
         }
     }

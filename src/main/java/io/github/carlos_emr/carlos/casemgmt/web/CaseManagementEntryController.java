@@ -1504,6 +1504,10 @@ public class CaseManagementEntryController extends PageSupport {
         // update note issues
         String sessionFrmName = ChartProgramContext.formKey(request, demo);
         CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
+        if (sessionFrm == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         Set<CaseManagementIssue> issueSet = new HashSet<CaseManagementIssue>();
         Set<CaseManagementNote> noteSet = new HashSet<CaseManagementNote>();
         String[] issue_id = request.getParameterValues("issue_id");
@@ -2150,11 +2154,17 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     private boolean containsIssue(List<CaseManagementIssue> issuelist, CaseManagementIssue issue) {
-        for (CaseManagementIssue tempIssue : issuelist) {
-            if (tempIssue == issue || (tempIssue.getId() != null && tempIssue.getId().equals(issue.getId()))) return true;
-        }
+        return indexOfIssue(issuelist, issue) >= 0;
+    }
 
-        return (false);
+    private int indexOfIssue(List<CaseManagementIssue> issuelist, CaseManagementIssue issue) {
+        for (int i = 0; i < issuelist.size(); i++) {
+            CaseManagementIssue tempIssue = issuelist.get(i);
+            if (tempIssue == issue || (tempIssue.getId() != null && tempIssue.getId().equals(issue.getId()))) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void copyIssueDisplayToCaseManagementIssue(CaseManagementIssue caseManagementIssue, IssueDisplay issueDisplay) {
@@ -2635,6 +2645,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
 
         List<CaseManagementIssue> issues = new ArrayList<>();
+        int[] issuePositions = new int[numIssues];
         Set<CaseManagementIssue> selectedIssues = new LinkedHashSet<>();
         List<CheckBoxBean> stagedCheckboxes = new ArrayList<>(checkedlist);
         for (int i = 0; i < numIssues; i++) {
@@ -2652,8 +2663,15 @@ public class CaseManagementEntryController extends PageSupport {
                 if (replacement != null) issue = replacement;
                 else checked = false; // The manager leaves out a deleted issue that is not selected.
             }
+            int existingIndex = indexOfIssue(issues, issue);
+            if (existingIndex < 0) {
+                existingIndex = issues.size();
+                issues.add(issue);
+            } else {
+                issue = issues.get(existingIndex);
+            }
+            issuePositions[i] = existingIndex;
             if (checked) selectedIssues.add(issue);
-            issues.add(issue);
             CheckBoxBean checkbox = new CheckBoxBean();
             checkbox.setIssue(issue);
             checkbox.setChecked(checked ? "on" : "off");
@@ -2682,13 +2700,14 @@ public class CaseManagementEntryController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return null;
         } catch (RuntimeException error) {
-            if (!StaleNoteRevisionException.isConflict(error)) throw error;
+            if (!isIssuesConflict(error)) throw error;
+            if (error instanceof PatientIssuesChangedException) markIssuesChanged(response);
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return null;
         }
         note = saved.note();
         for (int i = 0; i < numIssues; i++) {
-            CaseManagementIssue issue = saved.issues().get(i);
+            CaseManagementIssue issue = saved.issues().get(issuePositions[i]);
             if (issue == null) stagedCheckboxes.set(i, null);
             else showStored(request, stagedCheckboxes.get(i), issue);
         }
@@ -3287,6 +3306,10 @@ public class CaseManagementEntryController extends PageSupport {
         return value != null && value.matches("[0-9]{1,18}");
     }
 
+    private static boolean isPositiveIssueId(String value) {
+        return isIssueNumber(value) && Long.parseLong(value) > 0;
+    }
+
     /** The editor that this session has open for the patient of the request. */
     private CaseManagementEntryFormBean openEditor(HttpServletRequest request) {
         return (CaseManagementEntryFormBean) request.getSession() // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
@@ -3549,6 +3572,10 @@ public class CaseManagementEntryController extends PageSupport {
         }
 
         if (substitution != null) {
+            if (!isPositiveIssueId(substitution)) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
 
             Issue iss = caseManagementMgr.getIssue(substitution);
             if (iss == null) {

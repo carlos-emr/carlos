@@ -90,6 +90,7 @@ public class RxPrescriptionQrController {
         }
         LogAction.addLog(user.getLoggedInProviderNo(), "ContentRenderingServlet", "getPrescriptionQrCodeContent",
                 "prescriptionId=" + number);
+        response.setHeader("Cache-Control", "no-store");
         response.setContentType(download == null ? "image/png" : "application/octet-stream");
         response.setContentLength(picture.length);
         response.getOutputStream().write(picture);

@@ -179,8 +179,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
             CarlosProperties configuration = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            when(configuration.getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"))
-                    .thenReturn(documentDir.toString());
+            when(configuration.getDocumentDirectory()).thenReturn(documentDir.toString());
 
             assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
 
@@ -197,8 +196,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
             CarlosProperties configuration = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            when(configuration.getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"))
-                    .thenReturn(documentDir.toString());
+            when(configuration.getDocumentDirectory()).thenReturn(documentDir.toString());
 
             assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
 
@@ -217,8 +215,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
             CarlosProperties configuration = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            when(configuration.getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"))
-                    .thenReturn(documentDir.toString());
+            when(configuration.getDocumentDirectory()).thenReturn(documentDir.toString());
 
             assertThat(execute()).isEqualTo("eform/EFormFaxPreparation");
 
@@ -240,8 +237,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
             CarlosProperties configuration = mock(CarlosProperties.class);
             properties.when(CarlosProperties::getInstance).thenReturn(configuration);
-            when(configuration.getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"))
-                    .thenReturn(documentDir.toString());
+            when(configuration.getDocumentDirectory()).thenReturn(documentDir.toString());
 
             assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
                     .hasMessageContaining("patient record");
@@ -280,6 +276,27 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(request.getAttribute("message")).isNull();
             verify(security).isAllowedAccessToPatientRecord(info, 770001);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "not-a-directory"})
+    void shouldRejectDocument_whenConfiguredDocumentDirectoryIsInvalid(String mode, @TempDir Path root)
+            throws Exception {
+        Path pdf = Files.write(root.resolve("source.pdf"), new byte[]{1, 2, 3});
+        String configured = mode.isEmpty() ? "" : pdf.toString();
+        EDoc document = document("application/pdf", pdf.toString());
+        try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
+             MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
+            CarlosProperties configuration = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            when(configuration.getDocumentDirectory()).thenReturn(configured);
+
+            assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
+
+            assertThat(request.getAttribute("message")).isEqualTo("Invalid document path.");
+            assertThat(request.getAttribute("preparedFaxTarget")).isNull();
         }
     }
 

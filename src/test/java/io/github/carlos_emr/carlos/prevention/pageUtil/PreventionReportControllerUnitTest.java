@@ -213,10 +213,18 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.commn.model.Demographic patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
         when(demographics.getDemographic(loggedInInfo, "101")).thenReturn(patient);
 
-        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class);
+             io.github.carlos_emr.carlos.test.logging.LogCapture logs =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(PreventionReportController.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
             assertThat(show()).isEqualTo(PAGE);
+
+            assertThat(logs.messages())
+                    .hasSize(1)
+                    .allSatisfy(message -> assertThat(message)
+                            .contains("no patient record found")
+                            .doesNotContain("demographicNo", "102"));
         }
 
         // One from the report (103) and one whose patient record was not found (102).

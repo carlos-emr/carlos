@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementIssueListDTO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import org.springframework.transaction.annotation.Transactional;
@@ -216,7 +217,7 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
         issuelist.stream().filter(cmi -> cmi.getId() != null && cmi.getId() > 0 && !entityManager().contains(cmi))
                 .sorted(java.util.Comparator.comparing(CaseManagementIssue::getId)).forEach(cmi -> {
                     CaseManagementIssue stored = findForUpdate(cmi.getId());
-                    if (stored == null) return;
+                    if (stored == null) throw new PatientIssuesChangedException();
                     if (stored.getIssue_id() != cmi.getIssue_id()) org.hibernate.Hibernate.initialize(stored.getIssue());
                     cmi.takeOver(stored);
                 });

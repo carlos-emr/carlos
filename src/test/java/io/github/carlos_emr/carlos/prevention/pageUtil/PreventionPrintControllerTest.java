@@ -274,7 +274,18 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException(
                         new java.io.IOException("synthetic source failure")));
 
-        String result = print();
+        String result;
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture logs =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
+                             io.github.carlos_emr.carlos.prevention.PreventionData.class)) {
+            result = print();
+
+            assertThat(logs.messages())
+                    .hasSize(1)
+                    .allSatisfy(message -> assertThat(message)
+                            .contains("prevention print")
+                            .doesNotContain("demographicNo", "42"));
+        }
 
         // The Preventions page is shown with its own reason, not a download and not a stack trace.
         assertThat(result).isEqualTo("prevention/index");

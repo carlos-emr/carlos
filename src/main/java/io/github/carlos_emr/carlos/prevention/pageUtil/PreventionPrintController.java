@@ -106,7 +106,7 @@ public class PreventionPrintController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         } catch (PreventionSourceUnavailableException _) {
             // Nothing is printed: the types read so far would go on paper as the patient's whole history.
-            PreventionData.logUnreadable("prevention print", demographicNo);
+            PreventionData.logUnreadable("prevention print", null);
             model.addAttribute("printUnreadable", true);
             return showError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response, model);
         }

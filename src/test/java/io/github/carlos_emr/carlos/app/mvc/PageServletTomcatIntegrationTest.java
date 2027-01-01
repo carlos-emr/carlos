@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import jakarta.servlet.ServletException;
@@ -318,7 +320,9 @@ class PageServletTomcatIntegrationTest {
     @Test
     @DisplayName("should send the report-only headers also with a page that its handler shows itself")
     void shouldSendReportOnlyHeaders_whenHandlerForwards() throws Exception {
-        String session = get("/moved").replaceAll("(?s).*Set-Cookie: ([^;]+);.*", "$1");
+        Matcher cookie = Pattern.compile("Set-Cookie: ([^;]+);").matcher(get("/moved"));
+        assertThat(cookie.find()).as("Set-Cookie header").isTrue();
+        String session = cookie.group(1);
 
         assertThat(get("/standard/showsItself", session)).startsWith("HTTP/1.1 200")
                 .contains("Cross-Origin-Embedder-Policy-Report-Only: require-corp")

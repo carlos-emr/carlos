@@ -289,6 +289,7 @@ class RxPrescriptionQrControllerUnitTest extends CarlosUnitTestBase {
 
         response = pages.send(request);
 
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getContentType()).isEqualTo("application/octet-stream;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);
     }
@@ -314,6 +315,7 @@ class RxPrescriptionQrControllerUnitTest extends CarlosUnitTestBase {
         qrCodes.when(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription)).thenReturn(QR_PNG);
 
         response = pages.send(request);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);
 
         prescription.setComments("Hold until Tuesday");
@@ -331,6 +333,7 @@ class RxPrescriptionQrControllerUnitTest extends CarlosUnitTestBase {
         response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getContentType()).isEqualTo("image/png;charset=UTF-8");
         assertThat(response.getContentLength()).isEqualTo(QR_PNG.length);
         assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);

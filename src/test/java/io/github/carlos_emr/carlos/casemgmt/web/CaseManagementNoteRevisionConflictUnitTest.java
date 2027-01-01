@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -1178,6 +1179,17 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
     }
 
+    @Test
+    void shouldRefuseTheCppItem_whenSessionFormIsMissing() throws Exception {
+        prepareCppSave();
+        request.getSession().removeAttribute(ChartProgramContext.formKey(request, "101"));
+
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
     private CaseManagementNote prepareCppSave() {
         Provider provider = new Provider();
         provider.setProviderNo("999998");
@@ -1705,5 +1717,58 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.isLockPending()).isFalse();
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         verify(locks).persist(any(CasemgmtNoteLock.class));
+    }
+
+    @Test
+    void shouldDeduplicateRepeatedIssuesWithoutIndexError_whenAjaxSaveSubmitsDuplicateRows() throws Exception {
+        CaseManagementIssue existing = new CaseManagementIssue();
+        existing.setId(74L);
+        existing.setDemographic_no(101);
+        existing.setIssue_id(73L);
+        CaseManagementIssueDAO patientIssues = mock(CaseManagementIssueDAO.class);
+        when(patientIssues.findById(74L)).thenReturn(existing);
+        org.springframework.test.util.ReflectionTestUtils.setField(action, "caseManagementIssueDao", patientIssues);
+
+        CheckBoxBean first = new CheckBoxBean();
+        first.setIssue(existing);
+        CheckBoxBean second = new CheckBoxBean();
+        second.setIssue(existing);
+        form.setIssueCheckList(new ArrayList<>(List.of(first, second)));
+
+        request.setParameter("numIssues", "2");
+        request.setParameter("renderedIssueIdentity", "", "74:73", "74:73");
+        request.setParameter("issue0", "off");
+        request.setParameter("issue1", "on");
+
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7"))).thenAnswer(call -> {
+            CaseManagementNote submitted = call.getArgument(1);
+            List<CaseManagementIssue> submittedList = call.getArgument(2);
+            assertThat(submittedList).hasSize(1);
+            assertThat(submittedList.getFirst().getId()).isEqualTo(74L);
+            assertThat(submitted.getIssues()).hasSize(1);
+            assertThat(submitted.getIssues().iterator().next()).isSameAs(submittedList.getFirst());
+            CaseManagementNote saved = submitted.copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(saved, submittedList);
+        });
+
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(form.getIssueCheckList()).singleElement().satisfies(entry -> {
+            assertThat(entry.getIssue().getId()).isEqualTo(74L);
+            assertThat(entry.getChecked()).isEqualTo("on");
+        });
+    }
+
+    @Test
+    void shouldReturn409WithIssuesChangedHeader_whenAjaxSaveHitsPatientIssuesChanged() throws Exception {
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7")))
+                .thenThrow(new PatientIssuesChangedException());
+
+        assertThat(action.ajaxsave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Issues-Changed")).isEqualTo("true");
+        assertDraftRetained("Original");
     }
 }

@@ -90,7 +90,7 @@ public class ProgramReportController {
     private record Period(LocalDate start, LocalDate end) {
 
         static Period of(ProgramReportForm form) {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(ZoneId.systemDefault());
             LocalDate start = day(form.startDate(), today.minusDays(DEFAULT_RANGE_DAYS));
             LocalDate end = day(form.endDate(), today);
             return end.isBefore(start) ? new Period(end, start) : new Period(start, end);

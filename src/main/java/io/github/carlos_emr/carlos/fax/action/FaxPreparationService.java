@@ -147,6 +147,9 @@ public class FaxPreparationService {
         if (!rights.hasPrivilege(user, "_eform", SecurityInfoManager.READ, String.valueOf(patient))) {
             throw new SecurityException("missing required sec object (_eform)");
         }
+        if (!rights.isAllowedAccessToPatientRecord(user, patient)) {
+            throw new SecurityException("Unauthorized access to patient record");
+        }
     }
 
     private FaxPreparation draw(LoggedInInfo user, FaxPreparationForm form, FaxPreviewClaim claim,
@@ -202,7 +205,15 @@ public class FaxPreparationService {
     }
 
     private static FaxPreparation ready(HttpServletRequest request, Path file, FaxPreviewClaim claim) {
-        FaxPreviewClaims.issue(request.getSession(), file.toString(), claim);
-        return new FaxPreparation.Ready(file.toString(), claim.demographicNo());
+        boolean handedOver = false;
+        try {
+            FaxPreviewClaims.issue(request.getSession(), file.toString(), claim);
+            handedOver = true;
+            return new FaxPreparation.Ready(file.toString(), claim.demographicNo());
+        } finally {
+            if (!handedOver) {
+                StagedFaxFile.discard(file);
+            }
+        }
     }
 }

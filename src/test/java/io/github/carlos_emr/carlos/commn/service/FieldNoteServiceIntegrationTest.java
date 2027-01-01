@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.commn.service;
 
+import java.util.Arrays;
 import java.util.List;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -90,5 +91,16 @@ class FieldNoteServiceIntegrationTest extends CarlosTestBase {
         row.setValue("7,x,3,,7");
         assertThat(FieldNoteService.selected(row)).containsExactly(3, 7);
         assertThat(FieldNoteService.selected(null)).isEmpty();
+    }
+
+    @Test
+    void shouldIgnoreNullAndEmptySelections_whenSelectingFieldNotes() {
+        fieldNotes.select(null);
+        fieldNotes.select(List.of());
+        fieldNotes.select(Arrays.asList((Integer) null));
+        assertThat(stored()).isNull();
+
+        fieldNotes.select(Arrays.asList(null, 7, null));
+        assertThat(stored()).isEqualTo("7");
     }
 }

@@ -89,7 +89,14 @@ public class FieldNoteService {
 
     @Transactional
     public void select(Collection<Integer> fids) {
-        change(selection -> selection.addAll(fids));
+        if (fids == null) {
+            return;
+        }
+        List<Integer> clean = fids.stream().filter(Objects::nonNull).toList();
+        if (clean.isEmpty()) {
+            return;
+        }
+        change(selection -> selection.addAll(clean));
     }
 
     @Transactional

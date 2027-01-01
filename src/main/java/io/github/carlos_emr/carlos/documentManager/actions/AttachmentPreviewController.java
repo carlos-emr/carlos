@@ -98,8 +98,8 @@ public class AttachmentPreviewController {
     public void previewDocument(@RequestParam int eDocId, @RequestParam int demographicNo, LoggedInInfo user,
             HttpServletResponse response) throws IOException {
         requireRight(user, "_edoc", demographicNo);
-        requireOwner(patientOf(EDocUtil.getEDocFromDocId(String.valueOf(eDocId))), demographicNo, "document");
         requirePatientRecord(user, demographicNo);
+        requireOwner(patientOf(EDocUtil.getEDocFromDocId(String.valueOf(eDocId))), demographicNo, "document");
         IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(rights, user, eDocId);
 
         send(response, () -> attachments.renderDocument(user, DocumentType.DOC, eDocId),
@@ -129,11 +129,11 @@ public class AttachmentPreviewController {
                     "PDF preview is unavailable for this laboratory source. Open the original lab report."));
             return;
         }
+        requirePatientRecord(user, demographicNo);
         if (labPatients.findByLabNoAndLabType(segmentId, HL7).stream()
                 .noneMatch(route -> Integer.valueOf(demographicNo).equals(route.getDemographicNo()))) {
             throw new SecurityException("lab does not match demographic");
         }
-        requirePatientRecord(user, demographicNo);
         LabPatientAccess.requireLab(rights, labPatients, user, segmentId, HL7);
 
         send(response, () -> attachments.renderDocument(user, DocumentType.LAB, segmentId),

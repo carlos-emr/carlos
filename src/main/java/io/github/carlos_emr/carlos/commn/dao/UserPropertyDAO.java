@@ -74,6 +74,17 @@ public interface UserPropertyDAO extends AbstractDao<UserProperty> {
      */
     UserProperty getProp(String prov, String name);
 
+    /**
+     * Reads the provider's oldest matching property row directly from the database, bypassing caches.
+     * Inside a writable transaction, performs a current locking read so callers holding
+     * {@link #lockProviderPreferences(String)} observe concurrent commits under {@code REPEATABLE READ}.
+     *
+     * @param prov String the provider number
+     * @param name String the property name
+     * @return UserProperty the matching row, or {@code null}
+     */
+    UserProperty getPropUncached(String prov, String name);
+
     UserProperty getProp(String name);
 
     List<UserProperty> getDemographicProperties(String providerNo);

@@ -29,25 +29,68 @@ package io.github.carlos_emr.carlos.report.service;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
 
-/** Keeps the copy of the charts that the report on ages and sexes reads. */
+/**
+ * Keeps the copy of the charts that the report on ages and sexes reads.
+ *
+ * <p>Rebuilds are serialized within this JVM with a {@link ReentrantLock} held across the entire
+ * transaction boundary (acquired before the transaction starts and released after commit or rollback)
+ * so concurrent rebuilds cannot interleave delete/insert statements or hold JDBC connections while
+ * waiting. Multi-JVM deployments would require a database-level lock.</p>
+ */
 @Service
 public class AgeSexReportService {
 
+    private final ReentrantLock rebuildLock = new ReentrantLock();
     private final ReportAgeSexDao copies;
+    private final TransactionTemplate transactions;
 
-    public AgeSexReportService(ReportAgeSexDao copies) {
+    /**
+     * Creates the service with Spring's transaction manager so locking spans the full transaction.
+     *
+     * @param copies             ReportAgeSexDao the report working-table DAO
+     * @param transactionManager PlatformTransactionManager the application transaction manager
+     */
+    public AgeSexReportService(ReportAgeSexDao copies, PlatformTransactionManager transactionManager) {
         this.copies = copies;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     /** Replaces the copy, with the ages of today. If this fails, the old copy stays. */
-    @Transactional
     public void rebuild() {
-        copies.rebuild(LocalDate.now(ZoneId.systemDefault()));
+        rebuildLock.lock();
+        boolean releaseOnCompletion = false;
+        try {
+            LocalDate today = LocalDate.now(ZoneId.systemDefault());
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                    throw new IllegalStateException("Age-sex report rebuild requires active transaction synchronization");
+                }
+                // An outer transaction already owns the commit boundary; hold the lock until it finishes.
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        rebuildLock.unlock();
+                    }
+                });
+                releaseOnCompletion = true;
+                transactions.executeWithoutResult(_ -> copies.rebuild(today));
+            } else {
+                transactions.executeWithoutResult(_ -> copies.rebuild(today));
+            }
+        } finally {
+            if (!releaseOnCompletion) {
+                rebuildLock.unlock();
+            }
+        }
     }
 }

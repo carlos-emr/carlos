@@ -83,18 +83,29 @@ public class FaxSourceService {
         if (claim.type() == TransactionType.DOCUMENT) {
             return whyNotToSend(user, claim).isEmpty();
         }
-        return isStillOfPatient(claim)
-                && rights.hasPrivilege(user, "_eform", SecurityInfoManager.READ, String.valueOf(claim.demographicNo()))
-                && rights.isAllowedAccessToPatientRecord(user, claim.demographicNo());
+        return whyNotToSendEForm(user, claim).isEmpty();
     }
 
     /** @throws FaxRefusedException if the staged file may not be sent any more */
     void requireSendable(LoggedInInfo user, FaxPreviewClaim claim) {
-        Optional<String> reason = claim.type() == TransactionType.DOCUMENT ? whyNotToSend(user, claim)
-                : Optional.of("The eForm no longer belongs to this patient").filter(_ -> !isStillOfPatient(claim));
+        Optional<String> reason = claim.type() == TransactionType.DOCUMENT
+                ? whyNotToSend(user, claim)
+                : whyNotToSendEForm(user, claim);
         if (reason.isPresent()) {
             throw new FaxRefusedException(reason.get());
         }
+    }
+
+    private Optional<String> whyNotToSendEForm(LoggedInInfo user, FaxPreviewClaim claim) {
+        if (!isStillOfPatient(claim)) {
+            return Optional.of("The eForm no longer belongs to this patient");
+        }
+        return canReadEForm(user, claim.demographicNo()) ? Optional.empty() : Optional.of(NOT_PERMITTED);
+    }
+
+    private boolean canReadEForm(LoggedInInfo user, Integer demographicNo) {
+        return rights.hasPrivilege(user, "_eform", SecurityInfoManager.READ, String.valueOf(demographicNo))
+                && rights.isAllowedAccessToPatientRecord(user, demographicNo);
     }
 
     boolean isStillOfPatient(FaxPreviewClaim eformClaim) {

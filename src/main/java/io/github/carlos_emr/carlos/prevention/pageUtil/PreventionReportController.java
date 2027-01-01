@@ -66,7 +66,6 @@ import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
 import io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService;
 import io.github.carlos_emr.carlos.report.service.DemographicReportLoader;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -158,8 +157,7 @@ public class PreventionReportController {
                 if (patient != null) {
                     records.put(display.demographicNo, patient);
                 } else {
-                    LOGGER.warn("Prevention report: no patient record for demographicNo={}",
-                            LogSafe.sanitize(display.demographicNo.toString()));
+                    LOGGER.warn("Prevention report: no patient record found for report entry");
                     // The report has counted the others itself.
                     unreadable += display.isUnreadable() ? 0 : 1;
                 }

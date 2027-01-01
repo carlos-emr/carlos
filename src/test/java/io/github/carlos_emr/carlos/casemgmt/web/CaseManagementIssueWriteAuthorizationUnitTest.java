@@ -670,6 +670,18 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         verify(fixture.manager, never()).changeDiagnosis(any(), any());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "   ", "abc", "-1", "0", "00", "+5", "12.3", "99999999999999999999"})
+    void shouldRejectMalformedNewIssueIdWithoutLookup_whenChangingDiagnosisViaAjax(String newIssueId) {
+        var fixture = diagnosisFixture();
+        request.setParameter("newIssueId", newIssueId);
+
+        assertThat(fixture.action.ajaxChangeDiagnosis(request, response)).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(fixture.manager);
+    }
+
     @Test
     void shouldRejectInvalidDurationBeforeChangingIssueStatus() throws Exception {
         var fixture = diagnosisFixture();

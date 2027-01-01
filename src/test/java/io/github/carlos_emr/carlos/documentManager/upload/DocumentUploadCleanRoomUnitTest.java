@@ -498,6 +498,123 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("Patient_Scan_01.pdf");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1;drop", "0", "-2"})
+    void shouldRejectMalformedQueueId_beforeWritingBytes(String queueId, @TempDir Path root) throws Exception {
+        assertUploadRefused(root, UserProperty.PENDINGDOCS, queueId, "report.pdf", 200,
+                "Le t\u00e9l\u00e9versement du document a \u00e9chou\u00e9");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {UserProperty.PENDINGDOCS, UserProperty.INCOMINGDOCS})
+    void shouldRejectSpoofedPdf_withoutPdfHeader(String destination, @TempDir Path tempRoot) throws Exception {
+        Path storage = Files.createDirectory(tempRoot.resolve("docs"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", storage.toString());
+        CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", storage.toString());
+        request.setParameter("destination", destination);
+        request.setParameter("destFolder", "Mail");
+        request.setParameter("queue", "1");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+        request.addFile(new MockMultipartFile("filedata", "fake.pdf", "application/pdf",
+                "<html>fake</html>".getBytes(StandardCharsets.UTF_8)));
+
+        JsonNode result = upload();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(result.hasNonNull("error")).isTrue();
+        assertThat(storage).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldBoundSourceToColumnLimit_whenSourceExceedsSixtyChars(@TempDir Path tempRoot) throws Exception {
+        Path docDir = Files.createDirectory(tempRoot.resolve("docs"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        String overlongSource = "a".repeat(59) + "\uD83D\uDCC4" + "tail";
+        try (MockedStatic<EDocUtil> edocUtilMock = mockStatic(EDocUtil.class)) {
+            edocUtilMock.when(() -> EDocUtil.getPDFPageCount(anyString())).thenReturn(1);
+            ArgumentCaptor<EDoc> docCaptor = ArgumentCaptor.forClass(EDoc.class);
+            edocUtilMock.when(() -> EDocUtil.addDocumentSQL(docCaptor.capture())).thenReturn("777");
+            request.setParameter("destination", UserProperty.PENDINGDOCS);
+            request.setParameter("queue", "-1");
+            request.setParameter("source", overlongSource);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+            request.addFile(new MockMultipartFile("filedata", "bounded.pdf", "application/pdf", MINIMAL_PDF));
+
+            JsonNode result = upload();
+
+            assertThat(result.path("name").asText()).isEqualTo("bounded.pdf");
+            String storedSource = docCaptor.getValue().getSource();
+            assertThat(storedSource.codePointCount(0, storedSource.length())).isEqualTo(60);
+            assertThat(storedSource).isEqualTo("a".repeat(59) + "\uD83D\uDCC4");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "text/html; charset=utf-8, application/octet-stream",
+            "image/svg+xml, application/octet-stream",
+            "application/xhtml+xml, application/octet-stream",
+            "text/javascript, application/octet-stream",
+            "image/png; charset=binary, image/png"
+    })
+    void shouldNormalizeContentType_forNonPdfUploads(String rawContentType, String expectedContentType,
+            @TempDir Path tempRoot) throws Exception {
+        Path docDir = Files.createDirectory(tempRoot.resolve("docs"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        try (MockedStatic<EDocUtil> edocUtilMock = mockStatic(EDocUtil.class)) {
+            ArgumentCaptor<EDoc> docCaptor = ArgumentCaptor.forClass(EDoc.class);
+            edocUtilMock.when(() -> EDocUtil.addDocumentSQL(docCaptor.capture())).thenReturn("778");
+            request.setParameter("destination", UserProperty.PENDINGDOCS);
+            request.setParameter("queue", "-1");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+            request.addFile(new MockMultipartFile("filedata", "note.bin", rawContentType,
+                    "FAKE-content".getBytes(StandardCharsets.UTF_8)));
+
+            JsonNode result = upload();
+
+            assertThat(result.path("name").asText()).isEqualTo("note.bin");
+            assertThat(docCaptor.getValue().getContentType()).isEqualTo(expectedContentType);
+        }
+    }
+
+    @Test
+    void shouldNormalizeContentTypeContainingCrlf_toOctetStream(@TempDir Path tempRoot) throws Exception {
+        Path docDir = Files.createDirectory(tempRoot.resolve("docs"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        try (MockedStatic<EDocUtil> edocUtilMock = mockStatic(EDocUtil.class)) {
+            ArgumentCaptor<EDoc> docCaptor = ArgumentCaptor.forClass(EDoc.class);
+            edocUtilMock.when(() -> EDocUtil.addDocumentSQL(docCaptor.capture())).thenReturn("779");
+            request.setParameter("destination", UserProperty.PENDINGDOCS);
+            request.setParameter("queue", "-1");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+            request.addFile(new MockMultipartFile("filedata", "note.txt", "text/plain\r\nX-Injected: 1",
+                    "FAKE-content".getBytes(StandardCharsets.UTF_8)));
+
+            upload();
+
+            assertThat(docCaptor.getValue().getContentType()).isEqualTo("application/octet-stream");
+        }
+    }
+
+    @Test
+    void shouldDowngradeSpoofedApplicationPdfOnNonPdfFilename_toOctetStream(@TempDir Path tempRoot) throws Exception {
+        Path docDir = Files.createDirectory(tempRoot.resolve("docs"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        try (MockedStatic<EDocUtil> edocUtilMock = mockStatic(EDocUtil.class)) {
+            ArgumentCaptor<EDoc> docCaptor = ArgumentCaptor.forClass(EDoc.class);
+            edocUtilMock.when(() -> EDocUtil.addDocumentSQL(docCaptor.capture())).thenReturn("780");
+            request.setParameter("destination", UserProperty.PENDINGDOCS);
+            request.setParameter("queue", "-1");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+            request.addFile(new MockMultipartFile("filedata", "note.bin", "application/pdf",
+                    "FAKE-not-a-pdf".getBytes(StandardCharsets.UTF_8)));
+
+            upload();
+
+            assertThat(docCaptor.getValue().getContentType()).isEqualTo("application/octet-stream");
+        }
+    }
+
     /** What the page gets when this user opens it. */
     private DocumentUploaderViewModel openPage() {
         return new DocumentUploaderViewModelAssembler(securityInfoManager, providerDao, queueDao,

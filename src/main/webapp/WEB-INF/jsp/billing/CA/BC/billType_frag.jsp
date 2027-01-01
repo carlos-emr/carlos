@@ -56,7 +56,7 @@ TODO: Localize Strings
 </style>
 <script type="text/javascript">
     function callToggleWCB() {
-        if (toggleWCB) {
+        if (typeof toggleWCB === 'function') {
             toggleWCB();
         }
     }

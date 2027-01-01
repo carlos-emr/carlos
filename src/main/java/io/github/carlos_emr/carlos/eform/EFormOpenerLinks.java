@@ -45,10 +45,10 @@ import jakarta.servlet.http.HttpSession;
  * carries, together with the eForm it opens; {@link #wasIssued} lets the save accept a link only if
  * this session issued it for the signed-in provider, the patient and the eForm being saved.</p>
  *
- * <p>The windows of one session send requests at the same time, so every read and write holds one
- * class-wide lock (a session object is not guaranteed to be the same instance on every request), and
- * the stored map is replaced, never changed in place. Links are not used up: a retried save of the
- * same linked eForm must still be accepted.</p>
+ * <p>The windows of one session send requests at the same time: issued-link tracking holds one
+ * class-wide lock ({@code LOCK}) and replaces the stored map instead of mutating it in place, while
+ * linked-form result attributes synchronize on {@code WebUtils.getSessionMutex(session)}. Links are
+ * not used up: a retried save of the same linked eForm must still be accepted.</p>
  *
  * @since 2026-10-16
  */
@@ -116,13 +116,15 @@ public final class EFormOpenerLinks {
     public static Results results(HttpSession session, String providerNo, int demographicNo, int openerFid,
             List<String> buttons) {
         Results results = new Results(new ArrayList<>(buttons), new ArrayList<>(), new LinkedHashMap<>());
-        for (String button : buttons) {
-            // Only a name of this form may choose an attribute of the session (CWE-501).
-            String link = checked(providerNo + "_" + demographicNo + "_" + openerFid + "_" + button);
-            String number = link == null ? null : (String) session.getAttribute(link); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key is validated by checked()
-            results.numbers().add(number);
-            if (number != null) {
-                results.used().put(link, number);
+        synchronized (WebUtils.getSessionMutex(session)) {
+            for (String button : buttons) {
+                // Only a name of this form may choose an attribute of the session (CWE-501).
+                String link = checked(providerNo + "_" + demographicNo + "_" + openerFid + "_" + button);
+                String number = link == null ? null : (String) session.getAttribute(link); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key is validated by checked()
+                results.numbers().add(number);
+                if (number != null) {
+                    results.used().put(link, number);
+                }
             }
         }
         return results;
@@ -147,7 +149,9 @@ public final class EFormOpenerLinks {
             return;
         }
         if (wasIssued(session, link, providerNo, String.valueOf(demographicNo), String.valueOf(fid))) {
-            session.setAttribute(link, String.valueOf(fdid)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key validated by checked() and wasIssued(); the value is a number of CARLOS
+            synchronized (WebUtils.getSessionMutex(session)) {
+                session.setAttribute(link, String.valueOf(fdid)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- key validated by checked() and wasIssued(); the value is a number of CARLOS
+            }
         } else {
             logger.warn("Invalid eform_link rejected");
         }

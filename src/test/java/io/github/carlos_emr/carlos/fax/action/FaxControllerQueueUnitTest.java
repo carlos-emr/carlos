@@ -215,6 +215,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY, boundClaims(APP_TEMP_ROOT + "/fax.pdf"));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         EFormDataDao dao = mock(EFormDataDao.class);
         registerMock(EFormDataDao.class, dao);
         EFormData form = new EFormData();
@@ -478,6 +479,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         EFormDataDao eFormDataDao = mock(EFormDataDao.class);
         registerMock(EFormDataDao.class, eFormDataDao);
         EFormData unchangedEForm = new EFormData();
@@ -523,6 +525,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
     void shouldRespectStagedOwnership_andOutcome(String outcome, boolean claimed) throws IOException {
         setUpCommonMocks();
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         EFormDataDao eFormDataDao = mock(EFormDataDao.class);
         registerMock(EFormDataDao.class, eFormDataDao);
         EFormData eform = new EFormData();
@@ -622,6 +625,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         when(faxManager.getFaxGatewayAccounts(any())).thenThrow(new IllegalStateException("account database unavailable"));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         EFormDataDao eFormDataDao = mock(EFormDataDao.class);
         registerMock(EFormDataDao.class, eFormDataDao);
         EFormData unchangedEForm = new EFormData();
@@ -706,6 +710,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY, boundClaims(APP_TEMP_ROOT + "/fax.pdf"));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         EFormDataDao eFormDataDao = mock(EFormDataDao.class);
         registerMock(EFormDataDao.class, eFormDataDao);
         EFormData eform = new EFormData();
@@ -757,6 +762,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         session.setAttribute(FaxPreviewClaims.SESSION_KEY, boundClaims(APP_TEMP_ROOT + "/fax.pdf"));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
         EFormDataDao eFormDataDao = mock(EFormDataDao.class);
         registerMock(EFormDataDao.class, eFormDataDao);
         EFormData unchangedEForm = new EFormData();

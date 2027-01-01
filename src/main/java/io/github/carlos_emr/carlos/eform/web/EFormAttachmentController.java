@@ -61,7 +61,7 @@ public class EFormAttachmentController {
     }
 
     @PostMapping("/eform/attachDoc")
-    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.UPDATE)
+    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
     public void attach(@Valid @ModelAttribute EFormAttachmentForm form, LoggedInInfo user, HttpServletResponse response)
             throws IOException {
         try {

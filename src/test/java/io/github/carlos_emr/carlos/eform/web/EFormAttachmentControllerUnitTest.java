@@ -51,7 +51,7 @@ class EFormAttachmentControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void open() {
-        when(rights.hasPrivilege(any(), eq("_eform"), eq("u"), isNull())).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_eform"), eq("w"), isNull())).thenReturn(true);
         for (String object : List.of("_edoc", "_lab", "_hrm", "_eform", "_form")) {
             when(rights.hasPrivilege(any(), eq(object), eq("r"), isNull())).thenReturn(true);
         }
@@ -121,6 +121,22 @@ class EFormAttachmentControllerUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(403);
             verifyNoInteractions(attachments);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {"null", "999"})
+    void shouldRefuseAttach_whenSavedEformDoesNotMatchDemographic(Integer ownerDemographicNo) throws Exception {
+        EFormData saved = new EFormData();
+        saved.setDemographicId(ownerDemographicNo);
+        saved.setRoleType("doctor");
+        saved.setProviderNo("111");
+        when(storedForms.find(Integer.valueOf(123))).thenReturn(saved);
+
+        MockHttpServletResponse response = attach("docNo", "10");
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verify(rights, never()).hasPrivilege(any(), eq("_eform.doctor"), any(), any());
+        verifyNoInteractions(attachments);
     }
 
     @ParameterizedTest
@@ -228,7 +244,7 @@ class EFormAttachmentControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = pages.send(pages.signedIn("GET", "/eform/attachDoc"));
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        when(rights.hasPrivilege(any(), eq("_eform"), eq("u"), isNull())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_eform"), eq("w"), isNull())).thenReturn(false);
         assertThat(attach("docNo", "10").getStatus()).isEqualTo(403);
         verifyNoInteractions(attachments);
     }

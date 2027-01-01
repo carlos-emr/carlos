@@ -114,8 +114,6 @@
                             <td style="text-align: right;"><input type="button"
                                                                   value=" <fmt:message key="global.btnClose"/> "
                                                                   onClick="window.close()"></td>
-
-                            <td>
                         </tr>
                     </table>
                 </td>
@@ -129,7 +127,7 @@
                             <td><input type="text" id="lname" name="lname"></td>
                         </tr>
                         <tr>
-                            <td><label for="fname"></label><fmt:message key="oscarMDS.search.formPatientFirstName"/>:</label>
+                            <td><label for="fname"><fmt:message key="oscarMDS.search.formPatientFirstName"/>:</label>
                             </td>
                             <td><input type="text" id="fname" name="fname"></td>
                         </tr>

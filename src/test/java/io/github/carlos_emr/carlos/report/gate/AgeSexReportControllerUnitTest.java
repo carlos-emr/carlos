@@ -73,7 +73,11 @@ class AgeSexReportControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         reportAgeSexDao = createAndRegisterMock(ReportAgeSexDao.class);
-        controller = new AgeSexReportController(new AgeSexReportService(reportAgeSexDao));
+        org.springframework.transaction.PlatformTransactionManager txManager =
+                mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(txManager.getTransaction(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(_ -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        controller = new AgeSexReportController(new AgeSexReportService(reportAgeSexDao, txManager));
         request = new MockHttpServletRequest("POST", "/oscarReport/DbReportAgeSex");
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);

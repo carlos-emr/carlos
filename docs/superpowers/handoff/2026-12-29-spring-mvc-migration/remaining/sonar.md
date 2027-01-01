@@ -25,14 +25,19 @@ The owner, 31 December: "we need to keep clearing sonarcloud unless it is wrong"
 4. `UpdateController.java:88` keeps a similar value in the session under a `NOSONAR` that is older than this work.
 5. Most findings in pages go with the rewriting of the pages ([pages.md](pages.md)); repairing them twice is a waste.
 
-## Small repairs that are ready to make (line numbers of 31 December, looked up, none made)
+## Small repairs (status updated 1 January 2027)
 
+Settled in Phase 3C (or confirmed already clean on HEAD):
+- `S5841` (last remaining SonarCloud BUG from `cd744848d34`): `StandardControllerUnitTest:488`, added `.isNotEmpty()`.
+- `S8688`: `ProgramReportController:93`, `LocalDate.now(ZoneId.systemDefault())`.
+- `S5852`/`S5998`: `FormProseWafExclusionRegressionTest:106` (linear `scriptPath` extraction) and `PageServletTomcatIntegrationTest:321` (linear `Pattern.matcher`).
+- `javascript:S2703` BLOCKERs in `newCaseManagementView.js`: confirmed all 5 variables (`windowprops`, `issueNoteUrls`, `size`, `text`, `params`) are already declared locally on HEAD.
+- `S6813`: `AntenatalRiskConfigService` and `DrugRefUpdateService` (and their controllers) confirmed already free of `@Autowired` field injection on HEAD.
+
+Still open (awaiting next live SonarCloud analysis after CI's Java suite finishes):
 - `S3516`: `EctDisplayAllergyController`, `-Msg-`, `-PatientDoctor-`, `-Pregnancy-` and `-TicklerController`: `getInfo` always returns `true`. Decide in the base class `EctDisplayController` whether the result has a meaning.
 - `S6853`/`S6844`: `EditFlowsheet.jsp:645`, a link used as a button. `sent.jsp:208`.
-- `S5841`: `StandardControllerUnitTest:487`, an assertion that is true for an empty list: add `isNotEmpty()`.
-- `S6813` (`@Autowired` on a field): four in `managers/PharmacyManager`; `@Autowired` on `AntenatalRiskConfigService` and `DrugRefUpdateService`.
-- `S8688` (time without a zone): `ProgramReportController:93`, `LocalDate.now()`.
-- `S5852`/`S5998` (slow regular expressions, tests only): `FormProseWafExclusionRegressionTest:104`, `PageServletTomcatIntegrationTest`, about line 328.
+- `S6813`: four `@Autowired` fields in `managers/PharmacyManager` (two test classes outside Phase 3C call `new PharmacyManager()` reflectively: `PharmacyManagerUnitTest:70`, `RxPharmacyDaoTransactionIntegrationTest:580`).
 - Names and small forms: `PartNames`, `AddEditHtmlForm.setFunctionid`.
 - By rule, mechanical: `S1186`, `S5361`, `S2629`, `S1117`, `S125`, `S3457`, `S1854`, `S1068`, `S1161`, `S1172`. Leave `S1192` and `S3776` to the conversion of the class or page they are in.
 

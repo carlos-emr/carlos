@@ -68,6 +68,7 @@ public class ApprovedEFormPdfController {
             HttpServletResponse response) {
         EFormData form = storedForm(fdid, demographicNo);
         requireRight(user, SecurityInfoManager.UPDATE, demographicNo);
+        requirePatientAndRole(user, form, demographicNo);
         EFormRenderApproval approval = StringUtils.isBlank(renderApproval) ? null
                 : consume(request, user, fdid, demographicNo, Operation.EDOC, renderApproval);
         if (approval == null) {
@@ -85,17 +86,21 @@ public class ApprovedEFormPdfController {
             LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) {
         EFormData form = storedForm(fdid, demographicNo);
         requireRight(user, SecurityInfoManager.READ, demographicNo);
-        if ((!form.isPatientIndependent() || demographicNo > 0)
-                && !security.isAllowedAccessToPatientRecord(user, demographicNo)) {
-            throw new SecurityException("Patient record access denied");
-        }
-        SavedEFormAccess.requireRole(security, user, form);
+        requirePatientAndRole(user, form, demographicNo);
         EFormRenderApproval approval = consume(request, user, fdid, demographicNo, Operation.DOWNLOAD, renderApproval);
         if (renderApproval != null && approval == null) {
             // The list of omissions takes time to read, so this is no fault of the form.
             return results.fail(request, EFormRenderMessage.DOWNLOAD_APPROVAL_EXPIRED.text(request));
         }
         return results.download(request, response, user, stored(form, fdid, approval, "true".equals(autoClose)));
+    }
+
+    private void requirePatientAndRole(LoggedInInfo user, EFormData form, int demographicNo) {
+        if ((!form.isPatientIndependent() || demographicNo > 0)
+                && !security.isAllowedAccessToPatientRecord(user, demographicNo)) {
+            throw new SecurityException("Patient record access denied");
+        }
+        SavedEFormAccess.requireRole(security, user, form);
     }
 
     private EFormData storedForm(int fdid, int patient) {

@@ -870,7 +870,7 @@
 /eform/addEForm	POST	io.github.carlos_emr.carlos.eform.actions.AddEFormController#save	right:_eform:w	redirect:/email/emailComposeAction view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp view:/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp view:/WEB-INF/jsp/eform/efmshowform_data.jsp
 /eform/addGroup	POST	io.github.carlos_emr.carlos.eform.web.EFormGroupController#create	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmmanageformgroups
 /eform/addToGroup	POST	io.github.carlos_emr.carlos.eform.web.EFormGroupController#addForm	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmmanageformgroups
-/eform/attachDoc	POST	io.github.carlos_emr.carlos.eform.web.EFormAttachmentController#attach	right:_eform:u	-
+/eform/attachDoc	POST	io.github.carlos_emr.carlos.eform.web.EFormAttachmentController#attach	right:_eform:w	-
 /eform/attachEform	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#attachmentPicker	right:_eform:r	view:/WEB-INF/jsp/eform/attachEform.jsp
 /eform/delEForm	POST	io.github.carlos_emr.carlos.eform.web.EFormLibraryController#delete	right:_admin.eform,_admin:w	redirect:/eform/efmformmanager
 /eform/deleteImage	POST	io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController#delete	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmimagemanager

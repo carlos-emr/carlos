@@ -727,6 +727,7 @@ class AttachmentWindowUnitTest extends CarlosUnitTestBase {
     }
 
     private void prepareCapacityRequest() {
+        request.setMethod("POST");
         request.setParameter("eFormId", "42");
         request.setParameter("demographicNo", "123");
         when(mockEFormDataDao.find(42)).thenReturn(eFormData(123));
@@ -1031,8 +1032,8 @@ class AttachmentWindowUnitTest extends CarlosUnitTestBase {
     private void stubEDocDemographic(Integer eDocId, String demographicNo) {
         eDocUtilMock = mockStatic(EDocUtil.class);
         eDocUtilMock.when(() -> EDocUtil.getEDocFromDocId(String.valueOf(eDocId))).thenReturn(mockEDoc);
-        when(mockEDoc.getModule()).thenReturn("demographic");
-        when(mockEDoc.getModuleId()).thenReturn(demographicNo);
+        lenient().when(mockEDoc.getModule()).thenReturn("demographic");
+        lenient().when(mockEDoc.getModuleId()).thenReturn(demographicNo);
     }
 
     private HRMDocumentToDemographic hrmDemographic(Integer hrmId, Integer demographicNo) {
@@ -1198,7 +1199,7 @@ class AttachmentWindowUnitTest extends CarlosUnitTestBase {
             }
             case "preview" -> {
                 request.setParameter("eFormId", "42");
-                when(mockEFormDataDao.find(42)).thenReturn(eFormData(123));
+                lenient().when(mockEFormDataDao.find(42)).thenReturn(eFormData(123));
             }
             case "previewHospitalReport" -> {
                 request.setParameter("hrmId", "42");
@@ -1207,7 +1208,7 @@ class AttachmentWindowUnitTest extends CarlosUnitTestBase {
             }
             case "previewLabReport" -> {
                 request.setParameter("segmentId", "42"); request.setParameter("labType", "HL7");
-                when(mockPatientLabRoutingDao.findByLabNoAndLabType(42, "HL7"))
+                lenient().when(mockPatientLabRoutingDao.findByLabNoAndLabType(42, "HL7"))
                         .thenReturn(shared ? List.of(new PatientLabRouting(42,"HL7",123),new PatientLabRouting(42,"HL7",456))
                                 : List.of(new PatientLabRouting(42,"HL7",123)));
             }
@@ -1304,5 +1305,135 @@ class AttachmentWindowUnitTest extends CarlosUnitTestBase {
         assertThat(call("chooseForConsultation")).isEqualTo(PICKER);
         assertThat(request.getAttribute("allForms")).isEqualTo(List.of(healthy));
         assertThat(request.getAttribute("formsUnavailableWarning")).isEqualTo("Rourke form package is unavailable.");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"GET", "HEAD", "post"})
+    void shouldRejectNonPostEformPreview_whenRenderApprovalIsPresent(String method) throws Exception {
+        request.setMethod(method);
+        request.setParameter("eFormId", "42");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("renderApproval", "one-use");
+
+        call("preview");
+
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(mockEFormDataDao, mockEFormRenderApprovalService, mockDocumentAttachmentManager);
+    }
+
+    @Test
+    void shouldAllowGetEformPreview_withoutRenderApproval() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("eFormId", "42");
+        request.setParameter("demographicNo", "123");
+        when(mockEFormDataDao.find(42)).thenReturn(eFormData(123));
+        when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, (EFormRenderApproval) null))
+                .thenReturn(new EformDataManager.EformPdfRender(
+                        java.nio.file.Path.of("eform-browser-render-get.pdf"),
+                        EFormRenderCompletenessReport.complete()));
+        when(mockDocumentAttachmentManager.convertPDFToBase64(any())).thenReturn("QUJD");
+
+        call("preview");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"base64Data\":\"QUJD\"");
+    }
+
+    @Test
+    void shouldDenyEdocPreview_beforeLookupWhenPatientIsRestricted() throws Exception {
+        request.setParameter("eDocId", "42");
+        request.setParameter("demographicNo", "123");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+        eDocUtilMock = mockStatic(EDocUtil.class);
+
+        assertThatThrownBy(() -> call("previewDocument"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Patient record access denied");
+
+        eDocUtilMock.verifyNoInteractions();
+        verifyNoInteractions(mockDocumentAttachmentManager);
+    }
+
+    @Test
+    void shouldDenyLabPreview_beforeLookupWhenPatientIsRestricted() throws Exception {
+        request.setParameter("segmentId", "44");
+        request.setParameter("demographicNo", "123");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+
+        assertThatThrownBy(() -> call("previewLabReport"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Patient record access denied");
+
+        verifyNoInteractions(mockPatientLabRoutingDao, mockDocumentAttachmentManager);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "123"})
+    void shouldDenyEformPreview_beforeLookupWhenPatientIsRestrictedOrNonPositive(String demographicNo) throws Exception {
+        request.setParameter("eFormId", "42");
+        request.setParameter("demographicNo", demographicNo);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+
+        assertThatThrownBy(() -> call("preview"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Patient record access denied");
+
+        verifyNoInteractions(mockEFormDataDao, mockEFormRenderApprovalService, mockDocumentAttachmentManager);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"doctor, true, 111, true", "doctor, false, 999998, true", "null, false, 111, true",
+            "doctor, false, 111, false"})
+    void shouldCheckSavedEformRole_whenPreviewingEform(String role, boolean mayReadRole, String savedBy,
+            boolean allowed) throws Exception {
+        request.setParameter("eFormId", "42");
+        request.setParameter("demographicNo", "123");
+        EFormData eForm = eFormData(123);
+        eForm.setRoleType(role);
+        eForm.setProviderNo(savedBy);
+        when(mockEFormDataDao.find(42)).thenReturn(eForm);
+        lenient().when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        lenient().when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform.doctor",
+                SecurityInfoManager.READ, null)).thenReturn(mayReadRole);
+        if (allowed) {
+            when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, (EFormRenderApproval) null))
+                    .thenReturn(new EformDataManager.EformPdfRender(
+                            java.nio.file.Path.of("eform-browser-render-role.pdf"),
+                            EFormRenderCompletenessReport.complete()));
+            when(mockDocumentAttachmentManager.convertPDFToBase64(any())).thenReturn("QUJD");
+
+            call("preview");
+
+            assertThat(response.getContentAsString()).contains("\"base64Data\":\"QUJD\"");
+        } else {
+            assertThatThrownBy(() -> call("preview"))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("_eform.doctor");
+            verifyNoInteractions(mockDocumentAttachmentManager, mockEFormRenderApprovalService);
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldDeleteTempRenderedPdf_afterEformPreviewCompletesOrFails(boolean conversionFails,
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.nio.file.Path tempPdf = java.nio.file.Files.writeString(tempDir.resolve("preview.pdf"), "FAKE");
+        request.setParameter("eFormId", "42");
+        request.setParameter("demographicNo", "123");
+        when(mockEFormDataDao.find(42)).thenReturn(eFormData(123));
+        when(mockDocumentAttachmentManager.renderEform(mockLoggedInInfo, 42, (EFormRenderApproval) null))
+                .thenReturn(new EformDataManager.EformPdfRender(tempPdf, EFormRenderCompletenessReport.complete()));
+        if (conversionFails) {
+            when(mockDocumentAttachmentManager.convertPDFToBase64(tempPdf))
+                    .thenThrow(new PDFGenerationException("conversion failed"));
+        } else {
+            when(mockDocumentAttachmentManager.convertPDFToBase64(tempPdf)).thenReturn("QUJD");
+        }
+
+        call("preview");
+
+        assertThat(tempPdf).doesNotExist();
+        assertThat(response.getContentAsString()).contains(conversionFails ? "eform_render_failed" : "QUJD");
     }
 }

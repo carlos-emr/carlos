@@ -76,6 +76,8 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(
                 loggedInInfo, "_eform", SecurityInfoManager.READ, "123"))
                 .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123))
+                .thenReturn(true);
         when(eFormDataDao.find(42)).thenReturn(eFormData);
         when(faxManager.getFaxGatewayAccounts(loggedInInfo))
                 .thenReturn(List.of(mock(FaxConfig.class)));
@@ -131,6 +133,8 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(
                 loggedInInfo, "_eform", SecurityInfoManager.READ, "123"))
+                .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123))
                 .thenReturn(true);
         when(eFormDataDao.find(42)).thenReturn(eFormData);
         when(faxManager.getFaxGatewayAccounts(loggedInInfo))
@@ -253,6 +257,8 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(
                     loggedInInfo, "_eform", SecurityInfoManager.READ, "123"))
                     .thenReturn(true);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123))
+                    .thenReturn(true);
             when(eFormDataDao.find(42)).thenReturn(eFormData);
             when(faxManager.getFaxGatewayAccounts(loggedInInfo))
                     .thenReturn(List.of(mock(FaxConfig.class)));
@@ -304,6 +310,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         when(security.hasPrivilege(user, "_fax", SecurityInfoManager.READ, null)).thenReturn(true);
         when(security.hasPrivilege(user, "_eform", SecurityInfoManager.READ, "123")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
         when(dao.find(42)).thenReturn(form);
         when(faxManager.getFaxGatewayAccounts(user)).thenReturn(List.of(mock(FaxConfig.class)));
         when(attachments.stageEFormPacketForFaxPreview(eq(request), eq(response), any()))
@@ -343,6 +350,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         when(security.hasPrivilege(user, "_fax", SecurityInfoManager.READ, null)).thenReturn(true);
         when(security.hasPrivilege(user, "_eform", SecurityInfoManager.READ, "123")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
         when(dao.find(42)).thenReturn(form);
         when(faxManager.getFaxGatewayAccounts(user)).thenReturn(List.of(mock(FaxConfig.class)));
         when(attachments.stageEFormPacketForFaxPreview(eq(request), eq(response), any()))

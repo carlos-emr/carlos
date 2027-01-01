@@ -2908,17 +2908,20 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         CaseManagementNote retained = previousRevision(note);
         List<Integer> capturedDrafts = captureDraftsForSave(submitted, origin.program(), origin.openedDraftId());
 
+        OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
+        Appointment appointment = lockAppointment(note, appointmentDao);
+
         Long oldNoteId = note.getId();
-        if (removedIssue != null) removeUnusedIssue(note, removedIssue);
+        if (removedIssue != null) {
+            CaseManagementIssue storedIssue = lockIssuesInOrder(removedIssue, issuelist);
+            removeUnusedIssue(note, removedIssue, storedIssue);
+        }
 
         boolean newNote = note.getCreate_date() == null;
         if (newNote) note.setCreate_date(context.now());
         String roleName = applyWriterRole(note, retained, origin, usePrograms, programManager);
         note.setReporter_program_team(retained == null ? "0" : retained.getReporter_program_team());
 
-        OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-
-        Appointment appointment = lockAppointment(note, appointmentDao);
         /* save all issue changes for demographic after appointment ownership is checked */
         saveAndUpdateCaseIssues(issuelist);
         String appointmentStatus = appendSignature(note, roleName, context, appointment);
@@ -2967,10 +2970,34 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return appointment;
     }
 
-    private void removeUnusedIssue(CaseManagementNote note, CaseManagementIssue removedIssue) {
-        // Lock the source revision before removing its issue. All later failures roll it back.
+    /**
+     * Locks the union of the issue being removed and all existing issues in the list in ascending
+     * ID order so concurrent editors acquire row locks in one canonical order.
+     */
+    private CaseManagementIssue lockIssuesInOrder(CaseManagementIssue removedIssue,
+            List<CaseManagementIssue> issuelist) {
+        List<Long> ids = new ArrayList<>();
+        if (removedIssue.getId() != null && removedIssue.getId() > 0) ids.add(removedIssue.getId());
+        if (issuelist != null) {
+            for (CaseManagementIssue issue : issuelist) {
+                if (issue != null && issue.getId() != null && issue.getId() > 0) ids.add(issue.getId());
+            }
+        }
+        CaseManagementIssue storedRemoved = null;
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            CaseManagementIssue locked = caseManagementIssueDAO.findForUpdate(id);
+            if (id.equals(removedIssue.getId())) {
+                if (locked == null) throw new PatientIssuesChangedException();
+                storedRemoved = locked;
+            }
+        }
+        return storedRemoved;
+    }
+
+    private void removeUnusedIssue(CaseManagementNote note, CaseManagementIssue removedIssue,
+            CaseManagementIssue storedIssue) {
         // Whoever replaces the diagnosis writes the same row, and so waits for this transaction or is waited for.
-        CaseManagementIssue storedIssue = caseManagementIssueDAO.findForUpdate(removedIssue.getId());
+        // All later failures roll the deletion back.
         if (storedIssue == null
                 || !Objects.equals(note.getDemographic_no(), String.valueOf(storedIssue.getDemographic_no()))
                 || removedIssue.getIssue_id() != storedIssue.getIssue_id()) {

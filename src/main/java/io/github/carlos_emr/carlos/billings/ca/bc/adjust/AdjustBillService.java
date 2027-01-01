@@ -393,7 +393,9 @@ public class AdjustBillService {
     }
 
     /** @param adjustment an internal adjustment, which can settle the claim; {@code null} for none */
-    private static void archive(Double adjustment, Line line) {
+    private void archive(Double adjustment, Line line) {
+        // BillingHistoryDAO reads the snapshot with native SQL, which does not trigger a JPA flush.
+        invoices.flush();
         BillingHistoryDAO history = new BillingHistoryDAO();
         if (adjustment == null) {
             history.createBillingHistoryArchive(line.number());

@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.adjust;
 
+import java.util.Comparator;
 import java.util.List;
 
 import jakarta.validation.constraints.AssertTrue;
@@ -58,6 +59,9 @@ public record SelectedBillsForm(@NotEmpty List<@Pattern(regexp = "\\d{1,9}_\\d{1
 
     /** In one order for everybody, so that two users who save the same claims wait for each other and do not block. */
     List<Selected> claims() {
-        return billCheck.stream().sorted().map(Selected::of).toList();
+        return billCheck.stream()
+                .map(Selected::of)
+                .sorted(Comparator.comparingInt(Selected::invoice).thenComparingInt(Selected::claim))
+                .toList();
     }
 }

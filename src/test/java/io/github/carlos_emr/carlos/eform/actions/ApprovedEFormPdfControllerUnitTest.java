@@ -199,6 +199,16 @@ class ApprovedEFormPdfControllerUnitTest extends CarlosUnitTestBase {
         verify(rights, never()).isAllowedAccessToPatientRecord(any(), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseAddToDocuments_ofARestrictedPatientBeforeConsumingApproval(boolean formWithoutPatient)
+            throws Exception {
+        form.setPatientIndependent(formWithoutPatient);
+        when(rights.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(false);
+        assertThat(post(TO_DOCUMENTS, "renderApproval", "ticket").getStatus()).isEqualTo(403);
+        verifyNoInteractions(documents, approvals);
+    }
+
     /** Filling in a form does not ask for its role, and this page follows the save. */
     @ParameterizedTest
     @CsvSource({"doctor, true, 111, 200", "doctor, false, 999998, 200", "null, false, 111, 200", "' ', false, 111, 200",
@@ -209,5 +219,19 @@ class ApprovedEFormPdfControllerUnitTest extends CarlosUnitTestBase {
         form.setProviderNo(savedBy);
         when(rights.hasPrivilege(any(), eq("_eform.doctor"), eq("r"), isNull())).thenReturn(mayReadRole);
         assertThat(post(DOWNLOAD).getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"doctor, true, 111, 200", "doctor, false, 999998, 200", "null, false, 111, 200", "' ', false, 111, 200",
+        "doctor, false, 111, 403"})
+    void shouldAskForTheRoleOfTheForm_beforeConsumingAddToDocumentsApproval(String role, boolean mayReadRole,
+            String savedBy, int status) throws Exception {
+        form.setRoleType(role);
+        form.setProviderNo(savedBy);
+        when(rights.hasPrivilege(any(), eq("_eform.doctor"), eq("r"), isNull())).thenReturn(mayReadRole);
+        assertThat(post(TO_DOCUMENTS, "renderApproval", "ticket").getStatus()).isEqualTo(status);
+        if (status == 403) {
+            verifyNoInteractions(documents, approvals);
+        }
     }
 }
