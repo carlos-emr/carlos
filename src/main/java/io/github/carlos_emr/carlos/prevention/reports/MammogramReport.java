@@ -35,7 +35,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
@@ -111,7 +110,9 @@ public class MammogramReport implements PreventionReport {
                 prd.color = "grey";
                 inList++;
             } else if (uncertain != null) {
-                prd = uncertain;
+                // A refusal or partial procedure already has a no-recall disposition.
+                returnReport.add(uncertain);
+                continue;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -208,26 +209,8 @@ public class MammogramReport implements PreventionReport {
             returnReport.add(prd);
 
         }
-        String percentStr = "0";
-        String percentWithGraceStr = "0";
-        double eligible = list.size() - inList;
-        if (eligible != 0) {
-            double percentage = (done / eligible) * 100;
-            double percentageWithGrace = (done + doneWithGrace) / eligible * 100;
-            percentStr = "" + Math.round(percentage);
-            percentWithGraceStr = "" + Math.round(percentageWithGrace);
-        }
-
-        Collections.sort(returnReport);
-
-        Hashtable<String, Object> h = new Hashtable<String, Object>();
-
-        h.put("up2date", "" + Math.round(done));
-        h.put("percent", percentStr);
-        h.put("percentWithGrace", percentWithGraceStr);
-        h.put("returnReport", returnReport);
-        h.put(UNREADABLE_COUNT, "" + unreadable);
-        h.put("inEligible", "" + inList);
+        Hashtable<String, Object> h = PreventionReportUtil.screeningResults(
+                returnReport, unreadable, inList, done, doneWithGrace);
         h.put("eformSearch", "Mam");
         h.put("followUpType", "MAMF");
         h.put("BillCode", "Q002A");

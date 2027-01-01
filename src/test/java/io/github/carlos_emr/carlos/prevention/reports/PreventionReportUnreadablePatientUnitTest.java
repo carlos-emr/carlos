@@ -303,6 +303,8 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
 
             var report = PreventionReportFactory.getPreventionReport(reportName)
                     .runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "0")
+                    .containsKeys("percent", "percentWithGrace", "inEligible");
             for (int patient : List.of(UNREADABLE, UP_TO_DATE)) {
                 var refused = row(rows(report), patient);
                 assertThat(refused.state).isEqualTo("Refused");
@@ -338,6 +340,8 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
 
             var report = PreventionReportFactory.getPreventionReport(reportName)
                     .runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "1")
+                    .doesNotContainKeys("percent", "percentWithGrace", "inEligible");
             var later = row(rows(report), UP_TO_DATE);
             assertThat(later.state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
             assertThat(later.lastDate).isEqualTo("2025-03");

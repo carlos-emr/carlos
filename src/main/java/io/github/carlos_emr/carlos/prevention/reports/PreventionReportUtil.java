@@ -32,8 +32,11 @@ package io.github.carlos_emr.carlos.prevention.reports;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -153,6 +156,26 @@ public final class PreventionReportUtil {
         int count = (int) history.stream().filter(PreventionReportUtil::isRecordedDose)
                 .filter(event -> intervalStart(event) != null && !startsAfter(event, through)).count();
         return PreventionReportDisplay.eligibilityReview(patient, (String) latestProcedure.get("prevention_date"), count);
+    }
+
+    /** A partial screening date can leave the cohort denominator unsettled even when all charts were read. */
+    static Hashtable<String, Object> screeningResults(ArrayList<PreventionReportDisplay> rows, int unreadable,
+            int ineligible, double done, double doneWithGrace) {
+        Collections.sort(rows);
+        long review = rows.stream().filter(row -> PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(row.state)).count();
+        Hashtable<String, Object> result = new Hashtable<>();
+        result.put("returnReport", rows);
+        result.put(PreventionReport.UNREADABLE_COUNT, Integer.toString(unreadable));
+        result.put(PreventionReport.ELIGIBILITY_REVIEW_COUNT, Long.toString(review));
+        result.put("up2date", Long.toString(Math.round(done)));
+        if (review == 0) {
+            double eligible = rows.size() - ineligible;
+            result.put("inEligible", Integer.toString(ineligible));
+            result.put("percent", eligible == 0 ? "0" : Long.toString(Math.round(done / eligible * 100)));
+            result.put("percentWithGrace", eligible == 0 ? "0"
+                    : Long.toString(Math.round((done + doneWithGrace) / eligible * 100)));
+        }
+        return result;
     }
 
     /** Include unknown native outcomes without dates. A dated future outcome belongs to a later report. */
