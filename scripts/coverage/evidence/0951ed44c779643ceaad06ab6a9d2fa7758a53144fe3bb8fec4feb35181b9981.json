@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2f85cd86f713dd194961fc34fac6fa34bfb14656",
+  "comparisonSha256": "9e77f00ffe094a37f10d9de537ebc6719cfcc28bed6235b765f0dc8776ae284d",
+  "baselineCommit": "34c1bf5735121390cc46bac6caf8956d9f1367d9",
+  "baselineSourceTree": "2f85cd86f713dd194961fc34fac6fa34bfb14656",
+  "baselineReportSha256": "feb114eb664f6b2622797c0b343ffd5cad3d715d1e8ba689db0496900e4600eb",
+  "baselineLane": "Focused Java 25 and Tomcat 11 crawler policy verification, 604 passed, 0 skipped. ResponseDefaultsFilterUnitTest, ResponseFilterLifecycleIntegrationTest, StandaloneCspIntegrationTest, WebXmlRequestBoundaryOrderUnitTest, WebXmlSecurityConfigUnitTest. JaCoCo 0.8.16.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "executableLines": 130,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "71dd3422e290b0944104cb913957a78de512457e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilterResponseWrapper.java": {
+      "executableLines": 61,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1257bd457e8156808e0c112f3e1bc1344ed22003"
+    }
+  }
+}

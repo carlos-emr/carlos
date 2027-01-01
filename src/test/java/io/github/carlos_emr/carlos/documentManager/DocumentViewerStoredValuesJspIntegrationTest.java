@@ -59,6 +59,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class DocumentViewerStoredValuesJspIntegrationTest {
     private static final String SHOW = "/WEB-INF/jsp/documentManager/showDocument.jsp";
     private static final String MULTI_PAGE = "/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp";
+    private static final String LAB_CHART = "/WEB-INF/jsp/oscarMDS/OpenEChart.jsp";
+    private static final String CONSULTATION = "Avis d'été & suivi + 50% #1";
     private static final String USER = "999998";
     private static final int PATIENT = 7;
     private static final String FILED = "41";
@@ -87,13 +89,15 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         DocumentDao documents = mock(DocumentDao.class);
         when(documents.findCtlDocsAndDocsByDocNo(41)).thenReturn(List.<Object[]>of(stored(41, PATIENT, "consult")));
         when(documents.findCtlDocsAndDocsByDocNo(42)).thenReturn(List.<Object[]>of(stored(42, -1, "Received Fax")));
-        when(documents.findCtlDocsAndDocsByDocNo(43)).thenReturn(List.<Object[]>of(stored(43, -1, "")));
-        when(documents.findCtlDocsAndDocsByDocNo(44)).thenReturn(List.<Object[]>of(stored(44, -1, null)));
+        when(documents.findCtlDocsAndDocsByDocNo(43)).thenReturn(List.<Object[]>of(stored(43, PATIENT, "")));
+        when(documents.findCtlDocsAndDocsByDocNo(44)).thenReturn(List.<Object[]>of(stored(44, PATIENT, null)));
         when(documents.findCtlDocsAndDocsByDocNo(45)).thenReturn(dated(45, "2026-10-16 10:30:00", null));
         when(documents.findCtlDocsAndDocsByDocNo(46)).thenReturn(dated(46, null, null));
         when(documents.findCtlDocsAndDocsByDocNo(47)).thenReturn(dated(47, null, "MONTH"));
         when(documents.findCtlDocsAndDocsByDocNo(48)).thenReturn(dated(48, "2020-03-04 12:00:00", "LOCAL_DATE_TIME"));
         when(documents.findCtlDocsAndDocsByDocNo(49)).thenReturn(dated(49, null, "UNKNOWN"));
+        when(documents.findCtlDocsAndDocsByDocNo(51)).thenReturn(List.<Object[]>of(stored(51, PATIENT, CONSULTATION)));
+        when(documents.findCtlDocsAndDocsByDocNo(52)).thenReturn(List.<Object[]>of(stored(52, PATIENT, "   ")));
         List<CtlDocType> offered = Stream.of("consult", "lab").map(name -> {
             CtlDocType type = new CtlDocType();
             type.setDocType(name);
@@ -105,7 +109,7 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
 
         server = JspRenderServer.builder(directory)
-                .jsp(SHOW, MULTI_PAGE)
+                .jsp(SHOW, MULTI_PAGE, LAB_CHART)
                 .grantRole("doctor", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(DocumentDao.class, documents)
@@ -188,9 +192,37 @@ class DocumentViewerStoredValuesJspIntegrationTest {
                 .containsExactly("", "consult", "lab");
     }
 
+    @ParameterizedTest
+    @CsvSource({FILED + ",en,consult", "51,fr," + CONSULTATION, BLANK_TYPE + ",en,Document",
+            WITHOUT_TYPE + ",es,Documento", "52,es,Documento"})
+    void shouldSendTheStoredTypeOrLocalizedFallback_whenOpeningTheDocumentChart(
+            String documentNo, String language, String expected) throws Exception {
+        Element button = view(SHOW, documentNo, language).expectFirst("#mainEchart_" + documentNo);
+
+        assertThat(button.hasAttr("disabled")).isFalse();
+        assertThat(button.attr("data-encounter-reason")).isEqualTo(expected);
+        assertThat(button.attr("onclick")).contains(
+                "/encounter/IncomingEncounter?reason=' + encodeURIComponent(this.dataset.encounterReason) + '&curDate=",
+                "&appointmentNo=&appointmentDate=", "&demographicNo='");
+    }
+
+    @Test
+    void shouldKeepTheLabReason_whenOpeningTheChartAfterMatchingALabResult() throws Exception {
+        org.jsoup.nodes.Document page = server.request(LAB_CHART).parameter("demographicNo", String.valueOf(PATIENT))
+                .render(DocumentViewerStoredValuesJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(page.expectFirst("script:not([src])").data())
+                .contains("/encounter/IncomingEncounter?", "&reason=Lab+Results-Notes&");
+    }
+
     private static org.jsoup.nodes.Document view(String jsp, String documentNo) throws Exception {
+        return view(jsp, documentNo, "en");
+    }
+
+    private static org.jsoup.nodes.Document view(String jsp, String documentNo, String language) throws Exception {
         // The inbox adds a name to the address of some documents.
-        return server.request(jsp).parameter("segmentID", documentNo).parameter("providerNo", USER)
+        return server.request(jsp).header("Accept-Language", language)
+                .parameter("segmentID", documentNo).parameter("providerNo", USER)
                 .parameter("searchProviderNo", USER).parameter("status", "N").parameter("demoName", "Not, Assigned")
                 .render(DocumentViewerStoredValuesJspIntegrationTest::signIn).assertOk().document();
     }

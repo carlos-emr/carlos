@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
+import io.github.carlos_emr.carlos.form.OriginalFormFixture;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -378,7 +379,8 @@ class TextLengthsOfOscar19IntegrationTest {
             texts.forEach(column -> posted.setProperty(column, TINYTEXT));
             try (var beans = mockStatic(SpringUtils.class)) {
                 beans.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(database.dataSource());
-                beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(mock(OriginalFormTable.class));
+                var originalTables = OriginalFormFixture.writableTables();
+                beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originalTables);
                 if (table.equals("formBCClientChartChecklist")) {
                     checkClinicalChecklist(record.getValue(), posted, texts, beans);
                     continue;

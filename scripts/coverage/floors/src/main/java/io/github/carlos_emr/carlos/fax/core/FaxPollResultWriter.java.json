@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxPollResultWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 100.0,
+    "instructions": 99.16666666666667,
+    "branches": 67.5,
+    "sourceBlob": "3bc0c82529de29415cb2742509dd51220a2b83ef"
+  },
+  "evidenceSha256": "804538cf9fb03934277bf669baa08f817df578dca2b918384d2b7395e90c2bfd"
+}

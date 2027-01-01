@@ -165,6 +165,7 @@ class ResponseFilterLifecycleIntegrationTest {
         HttpResponse<byte[]> response = get("/" + context + "/" + dispatch
                 + "?output=" + output + "&size=" + size + "&status=" + status);
         assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().allValues("X-Robots-Tag")).containsExactly("noindex, nofollow");
         String body = new String(response.body(), StandardCharsets.UTF_8);
         if (status >= 400 && size >= ResponseSanitizationFilter.MAX_CAPTURE_CHARS - 1) {
             // Existing policy replaces any oversized captured error, including safe prose.
