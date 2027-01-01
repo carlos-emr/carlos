@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOutputFiles.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 117,
+    "executableLines": 128,
     "lines": 96.7032967032967,
     "instructions": 90.04,
     "branches": 80.55555555555556,
-    "sourceBlob": "4267e91ae7edc765c9c25994a2ff8bab6f91eed6"
+    "sourceBlob": "3fc78aecc06571b8090e03eb7823c8c3f98df6d9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "dfcb272373dc5c1cb64a81409efa98bba580951e08828841d542acc028e53ae5"
 }

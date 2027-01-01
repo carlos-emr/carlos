@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "comparisonSha256": "578f27b6551c13d5432a30295896ba4cd80d5d6a7224f6aba5e7e76d17e6e875",
+  "baselineCommit": "d2937437644814d46b20cb39694e8d822769be8d",
+  "baselineSourceTree": "999dcf4b3eada10d0bde6acbed10a8320495879e",
+  "baselineReportSha256": "fc092494808abca1fe951868e8cf7d4de22f991fef39865ce7f06ceb2e5e19c8",
+  "baselineLane": "OpenJDK 25, JUnit console and JaCoCo 0.8.16 on the release Java tree. 721 passing tests across BillingOutputFiles, OhipClaim*, BillingOnDisk*, billing file and transaction outcomes, OHIP report wiring, OscarChartPrinter*, ChartPrintReadAccess, DocumentPreview2Action, DxResearchPatient and DxResearchStartDate (H2), FrmCustomedPDFServlet. Focused source refresh only, retaining higher release thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOutputFiles.java": {
+      "executableLines": 128,
+      "lines": 95.3125,
+      "instructions": 89.98211091234347,
+      "branches": 79.16666666666667,
+      "sourceBlob": "3fc78aecc06571b8090e03eb7823c8c3f98df6d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimExtractService.java": {
+      "executableLines": 334,
+      "lines": 76.34730538922156,
+      "instructions": 71.10332749562171,
+      "branches": 35.82089552238806,
+      "sourceBlob": "a0947e15b1b770c1164d73840ac360fd25d79c0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "executableLines": 954,
+      "lines": 88.46960167714884,
+      "instructions": 85.83726173396188,
+      "branches": 78.08510638297872,
+      "sourceBlob": "794a80e40099ea9173d27d7e7db34dda9f8f3fe4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/print/OscarChartPrinter.java": {
+      "executableLines": 395,
+      "lines": 89.36708860759494,
+      "instructions": 90.8824963432472,
+      "branches": 71.31782945736434,
+      "sourceBlob": "43ea65280649bfd7ef0a32e8a6bc19082d5df082"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "executableLines": 466,
+      "lines": 93.34763948497854,
+      "instructions": 95.03012048192771,
+      "branches": 82.3529411764706,
+      "sourceBlob": "264472a26bd67572b53e557c669c8182f78f213f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchUpdate2Action.java": {
+      "executableLines": 65,
+      "lines": 90.76923076923077,
+      "instructions": 93.52750809061489,
+      "branches": 81.25,
+      "sourceBlob": "87a465b17a0c5a52318579cbecc7de3860f58b65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 950,
+      "lines": 93.78947368421052,
+      "instructions": 94.46013469476428,
+      "branches": 81.97343453510436,
+      "sourceBlob": "aeccde5029504c2dbcaefcddb72f3275a4e37d60"
+    }
+  }
+}
