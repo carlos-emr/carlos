@@ -31,8 +31,10 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.dao.*;
-import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDao;
+import io.github.carlos_emr.carlos.commn.model.Document;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
@@ -41,42 +43,41 @@ import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
+import io.github.carlos_emr.carlos.documentManager.ConfirmedTransaction;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
+import io.github.carlos_emr.carlos.documentManager.service.DocumentMetadataService;
+import io.github.carlos_emr.carlos.documentManager.service.IncomingDocumentFilingService;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
-import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import java.io.*;
-
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
-import java.util.List;
-import java.util.*;
+import java.util.Date;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.ResourceBundle;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -96,44 +97,38 @@ public class ManageDocumentController {
 
     private final DocumentDao documentDao;
     private final QueueDao queueDao;
-    private final CtlDocumentDao ctlDocumentDao;
-    private final ProviderInboxRoutingDao providerInboxRoutingDAO;
     private final SecurityInfoManager securityInfoManager;
     private final DemographicDao demographicDao;
-    private final DemographicMergedDao demographicMergedDao;
-    private final DocumentAssignmentHistory documentAssignmentHistory;
-    private final PatientLabRoutingDao patientLabRoutingDao;
-    private final PlatformTransactionManager platformTransactionManager;
-    private final SecRoleDao secRoleDao;
     private final ProgramManager2 programManager2;
-    private final CaseManagementManager caseManagementManager;
+    private final DocumentMetadataService documentMetadataService;
+    private final IncomingDocumentFilingService incomingDocumentFilingService;
 
-    public ManageDocumentController(DocumentDao documentDao,
+    /**
+     * Creates the controller with read-only lookup collaborators and transactional write services.
+     *
+     * @param documentDao DocumentDao DAO for read-only refile target lookup
+     * @param queueDao QueueDao DAO for read-only refile queue lookup
+     * @param securityInfoManager SecurityInfoManager manager enforcing document and patient rights
+     * @param demographicDao DemographicDao DAO for read-only incoming patient existence check
+     * @param programManager2 ProgramManager2 manager resolving the current program on incoming filing
+     * @param documentMetadataService DocumentMetadataService service for metadata updates and unlinks
+     * @param incomingDocumentFilingService IncomingDocumentFilingService service for incoming filing writes
+     */
+    public ManageDocumentController(
+            @Qualifier("documentDao") DocumentDao documentDao,
             QueueDao queueDao,
-            CtlDocumentDao ctlDocumentDao,
-            ProviderInboxRoutingDao providerInboxRoutingDAO,
             SecurityInfoManager securityInfoManager,
             DemographicDao demographicDao,
-            DemographicMergedDao demographicMergedDao,
-            DocumentAssignmentHistory documentAssignmentHistory,
-            PatientLabRoutingDao patientLabRoutingDao,
-            PlatformTransactionManager platformTransactionManager,
-            SecRoleDao secRoleDao,
             ProgramManager2 programManager2,
-            CaseManagementManager caseManagementManager) {
+            DocumentMetadataService documentMetadataService,
+            IncomingDocumentFilingService incomingDocumentFilingService) {
         this.documentDao = documentDao;
         this.queueDao = queueDao;
-        this.ctlDocumentDao = ctlDocumentDao;
-        this.providerInboxRoutingDAO = providerInboxRoutingDAO;
         this.securityInfoManager = securityInfoManager;
         this.demographicDao = demographicDao;
-        this.demographicMergedDao = demographicMergedDao;
-        this.documentAssignmentHistory = documentAssignmentHistory;
-        this.patientLabRoutingDao = patientLabRoutingDao;
-        this.platformTransactionManager = platformTransactionManager;
-        this.secRoleDao = secRoleDao;
         this.programManager2 = programManager2;
-        this.caseManagementManager = caseManagementManager;
+        this.documentMetadataService = documentMetadataService;
+        this.incomingDocumentFilingService = incomingDocumentFilingService;
     }
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
@@ -150,10 +145,13 @@ public class ManageDocumentController {
     @PostMapping("/documentManager/ManageDocumentUpdate")
     @RequiresSignIn("checks _edoc for the patients of the document and answers a refusal as JSON")
     public void documentUpdateAjax(HttpServletRequest request, HttpServletResponse response) {
-        MetadataUpdate result;
-        try { result = updateStoredMetadata(request); }
-        catch (RuntimeException failure) { writeMetadataFailure(request, response,
-                failure, request.getParameter("documentId")); return; }
+        DocumentMetadataService.MetadataUpdateResult result;
+        try {
+            result = updateStoredMetadata(request);
+        } catch (RuntimeException failure) {
+            writeMetadataFailure(request, response, failure, request.getParameter("documentId"));
+            return;
+        }
         ObjectNode jsonObject = objectMapper.createObjectNode().put("success", true).put("accepted", true)
                 .put("document", Integer.parseInt(result.documentId()));
         if (result.patient() == null) jsonObject.putNull("patientId");
@@ -163,13 +161,13 @@ public class ManageDocumentController {
             // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON response; patientId is a validated numeric identifier or null
             response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            MiscUtils.getLogger().error("IOException writing JSON response in documentUpdateAjax", e);
+            log.error("IOException writing JSON response in documentUpdateAjax: {}", LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 
-    /** Checks the rights for the document itself and serializes routing on its row. */
-    private MetadataUpdate updateStoredMetadata(HttpServletRequest request) {
+    /** Checks request parameters and rights before delegating metadata writes to the service. */
+    private DocumentMetadataService.MetadataUpdateResult updateStoredMetadata(HttpServletRequest request) {
         String documentId = singleMetadataParameter(request, "documentId");
         String alias = singleMetadataParameter(request, "doc_no");
         if (documentId == null || documentId.isEmpty()) documentId = alias;
@@ -190,139 +188,20 @@ public class ManageDocumentController {
         if (!Document.descriptionFits(description)) throw new DescriptionTooLongException();
         Date observation = typedObservationDate(request.getParameter("observationDate"));
         if (observation == null) throw new ObservationDateInvalidException();
-        String sourceId = documentId;
-        String requestedPatient = destination;
         String filedPatient = singleMetadataParameter(request, "filedPatient");
         if (filedPatient != null && !"0".equals(filedPatient)
                 && !IncomingDocumentCapacityResponse.positiveId(filedPatient)) {
             throw new SecurityException("Invalid source chart");
         }
-        return metadataTransaction(() -> {
-            Document document = documentDao.findForPageMutation(Integer.parseInt(sourceId));
-            if (document == null) throw new SecurityException("Document is not available");
-            // Recheck after waiting for another metadata/page operation's row lock.
-            IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, sourceId);
-            CtlDocument primary = ctlDocumentDao.getCtrlDocument(Integer.parseInt(sourceId));
-            if (filedPatient != null) {
-                // Uploads and received faxes without a patient are stored with module_id -1,
-                // the viewer posts "no patient yet" as 0.
-                Integer owner = primary != null && primary.isDemographicDocument()
-                        ? primary.getId().getModuleId() : null;
-                String current = owner != null && owner > 0 ? String.valueOf(owner) : "0";
-                if (!current.equals(filedPatient) && !current.equals(requestedPatient)) {
-                    throw new jakarta.persistence.OptimisticLockException("The document's patient has changed");
-                }
-            }
-            String patient = authorizedMetadataPatient(info, primary, requestedPatient);
-            String[] providers = validatedMetadataProviders(request);
-            // No audit, metadata, routing or note write precedes all authorization checks.
-            LogAction.addLogStrict(info, LogConst.UPDATE, LogConst.CON_DOCUMENT, sourceId, patient, "Document metadata updated");
-            if (providers.length > 0) {
-                for (String provider : new LinkedHashSet<>(Arrays.asList(providers))) {
-                    providerInboxRoutingDAO.addToProviderInboxStrict(provider, Integer.parseInt(sourceId), LabResultData.DOCUMENT);
-                }
-                if (!providerInboxRoutingDAO.removeLinkFromDocument("DOC", Integer.parseInt(sourceId), "0")) {
-                    throw new IllegalStateException("Unassigned provider cleanup was not confirmed");
-                }
-            }
-            document.setDocdesc(description);
-            // A viewer that does not offer the stored type posts a blank one, which is not a request to clear it.
-            String type = request.getParameter("docType");
-            if (type != null && !type.isBlank()) document.setDoctype(type);
-            document.setObservationdate(observation);
-            documentDao.merge(document);
-            if (patient != null) routeMetadataPatient(info, document, primary, Integer.parseInt(patient));
-            return new MetadataUpdate(sourceId, patient);
-        });
-    }
-
-    private String authorizedMetadataPatient(LoggedInInfo info, CtlDocument primary, String requestedPatient) {
-        String patient = IncomingDocumentCapacityResponse.positiveId(requestedPatient) ? requestedPatient : null;
-        if (primary != null && !primary.isDemographicDocument() && patient != null) {
-            // Provider viewers echo their module ID as demog; it is not a patient ID.
-            if (!("provider".equals(primary.getId().getModule()) || "providers".equals(primary.getId().getModule()))
-                    || !patient.equals(String.valueOf(primary.getId().getModuleId()))) {
-                throw new SecurityException("Patient selection does not match document module");
-            }
-            return null;
-        }
-        if (patient != null) {
-            IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, patient);
-            int destination = Integer.parseInt(patient);
-            // Merges take this same patient-row lock before retiring the chart. Inactive charts
-            // remain selectable when the viewer's active-only filter is cleared.
-            if (!demographicDao.lockForMerge(destination)
-                    || !demographicMergedDao.findCurrentByDemographicNo(destination).isEmpty()) {
-                throw new IllegalArgumentException("The selected patient chart is no longer available");
-            }
-        }
-        return patient;
-    }
-
-    private String[] validatedMetadataProviders(HttpServletRequest request) {
-        String[] providers = request.getParameterValues("flagproviders");
-        if (providers == null) return new String[0];
-        for (String provider : providers) {
-            if (provider == null || !provider.matches("[a-zA-Z0-9_-]+")) throw new SecurityException("Invalid provider selection");
-        }
-        return providers;
-    }
-
-    private void routeMetadataPatient(LoggedInInfo info, Document document, CtlDocument primary, int target) {
-        int documentId = document.getDocumentNo();
-        List<CtlDocument> links = ctlDocumentDao.findByDocumentNoAndModule(documentId, DEMOGRAPHIC_MODULE);
-        Set<Integer> owners = new HashSet<>();
-        for (CtlDocument link : links) owners.add(link.getId().getModuleId());
-        boolean newAssignment = !owners.contains(target);
-        if (newAssignment && owners.stream().filter(id -> id != null && id > 0).count() > 1) {
-            // The form has no source selector for an explicitly shared document.
-            throw new IllegalArgumentException("Select a single source chart before moving this document");
-        }
-        Set<Integer> formerPatients = new TreeSet<>();
-        if (newAssignment) {
-            replaceMetadataPatientLinks(documentId, target, primary, links, formerPatients);
-            owners.clear();
-            owners.add(target);
-        }
-
-        reconcileMetadataRoutes(info, documentId, target, owners, formerPatients);
-        if (newAssignment || !formerPatients.isEmpty()) {
-            documentAssignmentHistory.record(info, document, formerPatients, target, newAssignment);
-        }
-    }
-
-    private void replaceMetadataPatientLinks(int documentId, int target, CtlDocument primary,
-                                             List<CtlDocument> links, Set<Integer> formerPatients) {
-        CtlDocument replacement = new CtlDocument();
-        replacement.setId(new CtlDocumentPK(DEMOGRAPHIC_MODULE, target, documentId));
-        replacement.setStatus(primary == null ? "A" : primary.getStatus());
-        ctlDocumentDao.persist(replacement);
-        for (CtlDocument old : links) {
-            Integer owner = old.getId().getModuleId();
-            if (owner != null && owner > 0) formerPatients.add(owner);
-            if (!ctlDocumentDao.remove(old.getId())) throw new IllegalStateException("Document ownership changed");
-        }
-    }
-
-    private void reconcileMetadataRoutes(LoggedInInfo info, int documentId, int target,
-                                         Set<Integer> owners, Set<Integer> formerPatients) {
-        Set<Integer> routed = new HashSet<>();
-        for (PatientLabRouting route : patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(documentId, LabResultData.DOCUMENT)) {
-            Integer owner = route.getDemographicNo();
-            if (owners.contains(owner) && routed.add(owner)) continue;
-            if (owner != null && owner > 0 && !owners.contains(owner)) {
-                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, owner.toString());
-                formerPatients.add(owner);
-            }
-            patientLabRoutingDao.remove(route);
-        }
-        if (!routed.contains(target)) {
-            PatientLabRouting route = new PatientLabRouting();
-            route.setDemographicNo(target);
-            route.setLabNo(documentId);
-            route.setLabType(LabResultData.DOCUMENT);
-            patientLabRoutingDao.persist(route);
-        }
+        DocumentMetadataService.MetadataUpdateCommand command = new DocumentMetadataService.MetadataUpdateCommand(
+                Integer.parseInt(documentId),
+                destination,
+                filedPatient,
+                description,
+                request.getParameter("docType"),
+                observation,
+                request.getParameterValues("flagproviders"));
+        return documentMetadataService.updateMetadata(info, command);
     }
 
     private String singleMetadataParameter(HttpServletRequest request, String name) {
@@ -331,8 +210,6 @@ public class ManageDocumentController {
         if (values.length != 1) throw new SecurityException("Ambiguous document update selection");
         return values[0];
     }
-
-    private record MetadataUpdate(String documentId, String patient) { }
 
     /**
      * A typed description longer than {@code document.docdesc}. Thrown before the metadata
@@ -364,37 +241,10 @@ public class ManageDocumentController {
         }
     }
 
-    private static final class MetadataWriteFailure extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-        private final boolean accepted;
-        MetadataWriteFailure(RuntimeException cause, boolean accepted) { super("Document update failed", cause); this.accepted = accepted; }
-    }
-
-    private <T> T metadataTransaction(java.util.function.Supplier<T> mutation) {
-        org.springframework.transaction.support.TransactionTemplate transaction = new org.springframework.transaction.support.TransactionTemplate(
-                platformTransactionManager);
-        transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-        int[] completion = {-1}; // No callback yet means no mutation; unknown completion must prohibit replay.
-        try {
-            return Objects.requireNonNull(transaction.execute(status -> {
-                completion[0] = org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN;
-                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                        new org.springframework.transaction.support.TransactionSynchronization() {
-                            @Override public void afterCompletion(int result) { completion[0] = result; }
-                        });
-                return mutation.get();
-            }), "Document transaction did not return a result");
-        } catch (RuntimeException failure) {
-            throw new MetadataWriteFailure(failure, completion[0] != -1
-                    && completion[0] != org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
-        }
-    }
-
     private void writeMetadataFailure(HttpServletRequest request, HttpServletResponse response,
             RuntimeException failure, String documentId) {
-        boolean accepted = failure instanceof MetadataWriteFailure write && write.accepted;
-        Throwable cause = failure instanceof MetadataWriteFailure ? failure.getCause() : failure;
+        boolean accepted = failure instanceof ConfirmedTransaction.UnconfirmedException;
+        Throwable cause = accepted ? failure.getCause() : failure;
         int status = metadataFailureStatus(accepted, cause);
         ObjectNode data = objectMapper.createObjectNode().put("success", false).put("accepted", accepted).put("retryable", false)
                 .put("error", accepted ? "Document outcome is unconfirmed; do not submit again" : "Document update was refused");
@@ -442,21 +292,13 @@ public class ManageDocumentController {
                 throw new SecurityException("Invalid document provider selection");
             }
             LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
-            IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, selectedId);
-            jsonObject = metadataTransaction(() -> {
-                int number = Integer.parseInt(selectedId);
-                if (documentDao.findForPageMutation(number) == null) throw new SecurityException("Document is not available");
-                IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, selectedId);
-                if (!providerInboxRoutingDAO.removeLinkFromDocument("DOC", number, providerNo)) {
-                    throw new IllegalStateException("Provider unlink was not confirmed");
-                }
-                ObjectNode data = objectMapper.createObjectNode().put("success", true).put("accepted", true).put("document", number);
-                // Unlink preserves the routing audit row with status X. Match the viewer's
-                // active-provider list instead of reporting that retained row as still linked.
-                data.set("linkedProviders", objectMapper.valueToTree(providerInboxRoutingDAO.getProvidersWithRoutingForDocument("DOC", number)
-                        .stream().filter(link -> !"X".equals(link.getStatus())).toList()));
-                return data;
-            });
+            DocumentMetadataService.ProviderUnlinkResult result =
+                    documentMetadataService.removeProviderLink(info, Integer.parseInt(selectedId), providerNo);
+            jsonObject = objectMapper.createObjectNode()
+                    .put("success", true)
+                    .put("accepted", true)
+                    .put("document", result.documentId());
+            jsonObject.set("linkedProviders", objectMapper.valueToTree(result.linkedProviders()));
         } catch (RuntimeException failure) {
             writeMetadataFailure(request, response, failure, docId);
             return;
@@ -465,7 +307,7 @@ public class ManageDocumentController {
             response.setContentType("application/json;charset=UTF-8");
             response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            MiscUtils.getLogger().error("IOException writing JSON response in removeLinkFromDocument", e);
+            log.error("IOException writing JSON response in removeLinkFromDocument: {}", LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
@@ -514,9 +356,9 @@ public class ManageDocumentController {
         } catch (Exception e) {
             // Do not log the exception itself: file-system exception messages can include
             // document filenames or paths. Validated numeric IDs and the type are sufficient.
-            log.error("Failed to refile document {} to queue {} ({})",
+            log.error("Failed to refile document {} to queue {}: {}",
                     LogSafe.sanitize(documentId), LogSafe.sanitize(queueId),
-                    e.getClass().getSimpleName()); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+                    LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) {
                 try {
                     response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -539,66 +381,6 @@ public class ManageDocumentController {
         }
     }
 
-    /**
-     * Creates a case management note recording that a document was filed or updated
-     * for a patient. The note is signed by the system user ("-1") and linked to the
-     * document via a {@link CaseManagementNoteLink}.
-     *
-     * @param request HttpServletRequest the current request for session access
-     * @param docDesc String the document description to include in the note text
-     * @param demog String the patient demographic number
-     * @param documentId String the document ID to link the note to
-     */
-    private void saveDocNote(final HttpServletRequest request, String docDesc, String demog, String documentId) {
-
-        Date now = EDocUtil.getDmsDateTimeAsDate();
-        // String docDesc=d.getDocdesc();
-        CaseManagementNote cmn = new CaseManagementNote();
-        cmn.setUpdate_date(now);
-        cmn.setObservation_date(now);
-        cmn.setDemographic_no(demog);
-        HttpSession se = request.getSession();
-        String user_no = (String) se.getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
-        String prog_no = new EctProgram(se).getProgram(user_no);
-        cmn.setProviderNo("-1"); // set the providers no to be -1 so the editor appear as 'System'.
-        Provider provider = EDocUtil.getProvider(user_no);
-        String provFirstName = "";
-        String provLastName = "";
-        if (provider != null) {
-            provFirstName = provider.getFirstName();
-            provLastName = provider.getLastName();
-        }
-        String strNote = "Document" + " " + docDesc + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
-
-        // String strNote="Document"+" "+docDesc+" "+ "created at "+now+".";
-        cmn.setNote(strNote);
-        cmn.setSigned(true);
-        cmn.setSigning_provider_no("-1");
-        cmn.setProgram_no(prog_no);
-
-        SecRole doctorRole = secRoleDao.findByName("doctor");
-        cmn.setReporter_caisi_role(doctorRole.getId().toString());
-
-        cmn.setReporter_program_team("0");
-        cmn.setLocked(false);
-        cmn.setHistory(strNote);
-        cmn.setPosition(0);
-
-        Long note_id = caseManagementManager.saveNoteSimpleReturnID(cmn);
-        // Debugging purposes on the live server
-        MiscUtils.getLogger().info("Document Note ID: {}", note_id);
-
-        // Add a noteLink to casemgmt_note_link
-        CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
-        cmnl.setTableName(CaseManagementNoteLink.DOCUMENT);
-        cmnl.setTableId(Long.parseLong(documentId));
-        cmnl.setNoteId(note_id);
-        EDocUtil.addCaseMgmtNoteLink(cmnl);
-    }
-
-    /*
-     * private void savePatientLabRouting(String demog, String docId, String docType){ CommonLabResultData.updatePatientLabRouting(docId, demog, docType); }
-     */
 
     /**
      * Files an incoming document: moves the PDF into the store, records it, sends it to the chosen providers, links it to
@@ -711,7 +493,8 @@ public class ManageDocumentController {
                 return;
             }
             String originalSanitized = sanitizeIncomingDocumentDestinationFileName(sourcePdfName);
-            String user = (String) request.getSession().getAttribute("user");
+            HttpSession session = request.getSession();
+            String user = (String) session.getAttribute("user");
             EDoc newDoc = new EDoc(documentDescription, docType, originalSanitized, "", user, user, source, 'A', formattedDate, "", "", DEMOGRAPHIC_MODULE, demographic_no, false);
 
             // if the document was added in the context of a program
@@ -723,8 +506,6 @@ public class ManageDocumentController {
             newDoc.setDocClass(docClass);
             newDoc.setDocSubClass(docSubClass);
             newDoc.setDocPublic("0");
-            String doc_no = "";
-            String storedFileName = null;
             File destFile = null;
             boolean success = false;
 
@@ -747,8 +528,7 @@ public class ManageDocumentController {
                 }
                 if (success) {
                     mutation.sourceRemoved();
-                    storedFileName = destFile.getName();
-                    newDoc.setFileName(storedFileName);
+                    newDoc.setFileName(destFile.getName());
                 }
                 break;
             }
@@ -760,36 +540,28 @@ public class ManageDocumentController {
             }
 
             // The source has moved. Every subsequent failure has an accepted/uncertain
-            // outcome, including a partial addDocumentSQL persistence failure.
+            // outcome, and the moved destination file must be preserved so no document is lost.
             try {
-                newDoc.setContentType("application/pdf");
-                newDoc.setNumberOfPages(numberOfPages);
-                doc_no = EDocUtil.addDocumentSQL(newDoc);
-                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), demographic_no);
-                routeDocumentToProviders(flagproviders, doc_no);
-
-                List<PatientLabRouting> patientLabRoutingList = patientLabRoutingDao.findByLabNoAndLabType(Integer.parseInt(doc_no), docType);
-                if (patientLabRoutingList == null || patientLabRoutingList.isEmpty()) {
-                    PatientLabRouting patientLabRouting = new PatientLabRouting();
-                    patientLabRouting.setDemographicNo(incomingPatientNo);
-                    patientLabRouting.setLabNo(Integer.parseInt(doc_no));
-                    patientLabRouting.setLabType("DOC");
-                    patientLabRoutingDao.persist(patientLabRouting);
-                }
-                CtlDocument ctlDocument = ctlDocumentDao.getCtrlDocument(Integer.parseInt(doc_no));
-                ctlDocument.getId().setModuleId(incomingPatientNo);
-                ctlDocumentDao.merge(ctlDocument);
-                if (ctlDocument.isDemographicDocument()) {
-                    saveDocNote(request, documentDescription, demographic_no, doc_no);
-                }
+                int filedDocumentNo = incomingDocumentFilingService.fileIncomingDocument(
+                        new IncomingDocumentFilingService.IncomingFilingCommand(
+                                newDoc,
+                                incomingPatientNo,
+                                docType,
+                                documentDescription,
+                                flagproviders,
+                                loggedInInfo.getLoggedInProviderNo(),
+                                request.getRemoteAddr(),
+                                user,
+                                numberOfPages,
+                                () -> new EctProgram(session).getProgram(user)));
                 if (IncomingDocumentCapacityResponse.usesContract(request)) {
-                    IncomingDocumentCapacityResponse.filed(request, response, Integer.parseInt(doc_no));
+                    IncomingDocumentCapacityResponse.filed(request, response, filedDocumentNo);
                     return;
                 }
                 response.sendRedirect(IncomingDocumentCapacityResponse.readOnlyUrl(request, queueId1, pdfDir,
                         request.getParameter("pdfNo"), "1"));
             } catch (Exception failure) {
-                log.error("Incoming document filing could not be confirmed ({})", failure.getClass().getSimpleName());
+                log.error("Incoming document filing could not be confirmed: {}", LogSafe.exceptionTrace(failure));
                 IncomingDocumentCapacityResponse.filingUnconfirmed(request, response);
                 return;
             }
@@ -907,22 +679,6 @@ public class ManageDocumentController {
         }
     }
 
-    private void routeDocumentToProviders(String[] flagproviders, String docNo) {
-        if (flagproviders == null || flagproviders.length == 0) {
-            return;
-        }
-
-        // Validate every selected recipient before beginning routing. A rejected or
-        // failed delivery must reach the accepted-outcome handler, never look successful.
-        for (String proNo : flagproviders) {
-            if (proNo == null || !proNo.matches("^[a-zA-Z0-9_-]+$")) {
-                throw new IllegalArgumentException("Invalid selected provider");
-            }
-        }
-        for (String proNo : flagproviders) {
-            providerInboxRoutingDAO.addToProviderInboxStrict(proNo, Integer.parseInt(docNo), LabResultData.DOCUMENT);
-        }
-    }
 
     /** Counts the validated source before mutation, sharing admission with previews and annotations. */
     protected int countIncomingDocumentPages(File source) throws IOException {

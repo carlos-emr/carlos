@@ -154,7 +154,7 @@ class WebXmlServletMappingUnitTest {
             /form/createpdf,                               pages
             /form/createcustomedpdf,                       pages
             /carlosrx/createcustomedpdf,                   pages
-            /eform/createpdf,                              pdfCreatorEform
+            /eform/createpdf,                              pages
             /imageRenderingServlet,                        pages
             /contentRenderingServlet/prescription_qr_code_5.png, pages
             /servlet/BackupDownload,                       pages

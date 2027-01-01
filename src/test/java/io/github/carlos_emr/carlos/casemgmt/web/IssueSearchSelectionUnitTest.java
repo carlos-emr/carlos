@@ -141,7 +141,7 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         search(52, 53);
         search(53, 52);
 
-        assertThat(add(purpose, "52")).isEqualTo("view");
+        assertThat(add(purpose, "52")).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(saved).containsExactly(52L);
     }
@@ -195,7 +195,7 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
             sent[0] = fields;
         });
 
-        assertThat(outcome).isEqualTo("windowCloseError");
+        assertThat(outcome).isEqualTo("casemgmt/closeWithError");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(sent[0].getAttribute("unsavedNoteText")).isEqualTo("FAKE text that is not saved");
     }
@@ -233,7 +233,7 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
     void shouldAddEveryTickedIssueOnce_inTheOrderOfThePage() throws Exception {
         search(52, 53, 54);
 
-        assertThat(add(Purpose.ADD_ISSUES, "54", "52", "54")).isEqualTo("view");
+        assertThat(add(Purpose.ADD_ISSUES, "54", "52", "54")).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(saved).containsExactly(54L, 52L);
         assertThat(editor.getIssueCheckList()).hasSize(3).startsWith(patientIssue)
@@ -246,7 +246,8 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
     void shouldKeepTheSearchResults_whenTheAutocompleteFieldAddsAnIssue() throws Exception {
         CheckIssueBoxBean[] results = search(52, 53);
 
-        assertThat(send("makeIssue", fields -> fields.setParameter("newIssueId", "55"))).isEqualTo("view");
+        assertThat(send("makeIssue", fields -> fields.setParameter("newIssueId", "55")))
+                .isEqualTo("casemgmt/CaseManagementEntry");
 
         assertThat(saved).containsExactly(55L);
         assertThat(editor.getNewIssueCheckList()).isSameAs(results);
@@ -256,7 +257,7 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
     private CheckIssueBoxBean[] search(long... found) throws Exception {
         List<Issue> issues = LongStream.of(found).mapToObj(IssueSearchSelectionUnitTest::issue).toList();
         when(manager.searchIssues("999998", "7", "FAKE")).thenReturn(issues);
-        assertThat(send("issueSearch", fields -> { })).isEqualTo("IssueSearch");
+        assertThat(send("issueSearch", fields -> { })).isEqualTo("casemgmt/IssueSearch");
         return editor.getNewIssueCheckList();
     }
 
@@ -279,17 +280,16 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         fields.accept(request);
         response = new MockHttpServletResponse();
         messages = PageRequests.messageKeys();
-        CaseManagementEntryController controller = newController(CaseManagementEntryController.class, manager, permissions,
-                patientIssues, mock(CaseManagementIssueListLoader.class));
-        controller.setSearString("FAKE");
-        controller.setCaseNote_note(request.getParameter("caseNote_note"));
+        CaseManagementIssueController controller = newController(CaseManagementIssueController.class, manager,
+                permissions, patientIssues, mock(CaseManagementIssueListLoader.class));
+        request.setParameter("searString", "FAKE");
         return PageRequests.call(controller, operation, request, response, messages);
     }
 
     /** The search page comes back with a reason. Nothing is saved, and the editor in the session is as it was. */
     private void assertRefused(String outcome, int status, String reason, CheckIssueBoxBean[] results) {
         assertThat(saved).isEmpty();
-        assertThat(outcome).isEqualTo("IssueSearch");
+        assertThat(outcome).isEqualTo("casemgmt/IssueSearch");
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(messages.errors()).containsExactly(reason);
         assertThat(editor.getNewIssueCheckList()).isSameAs(results);

@@ -20,248 +20,288 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import java.io.File;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.documentManager.DocumentLink;
-import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.documentManager.EDoc;
-import io.github.carlos_emr.carlos.managers.ProgramManager2;
-import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.ScheduleNav;
 
-
+import com.google.common.base.Ascii;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
-@PageController
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.documentManager.DocumentLink;
+import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ScheduleNav;
+
+/**
+ * Spring MVC controller for creating web links and creating or updating HTML documents.
+ *
+ * <p>Exposes three explicit POST endpoints without mode multiplexing:
+ * <ul>
+ *   <li>{@code /documentManager/addLink} — creates an external link document</li>
+ *   <li>{@code /documentManager/addHtmlDocument} — creates a new HTML document</li>
+ *   <li>{@code /documentManager/updateHtmlDocument} — updates an existing HTML document by {@code documentNo}</li>
+ * </ul>
+ *
+ * @since 2006-07-27
+ */
+@Controller
 @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
-public class AddEditHtmlController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
+public class AddEditHtmlController {
+    private static final List<String> ALLOWED_MODULES = List.of("demographic", "provider", "providers");
+    private static final String VIEW_DOCUMENT_REPORT = "documentManager/documentReport";
+    private static final String VIEW_HTML_EDITOR = "documentManager/addedithtmldocument";
+    private static final String ATTR_ERRORS = "linkhtmlerrors";
+    private static final String ATTR_COMPLETED_FORM = "completedForm";
+    private static final String ATTR_EDIT_DOCUMENT_NO = "editDocumentNo";
+    private static final String ATTR_FUNCTION = "function";
+    private static final String ATTR_FUNCTION_ID = "functionid";
+
+    private final SecurityInfoManager securityInfoManager;
     private final ProgramManager2 programManager2;
     private final DocumentReviewService documentReviewService;
     private final OscarAppointmentDao oscarAppointmentDao;
 
-    public AddEditHtmlController(SecurityInfoManager securityInfoManager, ProgramManager2 programManager2,
-            DocumentReviewService documentReviewService, OscarAppointmentDao oscarAppointmentDao) {
+    /**
+     * Constructs the controller with its required collaborators.
+     *
+     * @param securityInfoManager SecurityInfoManager role and patient access enforcement
+     * @param programManager2 ProgramManager2 active program lookup for new documents
+     * @param documentReviewService DocumentReviewService transactional HTML/link persistence
+     * @param oscarAppointmentDao OscarAppointmentDao appointment ownership lookup
+     */
+    public AddEditHtmlController(SecurityInfoManager securityInfoManager,
+            ProgramManager2 programManager2,
+            DocumentReviewService documentReviewService,
+            OscarAppointmentDao oscarAppointmentDao) {
         this.securityInfoManager = securityInfoManager;
         this.programManager2 = programManager2;
         this.documentReviewService = documentReviewService;
         this.oscarAppointmentDao = oscarAppointmentDao;
     }
 
+    /**
+     * Creates a link document under a patient or provider module.
+     *
+     * @param request HttpServletRequest the current request
+     * @param response HttpServletResponse the response for post-save redirect
+     * @param form AddEditHtmlForm bound request fields
+     * @return String {@code documentManager/documentReport} on refusal, or {@code null} after redirect
+     * @throws IOException if sending the redirect fails
+     */
     @PostMapping("/documentManager/addLink")
-    @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
-    public String addLink(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddEditHtmlForm form) {
-        return execute(request, response, form);
-    }
-
-    @PostMapping("/documentManager/addEditHtml")
-    @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/addedithtmldocument.jsp")
-    public String addEditHtml(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddEditHtmlForm form) {
-        return execute(request, response, form);
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    public String addLink(HttpServletRequest request, HttpServletResponse response,
+            @ModelAttribute AddEditHtmlForm form) throws IOException {
+        return save(request, response, form, true, true, VIEW_DOCUMENT_REPORT);
     }
 
     /**
-     * Creates a new instance of AddLinkAction
+     * Creates a new HTML document under a patient or provider module.
+     *
+     * @param request HttpServletRequest the current request
+     * @param response HttpServletResponse the response for post-save redirect
+     * @param form AddEditHtmlForm bound request fields
+     * @return String {@code documentManager/addedithtmldocument} on refusal, or {@code null} after redirect
+     * @throws IOException if sending the redirect fails
      */
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, AddEditHtmlForm form) {
+    @PostMapping("/documentManager/addHtmlDocument")
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    public String addHtmlDocument(HttpServletRequest request, HttpServletResponse response,
+            @ModelAttribute AddEditHtmlForm form) throws IOException {
+        return save(request, response, form, true, false, VIEW_HTML_EDITOR);
+    }
+
+    /**
+     * Updates an existing HTML document identified by {@code form.getDocumentNo()}.
+     *
+     * @param request HttpServletRequest the current request
+     * @param response HttpServletResponse the response for 400 error or post-save redirect
+     * @param form AddEditHtmlForm bound request fields including {@code documentNo}
+     * @return String {@code documentManager/addedithtmldocument} on refusal, or {@code null} after redirect or 400
+     * @throws IOException if sending the error or redirect fails
+     */
+    @PostMapping("/documentManager/updateHtmlDocument")
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    public String updateHtmlDocument(HttpServletRequest request, HttpServletResponse response,
+            @ModelAttribute AddEditHtmlForm form) throws IOException {
+        return save(request, response, form, false, false, VIEW_HTML_EDITOR);
+    }
+
+    private String save(HttpServletRequest request, HttpServletResponse response,
+            AddEditHtmlForm form, boolean creating, boolean addLink, String failureView) throws IOException {
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        boolean creating = "addLink".equals(form.getMode()) || "addHtml".equals(form.getMode());
-        String module = form.getFunction() == null ? "" : com.google.common.base.Ascii.toLowerCase(form.getFunction().trim());
-        if (!java.util.List.of("demographic", "provider", "providers").contains(module)) {
+        String module = nullToEmpty(form.getFunction()).trim();
+        module = Ascii.toLowerCase(module);
+        if (!ALLOWED_MODULES.contains(module)) {
             throw new SecurityException("Invalid document target module");
         }
         form.setFunction(module);
-        if (creating) {
-            if ("demographic".equals(module)) io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
-                    .requirePatientDocumentWriteAccess(securityInfoManager, actor, form.getFunctionId());
-        } else {
-            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
-                    .requireStoredDocumentWriteAccess(securityInfoManager, actor, form.getMode());
-        }
-        // Posted attestation fields are neither stored nor echoed as a successful review.
-        form.setReviewerId(""); form.setReviewDateTime("");
-        Hashtable errors = new Hashtable();
-        String fileName = "";
-        if ((form.getDocDesc().length() == 0) || (form.getDocDesc().equals("Enter Title"))) {
-            errors.put("descmissing", "dms.error.descriptionInvalid");
-            request.setAttribute("linkhtmlerrors", errors);
-            request.setAttribute("completedForm", submittedForm(form));
-            request.setAttribute("function", request.getParameter("function"));
-            request.setAttribute("functionid", request.getParameter("functionid"));
-            request.setAttribute("editDocumentNo", form.getMode());
-            return "failed";
-        }
-        // document.docdesc holds Document.DESCRIPTION_MAX_LENGTH characters and the packaged database
-        // cuts a longer description off without an error. Add Link stores the typed text with
-        // DocumentLink.DESCRIPTION_SUFFIX after it, so the limit is measured on what is stored and
-        // the message says how much a link description can hold.
-        if (!Document.descriptionFits(storedDescription(form))) {
-            errors.put("desctoolong", isAddLink(form) ? "dms.error.linkDescriptionTooLong" : "dms.error.descriptionTooLong");
-            request.setAttribute("linkhtmlerrors", errors);
-            request.setAttribute("completedForm", submittedForm(form));
-            request.setAttribute("function", request.getParameter("function"));
-            request.setAttribute("functionid", request.getParameter("functionid"));
-            request.setAttribute("editDocumentNo", form.getMode());
-            return "failed";
-        }
-        if (form.getDocType().length() == 0) {
-            errors.put("typemissing", "dms.error.typeMissing");
-            request.setAttribute("linkhtmlerrors", errors);
-            request.setAttribute("completedForm", submittedForm(form));
-            request.setAttribute("function", request.getParameter("function"));
-            request.setAttribute("functionid", request.getParameter("functionid"));
-            request.setAttribute("editDocumentNo", form.getMode());
-            return "failed";
-        }
-        if (form.getHtml().length() == 0) {
-            errors.put("urlmissing", "dms.error.htmlMissing");
-            request.setAttribute("linkhtmlerrors", errors);
-            request.setAttribute("completedForm", submittedForm(form));
-            request.setAttribute("function", request.getParameter("function"));
-            request.setAttribute("functionid", request.getParameter("functionid"));
+        form.setFunctionId(nullToEmpty(form.getFunctionId()).trim());
 
-            return "failed";
+        String documentNo = nullToEmpty(form.getDocumentNo()).trim();
+        if (creating) {
+            if ("demographic".equals(module)) {
+                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(
+                        securityInfoManager, actor, form.getFunctionId());
+            }
+        } else {
+            if (!IncomingDocumentCapacityResponse.positiveId(documentNo)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid documentNo");
+                return null;
+            }
+            IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, actor, documentNo);
         }
-        Integer parsedAppointment = validatedAppointmentNo(form);
+
+        // Posted attestation fields are neither stored nor echoed as a successful review.
+        form.setReviewerId("");
+        form.setReviewDateTime("");
+
+        Hashtable<String, String> errors = new Hashtable<>();
+        String docDesc = nullToEmpty(form.getDocDesc());
+        String docType = nullToEmpty(form.getDocType());
+        String html = nullToEmpty(form.getHtml());
+
+        if (docDesc.isEmpty() || "Enter Title".equals(docDesc)) {
+            errors.put("descmissing", "dms.error.descriptionInvalid");
+            return failure(request, form, errors, module, creating ? "" : documentNo, failureView);
+        }
+        if (!Document.descriptionFits(storedDescription(docDesc, addLink))) {
+            errors.put("desctoolong", addLink ? "dms.error.linkDescriptionTooLong" : "dms.error.descriptionTooLong");
+            return failure(request, form, errors, module, creating ? "" : documentNo, failureView);
+        }
+        if (docType.isEmpty()) {
+            errors.put("typemissing", "dms.error.typeMissing");
+            return failure(request, form, errors, module, creating ? "" : documentNo, failureView);
+        }
+        if (html.isEmpty()) {
+            errors.put("urlmissing", "dms.error.htmlMissing");
+            return failure(request, form, errors, module, creating ? "" : documentNo, failureView);
+        }
+
+        Integer parsedAppointment = validatedAppointmentNo(form, creating, module);
         if (parsedAppointment == null) {
             errors.put("appointmentinvalid", "dms.addDocument.errorInvalidEntry");
-            request.setAttribute("linkhtmlerrors", errors);
-            request.setAttribute("completedForm", submittedForm(form));
-            request.setAttribute("function", request.getParameter("function"));
-            request.setAttribute("functionid", request.getParameter("functionid"));
-            return "failed";
+            return failure(request, form, errors, module, creating ? "" : documentNo, failureView);
         }
-        if (form.getMode().equals("addLink")) {
-            // The 'html' field carries the URL. Only http/https links are stored; a schemeless
-            // entry gets https:// (never http:// in front of an existing https://, issue #3949).
-            Optional<String> url = DocumentLink.normalizeUrl(form.getHtml());
+
+        // Keep transformed link values in local variables so a save failure echoes the user's original input.
+        String storedDesc = docDesc;
+        String storedHtml = html;
+        String fileName = "";
+        if (addLink) {
+            Optional<String> url = DocumentLink.normalizeUrl(html);
             if (url.isEmpty()) {
                 errors.put("urlinvalid", "dms.error.urlInvalid");
-                request.setAttribute("linkhtmlerrors", errors);
-                request.setAttribute("completedForm", submittedForm(form));
-                request.setAttribute("function", request.getParameter("function"));
-                request.setAttribute("functionid", request.getParameter("functionid"));
-                return "failed";
+                return failure(request, form, errors, module, "", failureView);
             }
-            form.setDocDesc(form.getDocDesc() + DocumentLink.DESCRIPTION_SUFFIX);
-            form.setHtml(DocumentLink.toRedirectHtml(url.get()));
+            storedDesc = docDesc + DocumentLink.DESCRIPTION_SUFFIX;
+            storedHtml = DocumentLink.toRedirectHtml(url.get());
             fileName = DocumentLink.FILE_NAME;
-        } else if (form.getMode().equals("addHtml")) {
+        } else if (creating) {
             fileName = "html";
         }
 
-        String reviewerId = "";
-        String reviewDateTime = "";
         try {
-        EDoc currentDoc;
-        MiscUtils.getLogger().debug("mode: " + form.getMode());
-        if (creating) {
-            currentDoc = new EDoc(form.getDocDesc(), form.getDocType(), fileName, form.getHtml(), form.getDocCreator(), form.getResponsibleId(), form.getSource(), 'H', form.getObservationDate(), reviewerId, reviewDateTime, form.getFunction(), form.getFunctionId());
-            currentDoc.setContentType("text/html");
-            currentDoc.setDocPublic(form.getDocPublic());
-            currentDoc.setDocClass(form.getDocClass());
-            currentDoc.setDocSubClass(form.getDocSubClass());
-            currentDoc.setSourceFacility(form.getSourceFacility());
+            if (creating) {
+                EDoc currentDoc = new EDoc(storedDesc, docType, fileName, storedHtml,
+                        nullToEmpty(form.getDocCreator()), nullToEmpty(form.getResponsibleId()),
+                        nullToEmpty(form.getSource()), 'H', nullToEmpty(form.getObservationDate()),
+                        "", "", module, nullToEmpty(form.getFunctionId()));
+                currentDoc.setContentType("text/html");
+                currentDoc.setDocPublic(nullToEmpty(form.getDocPublic()));
+                currentDoc.setDocClass(nullToEmpty(form.getDocClass()));
+                currentDoc.setDocSubClass(nullToEmpty(form.getDocSubClass()));
+                currentDoc.setSourceFacility(nullToEmpty(form.getSourceFacility()));
 
-            // if the document was added in the context of a program
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-            if (pp != null && pp.getProgramId() != null) {
-                currentDoc.setProgramId(pp.getProgramId().intValue());
+                ProgramProvider pp = programManager2.getCurrentProgramInDomain(actor, actor.getLoggedInProviderNo());
+                if (pp != null && pp.getProgramId() != null) {
+                    currentDoc.setProgramId(pp.getProgramId().intValue());
+                }
+                currentDoc.setAppointmentNo(parsedAppointment);
+                documentReviewService.create(actor, currentDoc, form.getReviewDoc());
+            } else {
+                EDoc currentDoc = new EDoc(storedDesc, docType, "", storedHtml,
+                        nullToEmpty(form.getDocCreator()), nullToEmpty(form.getResponsibleId()),
+                        nullToEmpty(form.getSource()), 'H', nullToEmpty(form.getObservationDate()),
+                        "", "", module, nullToEmpty(form.getFunctionId()));
+                currentDoc.setDocId(documentNo);
+                currentDoc.setContentType("text/html");
+                currentDoc.setDocPublic(nullToEmpty(form.getDocPublic()));
+                currentDoc.setDocClass(nullToEmpty(form.getDocClass()));
+                currentDoc.setDocSubClass(nullToEmpty(form.getDocSubClass()));
+                currentDoc.setSourceFacility(nullToEmpty(form.getSourceFacility()));
+                documentReviewService.edit(
+                        actor, currentDoc, form.getReviewDoc(), false, true,
+                        request.getParameter("contentRevision"), request.getParameter("metadataRevision"));
             }
-
-            currentDoc.setAppointmentNo(parsedAppointment);
-            documentReviewService.create(actor, currentDoc, form.getReviewDoc());
-        } else {
-            currentDoc = new EDoc(form.getDocDesc(), form.getDocType(), "", form.getHtml(), form.getDocCreator(), form.getResponsibleId(), form.getSource(), 'H', form.getObservationDate(), reviewerId, reviewDateTime, form.getFunction(), form.getFunctionId());
-            currentDoc.setDocId(form.getMode());
-            currentDoc.setContentType("text/html");
-            currentDoc.setDocPublic(form.getDocPublic());
-            currentDoc.setDocClass(form.getDocClass());
-            currentDoc.setDocSubClass(form.getDocSubClass());
-            currentDoc.setSourceFacility(form.getSourceFacility());
-            documentReviewService
-                    .edit(actor, currentDoc, form.getReviewDoc(), false, true,
-                            request.getParameter("contentRevision"), request.getParameter("metadataRevision"));
-        }
-        } catch (io.github.carlos_emr.carlos.documentManager.DocumentReviewService.SaveFailure failure) {
+        } catch (DocumentReviewService.SaveFailure failure) {
             Throwable cause = failure.getCause();
-            if (cause instanceof SecurityException denied) throw denied;
-            String key = cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument
-                    ? "dms.error.documentMissing" : cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Conflict
-                    ? "dms.error.documentChanged" : failure.rollbackConfirmed() ? "dms.error.saveFailed" : "dms.error.saveUnconfirmed";
+            if (cause instanceof SecurityException denied) {
+                throw denied;
+            }
+            String key = cause instanceof DocumentReviewService.MissingDocument
+                    ? "dms.error.documentMissing"
+                    : cause instanceof DocumentReviewService.Conflict
+                            ? "dms.error.documentChanged"
+                            : failure.rollbackConfirmed() ? "dms.error.saveFailed" : "dms.error.saveUnconfirmed";
             errors.put("savefailure", key);
-            request.setAttribute("linkhtmlerrors", errors);
-            request.setAttribute("completedForm", submittedForm(form));
-            request.setAttribute("editDocumentNo", form.getMode());
-            request.setAttribute("function", form.getFunction());
-            request.setAttribute("functionid", form.getFunctionId());
-            return "failed";
+            return failure(request, form, errors, module, creating ? "" : documentNo, failureView);
         }
-        String contextPath = request.getContextPath();
-        StringBuffer redirect = new StringBuffer(contextPath + "/documentManager/ViewDocumentReport");
-        String functionParam = request.getParameter("function");
-        String functionIdParam = request.getParameter("functionid");
-        redirect.append("?function=").append(functionParam != null ? URLEncoder.encode(functionParam, StandardCharsets.UTF_8) : "");
-        redirect.append("&functionid=").append(functionIdParam != null ? URLEncoder.encode(functionIdParam, StandardCharsets.UTF_8) : "");
-        // The redirect is a fresh request: re-append the schedule-shell flag the Add Link form
-        // posted, or the document list comes back without its navigation header tabs. The helper
-        // is a no-op when the shell is not active.
-        String target = ScheduleNav.append(redirect.toString(), request);
-        try {
-            response.sendRedirect(target);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-        return NONE;
+
+        String redirect = request.getContextPath() + "/documentManager/ViewDocumentReport"
+                + "?function=" + URLEncoder.encode(module, StandardCharsets.UTF_8)
+                + "&functionid=" + URLEncoder.encode(nullToEmpty(form.getFunctionId()), StandardCharsets.UTF_8);
+        response.sendRedirect(ScheduleNav.append(redirect, request));
+        return null;
     }
 
-    private boolean isAddLink(AddEditHtmlForm form) {
-        return "addLink".equals(form.getMode());
+    private String failure(HttpServletRequest request, AddEditHtmlForm form, Hashtable<String, String> errors,
+            String module, String editDocumentNo, String failureView) {
+        request.setAttribute(ATTR_ERRORS, errors);
+        request.setAttribute(ATTR_COMPLETED_FORM, submittedForm(form));
+        request.setAttribute(ATTR_FUNCTION, module);
+        request.setAttribute(ATTR_FUNCTION_ID, nullToEmpty(form.getFunctionId()));
+        request.setAttribute(ATTR_EDIT_DOCUMENT_NO, editDocumentNo);
+        return failureView;
     }
 
     /** The description as {@link EDoc} will store it: trimmed, and for Add Link with its suffix. */
-    private String storedDescription(AddEditHtmlForm form) {
-        String typed = form.getDocDesc() == null ? "" : form.getDocDesc();
-        return (isAddLink(form) ? typed + DocumentLink.DESCRIPTION_SUFFIX : typed).trim();
+    private static String storedDescription(String typed, boolean addLink) {
+        return (addLink ? typed + DocumentLink.DESCRIPTION_SUFFIX : typed).trim();
     }
 
     /** A new document can reference only an existing appointment for its patient; zero means no appointment. */
-    private Integer validatedAppointmentNo(AddEditHtmlForm form) {
-        if (!form.getMode().startsWith("add") || !filled(form.getAppointmentNo())) {
+    private Integer validatedAppointmentNo(AddEditHtmlForm form, boolean creating, String module) {
+        if (!creating || !filled(form.getAppointmentNo())) {
             return 0;
         }
         try {
@@ -270,10 +310,10 @@ public class AddEditHtmlController extends PageSupport {
             }
             int number = Integer.parseInt(form.getAppointmentNo());
             if (number > 0) {
-                if (!"demographic".equals(form.getFunction())) {
+                if (!"demographic".equals(module)) {
                     return null;
                 }
-                int patientNo = Integer.parseInt(form.getFunctionId());
+                int patientNo = Integer.parseInt(nullToEmpty(form.getFunctionId()));
                 Appointment appointment = oscarAppointmentDao.find(number);
                 if (patientNo <= 0 || appointment == null || appointment.getDemographicNo() != patientNo) {
                     return null;
@@ -285,75 +325,41 @@ public class AddEditHtmlController extends PageSupport {
         }
     }
 
-    private boolean filled(String s) {
-        return (s != null && s.trim().length() > 0);
-    }
-
-    private File docFile;
-
-    private File filedata;
-
     /**
-     * The form bean addedithtmldocument.jsp re-renders a failed submission from.
+     * Builds the retry bean {@code addedithtmldocument.jsp} and {@code addDocument.jsp} render
+     * after a validation or save refusal. Keeps every visible and hidden input synced so valid
+     * retries do not silently overwrite omitted metadata.
      *
-     * <p>Every validation-failure branch below stashes this under the {@code completedForm} request
-     * attribute, and the JSP casts it to {@link AddEditDocument2Form} — so a user who left the
-     * description, the type or the URL blank got a ClassCastException and a 500 instead of the field
-     * message the branch had just built. Populating it from the submitted values also means their
-     * typing survives the round trip rather than being silently cleared.</p>
-     *
-     * <p>The retry bean must carry <em>every</em> value the JSP reads back, not just the field the
-     * user was fixing. addedithtmldocument.jsp rebuilds the whole edit form — visible fields and
-     * hidden inputs alike — from this bean, re-POSTing {@code docCreator}, {@code responsibleId},
-     * {@code observationDate}, {@code source}, {@code sourceFacility}, {@code docClass},
-     * {@code docSubClass}, {@code docPublic} and the reviewer fields as form inputs. Any submitted
-     * field dropped here comes back blank, so the user's next (now valid) submission would persist
-     * the eDoc with a blank creator/date/source and lost classification or public-visibility
-     * metadata. Copying only function/type/description/html — as this method originally did —
-     * silently discarded the rest; keep this in sync with the inputs the JSP renders.</p>
-     *
-     * <p>Package-private, not private, so {@code AddEditHtmlControllerUnitTest} can pin the
-     * preserved-field set directly without invoking persistence.</p>
+     * @param addEditHtmlForm AddEditHtmlForm the submitted form values
+     * @return AddEditDocument2Form populated retry bean with null strings coalesced to empty
      */
     AddEditDocument2Form submittedForm(AddEditHtmlForm addEditHtmlForm) {
         AddEditDocument2Form form = new AddEditDocument2Form();
-        form.setFunction(addEditHtmlForm.getFunction());
-        form.setFunctionId(addEditHtmlForm.getFunctionId());
-        form.setDocType(addEditHtmlForm.getDocType());
-        form.setDocClass(addEditHtmlForm.getDocClass());
-        form.setDocSubClass(addEditHtmlForm.getDocSubClass());
-        form.setDocDesc(addEditHtmlForm.getDocDesc());
-        form.setDocCreator(addEditHtmlForm.getDocCreator());
-        form.setResponsibleId(addEditHtmlForm.getResponsibleId());
-        form.setSource(addEditHtmlForm.getSource());
-        form.setSourceFacility(addEditHtmlForm.getSourceFacility());
-        form.setAppointmentNo(addEditHtmlForm.getAppointmentNo());
-        form.setObservationDate(addEditHtmlForm.getObservationDate());
-        form.setContentDateTime(addEditHtmlForm.getContentDateTime());
-        form.setDocPublic(addEditHtmlForm.getDocPublic());
-        form.setReviewerId(addEditHtmlForm.getReviewerId());
-        form.setReviewDateTime(addEditHtmlForm.getReviewDateTime());
-        form.setHtml(addEditHtmlForm.getHtml());
+        form.setFunction(nullToEmpty(addEditHtmlForm.getFunction()));
+        form.setFunctionId(nullToEmpty(addEditHtmlForm.getFunctionId()));
+        form.setDocType(nullToEmpty(addEditHtmlForm.getDocType()));
+        form.setDocClass(nullToEmpty(addEditHtmlForm.getDocClass()));
+        form.setDocSubClass(nullToEmpty(addEditHtmlForm.getDocSubClass()));
+        form.setDocDesc(nullToEmpty(addEditHtmlForm.getDocDesc()));
+        form.setDocCreator(nullToEmpty(addEditHtmlForm.getDocCreator()));
+        form.setResponsibleId(nullToEmpty(addEditHtmlForm.getResponsibleId()));
+        form.setSource(nullToEmpty(addEditHtmlForm.getSource()));
+        form.setSourceFacility(nullToEmpty(addEditHtmlForm.getSourceFacility()));
+        form.setAppointmentNo(nullToEmpty(addEditHtmlForm.getAppointmentNo()));
+        form.setObservationDate(nullToEmpty(addEditHtmlForm.getObservationDate()));
+        form.setContentDateTime(nullToEmpty(addEditHtmlForm.getContentDateTime()));
+        form.setDocPublic(nullToEmpty(addEditHtmlForm.getDocPublic()));
+        form.setReviewerId(nullToEmpty(addEditHtmlForm.getReviewerId()));
+        form.setReviewDateTime(nullToEmpty(addEditHtmlForm.getReviewDateTime()));
+        form.setHtml(nullToEmpty(addEditHtmlForm.getHtml()));
         return form;
     }
 
-    public File getDocFile() {
-        return docFile;
+    private static boolean filled(String s) {
+        return s != null && !s.trim().isEmpty();
     }
 
-    // Not a @StrutsParameter: Struts 7 never binds an uploaded file from request parameters, so the
-    // annotation bound nothing, and a request value must never name a server-side file (#2212).
-    public void setDocFile(File docFile) {
-        this.docFile = docFile;
-    }
-
-    public File getFiledata() {
-        return filedata;
-    }
-
-    // Not a @StrutsParameter: Struts 7 never binds an uploaded file from request parameters, so the
-    // annotation bound nothing, and a request value must never name a server-side file (#2212).
-    public void setFiledata(File Filedata) {
-        this.filedata = Filedata;
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
     }
 }

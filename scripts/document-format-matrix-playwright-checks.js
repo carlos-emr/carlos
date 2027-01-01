@@ -159,7 +159,7 @@ async function workflow(s) {
     h.assert(types.length,'eDoc upload offers no document types');chosenType=chosenType||types[0];
     await form.locator('select[name="docType"]').selectOption(chosenType);await form.locator('#docDesc').fill(description);
     await selectFile(form,payload);
-    const [response]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument'),{timeout:120000}),
+    const [response]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addDocument'),{timeout:120000}),
       ui.clickAndAwaitReload(report,form.locator('input[name="Submit"]'),{timeout:120000})]);
     h.assert(response.status()<400,'Accepted eDoc file was refused with HTTP '+response.status());
     const stored=await verifyStored(payload,item,actor.providerNo,patient);
@@ -252,12 +252,12 @@ async function workflow(s) {
   form=await openAdd();await form.locator('select[name="docType"]').selectOption(chosenType);await form.locator('#docDesc').fill(description);
   await selectFile(form,payload);
   const countBefore=documents().length,mark=failureMark(s.recorder);
-  const [refused]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument'),{timeout:120000}),
+  const [refused]=await Promise.all([report.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addDocument'),{timeout:120000}),
     ui.clickAndAwaitReload(report,form.locator('input[name="Submit"]'),{timeout:120000})]);
   const actualLength=Number((await refused.request().allHeaders())['content-length']);
   h.assert(actualLength===limit+1,'Oversize multipart boundary was not reached exactly');
   h.assert(refused.status()===413&&/too large|entity|limit/i.test(await report.locator('body').innerText()),'Oversize upload did not truthfully report its transport-envelope refusal');
-  consumeExpectedFailure(s.recorder,mark,{status:413,method:'POST',path:/\/documentManager\/addEditDocument$/});
+  consumeExpectedFailure(s.recorder,mark,{status:413,method:'POST',path:/\/documentManager\/addDocument$/});
   record(documents().length===countBefore&&!fs.readdirSync(store).some(name=>name.endsWith(payload.name)),'Refused oversize upload left a document or partial stored file');
   record(controlState()===controlBefore,'Oversize refusal changed the unrelated control');
   // The shared packaged front door also caps the entire request at this size.

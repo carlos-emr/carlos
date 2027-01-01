@@ -243,7 +243,7 @@ async function workflow(s) {
     const multipart=[];
     const captureMultipart=response=>{
       const incoming=response.request();
-      if(incoming.method()==='POST'&&/\/addEditDocument(?:\.do)?$/.test(new URL(response.url()).pathname)) {
+      if(incoming.method()==='POST'&&/\/addDocument$/.test(new URL(response.url()).pathname)) {
         multipart.push({status:response.status(),method:incoming.method(),contentType:incoming.headers()['content-type']||''});
       }
     };

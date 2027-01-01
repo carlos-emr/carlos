@@ -407,13 +407,13 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	0	0	0	0	8	1	WEB-INF/jsp/dhdr/history.jsp
 0	0	0	0	0	0	1	1	WEB-INF/jsp/dhdr/resume.jsp
 193	3	3	23	10	0	15	1	WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp
-82	1	1	11	0	0	0	0	WEB-INF/jsp/documentManager/addDocument.jsp
+81	1	1	11	0	0	0	0	WEB-INF/jsp/documentManager/addDocument.jsp
 83	1	2	6	0	0	8	1	WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 5	0	1	0	0	0	2	1	WEB-INF/jsp/documentManager/annotateDocument.jsp
 9	1	1	20	0	0	1	1	WEB-INF/jsp/documentManager/attachDocument.jsp
 84	2	2	12	0	0	0	1	WEB-INF/jsp/documentManager/documentBrowser.jsp
 17	0	1	0	0	0	2	0	WEB-INF/jsp/documentManager/documentMutationScripts.jspf
-122	4	1	11	6	0	5	1	WEB-INF/jsp/documentManager/documentReport.jsp
+121	4	1	11	6	0	5	1	WEB-INF/jsp/documentManager/documentReport.jsp
 0	0	1	0	0	0	4	1	WEB-INF/jsp/documentManager/documentUploader.jsp
 96	2	2	3	0	0	6	1	WEB-INF/jsp/documentManager/editDocument.jsp
 0	0	0	2	0	0	2	1	WEB-INF/jsp/documentManager/faxNotAvailable.jsp

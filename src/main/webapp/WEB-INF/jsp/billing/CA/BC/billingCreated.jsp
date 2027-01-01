@@ -592,7 +592,8 @@
             <div class="container-fluid ">
                 <div class="float-end button-bar">
                     <%if ("pri".equalsIgnoreCase(bean.getBillingType())) {%>
-                    <button class="btn btn-primary" type="submit" name="submit" value="saveAndPrintReceipt">
+                    <button class="btn btn-primary" type="submit" value="saveAndPrintReceipt"
+                            formaction="${pageContext.request.contextPath}/billing/CA/BC/SaveBillingPrintReceipt">
                         Save and Print Receipt
                     </button>
                     <%}%>
@@ -611,8 +612,9 @@
                     <input class="btn btn-warning" type="button" name="Submit3" value="Go Back"
                            onClick="location.href='<%= SafeEncode.forJavaScriptAttribute(request.getContextPath() + "/billing?loadFromSession=yes&billKey=" + SafeEncode.forUriComponent((String) request.getAttribute("billKey"))) %>'"/>
                     <%}%>
-                    <input class="btn btn-success" type="submit" name="submit" value="Another Bill"/>
-                    <input class="btn btn-primary" type="submit" name="submit" value="Save Bill"/>
+                    <input class="btn btn-success" type="submit" value="Another Bill"
+                           formaction="${pageContext.request.contextPath}/billing/CA/BC/SaveBillingAddAnother"/>
+                    <input class="btn btn-primary" type="submit" value="Save Bill"/>
                     <input class="btn btn-danger" type="button" name="Submit2" value="Cancel"
                            onClick="window.close();"/>
                 </div>

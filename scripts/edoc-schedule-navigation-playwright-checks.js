@@ -367,7 +367,7 @@ async function addDocument(page, pdfPath) {
 
   const [postResponse] = await settleOperations([
     page.waitForResponse(
-      (response) => response.url().includes('/documentManager/addEditDocument')
+      (response) => response.url().includes('/documentManager/addDocument')
         && response.request().method() === 'POST',
       { timeout: 60000 },
     ),

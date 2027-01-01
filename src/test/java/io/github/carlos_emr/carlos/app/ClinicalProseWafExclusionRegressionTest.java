@@ -252,9 +252,9 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1148", "/carlos/(?:form/createcustomedpdf|carlosrx/createcustomedpdf)", "POST", List.of("rx", "rx_no_newlines", "additNotes")),
                 Arguments.of("1149", "/carlos/(?:rx/WriteToEncounter|carlosrx/WriteToEncounter)", "POST", List.of("body")),
                 Arguments.of("1150", "/carlos/Scratch", "POST", List.of("scratchpad")),
-                Arguments.of("1151", "/carlos/documentManager/addEditDocument", "POST",
+                Arguments.of("1151", "/carlos/documentManager/(?:addDocument|updateDocument)", "POST",
                         List.of("docDesc", "docSubClass", "source", "sourceFacility")),
-                Arguments.of("1152", "/carlos/documentManager/addEditHtml", "POST",
+                Arguments.of("1152", "/carlos/documentManager/(?:addHtmlDocument|updateHtmlDocument)", "POST",
                         List.of("docDesc", "docSubClass", "source", "sourceFacility")),
                 Arguments.of("1153", "/carlos/documentManager/addLink", "POST",
                         List.of("docDesc", "docSubClass", "html")),
@@ -447,7 +447,7 @@ class ClinicalProseWafExclusionRegressionTest {
     void shouldScopeExclusions_forAddEditHtmlAndPhase3Json() throws IOException {
         String htmlRule = readExclusionRule("1086");
         assertThat(htmlRule)
-                .contains("SecRule REQUEST_URI \"@rx ^/carlos/documentManager/addEditHtml(?:[;?]|$)\"")
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/documentManager/(?:addHtmlDocument|updateHtmlDocument)(?:[;?]|$)\"")
                 .contains("\"id:1086,phase:1,pass,nolog,chain\"")
                 .contains("SecRule REQUEST_METHOD \"@streq POST\"")
                 .contains("ctl:ruleRemoveTargetByTag=attack-xss;ARGS:html")

@@ -20,712 +20,469 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.FileChannel;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.CarlosProperties;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.io.IOUtils;
+import org.apache.logging.log4j.Logger;
+import org.openpdf.text.pdf.PdfReader;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.DocumentStorageDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.commn.model.DocumentStorage;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock;
+import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
+import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
+import io.github.carlos_emr.carlos.documentManager.upload.DocumentCreationService;
+import io.github.carlos_emr.carlos.documentManager.upload.UploadedDocumentPersister;
+import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.PostMapping;
-
-import io.github.carlos_emr.MyDateFormat;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.encounter.data.EctProgram;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-
-import org.openpdf.text.pdf.PdfReader;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Struts2 action for adding and editing documents in the CARLOS EMR document management system.
+ * Spring MVC controller for adding, uploading, and editing documents in the CARLOS EMR
+ * document management system.
  *
- * <p>Handles document upload, metadata editing, file persistence, and page count extraction.
- * Supports both standard form-based uploads and HTML5 multi-file uploads. When a document
- * is added under a patient demographic, a case management note is automatically created
- * to record the event.
+ * <p>Exposes three POST-only endpoints protected by {@code _edoc} write privilege:
+ * <ul>
+ *   <li>{@code /documentManager/UploadInboxDocument} — HTML5 multi-file inbox uploader</li>
+ *   <li>{@code /documentManager/addDocument} — standard document upload form</li>
+ *   <li>{@code /documentManager/updateDocument} — metadata edit and optional file replacement</li>
+ * </ul>
  *
- * <p>Security: All operations require the {@code _edoc} write privilege, enforced via
- * {@link SecurityInfoManager}. File paths are validated using {@link PathValidationUtils}
- * to prevent path traversal attacks. Filenames are sanitized before storage.
- *
- * <p>PDF page counting uses OpenPDF {@link PdfReader} to determine the number of pages
- * in uploaded PDF documents.
+ * <p>All database mutations run inside transactional services ({@link UploadedDocumentPersister},
+ * {@link DocumentCreationService}, and {@link DocumentReviewService}), while file I/O remains
+ * outside every database transaction. Newly published files are removed only after a confirmed
+ * transaction rollback.</p>
  *
  * @see ManageDocumentController
  * @see EDocUtil
  * @see PathValidationUtils
  * @since 2006-07-27
  */
-@PageController
-public class AddEditDocumentController extends PageSupport implements UploadReceiver {
+@Controller
+public class AddEditDocumentController {
+    private static final Logger logger = MiscUtils.getLogger();
+
     private static final int MAX_SAFE_EXTENSION_LENGTH = 10;
     private static final String PDF_EXTENSION = "pdf";
     private static final byte[] PDF_HEADER = new byte[] {'%', 'P', 'D', 'F', '-'};
+    private static final List<String> ALLOWED_MODULES = List.of("demographic", "provider", "providers");
+    private static final String UPLOAD_INBOX_PATH = "/documentManager/UploadInboxDocument";
+    private static final String VIEW_DOCUMENT_REPORT = "documentManager/documentReport";
+    private static final String VIEW_EDIT_DOCUMENT = "documentManager/editDocument";
+    private static final String VIEW_CLOSE_WINDOW = "forward:/documentManager/closeWindow.html";
+    private static final String VIEW_UPLOAD_INPUT = "documentManager/uploadInput";
     private static final String ERROR_NO_WRITE_KEY = "dms.addDocument.errorNoWrite";
     private static final String ERROR_INVALID_FILENAME_KEY = "dms.error.invalidFilename";
     private static final String ERROR_ZERO_SIZE_KEY = "dms.addDocument.errorZeroSize";
     private static final String ERROR_DUPLICATE_KEY = "dms.addDocument.errorDuplicate";
+    private static final String ERROR_INVALID_ENTRY_KEY = "dms.addDocument.errorInvalidEntry";
     private static final String ERROR_DESCRIPTION_TOO_LONG = "desctoolong";
     private static final String ERROR_DESCRIPTION_TOO_LONG_KEY = "dms.error.descriptionTooLong";
+    private static final String ATTR_DOC_ERRORS = "docerrors";
+    private static final String ATTR_COMPLETED_FORM = "completedForm";
+    private static final String ATTR_EDIT_DOCUMENT_NO = "editDocumentNo";
     private static final String PARAM_FUNCTION = "function";
     private static final String PARAM_FUNCTION_ID = "functionid";
     private static final String PARAM_CUR_USER = "curUser";
     private static final String PARAM_APPOINTMENT_NO = "appointmentNo";
     private static final String PARAM_PARENT_AJAX_ID = "parentAjaxId";
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager securityInfoManager;
     private final ProgramManager2 programManager2;
     private final ProviderDao providerDao;
-    private final SecRoleDao secRoleDao;
     private final DocumentDao documentDao;
     private final DocumentReviewService documentReviewService;
-    private final DocumentStorageDao documentStorageDao;
-    private final ProviderInboxRoutingDao providerInboxRoutingDao;
-    private final QueueDocumentLinkDao queueDocumentLinkDAO;
-    private final CaseManagementManager caseManagementManager;
+    private final DocumentCreationService documentCreationService;
+    private final UploadedDocumentPersister uploadedDocumentPersister;
 
-    public AddEditDocumentController(SecurityInfoManager securityInfoManager, ProgramManager2 programManager2,
-            ProviderDao providerDao, SecRoleDao secRoleDao, @Qualifier("documentDao") DocumentDao documentDao,
-            DocumentReviewService documentReviewService, DocumentStorageDao documentStorageDao,
-            ProviderInboxRoutingDao providerInboxRoutingDao, QueueDocumentLinkDao queueDocumentLinkDAO,
-            CaseManagementManager caseManagementManager) {
+    /**
+     * Constructs the controller with its required collaborators.
+     *
+     * @param securityInfoManager SecurityInfoManager role and patient access enforcement
+     * @param programManager2 ProgramManager2 active program lookup for uploads
+     * @param providerDao ProviderDao provider existence lookup for inbox routing
+     * @param documentDao DocumentDao stored document lookup before replacement file staging
+     * @param documentReviewService DocumentReviewService transactional edit and review persistence
+     * @param documentCreationService DocumentCreationService transactional creation and DB binary storage
+     * @param uploadedDocumentPersister UploadedDocumentPersister two-phase inbox upload persistence
+     */
+    public AddEditDocumentController(SecurityInfoManager securityInfoManager,
+            ProgramManager2 programManager2,
+            ProviderDao providerDao,
+            @Qualifier("documentDao") DocumentDao documentDao,
+            DocumentReviewService documentReviewService,
+            DocumentCreationService documentCreationService,
+            UploadedDocumentPersister uploadedDocumentPersister) {
         this.securityInfoManager = securityInfoManager;
         this.programManager2 = programManager2;
         this.providerDao = providerDao;
-        this.secRoleDao = secRoleDao;
         this.documentDao = documentDao;
         this.documentReviewService = documentReviewService;
-        this.documentStorageDao = documentStorageDao;
-        this.providerInboxRoutingDao = providerInboxRoutingDao;
-        this.queueDocumentLinkDAO = queueDocumentLinkDAO;
-        this.caseManagementManager = caseManagementManager;
+        this.documentCreationService = documentCreationService;
+        this.uploadedDocumentPersister = uploadedDocumentPersister;
     }
 
     /**
-     * Handles HTML5 multi-file document uploads. Validates file size, saves the file
-     * locally, counts PDF pages using OpenPDF, persists the document record, and routes
-     * it to the specified provider inbox and queue.
-     *
-     * @return String null (response is sent directly via HTTP headers)
-     * @throws Exception if file write or document persistence fails
-     * @throws SecurityException if the user lacks _edoc write privilege
+     * Validated per-request upload metadata extracted from a {@link MultipartFile} without storing
+     * any request state on the controller instance.
      */
-    public String html5MultiUpload(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    record ValidatedUpload(MultipartFile source, File fileBacked, String sanitizedFileName, String contentType) {
+    }
+
+    /**
+     * Handles HTML5 multi-file inbox uploads. Checks queue authorization before reading the file,
+     * writes the file outside any database transaction, persists the document and its module link
+     * in one transaction, and routes it to the inbox and queue in a separate transaction.
+     *
+     * @param docFile MultipartFile primary upload part (takes precedence over {@code filedata})
+     * @param filedata MultipartFile legacy HTML5 upload part
+     * @param form AddEditDocumentForm bound non-file request fields
+     * @param request HttpServletRequest the current request
+     * @param response HttpServletResponse the response carrying {@code oscar_error*} headers on refusal
+     * @throws IOException if writing the HTTP error response fails
+     */
+    @PostMapping(UPLOAD_INBOX_PATH)
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
+    public void uploadInboxDocument(
+            @RequestParam(required = false) MultipartFile docFile,
+            @RequestParam(required = false) MultipartFile filedata,
+            @ModelAttribute AddEditDocumentForm form,
+            HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
         ResourceBundle props = ResourceBundle.getBundle("oscarResources", LocaleUtils.resolveBundleLocale(request));
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String queueId = request.getParameter("queue");
-        if (queueId != null && !"-1".equals(queueId)
-                && !IncomingDocumentCapacityResponse.mayUseQueue(securityInfoManager,
-                        LoggedInInfo.getLoggedInInfoFromSession(request), queueId)) {
-            sendHtml5UploadError(response, props, HttpServletResponse.SC_FORBIDDEN, "dms.error.queueAccessDenied");
-            return NONE;
-        }
-
-        File uploadedDocFile = this.getDocFile();
-        if (uploadedDocFile == null) {
-            if ("filenameinvalid".equals(docFileBindErrorKey)) {
-                sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_INVALID_FILENAME_KEY);
-                return NONE;
+        Integer parsedQueueId = null;
+        if (queueId != null && !"-1".equals(queueId)) {
+            if (!IncomingDocumentCapacityResponse.mayUseQueue(securityInfoManager, loggedInInfo, queueId)) {
+                sendHtml5UploadError(response, props, HttpServletResponse.SC_FORBIDDEN, "dms.error.queueAccessDenied");
+                return;
             }
+            parsedQueueId = parseQueueId(queueId);
+            if (parsedQueueId == null) {
+                sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_INVALID_ENTRY_KEY);
+                return;
+            }
+        }
+
+        Integer appointmentNo = parseAppointmentNo(form.getAppointmentNo());
+        if (appointmentNo == null) {
+            sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_INVALID_ENTRY_KEY);
+            return;
+        }
+
+        MultipartFile selected = selectUpload(docFile, filedata);
+        if (selected == null) {
             sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
-            return NONE;
+            return;
         }
 
-        int numberOfPages = 0;
-        File validatedSource;
+        ValidatedUpload upload;
         try {
-            validatedSource = PathValidationUtils.validateUpload(uploadedDocFile);
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().error("Invalid uploaded document file ({})", e.getClass().getSimpleName());
-            sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
-            return NONE;
-        }
-
-        String fileName;
-        try {
-            fileName = resolveSanitizedUploadedFileName(validatedSource, this.docFileFileName);
+            upload = validateUpload(selected);
         } catch (FileValidationException e) {
             sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_INVALID_FILENAME_KEY);
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String user = loggedInInfo.getLoggedInProviderNo();
-        EDoc newDoc = new EDoc("", "", fileName, "", user, user, this.getSource(), 'A', UtilDateUtilities.getToday("yyyy-MM-dd"), "", "", "demographic", "-1", 0);
-        String storedFileName = newDoc.getFileName();
-        newDoc.setDocPublic("0");
-        newDoc.setAppointmentNo(Integer.parseInt(this.getAppointmentNo()));
-
-        // if the document was added in the context of a program
-        ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-        if (pp != null && pp.getProgramId() != null) {
-            newDoc.setProgramId(pp.getProgramId().intValue());
+            return;
+        } catch (SecurityException e) {
+            logger.error("Invalid uploaded document file: {}", LogSafe.exceptionTrace(e));
+            sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
+            return;
         }
 
         long expectedFileSize;
         try {
-            expectedFileSize = validatedUploadSize(validatedSource);
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Failed to determine uploaded document file size ({})", e.getClass().getSimpleName());
+            expectedFileSize = uploadSize(upload);
+        } catch (IOException | SecurityException e) {
+            logger.error("Failed to determine uploaded document file size: {}", LogSafe.exceptionTrace(e));
             sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
-            return NONE;
+            return;
         }
-        // save local file;
         if (expectedFileSize == 0) {
             sendHtml5UploadError(response, props, HttpServletResponse.SC_BAD_REQUEST, ERROR_ZERO_SIZE_KEY);
-            return NONE;
+            return;
         }
-        // The upload source was validated above; keep all subsequent file I/O scoped to the
-        // validated temp file reference and use try-with-resources for explicit stream cleanup.
+
+        String user = loggedInInfo.getLoggedInProviderNo();
+        EDoc newDoc = new EDoc("", "", upload.sanitizedFileName(), "", user, user, nullToEmpty(form.getSource()), 'A',
+                UtilDateUtilities.getToday("yyyy-MM-dd"), "", "", "demographic", "-1", 0);
+        String storedFileName = newDoc.getFileName();
+        newDoc.setDocPublic("0");
+        newDoc.setAppointmentNo(appointmentNo);
+
+        ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, user);
+        if (pp != null && pp.getProgramId() != null) {
+            newDoc.setProgramId(pp.getProgramId().intValue());
+        }
+
         File file;
         try {
-            file = writeValidatedUpload(validatedSource, storedFileName, false);
+            file = writeValidatedUpload(upload, storedFileName, false);
         } catch (FileAlreadyExistsException e) {
-            // The stored name is the upload's own name prefixed with yyyyMMddHHmmss, so its
-            // resolution is one second: two uploads of the same file inside the same second --
-            // a double-clicked button, a browser retry -- collide. That is the user's situation
-            // to resolve, not a server fault, so it gets 409 and a message that says what to do
-            // instead of the generic "File could not be saved" behind a 500.
-            //
-            // Logged WITHOUT the exception: its message is the destination path, which ends in
-            // the uploader's own filename, and scanned clinical documents are routinely named
-            // after the patient. A collision is a user-recoverable condition with a single
-            // possible cause, so the stack trace adds nothing that would justify writing a
-            // potential patient name into the log.
-            MiscUtils.getLogger().warn("Uploaded document name already taken; asking the user to retry");
+            // Logged without the exception: its message contains the destination path and original filename.
+            logger.warn("Uploaded document name already taken; asking the user to retry");
             sendHtml5UploadError(response, props, HttpServletResponse.SC_CONFLICT, ERROR_DUPLICATE_KEY);
-            return NONE;
+            return;
         } catch (IOException | RuntimeException e) {
-            // RuntimeException belongs here too, now that writeValidatedUpload rethrows
-            // unwrapped instead of laundering everything into IOException. Without it a
-            // FileValidationException -- which extends SecurityException -- escapes to the
-            // global securityError mapping, and securityError.jsp sets no status. The XHR
-            // client treats anything under 400 as success, so a rejected upload would be
-            // reported to the user as "Upload complete".
-            MiscUtils.getLogger().error("Failed to write uploaded document file ({})", e.getClass().getSimpleName());
+            logger.error("Failed to write uploaded document file: {}", LogSafe.exceptionTrace(e));
             sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
-            return NONE;
+            return;
         }
 
         if (!isWrittenUploadComplete(file, expectedFileSize)) {
             deleteIncompleteWrittenUpload(file);
             sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
-            return NONE;
+            return;
         }
 
-        if (storedFileName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+        int numberOfPages = 0;
+        if (storedFileName != null && storedFileName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
             newDoc.setContentType("application/pdf");
-            // get number of pages when document is pdf;
             numberOfPages = countNumOfPages(storedFileName);
         }
         newDoc.setNumberOfPages(numberOfPages);
-        String doc_no = EDocUtil.addDocumentSQL(newDoc);
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
+
+        int docId;
+        try {
+            // Transaction 1: document + module link. File is not deleted on unconfirmed failure because
+            // UploadedDocumentPersister.store does not expose rollback confirmation.
+            docId = uploadedDocumentPersister.store(newDoc);
+        } catch (RuntimeException e) {
+            logger.error("Failed to persist uploaded document record: {}", LogSafe.exceptionTrace(e));
+            sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
+            return;
+        }
+
+        LogAction.addLog(user, LogConst.ADD, LogConst.CON_DOCUMENT, String.valueOf(docId), request.getRemoteAddr());
+
         String providerId = request.getParameter("providers");
-
-        if (providerId != null) { // TODO: THIS NEEDS TO RUN THRU THE lab forwarding rules!
-            providerInboxRoutingDao.addToProviderInbox(existingProviderOrUnassigned(providerId), Integer.parseInt(doc_no), "DOC");
+        String routedProvider = providerId != null ? existingProviderOrUnassigned(providerId) : null;
+        if (routedProvider != null || parsedQueueId != null) {
+            try {
+                // Transaction 2: inbox routing (strict) + queue link.
+                uploadedDocumentPersister.route(docId, routedProvider, parsedQueueId);
+            } catch (RuntimeException e) {
+                logger.error("Failed to route uploaded document {}: {}", docId, LogSafe.exceptionTrace(e));
+                sendHtml5UploadError(response, props, ERROR_NO_WRITE_KEY);
+                return;
+            }
         }
-        // add to queuelinkdocument
-
-        if (queueId != null && !queueId.equals("-1")) {
-            Integer qid = Integer.parseInt(queueId.trim());
-            Integer did = Integer.parseInt(doc_no.trim());
-            queueDocumentLinkDAO.addActiveQueueDocumentLink(qid, did);
+        if (parsedQueueId != null) {
             // nosemgrep: tainted-session-from-http-request -- queueId validated via Integer.parseInt and canonicalized to numeric string; stored after successful DAO operation
-            request.getSession().setAttribute("preferredQueue", String.valueOf(qid)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): qid is Integer.parseInt-validated queue ID
+            request.getSession().setAttribute("preferredQueue", String.valueOf(parsedQueueId)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): parsedQueueId is Integer-validated queue ID
         }
-
-        return NONE;
-
     }
 
     /**
-     * The provider whose inbox receives an upload. A document routed to a provider that does not exist would be
-     * in nobody's inbox and not among the unassigned documents either, so it is filed as unassigned instead.
-     */
-    private String existingProviderOrUnassigned(String providerNo) {
-        if (CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO.equals(providerNo)
-                || providerDao.getProvider(providerNo) != null) {
-            return providerNo;
-        }
-        MiscUtils.getLogger().warn("Uploaded document names a provider that does not exist; filing it as unassigned");
-        return CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO;
-    }
-
-    /**
-     * Counts the number of pages in a local PDF file using OpenPDF PdfReader.
-     * The file is located in the configured DOCUMENT_DIR.
+     * Handles standard document uploads from {@code addDocument.jsp}. Redirects back to
+     * {@code ViewDocumentReport} on success or re-renders the report with {@code docerrors}
+     * and {@code completedForm} on refusal.
      *
-     * @param fileName String the PDF filename (relative to DOCUMENT_DIR)
-     * @return int the number of pages, or 0 if the file cannot be read
+     * @param docFile MultipartFile primary upload part (takes precedence over {@code filedata})
+     * @param filedata MultipartFile secondary upload part
+     * @param form AddEditDocumentForm bound non-file request fields
+     * @param request HttpServletRequest the current request
+     * @param response HttpServletResponse the response for post-add redirect
+     * @return String logical view name on refusal, or {@code null} after redirect
+     * @throws IOException if sending the redirect fails
      */
-    public static int countNumOfPages(String fileName) {
-
-        int numOfPage = 0;
-        File documentDir = new File(CarlosProperties.getInstance().getDocumentDirectory());
-        File validatedFile;
-        try {
-            validatedFile = PathValidationUtils.validatePath(fileName, documentDir);
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().error("Invalid PDF page count file path ({})", e.getClass().getSimpleName());
-            return numOfPage;
-        }
-
-        Path filePath = validatedFile.toPath().normalize().toAbsolutePath();
-        if (!Files.isRegularFile(filePath)) {
-            return numOfPage;
-        }
-
-        try (PdfReader reader = new PdfReader(filePath.toString())) {
-            numOfPage = reader.getNumberOfPages();
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Failed to count document pages ({})", e.getClass().getSimpleName());
-        }
-        return numOfPage;
-    }
-
-    /**
-     * Main Struts2 entry point. Dispatches to {@link #html5MultiUpload} if the
-     * request method parameter is "html5MultiUpload", otherwise delegates to
-     * {@link #execute2} for standard add/edit operations.
-     *
-     * @return String the Struts2 result name
-     * @throws Exception if document processing fails
-     */
-    @PostMapping("/documentManager/addEditDocument")
+    @PostMapping("/documentManager/addDocument")
     @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadInput.jsp")
-    @Outcome(name = "failAdd", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
-    @Outcome(name = "failEdit", view = "/WEB-INF/jsp/documentManager/editDocument.jsp")
-    @Outcome(name = "successEdit", view = "/documentManager/closeWindow.html")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if ("html5MultiUpload".equals(request.getParameter("method"))) {
-            return html5MultiUpload(request, response);
+    @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"},
+            justification = "Redirects are same-origin application paths; Locale.ROOT module folding uses a closed ASCII allowlist and rejects all non-matching tokens")
+    public String addDocument(
+            @RequestParam(required = false) MultipartFile docFile,
+            @RequestParam(required = false) MultipartFile filedata,
+            @ModelAttribute AddEditDocumentForm form,
+            HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        if (isEmptyPost(form, docFile, filedata)) {
+            return emptyTooLargeResult(request);
         }
-        return execute2(request, response);
+
+        // Match the report's closed module allowlist, preventing database collation aliases
+        // from bypassing the demographic authorization branch.
+        String module = nullToEmpty(form.getFunction()).trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_MODULES.contains(module)) {
+            throw new SecurityException("Invalid document target module");
+        }
+        form.setFunction(module);
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if ("demographic".equals(module)) {
+            IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager,
+                    loggedInInfo, form.getFunctionId() == null ? null : form.getFunctionId().trim());
+        }
+
+        if (persistNewDocument(docFile, filedata, form, module, loggedInInfo, request)) {
+            response.sendRedirect(buildAddSuccessRedirect(request, form, module));
+            return null;
+        }
+        request.setAttribute(ATTR_COMPLETED_FORM, submittedForm(form));
+        request.setAttribute(PARAM_FUNCTION, module);
+        request.setAttribute(PARAM_FUNCTION_ID, nullToEmpty(form.getFunctionId()));
+        request.setAttribute(PARAM_PARENT_AJAX_ID, nullToEmpty(form.getParentAjaxId()));
+        request.setAttribute(PARAM_CUR_USER, nullToEmpty(form.getCurUser()));
+        request.setAttribute(PARAM_APPOINTMENT_NO, nullToEmpty(form.getAppointmentNo()));
+        return VIEW_DOCUMENT_REPORT;
     }
 
     /**
-     * Handles the standard add/edit document workflow. Routes to add mode, edit mode,
-     * or returns a file-size error based on the current mode and function parameters.
+     * Handles metadata updates and optional file replacement from {@code editDocument.jsp}.
+     * Deletes a newly written replacement file only when transaction rollback is confirmed.
      *
-     * @return String the Struts2 result name ("failEdit", "failAdd", "successEdit", or NONE)
-     * @throws SecurityException if the user lacks _edoc write privilege
+     * @param docFile MultipartFile optional replacement upload part (takes precedence over {@code filedata})
+     * @param filedata MultipartFile optional legacy replacement upload part
+     * @param form AddEditDocumentForm bound non-file request fields including {@code documentNo}
+     * @param request HttpServletRequest the current request
+     * @param response HttpServletResponse the response for 400 error on invalid {@code documentNo}
+     * @return String logical view name, or {@code null} after sending 400
+     * @throws IOException if sending the 400 response fails
      */
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"}, justification = "Redirects are same-origin application paths; Locale.ROOT module folding uses a closed ASCII allowlist and rejects all non-matching tokens")
-    public String execute2(HttpServletRequest request, HttpServletResponse response) {
-        if (this.getMode().equals("") && this.getFunction().equals("") && this.getFunctionId().equals("")) {
-            // file size exceeds the upload limit
-            Hashtable errors = new Hashtable();
-            errors.put("uploaderror", "dms.error.uploadError");
-            request.setAttribute("docerrors", errors);
-            request.setAttribute("editDocumentNo", "");
-            return "failEdit";
-        } else if (this.getMode().equals("add")) {
-            // Match the report's closed module allowlist, preventing database
-            // collation aliases from bypassing the demographic authorization branch.
-            String module = this.getFunction() == null ? "" : this.getFunction().trim().toLowerCase(Locale.ROOT);
-            if (!List.of("demographic", "provider", "providers").contains(module)) {
-                throw new SecurityException("Invalid document target module");
-            }
-            this.setFunction(module);
-            if ("demographic".equals(module)) {
-                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager,
-                        LoggedInInfo.getLoggedInInfoFromSession(request), this.getFunctionId() == null ? null : this.getFunctionId().trim());
-            }
-            // if add/edit success then send redirect, if failed send a forward (need the formdata and errors hashtables while trying to avoid POSTDATA messages)
-            if (addDocument(request)) { // if success
-                try {
-                    response.sendRedirect(buildAddSuccessRedirect(request));
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-                return NONE;
-            } else {
-                request.setAttribute(PARAM_FUNCTION, this.getFunction());
-                request.setAttribute(PARAM_FUNCTION_ID, this.getFunctionId());
-                request.setAttribute(PARAM_PARENT_AJAX_ID, this.getParentAjaxId());
-                request.setAttribute(PARAM_CUR_USER, this.getCurUser());
-                request.setAttribute(PARAM_APPOINTMENT_NO, this.getAppointmentNo());
-                return "failAdd";
-            }
-        } else {
-            return editDocument(request);
-        }
-    }
-
-    /**
-     * Builds the post-add redirect back to the document report.
-     *
-     * <p>Extracted from {@link #execute2} to keep that method's cognitive complexity within the
-     * project's limit; the query it assembles is unchanged. Every value goes through
-     * {@link #appendQueryParameter} so it is URI-component encoded.
-     *
-     * @return an application-relative redirect target
-     */
-    private String buildAddSuccessRedirect(HttpServletRequest request) {
-        StringBuilder redirect = new StringBuilder(
-                request.getContextPath() + "/documentManager/ViewDocumentReport");
-        redirect.append("?docerrors=docerrors"); // Allows the JSP to check if the document was just submitted
-        appendQueryParameter(redirect, PARAM_FUNCTION, this.getFunction());
-        appendQueryParameter(redirect, PARAM_FUNCTION_ID, this.getFunctionId());
-        appendQueryParameter(redirect, PARAM_APPOINTMENT_NO, this.getAppointmentNo());
-        // if we're called with parent ajax id inform jsp that parent needs to be updated
-        if (filled(this.getParentAjaxId())) {
-            appendQueryParameter(redirect, PARAM_PARENT_AJAX_ID, this.getParentAjaxId());
-            appendQueryParameter(redirect, "updateParent", "true");
-        }
-        // A redirect starts a new request, so the schedule-shell flag the add form posted is gone
-        // unless it is re-appended here. Without it the provider lands back on the document list
-        // with the navigation header tabs missing.
-        if (ScheduleNav.isActive(request)) {
-            appendQueryParameter(redirect, ScheduleNav.PARAM, ScheduleNav.ENABLED);
-        }
-        return redirect.toString();
-    }
-
-    /**
-     * Adds a new document: validates required fields, saves the uploaded file locally,
-     * persists the EDoc record, creates audit log entries, and generates a case management
-     * note when the document is linked to a patient demographic.
-     *
-     * @param request HttpServletRequest the current request for session and parameter access
-     * @return boolean true if the document was added successfully, false on validation or I/O error
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private boolean addDocument(HttpServletRequest request) {
-
-        Hashtable errors = new Hashtable();
-        try {
-            if ((this.getDocDesc().length() == 0) || (this.getDocDesc().equals("Enter Title"))) {
-                errors.put("descmissing", "dms.error.descriptionInvalid");
-                throw new Exception();
-            }
-            if (!descriptionFits()) {
-                errors.put(ERROR_DESCRIPTION_TOO_LONG, ERROR_DESCRIPTION_TOO_LONG_KEY);
-                throw new Exception();
-            }
-            if (this.getDocType().length() == 0) {
-                errors.put("typemissing", "dms.error.typeMissing");
-                throw new Exception();
-            }
-            File docFile = this.getDocFile();
-            if (docFile == null) {
-                if ("filenameinvalid".equals(docFileBindErrorKey)) {
-                    errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
-                    throw new FileValidationException(ERROR_INVALID_FILENAME_KEY);
-                }
-                errors.put("uploaderror", "dms.error.uploadError");
-                throw new FileNotFoundException();
-            }
-            File validatedDocFile = PathValidationUtils.validateUpload(docFile);
-            long expectedFileSize = validatedDocFile.length();
-            if (expectedFileSize == 0) {
-                errors.put("uploaderror", "dms.error.uploadError");
-                throw new FileNotFoundException();
-            }
-            // sanitize the original file name first
-            String fileName1;
-            try {
-                fileName1 = resolveSanitizedUploadedFileName(validatedDocFile, this.docFileFileName);
-            } catch (FileValidationException e) {
-                errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
-                throw e;
-            }
-
-            EDoc newDoc = new EDoc(this.getDocDesc(), this.getDocType(), fileName1, "", this.getDocCreator(), this.getResponsibleId(), this.getSource(), 'A', this.getObservationDate(), "", "", this.getFunction(), this.getFunctionId());
-            newDoc.setDocPublic(this.getDocPublic());
-
-            newDoc.setAppointmentNo(Integer.parseInt(this.getAppointmentNo()));
-            newDoc.setDocClass(this.getDocClass());
-            newDoc.setDocSubClass(this.getDocSubClass());
-            // get the filename with timestamp prefix from EDoc (after preliminary processing)
-            String fileName2 = newDoc.getFileName();
-
-            // save local file
-            File writtenFile;
-            try {
-                writtenFile = writeValidatedUpload(validatedDocFile, fileName2, false);
-            } catch (IOException | RuntimeException e) {
-                // RuntimeException too, not just IOException: writeValidatedUpload now rethrows
-                // RuntimeException (e.g. a SecurityException from the path validator) unwrapped
-                // rather than laundering it into IOException, so without this the form path would
-                // land in the trailing catch(Exception) with an EMPTY errors map and render
-                // failAdd with no message. This method converts every failure to failAdd anyway.
-                errors.put("uploaderror", "dms.error.uploadError");
-                addActionError(getText("dms.error.uploadError"));
-                throw e;
-            }
-            if (!isWrittenUploadComplete(writtenFile, expectedFileSize)) {
-                deleteIncompleteWrittenUpload(writtenFile);
-                errors.put("uploaderror", "dms.error.uploadError");
-                addActionError(getText("dms.error.uploadError"));
-                throw new IOException("Failed to write uploaded document");
-            }
-            newDoc.setContentType(this.docFileContentType);
-
-            if (fileName2 != null && fileName2.regionMatches(true, fileName2.length() - 4, ".pdf", 0, 4)) {
-                newDoc.setContentType("application/pdf");
-                int numberOfPages = countNumOfPages(fileName2);
-                newDoc.setNumberOfPages(numberOfPages);
-            }
-
-
-            // if the document was added in the context of a program
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-            if (pp != null && pp.getProgramId() != null) {
-                newDoc.setProgramId(pp.getProgramId().intValue());
-            }
-
-            String restrictToProgramStr = request.getParameter("restrictToProgram");
-            newDoc.setRestrictToProgram("on".equals(restrictToProgramStr));
-
-            // if the document was added in the context of an appointment
-            if (this.getAppointmentNo() != null && this.getAppointmentNo().length() > 0) {
-                newDoc.setAppointmentNo(Integer.parseInt(this.getAppointmentNo()));
-            }
-
-            // If a new document type is added, include it in the database to create filters
-            if (!EDocUtil.getDoctypes(this.getFunction()).contains(this.getDocType())) {
-                EDocUtil.addDocTypeSQL(this.getDocType(), this.getFunction());
-            }
-
-
-            // ---
-            String doc_no = EDocUtil.addDocumentSQL(newDoc);
-            // add note if document is added under a patient
-            String module = this.getFunction().trim();
-            String moduleId = this.getFunctionId().trim();
-            if (module.equals("demographic")) {
-                // Filed onto a chart: the audit row names the patient, so the upload can be found from it.
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), moduleId);
-            } else {
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
-            }
-            if (module.equals("demographic")) {// doc is uploaded under a patient, moduleId become demo no.
-
-                Date now = EDocUtil.getDmsDateTimeAsDate();
-
-                // The note names and links the document saved above, not the clinic's newest one:
-                // the newest belongs to whoever uploaded last, so two uploads at once put each
-                // note on the other patient's document (#6927).
-                String savedDescription = newDoc.getDescription();
-
-                CaseManagementNote cmn = new CaseManagementNote();
-                cmn.setUpdate_date(now);
-                java.sql.Date od1 = MyDateFormat.getSysDate(newDoc.getObservationDate());
-                cmn.setObservation_date(od1);
-                cmn.setDemographic_no(moduleId);
-                HttpSession se = request.getSession();
-                String user_no = (String) se.getAttribute("user");
-                String prog_no = new EctProgram(se).getProgram(user_no);
-                cmn.setProviderNo("-1"); // set the providers no to be -1 so the editor appear as 'System'.
-
-                Provider provider = EDocUtil.getProvider(this.getDocCreator());
-                String provFirstName = "";
-                String provLastName = "";
-                if (provider != null) {
-                    provFirstName = provider.getFirstName();
-                    provLastName = provider.getLastName();
-                }
-
-                String strNote = "Document" + " " + savedDescription + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
-
-                cmn.setNote(strNote);
-                cmn.setSigned(true);
-                cmn.setSigning_provider_no("-1");
-                cmn.setProgram_no(prog_no);
-
-                SecRole doctorRole = secRoleDao.findByName("doctor");
-                cmn.setReporter_caisi_role(doctorRole.getId().toString());
-
-                cmn.setReporter_program_team("0");
-                cmn.setLocked(false);
-                cmn.setHistory(strNote);
-                cmn.setPosition(0);
-
-                Long note_id = caseManagementManager.saveNoteSimpleReturnID(cmn);
-
-                // Add a noteLink to casemgmt_note_link
-                CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
-                cmnl.setTableName(CaseManagementNoteLink.DOCUMENT);
-                cmnl.setTableId(Long.parseLong(doc_no));
-                cmnl.setNoteId(note_id);
-
-                EDocUtil.addCaseMgmtNoteLink(cmnl);
-            }
-
-        } catch (FileValidationException e) {
-            request.setAttribute("docerrors", errors);
-            return false;
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Failed to add uploaded document ({})", e.getClass().getSimpleName());
-            // ActionRedirect redirect = new ActionRedirect(mapping.findForward("failAdd"));
-            request.setAttribute("docerrors", errors);
-            return false;
+    @PostMapping("/documentManager/updateDocument")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    public String updateDocument(
+            @RequestParam(required = false) MultipartFile docFile,
+            @RequestParam(required = false) MultipartFile filedata,
+            @ModelAttribute AddEditDocumentForm form,
+            HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        if (isEmptyPost(form, docFile, filedata)) {
+            return emptyTooLargeResult(request);
         }
 
-        return true;
-    }
+        String documentNo = nullToEmpty(form.getDocumentNo()).trim();
+        if (!IncomingDocumentCapacityResponse.positiveId(documentNo)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid documentNo");
+            return null;
+        }
 
-    /**
-     * Whether the posted description fits {@code document.docdesc} as it is stored ({@link EDoc}
-     * trims it). The packaged database cuts a longer one off without an error, so add and edit
-     * refuse it with a {@code docerrors} message before anything is written; the page's
-     * {@code maxlength} and its submit check are only the visible half.
-     */
-    private boolean descriptionFits() {
-        return Document.descriptionFits(this.getDocDesc().trim());
-    }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        // Outside the form-error catch: a denied source must never render its edit JSP or reach
+        // content, reviewer, audit or metadata mutations.
+        IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, loggedInInfo, documentNo);
 
-    /**
-     * Edits an existing document's metadata and optionally replaces its file content.
-     * Handles reviewer assignment, extra reviewer tracking, and document type updates.
-     *
-     * @param request HttpServletRequest the current request for session and parameter access
-     * @return String the Struts2 result name ("successEdit" or "failEdit")
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private String editDocument(HttpServletRequest request) {
-        Hashtable errors = new Hashtable();
-        io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.Lease sourceLease = null;
+        Hashtable<String, String> errors = new Hashtable<>();
+        IncomingDocumentMutationLock.Lease sourceLease = null;
         File publishedReplacement = null;
         boolean attemptedSave = false;
         boolean rollbackConfirmed = false;
 
-        // Outside the form-error catch: a denied source must never render its edit
-        // JSP or reach content, reviewer, audit or metadata mutations.
-        IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager,
-                LoggedInInfo.getLoggedInInfoFromSession(request), this.getMode());
-
         try {
-            if (this.getDocDesc().length() == 0) {
+            String docDesc = nullToEmpty(form.getDocDesc());
+            String docType = nullToEmpty(form.getDocType());
+            if (docDesc.isEmpty()) {
                 errors.put("descmissing", "dms.error.descriptionInvalid");
-                throw new Exception();
+                throw new FormRejectedException();
             }
-            if (!descriptionFits()) {
+            if (!descriptionFits(docDesc)) {
                 errors.put(ERROR_DESCRIPTION_TOO_LONG, ERROR_DESCRIPTION_TOO_LONG_KEY);
-                throw new Exception();
+                throw new FormRejectedException();
             }
-            if (this.getDocType().length() == 0) {
+            if (docType.isEmpty()) {
                 errors.put("typemissing", "dms.error.typeMissing");
-                throw new Exception();
+                throw new FormRejectedException();
             }
+
+            Document storedBeforeUpload = documentDao.find(Integer.parseInt(documentNo));
+            if (storedBeforeUpload == null || storedBeforeUpload.getStatus() == 'D') {
+                throw new DocumentReviewService.MissingDocument();
+            }
+
             String fileName = "";
             boolean updateFileContent = false;
-            File validatedDocFile = null;
-            // Refuse a document that is gone before any replacement content is written. The
-            // locked save below checks again, because the row can still vanish after this read.
-            var storedBeforeUpload = documentDao.find(Integer.parseInt(this.getMode()));
-            if (storedBeforeUpload == null || storedBeforeUpload.getStatus() == 'D') {
-                throw new io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument();
-            }
-
-            if (CarlosProperties.getInstance().getBooleanProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "true"))
-            {
-                if ("filenameinvalid".equals(docFileBindErrorKey)) {
-                    errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
-                    throw new FileValidationException(ERROR_INVALID_FILENAME_KEY);
-                }
-                File docFile = this.getDocFile();
-                if (docFile != null && docFile.exists()) {
-                    validatedDocFile = PathValidationUtils.validateUpload(docFile);
+            ValidatedUpload validatedUpload = null;
+            if (CarlosProperties.getInstance().getBooleanProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "true")) {
+                MultipartFile selected = selectUpload(docFile, filedata);
+                if (hasUploadCandidate(selected)) {
                     try {
-                        fileName = resolveSanitizedUploadedFileName(validatedDocFile, this.docFileFileName);
+                        validatedUpload = validateUpload(selected);
                     } catch (FileValidationException e) {
                         errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
                         throw e;
                     }
-                    updateFileContent = true; // set update to true
+                    fileName = validatedUpload.sanitizedFileName();
+                    updateFileContent = true;
                 }
             }
 
-            if (updateFileContent && validatedDocFile.length() == 0) {
+            if (updateFileContent && uploadSize(validatedUpload) == 0) {
                 errors.put("uploaderror", "dms.error.uploadError");
                 throw new FileNotFoundException("Uploaded document is empty");
             }
-            boolean reviewIntent = this.getReviewDoc() || this.isExtraReviewDoc();
-            if (reviewIntent || updateFileContent) {
-                if (!io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.valid(request.getParameter("contentRevision"))) {
-                    throw new io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Conflict();
+
+            boolean reviewRequested = form.getReviewDoc() || form.isExtraReviewDoc();
+            if (reviewRequested || updateFileContent) {
+                if (!StoredDocumentRevision.valid(request.getParameter("contentRevision"))) {
+                    throw new DocumentReviewService.Conflict();
                 }
                 if (storedBeforeUpload.getStatus() != 'H') {
                     try {
                         File directory = PathValidationUtils.validateConfiguredDirectory(
                                 CarlosProperties.getInstance().getDocumentDirectory(), "DOCUMENT_DIR");
-                        sourceLease = io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.acquire(
-                                io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.resolveStoredChild(
-                                        directory, storedBeforeUpload.getDocfilename()), directory);
+                        sourceLease = IncomingDocumentMutationLock.acquire(
+                                StoredDocumentRevision.resolveStoredChild(directory, storedBeforeUpload.getDocfilename()),
+                                directory);
                     } catch (IOException | SecurityException unavailable) {
                         errors.put("sourceunavailable", "documentMutation.sourceUnavailable");
                         throw new FileNotFoundException("Stored document source is unavailable");
@@ -734,31 +491,36 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
                 documentReviewService.requireContent(storedBeforeUpload, request.getParameter("contentRevision"));
             }
 
-            // The posted reviewer fields describe the page as it was loaded and are never stored:
-            // saveStoredEdit sets the reviewer from the stored row and the signed-in provider.
-            String reviewerId = filled(this.getReviewerId()) ? this.getReviewerId() : "";
-            String reviewDateTime = filled(this.getReviewDateTime()) ? this.getReviewDateTime() : "";
-            // Either flag asks for a review by the signed-in provider. Whether it is the first or an
-            // additional review is decided from the stored document, not from which flag the page set.
-            boolean reviewRequested = this.getReviewDoc() || this.isExtraReviewDoc();
+            // Posted reviewer fields describe the page as loaded and are never stored:
+            // DocumentReviewService derives the reviewer from the locked row and session actor.
+            String reviewerId = filled(form.getReviewerId()) ? form.getReviewerId() : "";
+            String reviewDateTime = filled(form.getReviewDateTime()) ? form.getReviewDateTime() : "";
 
-            EDoc newDoc = new EDoc(this.getDocDesc(), this.getDocType(), fileName, "", this.getDocCreator(), this.getResponsibleId(),
-this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, this.getFunction(), this.getFunctionId());
-            newDoc.setSourceFacility(this.getSourceFacility());
-            newDoc.setDocId(this.getMode());
-            newDoc.setDocPublic(this.getDocPublic());
-            newDoc.setAppointmentNo(Integer.parseInt(this.getAppointmentNo()));
-            newDoc.setDocClass(this.getDocClass());
-            newDoc.setDocSubClass(this.getDocSubClass());
-            newDoc.setAbnormal(this.getAbnormal());
-            newDoc.setReceivedDate(this.getReceivedDate());
+            EDoc newDoc = new EDoc(docDesc, docType, fileName, "", nullToEmpty(form.getDocCreator()),
+                    nullToEmpty(form.getResponsibleId()), nullToEmpty(form.getSource()), 'A',
+                    nullToEmpty(form.getObservationDate()), reviewerId, reviewDateTime,
+                    nullToEmpty(form.getFunction()), nullToEmpty(form.getFunctionId()));
+            newDoc.setSourceFacility(nullToEmpty(form.getSourceFacility()));
+            newDoc.setDocId(documentNo);
+            newDoc.setDocPublic(nullToEmpty(form.getDocPublic()));
+            Integer appointmentNo = parseAppointmentNo(form.getAppointmentNo());
+            if (appointmentNo == null) {
+                errors.put("savefailure", "dms.error.saveFailed");
+                throw new FormRejectedException();
+            }
+            newDoc.setAppointmentNo(appointmentNo);
+            newDoc.setDocClass(nullToEmpty(form.getDocClass()));
+            newDoc.setDocSubClass(nullToEmpty(form.getDocSubClass()));
+            newDoc.setAbnormal(nullToEmpty(form.getAbnormal()));
+            newDoc.setReceivedDate(nullToEmpty(form.getReceivedDate()));
             String programIdStr = (String) request.getSession().getAttribute(SessionConstants.CURRENT_PROGRAM_ID);
-            if (programIdStr != null) newDoc.setProgramId(Integer.valueOf(programIdStr));
+            if (programIdStr != null) {
+                newDoc.setProgramId(Integer.valueOf(programIdStr));
+            }
 
-            // if the update behavior is true, get the file name
             if (updateFileContent) {
-                File uploadForUpdate = Objects.requireNonNull(validatedDocFile, "validatedDocFile");
-                long expectedFileSize = uploadForUpdate.length();
+                ValidatedUpload uploadForUpdate = Objects.requireNonNull(validatedUpload, "validatedUpload");
+                long expectedFileSize = uploadSize(uploadForUpdate);
                 if (expectedFileSize == 0) {
                     errors.put("uploaderror", "dms.error.uploadError");
                     throw new FileNotFoundException("Uploaded document is empty");
@@ -770,112 +532,161 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
                     errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
                     throw e;
                 }
-                // save local file
                 File writtenFile;
                 try {
                     writtenFile = writeValidatedUpload(uploadForUpdate, fileName, false);
                     publishedReplacement = writtenFile;
                 } catch (IOException | RuntimeException e) {
-                    // See addDocument: RuntimeException must set the error before it reaches the
-                    // trailing catch(Exception), or the edit form re-renders with no message.
                     errors.put("uploaderror", "dms.error.uploadError");
-                    addActionError(getText("dms.error.uploadError"));
                     throw e;
                 }
                 if (!isWrittenUploadComplete(writtenFile, expectedFileSize)) {
                     deleteIncompleteWrittenUpload(writtenFile);
+                    publishedReplacement = null;
                     errors.put("uploaderror", "dms.error.uploadError");
-                    addActionError(getText("dms.error.uploadError"));
                     throw new IOException("Failed to write uploaded document");
                 }
-                newDoc.setContentType(this.docFileContentType);
+                newDoc.setContentType(uploadForUpdate.contentType());
                 if (fileName != null && fileName.regionMatches(true, fileName.length() - 4, ".pdf", 0, 4)) {
                     newDoc.setContentType("application/pdf");
-                    int numberOfPages = countNumOfPages(fileName);
-                    newDoc.setNumberOfPages(numberOfPages);
+                    newDoc.setNumberOfPages(countNumOfPages(fileName));
                 }
             }
 
             attemptedSave = true;
             documentReviewService.edit(
-                    LoggedInInfo.getLoggedInInfoFromSession(request), newDoc, reviewRequested, updateFileContent, false,
+                    loggedInInfo, newDoc, reviewRequested, updateFileContent, false,
                     request.getParameter("contentRevision"), request.getParameter("metadataRevision"));
-            publishedReplacement = null; // Now owned by the committed document.
-
-        } catch (io.github.carlos_emr.carlos.documentManager.DocumentReviewService.SaveFailure failure) {
+            publishedReplacement = null;
+            return VIEW_CLOSE_WINDOW;
+        } catch (DocumentReviewService.SaveFailure failure) {
             rollbackConfirmed = failure.rollbackConfirmed();
             Throwable cause = failure.getCause();
-            if (cause instanceof SecurityException denied) throw denied;
-            errors.put(cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument
-                    ? "documentmissing" : "savefailure", cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument
-                    ? "dms.error.documentMissing" : cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Conflict
-                    ? "dms.error.documentChanged" : rollbackConfirmed ? "dms.error.saveFailed" : "dms.error.saveUnconfirmed");
-            MiscUtils.getLogger().error("Document save failed ({})", cause.getClass().getSimpleName());
-            request.setAttribute("docerrors", errors);
-            request.setAttribute("editDocumentNo", this.getMode());
-            return "failEdit";
-        } catch (io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Conflict _) {
+            if (cause instanceof SecurityException denied) {
+                throw denied;
+            }
+            errors.put(cause instanceof DocumentReviewService.MissingDocument ? "documentmissing" : "savefailure",
+                    cause instanceof DocumentReviewService.MissingDocument
+                            ? "dms.error.documentMissing"
+                            : cause instanceof DocumentReviewService.Conflict
+                                    ? "dms.error.documentChanged"
+                                    : rollbackConfirmed ? "dms.error.saveFailed" : "dms.error.saveUnconfirmed");
+            logger.error("Document save failed: {}", LogSafe.exceptionTrace(cause));
+            return editFailureResult(request, form, documentNo, errors);
+        } catch (DocumentReviewService.Conflict _) {
             errors.put("sourcechanged", "dms.error.documentChanged");
-            request.setAttribute("docerrors", errors);
-            request.setAttribute("editDocumentNo", this.getMode());
-            return "failEdit";
-        } catch (io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument _) {
-            // The document was removed by someone else; say so rather than re-render a silent form.
+            return editFailureResult(request, form, documentNo, errors);
+        } catch (DocumentReviewService.MissingDocument _) {
             errors.put("documentmissing", "dms.error.documentMissing");
-            request.setAttribute("docerrors", errors);
-            request.setAttribute("editDocumentNo", this.getMode());
-            return "failEdit";
-        } catch (FileValidationException e) {
-            request.setAttribute("docerrors", errors);
-            request.setAttribute("editDocumentNo", this.getMode());
-            return "failEdit";
-        } catch (FileNotFoundException e) {
-            request.setAttribute("docerrors", errors);
-            request.setAttribute("editDocumentNo", this.getMode());
-            return "failEdit";
+            return editFailureResult(request, form, documentNo, errors);
+        } catch (FileValidationException | FileNotFoundException | FormRejectedException _) {
+            return editFailureResult(request, form, documentNo, errors);
         } catch (SecurityException denied) {
             throw denied;
         } catch (Exception e) {
-            if (errors.isEmpty()) errors.put("savefailure", "dms.error.saveFailed");
-            request.setAttribute("docerrors", errors);
-            request.setAttribute("editDocumentNo", this.getMode());
-            MiscUtils.getLogger().error("Failed to edit document ({})", e.getClass().getSimpleName());
-            return "failEdit";
+            if (errors.isEmpty()) {
+                errors.put("savefailure", "dms.error.saveFailed");
+            }
+            logger.error("Failed to edit document: {}", LogSafe.exceptionTrace(e));
+            return editFailureResult(request, form, documentNo, errors);
         } finally {
             if (publishedReplacement != null && (!attemptedSave || rollbackConfirmed)) {
                 deleteIncompleteWrittenUpload(publishedReplacement);
             }
-            if (sourceLease != null) sourceLease.close();
+            if (sourceLease != null) {
+                sourceLease.close();
+            }
         }
-        return "successEdit";
     }
 
-    /** ASCII upload names must fit both the filesystem component and docfilename VARCHAR(255). */
+    /**
+     * Answers multipart refusals raised before a handler runs. The HTML5 inbox uploader reads
+     * {@code oscar_error*} headers on status &gt;= 400; browser forms render {@code uploadInput.jsp}.
+     *
+     * @param refused UploadRefusedException refusal details from the multipart parser
+     * @param messages PageMessages localized message collector
+     * @param request HttpServletRequest the refused request
+     * @param response HttpServletResponse the response
+     * @return String {@code documentManager/uploadInput} for browser forms, or {@code null} for HTML5 uploads
+     * @throws IOException if sending the error response fails
+     */
+    @ExceptionHandler(UploadRefusedException.class)
+    public String handleUploadRefused(UploadRefusedException refused, PageMessages messages,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        messages.addErrors(refused);
+        if (isHtml5UploadRequest(request)) {
+            String message = String.join(" ", messages.errors());
+            sendHtml5UploadErrorMessage(response, HttpServletResponse.SC_BAD_REQUEST, message);
+            return null;
+        }
+        return VIEW_UPLOAD_INPUT;
+    }
+
+    /**
+     * Counts the number of pages in a local PDF file using OpenPDF {@link PdfReader}.
+     * The file is located in the configured {@code DOCUMENT_DIR}.
+     *
+     * @param fileName String the PDF filename (relative to {@code DOCUMENT_DIR})
+     * @return int the number of pages, or 0 if the file cannot be read
+     */
+    public static int countNumOfPages(String fileName) {
+        int numOfPage = 0;
+        File documentDir = new File(CarlosProperties.getInstance().getDocumentDirectory());
+        File validatedFile;
+        try {
+            validatedFile = PathValidationUtils.validatePath(fileName, documentDir);
+        } catch (SecurityException e) {
+            logger.error("Invalid PDF page count file path: {}", LogSafe.exceptionTrace(e));
+            return numOfPage;
+        }
+
+        Path filePath = validatedFile.toPath().normalize().toAbsolutePath();
+        if (!Files.isRegularFile(filePath)) {
+            return numOfPage;
+        }
+
+        try (PdfReader reader = new PdfReader(filePath.toString())) {
+            numOfPage = reader.getNumberOfPages();
+        } catch (IOException e) {
+            logger.error("Failed to count document pages: {}", LogSafe.exceptionTrace(e));
+        }
+        return numOfPage;
+    }
+
+    /**
+     * ASCII upload names must fit both the filesystem component and {@code docfilename VARCHAR(255)}.
+     *
+     * @param original String the initial generated filename
+     * @return String a unique, validated replacement filename fitting within 255 characters
+     */
     static String replacementFileName(String original) {
         String name = PathValidationUtils.validateGeneratedFileName(original);
         // Refile readers remove the historic fourteen-digit upload timestamp.
         // Keep it first, with the unique component in the retained portion.
         String datePrefix = name.matches("[0-9]{14}.+") ? name.substring(0, 14) : "";
-        if (!datePrefix.isEmpty()) name = name.substring(14);
-        String prefix = datePrefix + java.util.UUID.randomUUID() + "-";
+        if (!datePrefix.isEmpty()) {
+            name = name.substring(14);
+        }
+        String prefix = datePrefix + UUID.randomUUID() + "-";
         int remaining = 255 - prefix.length();
         if (name.length() > remaining) {
             int extensionStart = name.lastIndexOf('.');
             String suffix = extensionStart >= 0 && extensionStart < name.length() - 1
                     ? name.substring(extensionStart) : "";
-            if (suffix.length() >= remaining) throw new FileValidationException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            if (suffix.length() >= remaining) {
+                throw new FileValidationException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            }
             name = name.substring(0, remaining - suffix.length()) + suffix;
         }
         return PathValidationUtils.validateGeneratedFileName(prefix + name);
     }
 
-
     /**
-     * Writes an uploaded file to the local document storage directory. The destination
-     * path is validated using {@link PathValidationUtils} to prevent path traversal.
+     * Writes an uploaded file to the local document storage directory, replacing any existing
+     * destination atomically.
      *
      * @param is InputStream the input stream of the file content to write
-     * @param fileName String the target filename (relative to DOCUMENT_DIR)
+     * @param fileName String the target filename (relative to {@code DOCUMENT_DIR})
      * @return File the written file
      * @throws Exception if validation or writing fails
      */
@@ -884,13 +695,12 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
     }
 
     /**
-     * Writes an uploaded file to the local document storage directory, optionally
-     * replacing an existing destination file. Upload contents are staged in a temporary
-     * sibling file and atomically published only after the staged file is fully written
-     * and synced.
+     * Writes an uploaded file to the local document storage directory, optionally replacing an
+     * existing destination file. Contents are staged in a sibling temp file, synced, and
+     * published atomically.
      *
      * @param is InputStream the input stream of the file content to write
-     * @param fileName String the target filename (relative to DOCUMENT_DIR)
+     * @param fileName String the target filename (relative to {@code DOCUMENT_DIR})
      * @param replaceExisting boolean true when an existing destination may be replaced
      * @return File the written file
      * @throws Exception if validation, staging, syncing, or atomic publication fails
@@ -925,12 +735,312 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return savePath.toFile();
     }
 
+    /**
+     * Stores the binary contents of a document file in the database via
+     * {@link DocumentCreationService#storeDocumentInDatabase(byte[], int)}. File bytes are read
+     * outside the database transaction.
+     *
+     * @param file File the document file to store
+     * @param documentNo Integer the document number to associate the storage record with
+     * @return int the generated storage record ID, or 0 if an error occurred
+     */
+    public int storeDocumentInDatabase(File file, Integer documentNo) {
+        try {
+            byte[] fileContents = Files.readAllBytes(file.toPath());
+            return documentCreationService.storeDocumentInDatabase(fileContents, documentNo);
+        } catch (Exception e) {
+            logger.error("Failed to store document file in database: {}", LogSafe.exceptionTrace(e));
+            return 0;
+        }
+    }
+
+    /**
+     * Selects {@code docFile} over {@code filedata} when both are supplied.
+     *
+     * @param docFile MultipartFile primary upload part
+     * @param filedata MultipartFile secondary upload part
+     * @return MultipartFile the selected upload, or {@code null} if neither was supplied
+     */
+    static MultipartFile selectUpload(MultipartFile docFile, MultipartFile filedata) {
+        return docFile != null ? docFile : filedata;
+    }
+
+    /**
+     * Validates an uploaded file and resolves its sanitized storage filename without keeping
+     * any state on the controller.
+     *
+     * @param upload MultipartFile the selected upload part
+     * @return ValidatedUpload validated upload metadata
+     */
+    ValidatedUpload validateUpload(MultipartFile upload) {
+        File validatedFile = null;
+        if (upload instanceof UploadedFile fileBacked) {
+            validatedFile = PathValidationUtils.validateUpload(resolveUploadedContentFile(fileBacked));
+        }
+        String sanitizedFileName = resolveSanitizedUploadedFileName(upload, validatedFile, upload.getOriginalFilename());
+        return new ValidatedUpload(upload, validatedFile, sanitizedFileName, upload.getContentType());
+    }
+
+    /**
+     * Copies all submitted non-file fields into an {@link AddEditDocument2Form} for re-rendering
+     * {@code addDocument.jsp} or {@code editDocument.jsp} after a refused POST.
+     *
+     * @param form AddEditDocumentForm the submitted form
+     * @return AddEditDocument2Form populated retry bean with null strings coalesced to empty
+     */
+    AddEditDocument2Form submittedForm(AddEditDocumentForm form) {
+        AddEditDocument2Form retry = new AddEditDocument2Form();
+        retry.setFunction(nullToEmpty(form.getFunction()));
+        retry.setFunctionId(nullToEmpty(form.getFunctionId()));
+        retry.setDocType(nullToEmpty(form.getDocType()));
+        retry.setDocClass(nullToEmpty(form.getDocClass()));
+        retry.setDocSubClass(nullToEmpty(form.getDocSubClass()));
+        retry.setDocDesc(nullToEmpty(form.getDocDesc()));
+        retry.setDocCreator(nullToEmpty(form.getDocCreator()));
+        retry.setResponsibleId(nullToEmpty(form.getResponsibleId()));
+        retry.setSource(nullToEmpty(form.getSource()));
+        retry.setSourceFacility(nullToEmpty(form.getSourceFacility()));
+        retry.setAppointmentNo(nullToEmpty(form.getAppointmentNo()));
+        retry.setObservationDate(nullToEmpty(form.getObservationDate()));
+        retry.setContentDateTime(nullToEmpty(form.getContentDateTime()));
+        retry.setDocPublic(nullToEmpty(form.getDocPublic()));
+        retry.setReviewerId(nullToEmpty(form.getReviewerId()));
+        retry.setReviewDateTime(nullToEmpty(form.getReviewDateTime()));
+        retry.setHtml(nullToEmpty(form.getHtml()));
+        retry.setRestrictToProgram(form.isRestrictToProgram());
+        retry.setReceivedDate(nullToEmpty(form.getReceivedDate()));
+        retry.setAbnormal(nullToEmpty(form.getAbnormal()));
+        retry.setExtraReviewerId(nullToEmpty(form.getExtraReviewerId()));
+        retry.setExtraReviewDoc(form.isExtraReviewDoc());
+        return retry;
+    }
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private boolean persistNewDocument(MultipartFile docFile, MultipartFile filedata, AddEditDocumentForm form,
+            String module, LoggedInInfo loggedInInfo, HttpServletRequest request) {
+        Hashtable<String, String> errors = new Hashtable<>();
+        File writtenFile = null;
+        boolean creationAttempted = false;
+        boolean rollbackConfirmed = false;
+        try {
+            String docDesc = nullToEmpty(form.getDocDesc());
+            String docType = nullToEmpty(form.getDocType());
+            if (docDesc.isEmpty() || "Enter Title".equals(docDesc)) {
+                errors.put("descmissing", "dms.error.descriptionInvalid");
+                throw new FormRejectedException();
+            }
+            if (!descriptionFits(docDesc)) {
+                errors.put(ERROR_DESCRIPTION_TOO_LONG, ERROR_DESCRIPTION_TOO_LONG_KEY);
+                throw new FormRejectedException();
+            }
+            if (docType.isEmpty()) {
+                errors.put("typemissing", "dms.error.typeMissing");
+                throw new FormRejectedException();
+            }
+            Integer appointmentNo = parseAppointmentNo(form.getAppointmentNo());
+            if (appointmentNo == null) {
+                errors.put("appointmentinvalid", ERROR_INVALID_ENTRY_KEY);
+                throw new FormRejectedException();
+            }
+
+            MultipartFile selected = selectUpload(docFile, filedata);
+            if (selected == null) {
+                errors.put("uploaderror", "dms.error.uploadError");
+                throw new FileNotFoundException();
+            }
+
+            ValidatedUpload upload;
+            try {
+                upload = validateUpload(selected);
+            } catch (FileValidationException e) {
+                errors.put("filenameinvalid", ERROR_INVALID_FILENAME_KEY);
+                throw e;
+            }
+
+            long expectedFileSize = uploadSize(upload);
+            if (expectedFileSize == 0) {
+                errors.put("uploaderror", "dms.error.uploadError");
+                throw new FileNotFoundException();
+            }
+
+            String moduleId = nullToEmpty(form.getFunctionId()).trim();
+            String docCreator = nullToEmpty(form.getDocCreator());
+            EDoc newDoc = new EDoc(docDesc, docType, upload.sanitizedFileName(), "", docCreator,
+                    nullToEmpty(form.getResponsibleId()), nullToEmpty(form.getSource()), 'A',
+                    nullToEmpty(form.getObservationDate()), "", "", module, nullToEmpty(form.getFunctionId()));
+            newDoc.setDocPublic(nullToEmpty(form.getDocPublic()));
+            newDoc.setAppointmentNo(appointmentNo);
+            newDoc.setDocClass(nullToEmpty(form.getDocClass()));
+            newDoc.setDocSubClass(nullToEmpty(form.getDocSubClass()));
+
+            String storedFileName = newDoc.getFileName();
+            try {
+                writtenFile = writeValidatedUpload(upload, storedFileName, false);
+            } catch (IOException | RuntimeException e) {
+                errors.put("uploaderror", "dms.error.uploadError");
+                throw e;
+            }
+            if (!isWrittenUploadComplete(writtenFile, expectedFileSize)) {
+                deleteIncompleteWrittenUpload(writtenFile);
+                writtenFile = null;
+                errors.put("uploaderror", "dms.error.uploadError");
+                throw new IOException("Failed to write uploaded document");
+            }
+
+            newDoc.setContentType(upload.contentType());
+            if (storedFileName != null && storedFileName.regionMatches(true, storedFileName.length() - 4, ".pdf", 0, 4)) {
+                newDoc.setContentType("application/pdf");
+                newDoc.setNumberOfPages(countNumOfPages(storedFileName));
+            }
+
+            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+            if (pp != null && pp.getProgramId() != null) {
+                newDoc.setProgramId(pp.getProgramId().intValue());
+            }
+
+            newDoc.setRestrictToProgram(form.isRestrictToProgram() || "on".equals(request.getParameter("restrictToProgram")));
+            newDoc.setAppointmentNo(appointmentNo);
+
+            DocumentCreationService.ChartNoteRequest chartNote = null;
+            if ("demographic".equals(module)) {
+                HttpSession session = request.getSession();
+                String userNo = (String) session.getAttribute("user");
+                String programNo = new EctProgram(session).getProgram(userNo);
+                Date now = EDocUtil.getDmsDateTimeAsDate();
+                chartNote = new DocumentCreationService.ChartNoteRequest(
+                        moduleId, programNo, docCreator, now, newDoc.getObservationDate(), newDoc.getDescription());
+            }
+
+            creationAttempted = true;
+            String docNo = documentCreationService.createDocument(newDoc, module, docType, chartNote);
+            writtenFile = null;
+
+            if ("demographic".equals(module)) {
+                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT,
+                        docNo, request.getRemoteAddr(), moduleId);
+            } else {
+                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT,
+                        docNo, request.getRemoteAddr());
+            }
+            return true;
+        } catch (DocumentCreationService.CreationFailure failure) {
+            rollbackConfirmed = failure.rollbackConfirmed();
+            errors.put("savefailure", rollbackConfirmed ? "dms.error.saveFailed" : "dms.error.saveUnconfirmed");
+            logger.error("Failed to add uploaded document: {}", LogSafe.exceptionTrace(failure.getCause()));
+            request.setAttribute(ATTR_DOC_ERRORS, errors);
+            return false;
+        } catch (FileValidationException | FileNotFoundException | FormRejectedException _) {
+            request.setAttribute(ATTR_DOC_ERRORS, errors);
+            return false;
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (Exception e) {
+            if (errors.isEmpty()) {
+                errors.put("savefailure", "dms.error.saveFailed");
+            }
+            logger.error("Failed to add uploaded document: {}", LogSafe.exceptionTrace(e));
+            request.setAttribute(ATTR_DOC_ERRORS, errors);
+            return false;
+        } finally {
+            if (writtenFile != null && (!creationAttempted || rollbackConfirmed)) {
+                deleteIncompleteWrittenUpload(writtenFile);
+            }
+        }
+    }
+
+    private String emptyTooLargeResult(HttpServletRequest request) {
+        Hashtable<String, String> errors = new Hashtable<>();
+        errors.put("uploaderror", "dms.error.uploadError");
+        request.setAttribute(ATTR_DOC_ERRORS, errors);
+        request.setAttribute(ATTR_EDIT_DOCUMENT_NO, "");
+        return VIEW_EDIT_DOCUMENT;
+    }
+
+    private String editFailureResult(HttpServletRequest request, AddEditDocumentForm form,
+            String documentNo, Hashtable<String, String> errors) {
+        request.setAttribute(ATTR_DOC_ERRORS, errors);
+        request.setAttribute(ATTR_EDIT_DOCUMENT_NO, documentNo);
+        request.setAttribute(ATTR_COMPLETED_FORM, submittedForm(form));
+        return VIEW_EDIT_DOCUMENT;
+    }
+
+    private String buildAddSuccessRedirect(HttpServletRequest request, AddEditDocumentForm form, String module) {
+        StringBuilder redirect = new StringBuilder(request.getContextPath() + "/documentManager/ViewDocumentReport");
+        redirect.append("?docerrors=docerrors");
+        appendQueryParameter(redirect, PARAM_FUNCTION, module);
+        appendQueryParameter(redirect, PARAM_FUNCTION_ID, nullToEmpty(form.getFunctionId()));
+        appendQueryParameter(redirect, PARAM_APPOINTMENT_NO, nullToEmpty(form.getAppointmentNo()));
+        if (filled(form.getParentAjaxId())) {
+            appendQueryParameter(redirect, PARAM_PARENT_AJAX_ID, form.getParentAjaxId());
+            appendQueryParameter(redirect, "updateParent", "true");
+        }
+        if (ScheduleNav.isActive(request)) {
+            appendQueryParameter(redirect, ScheduleNav.PARAM, ScheduleNav.ENABLED);
+        }
+        return redirect.toString();
+    }
+
+    private String existingProviderOrUnassigned(String providerNo) {
+        if (CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO.equals(providerNo)
+                || providerDao.getProvider(providerNo) != null) {
+            return providerNo;
+        }
+        logger.warn("Uploaded document names a provider that does not exist; filing it as unassigned");
+        return CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO;
+    }
+
+    private static boolean isEmptyPost(AddEditDocumentForm form, MultipartFile docFile, MultipartFile filedata) {
+        return !filled(form.getDocumentNo())
+                && !filled(form.getFunction())
+                && !filled(form.getFunctionId())
+                && !filled(form.getDocDesc())
+                && !filled(form.getDocType())
+                && docFile == null
+                && filedata == null;
+    }
+
+    private static boolean hasUploadCandidate(MultipartFile selected) {
+        if (selected == null) {
+            return false;
+        }
+        if (selected instanceof UploadedFile fileBacked) {
+            Object content = fileBacked.getContent();
+            return !(content instanceof File file) || file.exists();
+        }
+        return true;
+    }
+
+    private static boolean descriptionFits(String docDesc) {
+        return Document.descriptionFits(nullToEmpty(docDesc).trim());
+    }
+
+    private static Integer parseQueueId(String queueId) {
+        try {
+            return Integer.parseInt(queueId.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Integer parseAppointmentNo(String appointmentNo) {
+        if (appointmentNo == null || appointmentNo.trim().isEmpty()) {
+            return 0;
+        }
+        try {
+            int parsed = Integer.parseInt(appointmentNo.trim());
+            return parsed >= 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private static void writeUploadContents(InputStream is, Path tempPath) throws IOException {
         try (FileOutputStream fos = new FileOutputStream(tempPath.toFile())) {
             byte[] buf = new byte[128 * 1024];
-            int i = 0;
-            while ((i = is.read(buf)) != -1) {
-                fos.write(buf, 0, i);
+            int bytesRead;
+            while ((bytesRead = is.read(buf)) != -1) {
+                fos.write(buf, 0, bytesRead);
             }
             fos.getFD().sync();
         }
@@ -941,17 +1051,20 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
             Files.move(tempPath, savePath, StandardCopyOption.ATOMIC_MOVE);
             return;
         }
-        // Sibling staging and final names are on the same filesystem. Creating a link is an
-        // atomic no-clobber publication, including when another writer wins after an existence check.
+        // Sibling staging and final names share a filesystem. Creating a link is an atomic
+        // no-clobber publication even when another writer wins after an existence check.
         Files.createLink(savePath, tempPath);
         try {
-            try (var directory = java.nio.channels.FileChannel.open(savePath.getParent(), java.nio.file.StandardOpenOption.READ)) {
+            try (FileChannel directory = FileChannel.open(savePath.getParent(), StandardOpenOption.READ)) {
                 directory.force(true);
             }
             Files.delete(tempPath);
         } catch (IOException failure) {
-            try { Files.delete(savePath); }
-            catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            try {
+                Files.delete(savePath);
+            } catch (IOException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
             throw failure;
         }
     }
@@ -964,106 +1077,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         }
     }
 
-    /**
-     * Stores the binary contents of a document file in the database as a {@link DocumentStorage}
-     * record. This provides an alternative to file-system-only storage.
-     *
-     * @param file File the document file to store
-     * @param documentNo Integer the document number to associate the storage record with
-     * @return int the generated storage record ID, or 0 if an error occurred
-     */
-    public int storeDocumentInDatabase(File file, Integer documentNo) {
-        Integer ret = 0;
-        FileInputStream fin = null;
-        try {
-            fin = new FileInputStream(file);
-            // One read(byte[]) may return fewer bytes than the file holds, which stored a
-            // truncated, zero-padded document (#3027); readAllBytes reads to end of file.
-            byte[] fileContents = fin.readAllBytes();
-            DocumentStorage docStor = new DocumentStorage();
-            docStor.setFileContents(fileContents);
-            docStor.setDocumentNo(documentNo);
-            docStor.setUploadDate(new Date());
-            documentStorageDao.persist(docStor);
-            ret = docStor.getId();
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Failed to store document file in database ({})", e.getClass().getSimpleName());
-        } finally {
-            IOUtils.closeQuietly(fin);
-        }
-        return ret;
-    }
-
-    /**
-     * Binds Struts 7 {@link UploadedFile} instances to this action. The {@code docFile}
-     * input takes precedence over {@code filedata}; once a {@code docFile} entry has been
-     * bound, any subsequent entries (including additional {@code filedata} entries) are
-     * ignored to ensure deterministic selection regardless of list ordering.
-     * Each selected upload is validated immediately so the action only retains temp
-     * files from approved locations; business methods then re-validate at point of use
-     * before any file I/O as defense in depth.
-     *
-     * @param uploadedFiles List&lt;UploadedFile&gt; the uploads provided by the Struts file
-     *                      upload interceptor, or {@code null} if none were posted
-     */
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles == null) {
-            return;
-        }
-
-        UploadedFile selected = null;
-        for (UploadedFile uploaded : uploadedFiles) {
-            if (uploaded != null) {
-                String inputName = uploaded.getInputName();
-                if ("docFile".equals(inputName)) {
-                    selected = uploaded;
-                    break;
-                }
-                if (selected == null && "filedata".equals(inputName)) {
-                    selected = uploaded;
-                }
-            }
-        }
-
-        if (selected != null) {
-            // Validate once when binding the Struts 7 upload so the action only stores
-            // temp files from approved locations. Business methods re-validate again
-            // immediately before file I/O for defense in depth and static-analysis visibility.
-            try {
-                File validatedUpload = PathValidationUtils.validateUpload(resolveUploadedContentFile(selected));
-                String sanitizedFileName = resolveSanitizedUploadedFileName(validatedUpload, selected.getOriginalName());
-                // All validation passed; commit all fields atomically so no partial state is stored.
-                this.docFile = validatedUpload;
-                this.docFileFileName = sanitizedFileName;
-                this.docFileContentType = selected.getContentType();
-            } catch (FileValidationException e) {
-                // Filename rejected at bind time. Store the error key so execute methods can
-                // surface a user-friendly form error rather than leaving docFile null silently.
-                MiscUtils.getLogger().warn("Rejected upload binding: invalid filename ({})", e.getClass().getSimpleName());
-                this.docFileBindErrorKey = "filenameinvalid";
-            }
-            // SecurityException from validateUpload is intentionally not caught — a source file
-            // outside allowed temp roots is a security violation, not a recoverable user error.
-        }
-    }
-
-    /**
-     * Resolves the safest filename to associate with an uploaded temp file.
-     * Extracts only the basename from the supplied original name to discard any
-     * path components, sanitizes it, and falls back to the validated temp file
-     * name when the original value is null, blank, path-only, or sanitizes to
-     * blank. The fallback preserves a safe extension where possible so PDF
-     * handling is not bypassed solely because Struts omitted the original name.
-     * When the fallback path is taken and no extension can be derived from the
-     * original name, the temp file's first bytes are read to detect a PDF header —
-     * this is a deliberate I/O side effect during bind to avoid misclassifying PDFs.
-     *
-     * @param uploadedFile File the validated temporary upload file
-     * @param originalName String the original client-supplied filename, if any
-     * @return String the normalized and sanitized filename to use for storage
-     */
-    private String resolveSanitizedUploadedFileName(File uploadedFile, String originalName) {
+    private String resolveSanitizedUploadedFileName(MultipartFile upload, File fileBacked, String originalName) {
         String candidate;
         try {
             candidate = filled(originalName) ? FilenameUtils.getName(originalName) : null;
@@ -1073,14 +1087,13 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         if (filled(candidate)) {
             return PathValidationUtils.validateFileName(candidate);
         }
-
-        return PathValidationUtils.validateFileName(resolveFallbackUploadFileName(uploadedFile, originalName));
+        return PathValidationUtils.validateFileName(resolveFallbackUploadFileName(upload, fileBacked, originalName));
     }
 
-    private String resolveFallbackUploadFileName(File uploadedFile, String originalName) {
-        String fallbackName = MiscUtils.sanitizeFileName(uploadedFile.getName());
+    private String resolveFallbackUploadFileName(MultipartFile upload, File fileBacked, String originalName) {
+        String fallbackName = MiscUtils.sanitizeFileName(fileBacked != null ? fileBacked.getName() : "upload");
         String safeExtension = safeExtension(originalName);
-        if (!filled(safeExtension) && isPdfUpload(uploadedFile)) {
+        if (!filled(safeExtension) && isPdfUpload(upload, fileBacked)) {
             safeExtension = PDF_EXTENSION;
         }
         if (!filled(safeExtension)) {
@@ -1101,7 +1114,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         if (!filled(fileName)) {
             return "";
         }
-
         String extension = FilenameUtils.getExtension(FilenameUtils.getName(fileName));
         if (!filled(extension) || extension.length() > MAX_SAFE_EXTENSION_LENGTH) {
             return "";
@@ -1109,8 +1121,8 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         return extension.matches("[A-Za-z0-9]+") ? extension : "";
     }
 
-    private boolean isPdfUpload(File uploadedFile) {
-        try (InputStream inputStream = PathValidationUtils.openValidatedUploadInputStream(uploadedFile)) {
+    private boolean isPdfUpload(MultipartFile upload, File fileBacked) {
+        try (InputStream inputStream = openUploadStream(upload, fileBacked)) {
             byte[] header = inputStream.readNBytes(PDF_HEADER.length);
             if (header.length != PDF_HEADER.length) {
                 return false;
@@ -1122,76 +1134,45 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
             }
             return true;
         } catch (IOException e) {
-            MiscUtils.getLogger().warn("Failed to read validated upload for PDF header check ({})", e.getClass().getSimpleName());
+            logger.warn("Failed to read validated upload for PDF header check: {}", LogSafe.exceptionTrace(e));
             return false;
         }
     }
 
-    /**
-     * Resolves the filesystem-backed content from Struts' upload abstraction.
-     * CARLOS requires file-backed Struts uploads here so {@link PathValidationUtils}
-     * can canonicalize the temp file and enforce allowed upload-source directories
-     * before any file content is read.
-     *
-     * @param uploadedFile UploadedFile the selected Struts upload
-     * @return File the upload content file to validate
-     */
-    private File resolveUploadedContentFile(UploadedFile uploadedFile) {
+    private static File resolveUploadedContentFile(UploadedFile uploadedFile) {
         Object content = uploadedFile.getContent();
         if (content instanceof File uploadFile) {
             return uploadFile;
         }
-
         throw new SecurityException("Selected document upload content must be file-backed");
     }
 
-    private File writeValidatedUpload(File validatedUpload, String fileName) throws IOException {
-        return writeValidatedUpload(validatedUpload, fileName, true);
-    }
-
-    /**
-     * Writes the validated upload into the document store.
-     *
-     * <p>writeLocalFile is declared {@code throws Exception}, so something has to narrow it here.
-     * This used to be a blanket {@code catch (Exception)} that rewrapped everything as
-     * {@code IOException("Failed to write uploaded document")}, which erased the distinction
-     * between a name collision, a permissions problem and a missing directory — every one of them
-     * reached the browser as the same opaque 500 and the same "File could not be saved" text, so a
-     * report could only ever say "upload gives a 500". The specific types are now preserved for the
-     * caller to act on: {@link java.nio.file.FileAlreadyExistsException} in particular is a
-     * user-recoverable condition, not a server fault.</p>
-     */
-    private File writeValidatedUpload(File validatedUpload, String fileName, boolean replaceExisting) throws IOException {
-        try (InputStream inputStream = PathValidationUtils.openValidatedUploadInputStream(validatedUpload)) {
+    private File writeValidatedUpload(ValidatedUpload upload, String fileName, boolean replaceExisting)
+            throws IOException {
+        try (InputStream inputStream = openUploadStream(upload.source(), upload.fileBacked())) {
             return writeLocalFile(inputStream, fileName, replaceExisting);
         } catch (IOException | RuntimeException e) {
-            // IOException subtypes (FileAlreadyExistsException, AccessDeniedException,
-            // NoSuchFileException) carry the diagnosis; SecurityException from the path validator
-            // is a security violation the caller must not see as a write failure. Both pass
-            // through untouched.
             throw e;
         } catch (Exception e) {
             throw new IOException("Failed to write uploaded document", e);
         }
     }
 
-    private long validatedUploadSize(File validatedUpload) throws IOException {
-        File uploadForSize;
-        try {
-            uploadForSize = PathValidationUtils.validateUpload(validatedUpload);
-        } catch (SecurityException e) {
-            throw new IOException("Invalid upload file", e);
+    private static InputStream openUploadStream(MultipartFile upload, File fileBacked) throws IOException {
+        if (fileBacked != null) {
+            return PathValidationUtils.openValidatedUploadInputStream(fileBacked);
         }
-        return Files.size(uploadForSize.toPath()); // codeql[java/path-injection] -- validateUpload restricts to allowed temp dirs immediately before this size read.
+        return upload.getInputStream();
     }
 
-    /**
-     * Verifies that an upload write produced a regular file with exactly the expected size.
-     *
-     * @param writtenFile File the destination returned by {@link #writeLocalFile(InputStream, String)}
-     * @param expectedFileSize long the validated source upload size in bytes
-     * @return boolean true when the destination file exists, is a regular file, and matches the source size
-     */
+    private static long uploadSize(ValidatedUpload upload) throws IOException {
+        if (upload.fileBacked() != null) {
+            File uploadForSize = PathValidationUtils.validateUpload(upload.fileBacked());
+            return Files.size(uploadForSize.toPath()); // codeql[java/path-injection] -- validateUpload restricts to allowed temp dirs immediately before this size read.
+        }
+        return upload.source().getSize();
+    }
+
     private boolean isWrittenUploadComplete(File writtenFile, long expectedFileSize) {
         try {
             Path writtenPath = resolveWrittenDocumentPath(writtenFile);
@@ -1201,25 +1182,33 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         }
     }
 
-    /**
-     * Deletes an incomplete destination file produced by a failed upload write.
-     *
-     * @param writtenFile File the destination returned by {@link #writeLocalFile(InputStream, String)}
-     */
     private void deleteIncompleteWrittenUpload(File writtenFile) {
         if (writtenFile == null) {
             return;
         }
-
         try {
             Path writtenPath = resolveWrittenDocumentPath(writtenFile);
             Files.deleteIfExists(writtenPath); // codeql[java/path-injection] -- writtenPath is constrained to DOCUMENT_DIR by PathValidationUtils.validateExistingPath
         } catch (Exception e) {
-            MiscUtils.getLogger().warn("Failed to delete incomplete uploaded document file");
+            logger.warn("Failed to delete incomplete uploaded document file");
         }
     }
 
-    private void appendQueryParameter(StringBuilder redirect, String name, String value) {
+    private Path resolveWrittenDocumentPath(File writtenFile) throws IOException {
+        if (writtenFile == null) {
+            throw new IOException("Written upload file is missing");
+        }
+        File documentDir = new File(CarlosProperties.getInstance().getDocumentDirectory());
+        File validatedWrittenFile = PathValidationUtils.validateExistingPath(writtenFile, documentDir);
+        return validatedWrittenFile.toPath().normalize().toAbsolutePath();
+    }
+
+    private static boolean isHtml5UploadRequest(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return uri != null && uri.endsWith(UPLOAD_INBOX_PATH);
+    }
+
+    private static void appendQueryParameter(StringBuilder redirect, String name, String value) {
         redirect.append('&')
                 .append(name)
                 .append('=')
@@ -1234,353 +1223,27 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
     private void sendHtml5UploadError(HttpServletResponse response,
             ResourceBundle props, int statusCode, String errorKey) throws IOException {
         String message = Objects.requireNonNull(props.getString(errorKey), errorKey);
-        // noswfupload reads headers, since sendError can render an HTML body. Percent-encoding
-        // preserves the localized text. Keep the printable ASCII fallback for older clients.
+        sendHtml5UploadErrorMessage(response, statusCode, message);
+    }
+
+    private static void sendHtml5UploadErrorMessage(HttpServletResponse response,
+            int statusCode, String message) throws IOException {
+        // noswfupload reads headers because sendError may render an HTML body. Percent-encoding
+        // preserves localized text; keep the printable ASCII fallback for older clients.
         response.setHeader("oscar_error_utf8", SafeEncode.forUriComponent(message));
         response.setHeader("oscar_error", message.replaceAll("[^\\x20-\\x7E]", "?"));
         response.sendError(statusCode, message);
     }
 
-    /**
-     * Resolves a file returned from document storage into a normalized path that
-     * remains inside the configured document directory before any status check or
-     * cleanup operation uses it.
-     *
-     * @param writtenFile File the destination returned by {@link #writeLocalFile(InputStream, String)}
-     * @return Path the validated, normalized destination path under {@code DOCUMENT_DIR}
-     * @throws IOException when the destination is missing or cannot be resolved safely
-     * @throws SecurityException when the destination does not resolve inside {@code DOCUMENT_DIR}
-     */
-    private Path resolveWrittenDocumentPath(File writtenFile) throws IOException {
-        if (writtenFile == null) {
-            throw new IOException("Written upload file is missing");
-        }
-
-        File documentDir = new File(CarlosProperties.getInstance().getDocumentDirectory());
-        File validatedWrittenFile = PathValidationUtils.validateExistingPath(writtenFile, documentDir);
-        return validatedWrittenFile.toPath().normalize().toAbsolutePath();
+    private static boolean filled(String s) {
+        return s != null && !s.trim().isEmpty();
     }
 
-    private boolean filled(String s) {
-        return (s != null && s.trim().length() > 0);
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
     }
 
-    @FormField
-    private String function = "";
-    @FormField
-    private String functionId = "";
-    @FormField
-    private String docType = "";
-    @FormField
-    private String docClass = "";
-    @FormField
-    private String docSubClass = "";
-    @FormField
-    private String docDesc = "";
-    @FormField
-    private String docCreator = "";
-    @FormField
-    private String responsibleId = "";
-    @FormField
-    private String source = "";
-    @FormField
-    private String sourceFacility = "";
-    private File docFile;
-
-
-    @FormField
-    private String docPublic = "";
-    @FormField
-    private String mode = "";
-    @FormField
-    private String observationDate = "";
-    @FormField
-    private String reviewerId = "";
-    @FormField
-    private String reviewDateTime = "";
-    @FormField
-    private String contentDateTime = "";
-    @FormField
-    private boolean reviewDoc = false;
-    @FormField
-    private String html = "";
-
-    @FormField
-    private String appointmentNo = "0";
-
-    @FormField
-    private String curUser = "";
-    @FormField
-    private String parentAjaxId = "";
-
-    @FormField
-    private boolean restrictToProgram = false;
-    @FormField
-    private String receivedDate = "";
-    @FormField
-    private String abnormal = "";
-
-    @FormField
-    private String extraReviewerId = "";
-    @FormField
-    private boolean extraReviewDoc = false;
-
-    public String getFunction() {
-        return function;
-    }
-
-    public void setFunction(String function) {
-        this.function = function;
-    }
-
-    public String getFunctionId() {
-        return functionId;
-    }
-
-    public void setFunctionId(String functionId) {
-        this.functionId = functionId;
-    }
-
-    /**
-     * The same field under its second name {@code functionid}. The pages post both names, and the lower-case one is
-     * also what the address of this page and the redirect after a save carry. The name of a setter is the name of
-     * the parameter that it takes. Without this one a document would be saved with {@code module_id=0}, attached to
-     * no patient and visible in no chart.
-     */
-    public void setFunctionid(@FormField String functionId) {
-        setFunctionId(functionId);
-    }
-
-    public String getDocType() {
-        return docType;
-    }
-
-    public void setDocType(String docType) {
-        this.docType = docType;
-    }
-
-    public String getDocClass() {
-        return docClass;
-    }
-
-    public void setDocClass(String docClass) {
-        this.docClass = docClass;
-    }
-
-    public String getDocSubClass() {
-        return docSubClass;
-    }
-
-    public void setDocSubClass(String docSubClass) {
-        this.docSubClass = docSubClass;
-    }
-
-    public String getDocDesc() {
-        return docDesc;
-    }
-
-    public void setDocDesc(String docDesc) {
-        this.docDesc = docDesc;
-    }
-
-    public String getDocCreator() {
-        return docCreator;
-    }
-
-    public void setDocCreator(String docCreator) {
-        this.docCreator = docCreator;
-    }
-
-    public String getResponsibleId() {
-        return responsibleId;
-    }
-
-    public void setResponsibleId(String responsibleId) {
-        this.responsibleId = responsibleId;
-    }
-
-    public String getSource() {
-        return source;
-    }
-
-    public void setSource(String source) {
-        this.source = source;
-    }
-
-    public String getSourceFacility() {
-        return sourceFacility;
-    }
-
-    public void setSourceFacility(String sourceFacility) {
-        this.sourceFacility = sourceFacility;
-    }
-
-    public File getDocFile() {
-        return docFile;
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = mode;
-    }
-
-    public String getDocPublic() {
-        return docPublic;
-    }
-
-    public void setDocPublic(String docPublic) {
-        this.docPublic = docPublic;
-    }
-
-    public String getObservationDate() {
-        return observationDate;
-    }
-
-    public void setObservationDate(String observationDate) {
-        this.observationDate = observationDate;
-    }
-
-    public String getReviewerId() {
-        return reviewerId;
-    }
-
-    public void setReviewerId(String reviewerId) {
-        this.reviewerId = reviewerId;
-    }
-
-    public String getReviewDateTime() {
-        return reviewDateTime;
-    }
-
-    public void setReviewDateTime(String reviewDateTime) {
-        this.reviewDateTime = reviewDateTime;
-    }
-
-    public String getContentDateTime() {
-        return contentDateTime;
-    }
-
-    public void setContentDateTime(String contentDateTime) {
-        this.contentDateTime = contentDateTime;
-    }
-
-    public boolean getReviewDoc() {
-        return reviewDoc;
-    }
-
-    public void setReviewDoc(boolean reviewDoc) {
-        this.reviewDoc = reviewDoc;
-    }
-
-    public String getHtml() {
-        return html;
-    }
-
-    public void setHtml(String html) {
-        this.html = html;
-    }
-
-    public String getAppointmentNo() {
-        return appointmentNo;
-    }
-
-    public void setAppointmentNo(String appointment) {
-        this.appointmentNo = appointment;
-    }
-
-    /**
-     * Gets the current user.
-     * @return String the current user identifier
-     */
-    public String getCurUser() {
-        return curUser;
-    }
-
-    /**
-     * Sets the current user.
-     * @param curUser String the current user identifier to set
-     */
-    public void setCurUser(String curUser) {
-        this.curUser = curUser;
-    }
-
-    /**
-     * Gets the parent AJAX ID.
-     * @return String the parent AJAX ID
-     */
-    public String getParentAjaxId() {
-        return parentAjaxId;
-    }
-
-    /**
-     * Sets the parent AJAX ID.
-     * @param parentAjaxId String the parent AJAX ID to set
-     */
-    public void setParentAjaxId(String parentAjaxId) {
-        this.parentAjaxId = parentAjaxId;
-    }
-
-    public boolean isRestrictToProgram() {
-        return restrictToProgram;
-    }
-
-    public void setRestrictToProgram(boolean restrictToProgram) {
-        this.restrictToProgram = restrictToProgram;
-    }
-
-    public String getReceivedDate() {
-        return receivedDate;
-    }
-
-    public void setReceivedDate(String receivedDate) {
-        this.receivedDate = receivedDate;
-    }
-
-    public String getAbnormal() {
-        return abnormal;
-    }
-
-    public void setAbnormal(String abnormal) {
-        this.abnormal = abnormal;
-    }
-
-    public String getExtraReviewerId() {
-        return extraReviewerId;
-    }
-
-    public void setExtraReviewerId(String extraReviewerId) {
-        this.extraReviewerId = extraReviewerId;
-    }
-
-    public boolean isExtraReviewDoc() {
-        return extraReviewDoc;
-    }
-
-    public void setExtraReviewDoc(boolean extraReviewDoc) {
-        this.extraReviewDoc = extraReviewDoc;
-    }
-
-    private String docFileFileName;
-    private String docFileContentType;
-    /** Error hashtable key set when filename validation fails during bind; checked by execute methods. */
-    private String docFileBindErrorKey;
-
-    public String getDocFileFileName() {
-        return docFileFileName;
-    }
-
-    public void setDocFileFileName(String docFileFileName) {
-        this.docFileFileName = docFileFileName;
-    }
-
-    public String getDocFileContentType() {
-        return docFileContentType;
-    }
-
-    public void setDocFileContentType(String docFileContentType) {
-        this.docFileContentType = docFileContentType;
+    private static final class FormRejectedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
     }
 }

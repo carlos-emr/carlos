@@ -3,5 +3,3 @@
 #
 # Page controllers that use the class of another one. PageControllerUsersUnitTest lets no line be added: what two
 # controllers share is in a service or in a class of its own.
-io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetupController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBillingController
-io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBillingController

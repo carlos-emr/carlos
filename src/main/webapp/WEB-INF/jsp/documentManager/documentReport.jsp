@@ -35,9 +35,6 @@
 
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    if (session.getAttribute("user") == null) response.sendRedirect("${ pageContext.request.contextPath }/logout.htm");
-    if (session.getAttribute("userrole") == null)
-        response.sendRedirect("${ pageContext.request.contextPath }/logoutPage");
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     String user_no = (String) session.getAttribute("user");
     // The page's patient is moduleid, from this request. It used to also read the session's
@@ -79,7 +76,6 @@
 %>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc,_admin,_admin.edocdelete" rights="r" reverse="<%=true%>">
     <%authed = false; %>
-    <%response.sendRedirect("${ pageContext.request.contextPath }/securityError?type=_edoc&type=_admin&type=_admin.edocdelete");%>
 </security:oscarSec>
 <%
     if (!authed) {
@@ -87,6 +83,9 @@
     }
 
     UserPropertyDAO pref = SpringUtils.getBean(UserPropertyDAO.class);
+    boolean canWriteEdoc = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)
+            .hasPrivilege(loggedInInfo, "_edoc", "w", null);
+    request.setAttribute("canWriteEdoc", canWriteEdoc);
 
 // Delete goes to /documentManager/DocumentDelete (POST, _edoc w) and undelete
 // to /documentManager/DocumentUndelete (POST, _admin.edocdelete w). The
@@ -486,10 +485,12 @@
         <oscar:nameage demographicNo="<%= moduleid %>"/>
         <%} %>
 
+        <c:if test="${canWriteEdoc}">
         <jsp:include page="addDocument.jsp">
             <jsp:param name="appointmentNo" value="<%=appointmentNo%>"/>
             <jsp:param name="addDocument" value="${param.mode}"/>
         </jsp:include>
+        </c:if>
 
 
         <%-- i18n strings for category headings used in the scriptlet below --%>

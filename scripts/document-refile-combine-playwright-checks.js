@@ -84,7 +84,7 @@ async function workflow(s) {
     await editor.locator('input[name="docDesc"]').fill(edited.desc);
     await editor.locator('#observationDate').fill(edited.date);
     const [post] = await Promise.all([
-      editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/addEditDocument')
+      editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/updateDocument')
         && response.request().method() === 'POST'),
       report.waitForEvent('load'),
       editor.locator('input[name="Submit"]').click(),

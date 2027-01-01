@@ -23,24 +23,26 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.NoHead;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Loopback render-page servlet mapped to {@code /EFormViewForPdfGenerationServlet}.
+ * Loopback render-page controller mapped to {@code /EFormViewForPdfGenerationServlet}.
  *
  * <p>Serves composed eForm HTML to the headless browser PDF renderer under a single-use bootstrap
  * render token ({@code browserRender=true}) or to an authenticated, non-forwarded loopback
@@ -48,12 +50,11 @@ import org.apache.logging.log4j.Logger;
  *
  * @since 2026-12-19
  */
-public final class EFormBrowserRenderPageServlet extends HttpServlet {
+@Controller
+public final class EFormBrowserRenderPageController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger logger = MiscUtils.getLogger();
 
-    static final String RENDER_TOKEN_PARAM = "renderToken";
     private static final String APCACHE_SERVLET_PATH = "/EFormApCacheForPdfGenerationServlet";
 
     private static final String SESSION_CSP =
@@ -68,23 +69,32 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
             + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
             + "font-src 'self' data:; connect-src ";
 
+    private final EFormDataDao eFormDataDao;
+    private final SecurityInfoManager securityInfoManager;
+
     /**
-     * Constructs a new {@link EFormBrowserRenderPageServlet}.
+     * Constructs a new {@link EFormBrowserRenderPageController}.
+     *
+     * @param eFormDataDao EFormDataDao used to load stored eForm metadata for session authorization
+     * @param securityInfoManager SecurityInfoManager used to verify patient, {@code _eform}, and role privileges
      */
-    public EFormBrowserRenderPageServlet() {
+    public EFormBrowserRenderPageController(
+            EFormDataDao eFormDataDao, SecurityInfoManager securityInfoManager) {
+        this.eFormDataDao = eFormDataDao;
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**
      * Handles {@code GET} requests for loopback eForm PDF rendering.
      *
-     * @param request  incoming HTTP request
-     * @param response outgoing HTTP response
-     * @throws ServletException never thrown on normal error paths
-     * @throws IOException      never escapes; client disconnects are handled locally
+     * @param request HttpServletRequest incoming HTTP request
+     * @param response HttpServletResponse outgoing HTTP response
      */
-    @Override
-    public final void doGet(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
+    @BarePage
+    @GetMapping("/EFormViewForPdfGenerationServlet")
+    @PublicPage
+    @NoHead
+    public void renderPage(HttpServletRequest request, HttpServletResponse response) {
         if (!EFormRenderLoopbackSupport.isStrictLoopbackLiteral(request.getRemoteAddr())
                 || EFormRendererRequestAuthorization.wasForwarded(request)) {
             EFormRenderLoopbackSupport.sendErrorQuietly(
@@ -110,7 +120,7 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
 
         if (browserRender) {
             renderToken = EFormRenderTokenService.RenderToken.fromRequestValue(
-                    request.getParameter(RENDER_TOKEN_PARAM));
+                    request.getParameter(EFormRenderLoopbackSupport.RENDER_TOKEN_PARAM));
             renderGrant = EFormRenderTokenService.getInstance().peek(renderToken);
             if (renderGrant == null || renderGrant.fdid() != formDataId) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
@@ -169,7 +179,7 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
         }
     }
 
-    private static boolean authorizeSessionRequest(HttpServletRequest request, Integer formDataId) {
+    private boolean authorizeSessionRequest(HttpServletRequest request, Integer formDataId) {
         if (EFormRendererRequestAuthorization.wasForwarded(request)) {
             return false;
         }
@@ -177,13 +187,11 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
         if (loggedInInfo == null) {
             return false;
         }
-        EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
         EFormData eFormData = eFormDataDao.find(formDataId);
         if (eFormData == null) {
             return false;
         }
 
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         Integer demographicId = eFormData.getDemographicId();
         if (demographicId != null
                 && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicId)) {
@@ -225,7 +233,7 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (browserRender) {
             String connectSource = buildLoopbackConnectSource(request, effectiveContextPath);
-            // An eForm may show a page of the eForm image folder in a frame. Only the servlet that serves those files
+            // An eForm may show a page of the eForm image folder in a frame. Only the endpoint that serves those files
             // is named: it checks that this form refers to the file and sandboxes the page. 'self' would let a form
             // frame every other address of the server.
             String frameSource = buildLoopbackSource(

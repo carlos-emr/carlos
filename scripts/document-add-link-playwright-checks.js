@@ -279,7 +279,7 @@ async function main() {
     // The front door correctly blocks this hostile HTML POST, so this case uses bare Tomcat.
     await editor.locator('input[name="docDesc"]').fill('');
     const [retryResponse] = await Promise.all([
-      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/addEditHtml')
+      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/updateHtmlDocument')
         && r.request().method() === 'POST'),
       editor.waitForNavigation({ waitUntil: 'domcontentloaded' }),
       editor.evaluate(() => HTMLFormElement.prototype.submit.call(document.querySelector('form'))),
@@ -297,7 +297,7 @@ async function main() {
   const editedText = 'Clinical reference & follow-up\nSecond line';
   await editor.locator('textarea[name="html"]').fill(editedText);
   const [editResponse] = await Promise.all([
-    editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/addEditHtml')
+    editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/updateHtmlDocument')
       && r.request().method() === 'POST'),
     editor.waitForNavigation({ waitUntil: 'domcontentloaded' }),
     editor.locator('input[type="submit"]').click(),

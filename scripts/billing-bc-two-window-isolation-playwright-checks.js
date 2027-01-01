@@ -327,16 +327,19 @@ async function save(recorder, page, label, button, daySheet = null) {
   const since = recorder.requestFailures.length;
   const closed = closes ? page.waitForEvent('close', { timeout: TIMEOUT }) : null;
   const refreshed = closed && daySheet ? daySheet.waitForEvent('load', { timeout: TIMEOUT }) : null;
+  const expectedPath = button === 'Save and Print Receipt'
+    ? '/billing/CA/BC/SaveBillingPrintReceipt'
+    : '/billing/CA/BC/SaveBilling';
   const [posted] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBilling'), { timeout: TIMEOUT }),
+      && new URL(r.url()).pathname.endsWith(expectedPath), { timeout: TIMEOUT }),
     page.getByRole('button', { name: button, exact: true }).click(),
   ]);
   h.assert(posted.status() < 400, `${label}'s ${button} answered HTTP ${posted.status()}`);
   if (button === 'Save and Print Receipt') {
     const fields = new URLSearchParams(posted.request().postData());
-    h.assert(fields.get('submit') === 'saveAndPrintReceipt',
-      'Save & Print Receipt posted its display label instead of the WAF-safe action value (#5181)');
+    h.assert(!fields.has('submit'),
+      'Save & Print Receipt still posted a submit parameter instead of using its dedicated endpoint (#5181)');
     h.assert(fields.get('CSRF-TOKEN'), 'Save & Print Receipt posted without its CSRF token');
   }
   if (closed) {
@@ -492,8 +495,8 @@ async function billInTwoWindows(s, A, B, physician) {
     await continueToReview(form, 'A after Go Back', { physician: physician.providerNo, codes: ['00100'], dx: '780' });
     const [another] = await Promise.all([
       form.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBilling'), { timeout: TIMEOUT }),
-      form.locator('input[type="submit"][name="submit"][value="Another Bill"]').click(),
+        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBillingAddAnother'), { timeout: TIMEOUT }),
+      form.locator('input[type="submit"][value="Another Bill"]').click(),
     ]);
     h.assert(another.status() === 200, `Another Bill answered HTTP ${another.status()}`);
     await expectOwnBillForm(form, 'The bill form after Another Bill', billKey);

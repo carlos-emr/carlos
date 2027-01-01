@@ -1299,8 +1299,10 @@ def build_cases(phrases, corpus, repo=ROOT):
         *[(f"/carlos/{route}/discontinueDrug", ("comment", "reason", "drugSpecial"), ()) for route in ("rx", "carlosrx")],
         *[(f"/carlos/{route}/ViewAddRxComment", ("comment",), ()) for route in ("rx", "carlosrx")],
         ("/carlos/Scratch", ("scratchpad",), ()),
-        ("/carlos/documentManager/addEditDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
-        ("/carlos/documentManager/addEditHtml", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
+        ("/carlos/documentManager/addDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
+        ("/carlos/documentManager/updateDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
+        ("/carlos/documentManager/addHtmlDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
+        ("/carlos/documentManager/updateHtmlDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
         ("/carlos/documentManager/addLink", ("docDesc", "docSubClass", "html"), ()),
         ("/carlos/demographic/DemographicSearchChoosePatient", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
         ("/carlos/appointment/addappointment", ("reason", "notes", "location", "resources"), ()),
@@ -1480,7 +1482,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         '<meta http-equiv="refresh" content="0; url=https://example.org/doc">\n'
         '</head><body>\n<p><a href="https://example.org/doc">https://example.org/doc</a></p>\n</body></html>'
     )
-    add_html_route = "/carlos/documentManager/addEditHtml"
+    add_html_route = "/carlos/documentManager/addHtmlDocument"
     cases.append(request_case("addedithtml-link-redirect-html", 6910, add_html_route, "html", redirect_html,
                               extra=(("docDesc", "External Link (link)"), ("docType", "others"))))
     cases.append(request_case("addedithtml-authored-html", 6910, add_html_route, "html",

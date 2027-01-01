@@ -40,9 +40,12 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Queue;
+import io.github.carlos_emr.carlos.documentManager.ConfirmedTransaction;
 import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
+import io.github.carlos_emr.carlos.documentManager.service.DocumentMetadataService;
+import io.github.carlos_emr.carlos.documentManager.service.IncomingDocumentFilingService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -189,6 +192,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         registerMock(CtlDocTypeDao.class, ctlDocTypeDao);
         registerMock(DemographicManager.class, demographicManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(PlatformTransactionManager.class, metadataTransactions);
         request = new MockHttpServletRequest();
         response = spy(new MockHttpServletResponse());
         action = new TestManageDocumentController();
@@ -818,11 +822,18 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldPropagateFailure_whenProviderRoutingDenied() throws Exception {
         doThrow(new SecurityException("missing _edoc")).when(providerInboxRoutingDao)
                 .addToProviderInboxStrict("999998", 42, LabResultData.DOCUMENT);
-        Method route = ManageDocumentController.class.getDeclaredMethod(
+        IncomingDocumentFilingService filingService = new IncomingDocumentFilingService(
+                registered(CtlDocumentDao.class),
+                registered(ProviderInboxRoutingDao.class),
+                registered(PatientLabRoutingDao.class),
+                registered(SecRoleDao.class),
+                registered(CaseManagementManager.class),
+                new ConfirmedTransaction(registered(PlatformTransactionManager.class)));
+        Method route = IncomingDocumentFilingService.class.getDeclaredMethod(
                 "routeDocumentToProviders", String[].class, String.class);
         route.setAccessible(true);
 
-        assertThatThrownBy(() -> route.invoke(action, new String[] { "999998" }, "42"))
+        assertThatThrownBy(() -> route.invoke(filingService, new String[] { "999998" }, "42"))
                 .isInstanceOf(java.lang.reflect.InvocationTargetException.class)
                 .hasCauseInstanceOf(SecurityException.class);
 
@@ -1664,7 +1675,29 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
 
     private static final class TestManageDocumentController extends ManageDocumentController {
         TestManageDocumentController() {
-            super(registered(DocumentDao.class), registered(QueueDao.class), registered(CtlDocumentDao.class), registered(ProviderInboxRoutingDao.class), registered(SecurityInfoManager.class), registered(DemographicDao.class), registered(DemographicMergedDao.class), registered(DocumentAssignmentHistory.class), registered(PatientLabRoutingDao.class), registered(PlatformTransactionManager.class), registered(SecRoleDao.class), registered(ProgramManager2.class), registered(CaseManagementManager.class));
+            super(
+                    registered(DocumentDao.class),
+                    registered(QueueDao.class),
+                    registered(SecurityInfoManager.class),
+                    registered(DemographicDao.class),
+                    registered(ProgramManager2.class),
+                    new DocumentMetadataService(
+                            registered(DocumentDao.class),
+                            registered(CtlDocumentDao.class),
+                            registered(ProviderInboxRoutingDao.class),
+                            registered(PatientLabRoutingDao.class),
+                            registered(DemographicDao.class),
+                            registered(DemographicMergedDao.class),
+                            registered(DocumentAssignmentHistory.class),
+                            registered(SecurityInfoManager.class),
+                            new ConfirmedTransaction(registered(PlatformTransactionManager.class))),
+                    new IncomingDocumentFilingService(
+                            registered(CtlDocumentDao.class),
+                            registered(ProviderInboxRoutingDao.class),
+                            registered(PatientLabRoutingDao.class),
+                            registered(SecRoleDao.class),
+                            registered(CaseManagementManager.class),
+                            new ConfirmedTransaction(registered(PlatformTransactionManager.class))));
         }
 
         private boolean failMove;

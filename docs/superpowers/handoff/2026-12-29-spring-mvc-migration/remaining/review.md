@@ -16,10 +16,11 @@ All 19 Important findings, Chart/eForm/Preview/Fax/Billing/Prevention fixes, `bi
 - **Reports, Hub & Billing**: remaining 11 Minor items (incl. `PreventionReportController` raw `asofDate` + `PreventionReporting.jsp:256` POST to GET-only route, `InboxhubPageForm` unbounded `pageSize`, `AdjustBillService` null checks).
 - **WCB Boxes, WAF & Document JSPs**: missing date validation on `w_doi`/`w_workdate`/`w_estimatedate`, `w_icd9` clearing asymmetry, 10 `<select>`s dropping unlisted legacy values, `serviceLocation` divergence, negative `adjAmount` `Math.abs`, malformed `</tr>` and missing `<label for>` in `billingTeleplanCorrectionWCB.jsp`; `scripts/waf/check-clinical-policy.py` method/sender drift checks; `scripts/waf/generate-form-prose-exclusions.py:111` regex mirror; `admin/addQueue.jsp:86-88` Enter trap; `incomingDocs.jsp:990` JS escaping; `showDocument.jsp`/`labDisplay.jsp` missing `response.ok` before `.json()`.
 - **Minor follow-ups from Phase 3C review**: `EFormImageLibraryService.java:115-125` `NOFOLLOW_LINKS` metadata ordering; `FaxPreparationService.requireReadable` / `FaxSourceService.whyNotToSendEForm` lookup-before-auth ordering; `UserPropertyDAOImpl` `getProp(String)` / `getDemographicProperties(String)` cache guards; `AgeSexReportService` multi-JVM DB lock (currently single-JVM `ReentrantLock`); `PreventionData.getPreventionData(...)` log line pinned by `PreventionPageDataUnitTest:552`.
+- **Minor follow-up from Wave 2A review**: `CaseManagementEntryController.leaveSavedChart` keeps pre-existing unencoded query parameters in the billing redirect.
 
 ## Older defects still open
 
-- Filing an incoming document writes document, routing, link and note without a common transaction (`unfinished-writes.txt`, tracked with `AddEditDocument` in §3.5).
+None from Wave 2A (`ManageDocument` incoming filing now runs in `IncomingDocumentFilingService` reusing `ConfirmedTransaction`, and `AddEditDocument` document/link/note creation runs in `DocumentCreationService`).
 
 ## Settled
 

@@ -78,6 +78,9 @@
     } else if (request.getParameter("editDocumentNo") != null) {
         editDocumentNo = request.getParameter("editDocumentNo");
         mode = editDocumentNo;
+    } else if (request.getParameter("documentNo") != null) {
+        editDocumentNo = request.getParameter("documentNo");
+        mode = editDocumentNo;
     }
 
     io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Baseline editBaseline = null;
@@ -110,6 +113,7 @@
     AddEditDocument2Form formdata = new AddEditDocument2Form();
     if (request.getAttribute("completedForm") != null) {
         formdata = (AddEditDocument2Form) request.getAttribute("completedForm");
+        oldDoc = editDocumentNo != null && editDocumentNo.matches("[1-9][0-9]*");
         lastUpdate = EDocUtil.getDmsDateTime();
     } else if ((editDocumentNo != null) && (!editDocumentNo.isEmpty())) {
         EDoc currentDoc = EDocUtil.getDoc(editDocumentNo);
@@ -142,8 +146,17 @@
         oldDoc = false;
     }
 
+    request.setAttribute("htmlFormAction", oldDoc ? "updateHtmlDocument" : "addHtmlDocument");
     List<Map<String, String>> pdList = new ProviderData().getProviderList();
-    ArrayList<String> doctypes = EDocUtil.getDoctypes(module);
+    String effectiveModule = formdata.getFunction() != null && !formdata.getFunction().isEmpty()
+            ? formdata.getFunction() : module;
+    ArrayList<String> doctypes = EDocUtil.getDoctypes(effectiveModule);
+    String selectedDocType = formdata.getDocType() == null ? "" : formdata.getDocType();
+    formdata.setDocType(selectedDocType);
+    if (request.getAttribute("completedForm") != null && !selectedDocType.isEmpty()
+            && !doctypes.contains(selectedDocType)) {
+        doctypes.add(0, selectedDocType);
+    }
 
     CtlDocClassDao docClassDao = (CtlDocClassDao) SpringUtils.getBean(CtlDocClassDao.class);
     List<String> reportClasses = docClassDao.findUniqueReportClasses();
@@ -298,7 +311,10 @@
 
         function newDocType() {
             var newOpt = prompt("Please enter new document type:", "");
-            if (newOpt != "") {
+            if (newOpt === null) {
+                return;
+            }
+            if (newOpt !== "") {
                 document.getElementById("docType").options[document.getElementById("docType").length] = new Option(newOpt, newOpt);
                 document.getElementById("docType").options[document.getElementById("docType").length - 1].selected = true;
             } else {
@@ -314,7 +330,7 @@
     <div class="maindivheading">&nbsp;&nbsp;&nbsp; Edit Document</div>
     <%-- Lists linkhtmlerrors --%> <% for (Enumeration errorkeys = linkhtmlerrors.keys(); errorkeys.hasMoreElements(); ) {%>
     <font class="warning">Error: <fmt:message key="<%=(String) linkhtmlerrors.get(errorkeys.nextElement())%>"/></font><br/>
-    <% } %> <form action="${pageContext.request.contextPath}/documentManager/addEditHtml" method="POST"
+    <% } %> <form action="${pageContext.request.contextPath}/documentManager/${htmlFormAction}" method="POST"
                        enctype="multipart/form-data" class="form"
                        onsubmit="return submitUpload(this);">
     <input type="hidden" name="contentRevision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
@@ -327,7 +343,7 @@
     <input type="hidden" name="functionId"
            value="<carlos:encode value='<%= formdata.getFunctionId() %>' context="htmlAttribute"/>" size="20"/>
     <input type="hidden" name="functionid" value="<carlos:encode value='<%= moduleid %>' context="htmlAttribute"/>" size="20"/>
-    <input type="hidden" name="mode" value="<carlos:encode value='<%= mode %>' context="htmlAttribute"/>"/>
+    <input type="hidden" name="documentNo" value="<carlos:encode value='<%= editDocumentNo %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="docCreator"
            value="<carlos:encode value='<%= formdata.getDocCreator() %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="reviewerId" value="<carlos:encode value='<%= formdata.getReviewerId() %>' context="htmlAttribute"/>"/>
@@ -430,7 +446,7 @@
                     id="obsdate"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif"
                                       alt="Calendar" border="0"/></a></td>
         </tr>
-        <% if (EDocUtil.isProviderModule(module)) {%>
+        <% if (EDocUtil.isProviderModule(effectiveModule)) {%>
         <tr>
             <td>Public?</td>
             <td><input type="checkbox" name="docPublic"
@@ -454,7 +470,7 @@
         </tr>
         <tr>
             <td colspan="2">
-			    <textarea name="html" <% if (linkhtmlerrors.containsKey("uploaderror")) {%>
+			    <textarea name="html" <% if (linkhtmlerrors.containsKey("uploaderror") || linkhtmlerrors.containsKey("urlmissing")) {%>
                           class="warning" <%}%> wrap="off" style="width: 98%; height: 200px;"><carlos:encode value='<%= formdata.getHtml() %>' context='html'/></textarea>
             </td>
         </tr>

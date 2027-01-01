@@ -35,7 +35,6 @@
 %>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="w" reverse="<%=true%>">
     <%authed = false; %>
-    <%response.sendRedirect("${ pageContext.request.contextPath }/securityError?type=_edoc");%>
 </security:oscarSec>
 <%
     if (!authed) {
@@ -115,7 +114,12 @@
         formdata.setHtml(defaultHtml);
         formdata.setAppointmentNo(appointment);
     }
+    String selectedDocType = formdata.getDocType() == null ? "" : formdata.getDocType();
+    formdata.setDocType(selectedDocType);
     ArrayList doctypes = EDocUtil.getActiveDocTypes(formdata.getFunction());
+    if (request.getAttribute("completedForm") != null && !selectedDocType.isEmpty() && !doctypes.contains(selectedDocType)) {
+        doctypes.add(0, selectedDocType);
+    }
 
     CtlDocClassDao docClassDao = (CtlDocClassDao) SpringUtils.getBean(CtlDocClassDao.class);
     List<String> reportClasses = docClassDao.findUniqueReportClasses();
@@ -152,6 +156,8 @@
     // the typed text with DocumentLink.DESCRIPTION_SUFFIX after it, so a link description holds less.
     int descriptionMaxLength = Document.DESCRIPTION_MAX_LENGTH;
     int linkDescriptionMaxLength = Document.DESCRIPTION_MAX_LENGTH - DocumentLink.DESCRIPTION_SUFFIX.length();
+    request.setAttribute("retryDocClass", formdata.getDocClass() == null ? "" : formdata.getDocClass());
+    request.setAttribute("retryRestrictToProgram", formdata.isRestrictToProgram());
 %>
 <fmt:message key="dms.error.descriptionTooLong" var="msgDescriptionTooLongText"/>
 <fmt:message key="dms.error.linkDescriptionTooLong" var="msgLinkDescriptionTooLongText"/>
@@ -323,7 +329,7 @@
     </div>
 
     <div id="addDocDiv" class="collapse card card-body bg-body-tertiary mb-1" data-bs-parent="#addDocAccordion">
-        <form action="${pageContext.request.contextPath}/documentManager/addEditDocument" method="POST"
+        <form action="${pageContext.request.contextPath}/documentManager/addDocument" method="POST"
               enctype="multipart/form-data" class="forms" onsubmit="return submitUpload(this)">
 
             <div id="docAlertContainer"></div>
@@ -399,8 +405,9 @@
                                 reportClass = "Consultant Report";
                                 consult1Shown = true;
                             }
+                            pageContext.setAttribute("reportClassOpt", reportClass);
                     %>
-                    <option value="<carlos:encode value='<%= reportClass %>' context="htmlAttribute"/>"><carlos:encode value='<%= reportClass %>' context="html"/>
+                    <option value="<carlos:encode value='<%= reportClass %>' context="htmlAttribute"/>"<c:if test="${retryDocClass eq reportClassOpt}"> selected</c:if>><carlos:encode value='<%= reportClass %>' context="html"/>
                     </option>
                     <% } %>
                 </select>
@@ -408,12 +415,13 @@
 
             <div class="mb-3">
                 <label for="docSubClass"><fmt:message key="dms.addDocument.msgDocSubClass"/>:</label>
-                <input type="text" name="docSubClass" id="docSubClass" class="form-control">
+                <input type="text" name="docSubClass" id="docSubClass" class="form-control"
+                       value="${carlos:forHtmlAttribute(completedForm.docSubClass)}">
                 <div class="autocomplete_style" id="docSubClass_list"></div>
             </div>
 
             <div class="form-check mb-2">
-                <input type="checkbox" class="form-check-input" id="restrictToProgram" name="restrictToProgram">
+                <input type="checkbox" class="form-check-input" id="restrictToProgram" name="restrictToProgram"<c:if test="${retryRestrictToProgram}"> checked</c:if>>
                 <label class="form-check-label" for="restrictToProgram">
                     <fmt:message key="dms.addDocument.labelRestrictToProgram"/>
                 </label>
@@ -436,7 +444,6 @@
             </div>
 
             <div class="d-flex gap-2">
-                <input type="hidden" name="mode" value="add">
                 <input type="submit" name="Submit" class="btn btn-primary"
                        value="<fmt:message key='dms.addDocument.btnAdd'/>">
                 <input type="button" name="Button" class="btn btn-warning"
@@ -511,8 +518,9 @@
                                 reportClass = "Consultant Report";
                                 consult2Shown = true;
                             }
+                            pageContext.setAttribute("reportClassOpt", reportClass);
                     %>
-                    <option value="<carlos:encode value='<%= reportClass %>' context="htmlAttribute"/>"><carlos:encode value='<%= reportClass %>' context="html"/>
+                    <option value="<carlos:encode value='<%= reportClass %>' context="htmlAttribute"/>"<c:if test="${retryDocClass eq reportClassOpt}"> selected</c:if>><carlos:encode value='<%= reportClass %>' context="html"/>
                     </option>
                     <% } %>
                 </select>
@@ -520,7 +528,8 @@
 
             <div class="mb-3">
                 <label for="docSubClass2"><fmt:message key="dms.addDocument.msgDocSubClass"/></label>
-                <input type="text" name="docSubClass" id="docSubClass2" class="form-control">
+                <input type="text" name="docSubClass" id="docSubClass2" class="form-control"
+                       value="${carlos:forHtmlAttribute(completedForm.docSubClass)}">
                 <div class="autocomplete_style" id="docSubClass_list2"></div>
             </div>
 
@@ -545,7 +554,6 @@
                            placeholder="https://www.example.org"
                            class="form-control<c:if test="${ linkhtmlerrors['urlinvalid'] != null || linkhtmlerrors['urlmissing'] != null }"> is-invalid</c:if>"
                            value="<carlos:encode value='<%= formdata.getHtml() %>' context="htmlAttribute"/>" onfocus="checkDefaultValue(this)">
-                    <input type="hidden" name="mode" value="addLink">
                     <input class="btn btn-primary" type="submit" name="Submit"
                            value="<fmt:message key='dms.addDocument.btnAdd'/>">
                 </div>

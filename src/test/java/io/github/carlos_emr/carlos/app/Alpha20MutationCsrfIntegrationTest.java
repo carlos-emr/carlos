@@ -19,7 +19,8 @@ import static org.assertj.core.api.Assertions.*;
 class Alpha20MutationCsrfIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings={"/report/ProviderRoleUpdate","/report/ProviderRoleAdd","/admin/UpdateDemographicProviderMrp","/CaseManagementEntry",
-            "/billing/CA/BC/SaveBilling", "/billing/CA/BC/UpdateBilling", "/report/ReportDaySheetAcknowledge"})
+            "/billing/CA/BC/SaveBilling", "/billing/CA/BC/SaveBillingAddAnother", "/billing/CA/BC/SaveBillingPrintReceipt",
+            "/billing/CA/BC/UpdateBilling", "/report/ReportDaySheetAcknowledge"})
     void shouldRejectMissingAndWrongTokensButAllowValidPost(String path) throws Exception {
         try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
             runAgainstShippedGuard(fixture.guard(), path);

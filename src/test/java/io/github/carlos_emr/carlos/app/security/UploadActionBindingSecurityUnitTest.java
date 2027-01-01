@@ -166,11 +166,7 @@ class UploadActionBindingSecurityUnitTest {
     }
 
     private static Stream<BindingMethod> uploadBindingMethods() {
-        return Stream.of(
-                // File fields no request ever fills (#2212).
-                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setDocFile", File.class),
-                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setFiledata", File.class)
-        );
+        return Stream.of();
     }
 
     private static BindingMethod binding(String className, String methodName, Class<?> parameterType) {

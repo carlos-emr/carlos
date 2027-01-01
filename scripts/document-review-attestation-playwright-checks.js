@@ -6,7 +6,7 @@
  * Reviewed is the first review or an additional one from the stored document, under its row lock.
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Documents (eDoc report popup) ▸ Edit
- * (documentManager/ViewEditDocument popup) ▸ Reviewed / Update (POST documentManager/addEditDocument).
+ * (documentManager/ViewEditDocument popup) ▸ Reviewed / Update (POST documentManager/updateDocument).
  * Asserted, each time after the popup was rendered and before the click:
  *   - another user's Update cleared the review (the popup still shows it): Reviewed makes the
  *     signed-in provider the document's reviewer, with no extra-reviewer row;
@@ -119,7 +119,7 @@ async function workflow(s) {
   const clickReviewed = async (editor, { expectSaved }) => {
     const button = editor.locator('input[type="button"][value="Reviewed"]');
     h.assert(await button.count() === 1 && await button.isVisible(), 'The edit popup does not offer Reviewed');
-    const waits = [editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/addEditDocument')
+    const waits = [editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/updateDocument')
       && response.request().method() === 'POST')];
     if (expectSaved) waits.push(report.waitForEvent('load'));
     const [post] = await Promise.all([...waits, h.withExpectedDialogs(editor, () => button.click())]);
@@ -210,7 +210,7 @@ async function workflow(s) {
     if (!await uploadField.isVisible()) throw new h.SkipCheck('Replacement review requires ALLOW_UPDATE_DOCUMENT_CONTENT=true');
     await uploadField.setInputFiles(upload);
     let posts = 0;
-    const observe = request => { if (request.method() === 'POST' && request.url().endsWith('/documentManager/addEditDocument')) posts++; };
+    const observe = request => { if (request.method() === 'POST' && request.url().endsWith('/documentManager/updateDocument')) posts++; };
     editor.on('request', observe);
     const canceled = await h.withExpectedDialogs(editor, () => editor.locator('input[value="Reviewed"]').click(), { accept: false });
     h.assert(canceled.length === 1 && canceled[0].type === 'confirm', 'Replacing and reviewing did not ask once for confirmation');

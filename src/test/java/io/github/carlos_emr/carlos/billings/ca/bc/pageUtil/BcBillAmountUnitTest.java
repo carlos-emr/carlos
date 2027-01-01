@@ -38,7 +38,6 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -162,7 +161,8 @@ class BcBillAmountUnitTest extends CarlosUnitTestBase {
         form.setCorrespondenceCode("0");
 
         assertThat(newController(BillingCreateBillingController.class)
-                .execute(request, new MockHttpServletResponse(), form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+                .execute(request, new MockHttpServletResponse(), form, PageRequests.messages()))
+                .isEqualTo("billing/CA/BC/billingCreated");
         return key;
     }
 
@@ -182,10 +182,8 @@ class BcBillAmountUnitTest extends CarlosUnitTestBase {
         try (var signedIn = mockStatic(LoggedInInfo.class); var ignored = mockConstruction(BillingHistoryDAO.class)) {
             signedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
                     .thenReturn(user);
-            BillingSaveBillingForm form = new BillingSaveBillingForm();
-            form.setSubmit("Save Bill");
-            assertThat(newController(BillingSaveBillingController.class).execute(request, new MockHttpServletResponse(), form))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(BillingSaveBillingController.class).save(request, new MockHttpServletResponse()))
+                    .isEqualTo(BillingSaveBillingController.SAVED_VIEW);
         }
     }
 

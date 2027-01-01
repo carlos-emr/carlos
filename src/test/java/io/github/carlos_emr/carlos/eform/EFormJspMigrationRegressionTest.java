@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
 import io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController;
 import io.github.carlos_emr.carlos.eform.actions.PrintPDFController;
 import io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController;
+import io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageController;
 import io.github.carlos_emr.carlos.eform.web.EFormListController;
 import io.github.carlos_emr.carlos.library.eforms.SignatureControlController;
 import java.io.IOException;
@@ -81,27 +82,25 @@ class EFormJspMigrationRegressionTest {
             Path.of("database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix.sql");
     private static final Path RTL_MODERNIZE_MIGRATION =
             Path.of("database/mysql/updates/update-2026-03-22-rtl-2026.3.0-modernize.sql");
-    private static final Path WEB_XML =
-            Path.of("src/main/webapp/WEB-INF/web.xml");
     private static final Path EFORM_FAX_MISSING_CONTENT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/fax/EFormMissingContent.jsp");
     private static final Path WEBAPP = Path.of("src/main/webapp");
 
     @Test
-    @DisplayName("should keep the legacy render URL mapped to the renamed browser render page servlet")
-    void shouldKeepLegacyRenderUrl_mappedToBrowserRenderPageServlet() throws IOException {
+    @DisplayName("should keep the legacy render URL mapped to the browser render page controller")
+    void shouldKeepLegacyRenderUrl_mappedToBrowserRenderPageController(@TempDir Path directory) throws Exception {
         // The retained /EFormViewForPdfGenerationServlet URL is what the loopback render
         // navigation and the LoginFilter/CSRF exclusions key on;
-        // each of those is tested individually, but only this pin closes the loop on the
-        // servlet-name -> renamed-class mapping itself.
-        String webXml = Files.readString(WEB_XML, StandardCharsets.UTF_8);
-
-        assertThat(webXml).containsSubsequence(
-                "<servlet-name>EFormViewForPdfGenerationServlet</servlet-name>",
-                "<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageServlet</servlet-class>");
-        assertThat(webXml).containsSubsequence(
-                "<servlet-name>EFormViewForPdfGenerationServlet</servlet-name>",
-                "<url-pattern>/EFormViewForPdfGenerationServlet</url-pattern>");
+        // each of those is tested individually, and this pin closes the loop on the
+        // route -> controller mapping itself.
+        PageRoutes.Route renderRoute = PageRoutes.of("/EFormViewForPdfGenerationServlet");
+        assertThat(renderRoute.controllerType()).isEqualTo(EFormBrowserRenderPageController.class);
+        assertThat(renderRoute.methods()).containsExactly("GET");
+        assertThat(renderRoute.flags()).contains("public", "bare", "no-head");
+        try (ShippedServlets servlets = ShippedServlets.start(directory)) {
+            assertThat(servlets.answering("/EFormViewForPdfGenerationServlet"))
+                    .isEqualTo(PageDispatcherServlet.NAME);
+        }
     }
 
     @Test
@@ -330,7 +329,7 @@ class EFormJspMigrationRegressionTest {
         try (ShippedServlets servlets = ShippedServlets.start(directory)) {
             assertThat(servlets.answering("/imageRenderingServlet")).isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/EFormSignatureViewForPdfGenerationServlet"))
-                    .isEqualTo("EFormSignatureViewForPdfGenerationServlet");
+                    .isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/contentRenderingServlet/prescription_qr_code_1.png")).isEqualTo(PageDispatcherServlet.NAME);
 
             // The signature-control library page must reach the page servlet (its compatibility alias),

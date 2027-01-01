@@ -31,7 +31,7 @@
 <%--
     Purpose: Edit a patient document and record provider review acknowledgements.
     Features: Document metadata, primary reviewer and additional reviewer display and sign-off.
-    Parameters: The controller supplies formdata; mode identifies the document submitted to addEditDocument.
+    Parameters: The controller supplies formdata; documentNo identifies the document submitted to updateDocument.
     @since 2026-07-07
 --%>
 
@@ -109,6 +109,12 @@
     AddEditDocument2Form formdata = new AddEditDocument2Form();
     if (request.getAttribute("completedForm") != null) {
         formdata = (AddEditDocument2Form) request.getAttribute("completedForm");
+        if (formdata.getDocType() == null) formdata.setDocType("");
+        if (formdata.getResponsibleId() == null) formdata.setResponsibleId("");
+        if (formdata.getAbnormal() == null) formdata.setAbnormal("");
+        if (formdata.getDocPublic() == null) formdata.setDocPublic("");
+        if (formdata.getDocCreator() == null) formdata.setDocCreator("");
+        if (formdata.getFunction() == null) formdata.setFunction(module);
         lastUpdate = EDocUtil.getDmsDateTime();
     } else if (editDocumentNo != null && !editDocumentNo.equals("")) {
         EDoc currentDoc = EDocUtil.getDoc(editDocumentNo);
@@ -139,6 +145,10 @@
 
     List<Map<String, String>> pdList = new ProviderData().getProviderList();
     ArrayList doctypes = EDocUtil.getDoctypes(formdata.getFunction());
+    if (request.getAttribute("completedForm") != null && !formdata.getDocType().isEmpty()
+            && !doctypes.contains(formdata.getDocType())) {
+        doctypes.add(0, formdata.getDocType());
+    }
     CtlDocClassDao docClassDao = (CtlDocClassDao) SpringUtils.getBean(CtlDocClassDao.class);
     List<String> reportClasses = docClassDao.findUniqueReportClasses();
     ArrayList<String> subClasses = new ArrayList<String>();
@@ -302,7 +312,7 @@
     <% if (editBaseline != null && editBaseline.content().isEmpty()) { %>
     <div role="alert" class="warning"><fmt:message key="documentMutation.sourceUnavailable"/></div>
     <% } %>
-    <form action="${pageContext.request.contextPath}/documentManager/addEditDocument" method="POST"
+    <form action="${pageContext.request.contextPath}/documentManager/updateDocument" method="POST"
                        enctype="multipart/form-data" onsubmit="return submitUpload(this);">
     <input type="hidden" name="contentRevision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
         editBaseline == null ? request.getParameter("contentRevision") : editBaseline.content()) %>">
@@ -314,7 +324,7 @@
     <input type="hidden" name="functionId"
            value="<carlos:encode value='<%= formdata.getFunctionId() %>' context="htmlAttribute"/>" size="20"/>
     <input type="hidden" name="functionid" value="<carlos:encode value='<%= moduleid %>' context="htmlAttribute"/>" size="20"/>
-    <input type="hidden" name="mode" value="<carlos:encode value='<%= editDocumentNo %>' context="htmlAttribute"/>"/>
+    <input type="hidden" name="documentNo" value="<carlos:encode value='<%= editDocumentNo %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="reviewerId" value="<carlos:encode value='<%= formdata.getReviewerId() %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="reviewDateTime" value="<carlos:encode value='<%= formdata.getReviewDateTime() %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="reviewDoc" value="false"/>

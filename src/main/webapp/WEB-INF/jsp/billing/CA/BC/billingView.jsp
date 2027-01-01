@@ -420,14 +420,14 @@
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
-                                <td align="right"><form action="${pageContext.request.contextPath}/billing/CA/BC/SaveBilling" method="post">
+                                <td align="right">
                                     <input type="button" name="Submit3" value="Print Receipt"
                                            onclick="javascript:gotoPrintReceipt();"/>
                                     <input type="button" name="Submit" value="Print Bill"
                                            onClick="javascript:window.print()">
                                     <input type="button" name="Submit2" value="Cancel"
                                            onClick="javascript:window.close()">
-                                </form></td>
+                                </td>
                             </tr>
                         </table>
 

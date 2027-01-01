@@ -56,15 +56,15 @@ class CaseManagementEntryControllerSanitizationUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "abc", "2147483648", "99999999999999999999"})
     void shouldRejectMessageId_whenInvalidOrOutOfRange(String value) {
-        assertThatThrownBy(() -> CaseManagementEntryController.parseEncounterMessageId(value))
+        assertThatThrownBy(() -> CaseManagementEntrySupport.parseEncounterMessageId(value))
                 .isInstanceOf(NumberFormatException.class);
     }
 
     @Test
     void shouldParseMessageId_whenPositiveOrAbsent() {
-        assertThat(CaseManagementEntryController.parseEncounterMessageId("2147483647")).isEqualTo(Integer.MAX_VALUE);
-        assertThat(CaseManagementEntryController.parseEncounterMessageId(null)).isNull();
-        assertThat(CaseManagementEntryController.parseEncounterMessageId(" ")).isNull();
+        assertThat(CaseManagementEntrySupport.parseEncounterMessageId("2147483647")).isEqualTo(Integer.MAX_VALUE);
+        assertThat(CaseManagementEntrySupport.parseEncounterMessageId(null)).isNull();
+        assertThat(CaseManagementEntrySupport.parseEncounterMessageId(" ")).isNull();
     }
 
     // ------------------------------------------------------------------
@@ -78,35 +78,35 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should return casemgmt when value is casemgmt")
         void shouldReturnCasemgmt_whenValueIsCasemgmt() {
-            assertThat(CaseManagementEntryController.sanitizeFromParam("casemgmt")).isEqualTo("casemgmt");
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam("casemgmt")).isEqualTo("casemgmt");
         }
 
         @Test
         @DisplayName("should return null when value is not in whitelist")
         void shouldReturnNull_whenValueNotInWhitelist() {
-            assertThat(CaseManagementEntryController.sanitizeFromParam("provider")).isNull();
-            assertThat(CaseManagementEntryController.sanitizeFromParam("billing")).isNull();
-            assertThat(CaseManagementEntryController.sanitizeFromParam("../admin")).isNull();
-            assertThat(CaseManagementEntryController.sanitizeFromParam("<script>")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam("provider")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam("billing")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam("../admin")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam("<script>")).isNull();
         }
 
         @Test
         @DisplayName("should return null when value is null")
         void shouldReturnNull_whenValueIsNull() {
-            assertThat(CaseManagementEntryController.sanitizeFromParam(null)).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam(null)).isNull();
         }
 
         @Test
         @DisplayName("should return null when value is empty string")
         void shouldReturnNull_whenValueIsEmpty() {
-            assertThat(CaseManagementEntryController.sanitizeFromParam("")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam("")).isNull();
         }
 
         @Test
         @DisplayName("should return null when value differs only in case")
         void shouldReturnNull_whenDifferentCase() {
             // whitelist is case-sensitive to avoid ambiguity; "CASEMGMT" is not accepted
-            assertThat(CaseManagementEntryController.sanitizeFromParam("CASEMGMT")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeFromParam("CASEMGMT")).isNull();
         }
     }
 
@@ -124,7 +124,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
             for (String allowed : new String[]{
                     "observation_date_asc", "observation_date_desc",
                     "providerName", "programName", "roleName", "update_date"}) {
-                assertThat(CaseManagementEntryController.sanitizeNoteSortParam(allowed))
+                assertThat(CaseManagementEntrySupport.sanitizeNoteSortParam(allowed))
                         .as("Expected allowed value '%s' to pass", allowed)
                         .isEqualTo(allowed);
             }
@@ -133,20 +133,20 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should return null for unknown sort column")
         void shouldReturnNull_forUnknownSortColumn() {
-            assertThat(CaseManagementEntryController.sanitizeNoteSortParam("evil_column")).isNull();
-            assertThat(CaseManagementEntryController.sanitizeNoteSortParam("1 OR 1=1")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeNoteSortParam("evil_column")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeNoteSortParam("1 OR 1=1")).isNull();
         }
 
         @Test
         @DisplayName("should return null for null input")
         void shouldReturnNull_forNullInput() {
-            assertThat(CaseManagementEntryController.sanitizeNoteSortParam(null)).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeNoteSortParam(null)).isNull();
         }
 
         @Test
         @DisplayName("should return null for empty string")
         void shouldReturnNull_forEmptyString() {
-            assertThat(CaseManagementEntryController.sanitizeNoteSortParam("")).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeNoteSortParam("")).isNull();
         }
     }
 
@@ -161,40 +161,40 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should return null when input is null")
         void shouldReturnNull_whenInputIsNull() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(null)).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(null)).isNull();
         }
 
         @Test
         @DisplayName("should return empty array when input is empty array")
         void shouldReturnEmpty_whenInputIsEmpty() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(new String[0])).isEmpty();
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(new String[0])).isEmpty();
         }
 
         @Test
         @DisplayName("should accept the all sentinel a")
         void shouldAccept_allSentinel() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(new String[]{"a"}))
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(new String[]{"a"}))
                     .containsExactly("a");
         }
 
         @Test
         @DisplayName("should accept the none sentinel n")
         void shouldAccept_noneSentinel() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(new String[]{"n"}))
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(new String[]{"n"}))
                     .containsExactly("n");
         }
 
         @Test
         @DisplayName("should accept digit-only numeric IDs")
         void shouldAccept_numericIds() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(new String[]{"1", "42", "1000"}))
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(new String[]{"1", "42", "1000"}))
                     .containsExactly("1", "42", "1000");
         }
 
         @Test
         @DisplayName("should drop non-numeric non-sentinel values")
         void shouldDrop_nonNumericValues() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(
                     new String[]{"1", "doctor", "'; DROP TABLE--", "42"}))
                     .containsExactly("1", "42");
         }
@@ -202,7 +202,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should return empty array when all values are invalid")
         void shouldReturnEmpty_whenAllValuesAreInvalid() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(
                     new String[]{"invalid", "<xss>", "1 OR 1=1"}))
                     .isEmpty();
         }
@@ -210,21 +210,21 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should drop null elements within array")
         void shouldDrop_nullElements() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(new String[]{null, "5", null}))
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(new String[]{null, "5", null}))
                     .containsExactly("5");
         }
 
         @Test
         @DisplayName("should drop negative numbers")
         void shouldDrop_negativeNumbers() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(new String[]{"-1", "5"}))
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(new String[]{"-1", "5"}))
                     .containsExactly("5");
         }
 
         @Test
         @DisplayName("should drop alphanumeric mixed values")
         void shouldDrop_alphanumericMixed() {
-            assertThat(CaseManagementEntryController.sanitizeIdFilterArray(new String[]{"1abc", "abc1"}))
+            assertThat(CaseManagementEntrySupport.sanitizeIdFilterArray(new String[]{"1abc", "abc1"}))
                     .isEmpty();
         }
     }
@@ -241,13 +241,13 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         })
         @DisplayName("should return whitelisted chain result names")
         void shouldReturn_whenResultNameWhitelisted(String chain) {
-            assertThat(CaseManagementEntryController.sanitizeChainResultName(chain)).isEqualTo(chain);
+            assertThat(CaseManagementEntrySupport.sanitizeChainResultName(chain)).isEqualTo(chain);
         }
 
         @Test
         @DisplayName("should return trimmed whitelisted chain result name")
         void shouldReturn_whenResultNameHasOuterWhitespace() {
-            assertThat(CaseManagementEntryController.sanitizeChainResultName(" \tlist \n")).isEqualTo("list");
+            assertThat(CaseManagementEntrySupport.sanitizeChainResultName(" \tlist \n")).isEqualTo("list");
         }
 
         @ParameterizedTest(name = "blank chain result: [{0}]")
@@ -255,7 +255,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @ValueSource(strings = {" ", "\t", "\n"})
         @DisplayName("should return null for blank chain result names")
         void shouldReturnNull_whenResultNameBlank(String chain) {
-            assertThat(CaseManagementEntryController.sanitizeChainResultName(chain)).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeChainResultName(chain)).isNull();
         }
 
         @ParameterizedTest(name = "unsafe chain result: {0}")
@@ -269,7 +269,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         })
         @DisplayName("should return null for untrusted chain result names")
         void shouldReturnNull_whenResultNameUntrusted(String chain) {
-            assertThat(CaseManagementEntryController.sanitizeChainResultName(chain)).isNull();
+            assertThat(CaseManagementEntrySupport.sanitizeChainResultName(chain)).isNull();
         }
     }
 
@@ -284,7 +284,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should return the parsed id when noteId is a positive number")
         void shouldReturnParsedId_whenNoteIdIsPositiveNumber() {
-            assertThat(CaseManagementEntryController.parseExistingNoteId("42")).isEqualTo(42L);
+            assertThat(TicklerNotePersister.parseExistingNoteId("42")).isEqualTo(42L);
         }
 
         @ParameterizedTest(name = "no existing note for noteId: [{0}]")
@@ -293,7 +293,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
                 "99999999999999999999"})
         @DisplayName("should return null when noteId does not identify an existing note")
         void shouldReturnNull_whenNoteIdDoesNotIdentifyExistingNote(String noteId) {
-            assertThat(CaseManagementEntryController.parseExistingNoteId(noteId)).isNull();
+            assertThat(TicklerNotePersister.parseExistingNoteId(noteId)).isNull();
         }
     }
 
@@ -308,7 +308,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should increment a numeric prior revision")
         void shouldIncrementPriorRevision_whenNumeric() {
-            assertThat(CaseManagementEntryController.nextRevision("3")).isEqualTo("4");
+            assertThat(TicklerNotePersister.nextRevision("3")).isEqualTo("4");
         }
 
         @ParameterizedTest(name = "falls back to first revision for prior revision: [{0}]")
@@ -316,7 +316,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @ValueSource(strings = {"undefined", "null", "NaN", "1.5", "1abc"})
         @DisplayName("should fall back to the first revision when the prior revision is not numeric")
         void shouldFallBackToFirstRevision_whenPriorRevisionNotNumeric(String priorRevision) {
-            assertThat(CaseManagementEntryController.nextRevision(priorRevision)).isEqualTo("1");
+            assertThat(TicklerNotePersister.nextRevision(priorRevision)).isEqualTo("1");
         }
     }
 
@@ -331,7 +331,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should prepend new note to a non-empty prior history")
         void shouldPrependNewNote_whenPriorHistoryNonEmpty() {
-            assertThat(CaseManagementEntryController.combineHistory("new note", "old note"))
+            assertThat(TicklerNotePersister.combineHistory("new note", "old note"))
                     .isEqualTo("new note\nold note");
         }
 
@@ -339,7 +339,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @NullAndEmptySource
         @DisplayName("should return only the new note when prior history is null or empty")
         void shouldReturnOnlyNewNote_whenPriorHistoryNullOrEmpty(String priorHistory) {
-            assertThat(CaseManagementEntryController.combineHistory("new note", priorHistory))
+            assertThat(TicklerNotePersister.combineHistory("new note", priorHistory))
                     .isEqualTo("new note");
         }
     }
@@ -356,7 +356,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
             when(admissionManager.getAdmission("7", 42)).thenReturn(admission);
             when(admission.getTeamId()).thenReturn(15);
 
-            assertThat(CaseManagementEntryController.resolveReporterProgramTeamId(admissionManager, "7", "42"))
+            assertThat(CaseManagementEntrySupport.resolveReporterProgramTeamId(admissionManager, "7", "42"))
                     .isEqualTo("15");
         }
 
@@ -366,7 +366,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
             AdmissionManager admissionManager = mock(AdmissionManager.class);
             when(admissionManager.getAdmission("7", 42)).thenReturn(null);
 
-            assertThat(CaseManagementEntryController.resolveReporterProgramTeamId(admissionManager, "7", "42"))
+            assertThat(CaseManagementEntrySupport.resolveReporterProgramTeamId(admissionManager, "7", "42"))
                     .isEqualTo("0");
         }
 
@@ -376,7 +376,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
             AdmissionManager admissionManager = mock(AdmissionManager.class);
             when(admissionManager.getAdmission("7", 42)).thenThrow(new RuntimeException("boom"));
 
-            assertThat(CaseManagementEntryController.resolveReporterProgramTeamId(admissionManager, "7", "42"))
+            assertThat(CaseManagementEntrySupport.resolveReporterProgramTeamId(admissionManager, "7", "42"))
                     .isEqualTo("0");
         }
 
@@ -385,7 +385,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         void shouldReturnZero_whenDemographicNumberIsMalformed() {
             AdmissionManager admissionManager = mock(AdmissionManager.class);
 
-            assertThat(CaseManagementEntryController.resolveReporterProgramTeamId(admissionManager, "7", "abc"))
+            assertThat(CaseManagementEntrySupport.resolveReporterProgramTeamId(admissionManager, "7", "abc"))
                     .isEqualTo("0");
         }
     }
@@ -397,52 +397,52 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         @Test
         @DisplayName("should allow list chain token")
         void shouldAllowRedirect_whenChainIsList() {
-            assertThat(CaseManagementEntryController.isAllowedInternalRedirectChain("list")).isTrue();
+            assertThat(CaseManagementEntrySupport.isAllowedInternalRedirectChain("list")).isTrue();
         }
 
         @Test
         @DisplayName("should allow list chain token with whitespace")
         void shouldAllowRedirect_whenChainHasWhitespace() {
-            assertThat(CaseManagementEntryController.isAllowedInternalRedirectChain(" list ")).isTrue();
+            assertThat(CaseManagementEntrySupport.isAllowedInternalRedirectChain(" list ")).isTrue();
         }
 
         @Test
         @DisplayName("should reject raw redirect values")
         void shouldRejectRedirect_whenChainIsRawUrl() {
-            assertThat(CaseManagementEntryController.isAllowedInternalRedirectChain(null)).isFalse();
-            assertThat(CaseManagementEntryController.isAllowedInternalRedirectChain("")).isFalse();
-            assertThat(CaseManagementEntryController.isAllowedInternalRedirectChain(
+            assertThat(CaseManagementEntrySupport.isAllowedInternalRedirectChain(null)).isFalse();
+            assertThat(CaseManagementEntrySupport.isAllowedInternalRedirectChain("")).isFalse();
+            assertThat(CaseManagementEntrySupport.isAllowedInternalRedirectChain(
                     "/carlos/provider/providercontrol.jsp?tab=main")).isFalse();
-            assertThat(CaseManagementEntryController.isAllowedInternalRedirectChain(
+            assertThat(CaseManagementEntrySupport.isAllowedInternalRedirectChain(
                     "https://emr.example/carlos/provider/providercontrol.jsp")).isFalse();
-            assertThat(CaseManagementEntryController.isAllowedInternalRedirectChain("//evil.example/path")).isFalse();
+            assertThat(CaseManagementEntrySupport.isAllowedInternalRedirectChain("//evil.example/path")).isFalse();
         }
 
         @Test
         @DisplayName("should include servlet context path")
         void shouldBuildRedirect_whenContextPathProvided() {
-            assertThat(CaseManagementEntryController.caseManagementListRedirectUrl("/carlos"))
+            assertThat(CaseManagementEntrySupport.caseManagementListRedirectUrl("/carlos"))
                     .isEqualTo("/carlos/CaseManagementView");
         }
 
         @Test
         @DisplayName("should use root path when context path is empty")
         void shouldBuildRedirect_whenContextPathEmpty() {
-            assertThat(CaseManagementEntryController.caseManagementListRedirectUrl(""))
+            assertThat(CaseManagementEntrySupport.caseManagementListRedirectUrl(""))
                     .isEqualTo("/CaseManagementView");
         }
 
         @Test
         @DisplayName("should reject unsafe context paths")
         void shouldRejectRedirect_whenContextPathUnsafe() {
-            assertThatThrownBy(() -> CaseManagementEntryController.caseManagementListRedirectUrl("//evil.example"))
+            assertThatThrownBy(() -> CaseManagementEntrySupport.caseManagementListRedirectUrl("//evil.example"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Unsafe case-management redirect context path");
         }
     }
     @Test
     void shouldRecoverOrphanedDraftWithoutReusingMissingNoteId() {
-        CaseManagementNote recovered = CaseManagementEntryController.restoreDraftNote(
+        CaseManagementNote recovered = CaseManagementEntrySupport.restoreDraftNote(
                 null, "Unsaved clinical draft", "999998", "1");
         assertThat(recovered.getId()).isNull();
         assertThat(recovered.getNote()).isEqualTo("Unsaved clinical draft");
@@ -459,7 +459,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         original.setAppointmentNo(456);
         original.setHistory("Previous revision");
         original.setNote("Stored clinical text");
-        CaseManagementNote recovered = CaseManagementEntryController.restoreDraftNote(
+        CaseManagementNote recovered = CaseManagementEntrySupport.restoreDraftNote(
                 original, "Recovered draft", "999998", "1");
         assertThat(recovered).isNotSameAs(original);
         assertThat(recovered.getId()).isEqualTo(123L);
@@ -474,7 +474,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         CaseManagementNote original = new CaseManagementNote();
         original.setDemographic_no("2");
         original.setNote("Other patient's note");
-        assertThatThrownBy(() -> CaseManagementEntryController.restoreDraftNote(
+        assertThatThrownBy(() -> CaseManagementEntrySupport.restoreDraftNote(
                 original, "Draft", "999998", "1")).isInstanceOf(SecurityException.class);
         assertThat(original.getNote()).isEqualTo("Other patient's note");
     }
@@ -485,7 +485,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         note.setDemographic_no("1");
         io.github.carlos_emr.carlos.commn.model.Appointment appointment = new io.github.carlos_emr.carlos.commn.model.Appointment();
         appointment.setDemographicNo(1);
-        assertThat(CaseManagementEntryController.resolveNoteAppointmentNo(note, "42", "99", id -> {
+        assertThat(CaseManagementEntrySupport.resolveNoteAppointmentNo(note, "42", "99", id -> {
             assertThat(id).isEqualTo(42);
             return appointment;
         })).isEqualTo(42);
@@ -496,7 +496,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         CaseManagementNote note = new CaseManagementNote();
         note.setId(1L);
         note.setAppointmentNo(42);
-        assertThat(CaseManagementEntryController.resolveNoteAppointmentNo(note, "99", "100", id -> {
+        assertThat(CaseManagementEntrySupport.resolveNoteAppointmentNo(note, "99", "100", id -> {
             throw new AssertionError("Existing note must retain its appointment");
         })).isEqualTo(42);
     }
@@ -507,15 +507,15 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         note.setDemographic_no("1");
         io.github.carlos_emr.carlos.commn.model.Appointment appointment = new io.github.carlos_emr.carlos.commn.model.Appointment();
         appointment.setDemographicNo(2);
-        assertThat(CaseManagementEntryController.resolveNoteAppointmentNo(note, "42", null, id -> appointment)).isZero();
-        assertThat(CaseManagementEntryController.resolveNoteAppointmentNo(note, "42", null, id -> null)).isZero();
+        assertThat(CaseManagementEntrySupport.resolveNoteAppointmentNo(note, "42", null, id -> appointment)).isZero();
+        assertThat(CaseManagementEntrySupport.resolveNoteAppointmentNo(note, "42", null, id -> null)).isZero();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "", "invalid", "-1", "999999999999999999999"})
     void shouldNotUseSharedSessionAppointment_whenChartExplicitlyHasNoValidAppointment(String requestValue) {
         CaseManagementNote note = new CaseManagementNote();
-        assertThat(CaseManagementEntryController.resolveNoteAppointmentNo(note, requestValue, "42", id -> {
+        assertThat(CaseManagementEntrySupport.resolveNoteAppointmentNo(note, requestValue, "42", id -> {
             throw new AssertionError("Invalid chart value must not fall back to shared session");
         })).isZero();
     }
@@ -526,7 +526,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         note.setDemographic_no("1");
         io.github.carlos_emr.carlos.commn.model.Appointment appointment = new io.github.carlos_emr.carlos.commn.model.Appointment();
         appointment.setDemographicNo(1);
-        assertThat(CaseManagementEntryController.resolveNoteAppointmentNo(note, null, "42", id -> appointment)).isEqualTo(42);
+        assertThat(CaseManagementEntrySupport.resolveNoteAppointmentNo(note, null, "42", id -> appointment)).isEqualTo(42);
     }
 
     @Test
@@ -537,8 +537,8 @@ class CaseManagementEntryControllerSanitizationUnitTest {
         // Still being renewed. A lock nobody renews is handed on whoever owned it: NoteLockLeaseUnitTest.
         lock.setLockAcquired(new java.util.Date());
         when(dao.findByNoteDemo(1, 42L)).thenReturn(lock);
-        var actual = newController(CaseManagementEntryController.class, dao)
-                .isNoteEdited(42L, 1, "999998", "127.0.0.1", "new-session");
+        var actual = newController(NoteLockService.class, dao)
+                .acquire(42L, 1, "999998", "127.0.0.1", "new-session");
         assertThat(actual).isSameAs(lock);
         assertThat(actual.isLocked()).isTrue();
         org.mockito.Mockito.verify(dao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
@@ -546,7 +546,7 @@ class CaseManagementEntryControllerSanitizationUnitTest {
 
     @Test
     void shouldRenderEmptyDraft_whenLegacyDraftTextIsNull() {
-        CaseManagementNote restored = CaseManagementEntryController.restoreDraftNote(null, null, "999998", "1");
+        CaseManagementNote restored = CaseManagementEntrySupport.restoreDraftNote(null, null, "999998", "1");
         assertThat(restored.getNote()).isEmpty();
         assertThat(restored.getAuditString()).contains("Issues");
         assertThat(restored.getId()).isNull();

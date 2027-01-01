@@ -14,7 +14,6 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -134,7 +133,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         member.setProgramId(Long.valueOf(PROGRAM));
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId(PROVIDER, Long.valueOf(PROGRAM))).thenReturn(List.of(member));
-        manager = new CaseManagementManagerImpl();
+        manager = org.mockito.Mockito.spy(new CaseManagementManagerImpl());
         manager.setCaseManagementNoteDAO(caseManagementNoteDAO);
         manager.setCaseManagementTmpSaveDao(drafts);
         manager.setProgramProviderDao(memberships);
@@ -142,7 +141,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         manager.setAdmissionManager(mock(AdmissionManager.class));
         ReflectionTestUtils.setField(manager, "casemgmtNoteLockDao", locks);
 
-        properties = spy(CarlosProperties.getInstance());
+        properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
         doReturn(false).when(properties).isFacilityFilteringEnabled();
         doReturn(true).when(properties).isPropertyActive("encounter.empty_new_note");
         configuration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
@@ -350,7 +349,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         storeDraft(null, "FAKE words");
         String noteId = "missing".equals(named) ? "2147483000" : refused.getId().toString();
 
-        assertThat(edit(chartRequest(noteId))).isEqualTo("none");
+        assertThat(edit(chartRequest(noteId))).isNull();
 
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(Collections.list(session.getAttributeNames()))
@@ -366,7 +365,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         MockHttpServletRequest chosen = request(older.getId().toString());
         chosen.setParameter("forceNote", "true");
 
-        assertThat(edit(chosen)).isEqualTo("view");
+        assertThat(edit(chosen)).isEqualTo("casemgmt/CaseManagementEntry");
 
         assertOpened(openedEditor(), older);
         assertNoDraft();
@@ -436,7 +435,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     }
 
     private CaseManagementEntryFormBean openChartOn(CaseManagementNote named) throws Exception {
-        assertThat(edit(chartRequest(named.getId().toString()))).isEqualTo("list");
+        assertThat(edit(chartRequest(named.getId().toString()))).isEqualTo("forward:/CaseManagementView");
         return openedEditor();
     }
 
@@ -448,11 +447,11 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         request = chart;
         response = new MockHttpServletResponse();
         // The issue list of the page has tests of its own; the note and its text are not built there.
-        CaseManagementEntryController action = spy(newController(CaseManagementEntryController.class, manager, locks, security,
-                mock(CaseManagementIssueListLoader.class)));
-        doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
-        doReturn("40").when(action).getDemoAge(anyString());
-        doReturn("1986-01-01").when(action).getDemoDOB(anyString());
+        doReturn("FAKE-Last, FAKE-First").when(manager).getDemoName(anyString());
+        doReturn("40").when(manager).getDemoAge(anyString());
+        doReturn("1986-01-01").when(manager).getDemoDOB(anyString());
+        CaseManagementEntryController action = newController(CaseManagementEntryController.class, manager, locks, security,
+                mock(CaseManagementIssueListLoader.class));
         return action.edit(request, response);
     }
 

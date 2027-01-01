@@ -57,6 +57,7 @@ import static org.mockito.Mockito.*;
 @Tag("casemgmt")
 class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     private CaseManagementEntryController action;
+    private CaseManagementNoteLockController lockAction;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -101,8 +102,8 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         note.setDemographic_no("101");
         note.setProgram_no("11");
         note.setNote("Previous persisted text");
-        action = spy(newController(CaseManagementEntryController.class, manager, security, locks));
-        doReturn(note).when(action).getCaseNote();
+        action = newController(CaseManagementEntryController.class, manager, security, locks);
+        lockAction = newController(CaseManagementNoteLockController.class, manager, security, locks);
         when(manager.getNote("501")).thenReturn(note);
         when(manager.filterNotes(user, "999998", java.util.List.of(note), "11")).thenReturn(java.util.List.of(note));
     }
@@ -122,7 +123,6 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         verify(manager).filterNotes(user, "999998", java.util.List.of(note), "11");
         verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "11");
         verifyNoMoreInteractions(manager);
-        assertThat(note.getNote()).isEqualTo("Current unsaved text");
     }
 
     @ParameterizedTest
@@ -208,7 +208,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         request.getSession().removeAttribute("casemgmtNoteLock101");
         request.setParameter("noteId", "501");
 
-        assertThat(action.renewNoteLock(request, response)).isEqualTo("none");
+        lockAction.renewNoteLock(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(locks, never()).persist(any());
@@ -290,7 +290,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
         request.setParameter("noteId", "501");
 
-        assertThat(action.renewNoteLock(request, response)).isEqualTo("none");
+        lockAction.renewNoteLock(request, response);
 
         assertThat((long) org.springframework.test.util.ReflectionTestUtils.getField(form, "lastUsed"))
                 .isGreaterThan(System.currentTimeMillis() - 60_000);
@@ -434,7 +434,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         submittedLock.setId(null);
 
-        assertThat(action.updateNoteLock(request, response)).isNull();
+        lockAction.updateNoteLock(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(submittedLock.getSessionId()).isEqualTo(request.getSession().getId());
@@ -454,7 +454,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         java.util.Date acquired = submittedLock.getLockAcquired();
         when(locks.moveToSession(any(), any(), any(), any(), any(), any())).thenReturn(0);
 
-        assertThat(action.updateNoteLock(request, response)).isEqualTo("none");
+        lockAction.updateNoteLock(request, response);
 
         assertThat(response.getStatus()).isEqualTo(409);
         verify(locks).moveToSession(eq(10L), eq("999998"), eq("another-window"), eq(request.getRemoteAddr()),
@@ -476,7 +476,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         when(locks.moveToSession(eq(10L), eq("999998"), eq("another-window"), eq(request.getRemoteAddr()),
                 eq(session), any(java.util.Date.class))).thenReturn(1);
 
-        assertThat(action.updateNoteLock(request, response)).isNull();
+        lockAction.updateNoteLock(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
         // The row is written by the one conditional statement and never as a whole.
@@ -627,7 +627,6 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "");
-        assertThat(note.getNote()).isEmpty();
     }
 
     @Test
@@ -677,7 +676,6 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave(request, response);
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(note.getNote()).isEqualTo("Current unsaved text");
         assertThat(note.getProgram_no()).isEqualTo("11");
         verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "22");
         verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "22", "501", "Current unsaved text");

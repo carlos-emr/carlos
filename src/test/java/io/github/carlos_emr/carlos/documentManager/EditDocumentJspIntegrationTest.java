@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -112,12 +113,12 @@ class EditDocumentJspIntegrationTest {
                 .render(EditDocumentJspIntegrationTest::signIn)
                 .assertOk();
 
-        Element form = page.document().selectFirst("form[action$=/documentManager/addEditDocument]");
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
         assertThat(only(form, "#docType option[selected]").val()).isEqualTo("lab");
         assertThat(form.attr("method")).isEqualToIgnoringCase("post");
         assertThat(only(form, "input[name=contentRevision]").val()).isEqualTo("FAKE-content-rev-42");
         assertThat(only(form, "input[name=metadataRevision]").val()).isEqualTo("FAKE-metadata-rev-42");
-        assertThat(form.selectFirst("input[name=mode]").val()).isEqualTo(String.valueOf(READABLE));
+        assertThat(form.selectFirst("input[name=documentNo]").val()).isEqualTo(String.valueOf(READABLE));
         assertThat(form.selectFirst("input[name=docDesc]").val()).isEqualTo("FAKE description 42");
         assertThat(page.document().select("div[role=alert]")).isEmpty();
         assertThat(reviewedButton(form).hasAttr("disabled")).isFalse();
@@ -147,7 +148,7 @@ class EditDocumentJspIntegrationTest {
         Element alert = alerts.get(0);
         assertThat(alert.hasClass("warning")).isTrue();
         assertThat(alert.wholeText()).isEqualTo(bundle.getString("documentMutation.sourceUnavailable"));
-        Element form = page.document().selectFirst("form[action$=/documentManager/addEditDocument]");
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
         assertThat(alert.nextElementSibling()).isSameAs(form);
         assertThat(reviewedButton(form).hasAttr("disabled")).isTrue();
         assertThat(form.getElementById("replacementDocFile").hasAttr("disabled")).isTrue();
@@ -178,7 +179,7 @@ class EditDocumentJspIntegrationTest {
                 })
                 .assertOk();
 
-        Element form = page.document().selectFirst("form[action$=/documentManager/addEditDocument]");
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
         List<Element> contentRevisions = form.select("input[name=contentRevision]");
         assertThat(contentRevisions).hasSize(1);
         assertThat(contentRevisions.get(0).val()).isEqualTo(postedContent);
@@ -191,6 +192,43 @@ class EditDocumentJspIntegrationTest {
         assertThat(page.document().select("div[role=alert]")).isEmpty();
         assertThat(reviewedButton(form).hasAttr("disabled")).isFalse();
         verify(REVIEWS, never()).baseline(any(), eq(RETRIED));
+    }
+
+    @Test
+    void shouldPreserveSubmittedFieldsAndCustomDocType_whenRefusedEditSuppliesCompletedForm() throws Exception {
+        AddEditDocument2Form completed = new AddEditDocument2Form();
+        completed.setFunction("demographic");
+        completed.setFunctionId("1001");
+        completed.setDocType("FAKE Custom Type");
+        completed.setDocDesc("FAKE Refused Edit Description");
+        completed.setDocSubClass("Cardiology");
+        completed.setSource("FAKE Author");
+        completed.setSourceFacility("FAKE Clinic");
+        completed.setObservationDate("2026/05/01");
+        completed.setReceivedDate("2026/05/02");
+
+        JspRenderServer.RenderedPage page = server.request(PAGE)
+                .post()
+                .parameter("documentNo", String.valueOf(RETRIED))
+                .render(request -> {
+                    signIn(request);
+                    Hashtable<String, String> errors = new Hashtable<>();
+                    errors.put("desctoolong", "dms.error.descriptionTooLong");
+                    request.setAttribute("docerrors", errors);
+                    request.setAttribute("editDocumentNo", String.valueOf(RETRIED));
+                    request.setAttribute("completedForm", completed);
+                })
+                .assertOk();
+
+        Element form = page.document().selectFirst("form[action$=/documentManager/updateDocument]");
+        assertThat(form.selectFirst("input[name=documentNo]").val()).isEqualTo(String.valueOf(RETRIED));
+        assertThat(only(form, "#docType option[selected]").val()).isEqualTo("FAKE Custom Type");
+        assertThat(form.selectFirst("input[name=docDesc]").val()).isEqualTo("FAKE Refused Edit Description");
+        assertThat(form.selectFirst("input[name=docSubClass]").val()).isEqualTo("Cardiology");
+        assertThat(form.selectFirst("input[name=source]").val()).isEqualTo("FAKE Author");
+        assertThat(form.selectFirst("input[name=sourceFacility]").val()).isEqualTo("FAKE Clinic");
+        assertThat(form.selectFirst("input[name=observationDate]").val()).isEqualTo("2026/05/01");
+        assertThat(form.selectFirst("input[name=receivedDate]").val()).isEqualTo("2026/05/02");
     }
 
     /** The one element {@code selector} matches in {@code scope}; fails if there is none or more. */

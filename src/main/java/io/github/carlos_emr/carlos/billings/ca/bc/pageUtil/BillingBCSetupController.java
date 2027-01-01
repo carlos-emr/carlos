@@ -31,14 +31,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Controller;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbBillHandover;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
@@ -71,15 +69,14 @@ import io.github.carlos_emr.carlos.utility.RequestNegotiation;
  *
  * @since 2026-04-27
  */
-@PageController
-public final class BillingBCSetupController extends PageSupport {
+@Controller
+@OnlyInProvince(OnlyInProvince.Province.BRITISH_COLUMBIA)
+public final class BillingBCSetupController {
 
     private static final Logger _log = MiscUtils.getLogger();
+    private static final String BILLING_VIEW = "billing/CA/BC/billingBC";
 
     private final SecurityInfoManager securityInfoManager;
-
-    @FormField
-    private BillingCreateBilling2Form form;
     private final BillingmasterDAO billingmasterDAO;
 
     public BillingBCSetupController(SecurityInfoManager securityInfoManager,
@@ -88,9 +85,20 @@ public final class BillingBCSetupController extends PageSupport {
         this.billingmasterDAO = billingmasterDAO;
     }
 
+    /**
+     * Opens a new BC bill for the requested patient and appointment or resumes the bill named by
+     * {@link BcBillStaging#KEY_PARAMETER}.
+     *
+     * @param request HttpServletRequest the incoming request
+     * @param response HttpServletResponse the response used for error statuses and plain-text refusals
+     * @param messages PageMessages message collector published to the billing form view
+     * @return String the logical view name {@code "billing/CA/BC/billingBC"}, or {@code null} when an
+     *         error response has already been written
+     * @throws IOException if writing an error response fails
+     * @throws ServletException if request handling fails
+     */
     @GetOrPostMapping("/billing/CA/BC/billingSetup")
     @RequiresPrivilege("_billing")
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingBC.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -101,49 +109,44 @@ public final class BillingBCSetupController extends PageSupport {
             if (!demoNo.matches("[0-9]{1,9}") || Integer.parseInt(demoNo) == 0) {
                 _log.warn("Invalid demographic_no rejected");
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
+                return null;
             }
             String apptNo = request.getParameter("appointment_no");
             if (!apptNo.matches("\\d{1,9}")) {
                 _log.warn("Invalid appointment_no rejected");
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
+                return null;
             }
             String newWCBClaim = request.getParameter("newWCBClaim");
             // If newWCBClaim == 1, this action was invoked from the WCB form,
             // so seed the form with the codes/diagnostic the WCB flow handed in.
             if ("1".equals(newWCBClaim)) {
-                // The regular BC entry path may not have created the form yet;
-                // WCB handoff still expects the same mutable form bean to exist
-                // before we seed legacy xml_* fields below.
-                if (form == null) {
-                    form = new BillingCreateBilling2Form();
-                }
-                form.setXml_billtype("WCB");
+                BillingCreateBilling2Form wcbSeed = new BillingCreateBilling2Form();
+                wcbSeed.setXml_billtype("WCB");
                 // The original page hands its report over within the request. A link of the form engine names the saved report.
                 String reportNo = request.getParameter("WCBFormId");
                 if (request.getAttribute("WCBFormId") == null && reportNo != null) {
                     WCB report = savedReport(loggedInInfo, reportNo, Integer.parseInt(demoNo));
                     if (report == null) {
                         response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                        return NONE;
+                        return null;
                     }
                     WcbBillHandover.give(request, report);
                 }
 
                 List l = (List) request.getAttribute("billingcodes");
                 if (l != null && l.size() > 0) {
-                    form.setXml_other1("" + l.get(0));
+                    wcbSeed.setXml_other1("" + l.get(0));
                     if (l.size() > 1) {
-                        form.setXml_other2("" + l.get(1));
+                        wcbSeed.setXml_other2("" + l.get(1));
                     }
                 }
 
                 Object icd9 = request.getAttribute("icd9");
-                form.setXml_diagnostic_detail1(icd9 == null ? "" : icd9.toString());
+                wcbSeed.setXml_diagnostic_detail1(icd9 == null ? "" : icd9.toString());
                 // The bill form builds its own form and never read this action's, so the bill opened
                 // as MSP with no codes and no diagnosis (#6938). It applies this seed to the fields.
-                request.setAttribute(BillingCreateBilling2Form.WCB_BILL_SEED, form);
+                request.setAttribute(BillingCreateBilling2Form.WCB_BILL_SEED, wcbSeed);
                 request.setAttribute("WCBFormId", request.getAttribute("WCBFormId"));
                 request.setAttribute("newWCBClaim", request.getParameter("newWCBClaim"));
                 request.setAttribute("loadFromSession", "y");
@@ -156,8 +159,8 @@ public final class BillingBCSetupController extends PageSupport {
             bean.setPatientNo(demoNo);
             bean.setApptNo(apptNo);
             if (request.getAttribute("serviceDate") != null) {
-                MiscUtils.getLogger().debug("service Date set to the appointment Date"
-                        + (String) request.getAttribute("serviceDate"));
+                _log.debug("service Date set to the appointment Date {}",
+                        LogSafe.sanitize((String) request.getAttribute("serviceDate")));
                 bean.setApptDate((String) request.getAttribute("serviceDate"));
             }
 
@@ -185,8 +188,8 @@ public final class BillingBCSetupController extends PageSupport {
                 // Drools rule evaluation is best-effort guidance; failure must not block the
                 // billing-setup screen, but it must surface to ops with patient context so a
                 // broken ruleset doesn't fail silently for every claim.
-                MiscUtils.getLogger().error("BC billing-guideline rules failed for demoNo {}: setup will continue without consequences",
-                        LogSafe.sanitize(demoNo), e);
+                _log.error("BC billing-guideline rules failed for demoNo {}: setup will continue without consequences: {}",
+                        LogSafe.sanitize(demoNo), LogSafe.exceptionTrace(e));
             }
         } else {
             BillingSessionBean resumed = BcBillStaging.resume(request);
@@ -194,12 +197,12 @@ public final class BillingBCSetupController extends PageSupport {
                 // No new bill and no open bill named by this request (a validation return, Go Back, or
                 // the encounter's save-and-bill forward name theirs). Never another window's bill: the
                 // window is told its billing session expired, as the save step tells it.
-                BillingSaveBillingController.rejectExpiredBillingSession(request, response);
-                return NONE;
+                BcBillingSessionSupport.rejectExpiredBillingSession(request, response);
+                return null;
             }
             showHeldRefusal(request, messages, resumed);
         }
-        return SUCCESS;
+        return BILLING_VIEW;
     }
 
     /** The saved report of this patient; null when there is none with this number, which does not say whether another patient has it. */
@@ -207,8 +210,7 @@ public final class BillingBCSetupController extends PageSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demographicNo)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        WCB report = number.matches("[1-9][0-9]{0,8}") ? billingmasterDAO.getWCBForm(number) : null;
-        return report != null && report.getDemographic_no() == demographicNo ? report : null;
+        return BcBillingSessionSupport.patientsWcbForm(billingmasterDAO, number, demographicNo);
     }
 
     /**
@@ -241,13 +243,5 @@ public final class BillingBCSetupController extends PageSupport {
         bean.setApptDate(request.getParameter("appointment_date"));
         bean.setApptStart(request.getParameter("start_time"));
         bean.setApptStatus(request.getParameter("status"));
-    }
-
-    public BillingCreateBilling2Form getForm() {
-        return form;
-    }
-
-    public void setForm(BillingCreateBilling2Form form) {
-        this.form = form;
     }
 }

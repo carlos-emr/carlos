@@ -321,7 +321,7 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
         return response;
     }
 
-    private static MockHttpServletResponse print(String name) throws Exception {
+    private MockHttpServletResponse print(String name) throws Exception {
         return respond(signedIn(printRequest(name)));
     }
 
@@ -332,9 +332,9 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    private static MockHttpServletResponse respond(MockHttpServletRequest request) throws Exception {
+    private MockHttpServletResponse respond(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        new EFormRenderAssetServlet().doGet(request, response);
+        new EFormRenderAssetController(security).renderAsset(request, response);
         return response;
     }
 

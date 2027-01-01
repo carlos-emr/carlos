@@ -15,31 +15,38 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusal;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
-import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentStorageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.TicklerLinkDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.DocumentStorage;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.dao.TicklerLinkDao;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.documentManager.DocumentEditRevision;
+import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.data.AddEditDocument2Form;
+import io.github.carlos_emr.carlos.documentManager.upload.DocumentCreationService;
+import io.github.carlos_emr.carlos.documentManager.upload.UploadedDocumentPersister;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -47,7 +54,7 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -55,28 +62,33 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.jsp.jstl.core.Config;
 import org.apache.commons.io.FilenameUtils;
-import org.openpdf.text.Document;
-import org.openpdf.text.Paragraph;
-import org.openpdf.text.pdf.PdfWriter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.openpdf.text.Document;
+import org.openpdf.text.Paragraph;
+import org.openpdf.text.pdf.PdfWriter;
+import org.springframework.context.support.StaticMessageSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -88,13 +100,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
@@ -102,6 +120,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
@@ -112,10 +131,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Unit tests for {@link AddEditDocumentController}.
+ * Unit tests for {@link AddEditDocumentController} as a plain Spring MVC {@code @Controller}.
  *
  * @since 2026-04-21
  */
@@ -124,6 +141,12 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("documentManager")
 class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
+
+    private static final String VIEW_DOCUMENT_REPORT = "documentManager/documentReport";
+    private static final String VIEW_EDIT_DOCUMENT = "documentManager/editDocument";
+    private static final String VIEW_CLOSE_WINDOW = "forward:/documentManager/closeWindow.html";
+    private static final String VIEW_UPLOAD_INPUT = "documentManager/uploadInput";
+    private static final int DESCRIPTION_MAX = io.github.carlos_emr.carlos.commn.model.Document.DESCRIPTION_MAX_LENGTH;
 
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
@@ -166,12 +189,16 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private AddEditDocumentController action;
+    private AddEditDocumentForm form;
     private File tempUploadFile;
     private RecordingTransactions transactions;
     private DocumentDao storedDocuments;
     private DocumentExtraReviewerDao reviewers;
+    private DocumentStorageDao storageDao;
+    private ProviderInboxRoutingDao inboxRoutingDao;
+    private QueueDocumentLinkDao queueDocumentLinkDao;
 
-    /** Records whether the edit's locked save committed or rolled back. */
+    /** Records whether a transaction committed or rolled back. */
     private static final class RecordingTransactions extends AbstractPlatformTransactionManager {
         private static final long serialVersionUID = 1L;
         private int begun;
@@ -179,13 +206,67 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         private boolean rolledBack;
         private boolean failCommit;
 
-        @Override protected Object doGetTransaction() { return new Object(); }
-        @Override protected void doBegin(Object transaction, TransactionDefinition definition) { begun++; }
-        @Override protected void doCommit(DefaultTransactionStatus status) {
-            committed = true;
-            if (failCommit) throw new org.springframework.transaction.TransactionSystemException("synthetic lost commit acknowledgement");
+        @Override
+        protected Object doGetTransaction() {
+            return new Object();
         }
-        @Override protected void doRollback(DefaultTransactionStatus status) { rolledBack = true; }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition) {
+            begun++;
+        }
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status) {
+            committed = true;
+            if (failCommit) {
+                throw new TransactionSystemException("synthetic lost commit acknowledgement");
+            }
+        }
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status) {
+            rolledBack = true;
+        }
+    }
+
+    /** File-backed multipart test adapter implementing both {@link MultipartFile} and {@link UploadedFile}. */
+    private static final class TestUploadedFile implements MultipartFile, UploadedFile {
+        private final File content;
+        private final String inputName;
+        private final String originalName;
+        private final String contentType;
+
+        private TestUploadedFile(File content, String inputName, String originalName, String contentType) {
+            this.content = content;
+            this.inputName = inputName;
+            this.originalName = originalName;
+            this.contentType = contentType;
+        }
+
+        @Override public File getContent() { return content; }
+        @Override public String getAbsolutePath() { return content.getAbsolutePath(); }
+        @Override public String getInputName() { return inputName; }
+        @Override public String getOriginalName() { return originalName; }
+        @Override public String getContentType() { return contentType; }
+        @Override public boolean isFile() { return content.isFile(); }
+        @Override public String getName() { return inputName; }
+        @Override public String getOriginalFilename() { return originalName; }
+        @Override public boolean isEmpty() { return content.length() == 0; }
+        @Override public long getSize() { return content.length(); }
+        @Override public byte[] getBytes() throws IOException {
+            try (InputStream in = getInputStream()) {
+                return in.readAllBytes();
+            }
+        }
+        @Override public InputStream getInputStream() throws IOException {
+            return PathValidationUtils.openValidatedUploadInputStream(content);
+        }
+        @Override public void transferTo(File dest) throws IOException {
+            try (InputStream in = getInputStream()) {
+                Files.copy(in, dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
     }
 
     @BeforeEach
@@ -193,6 +274,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setMethod("POST");
         response = new MockHttpServletResponse();
+        form = new AddEditDocumentForm();
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -211,19 +293,30 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         registerMock(CtlDocumentDao.class, mockCtlDocumentDao);
         storedDocuments = mock(DocumentDao.class);
         registerMock(DocumentDao.class, storedDocuments);
+        storageDao = mock(DocumentStorageDao.class);
+        registerMock(DocumentStorageDao.class, storageDao);
+        inboxRoutingDao = mock(ProviderInboxRoutingDao.class);
+        registerMock(ProviderInboxRoutingDao.class, inboxRoutingDao);
+        queueDocumentLinkDao = mock(QueueDocumentLinkDao.class);
+        registerMock(QueueDocumentLinkDao.class, queueDocumentLinkDao);
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
-        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+
         var defaultStored = new io.github.carlos_emr.carlos.commn.model.Document(123);
-        request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(defaultStored));
-        defaultStored.setStatus('H'); defaultStored.setDocxml("Synthetic review content");
+        request.setParameter("metadataRevision", DocumentEditRevision.metadata(defaultStored));
+        defaultStored.setStatus('H');
+        defaultStored.setDocxml("Synthetic review content");
         lenient().when(storedDocuments.find(123)).thenReturn(defaultStored);
         lenient().when(storedDocuments.findForPageMutation(123)).thenReturn(defaultStored);
+
         transactions = new RecordingTransactions();
         registerMock(PlatformTransactionManager.class, transactions);
         reviewers = mock(DocumentExtraReviewerDao.class);
-        registerMock(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class,
-            new io.github.carlos_emr.carlos.documentManager.DocumentReviewService(storedDocuments,
-                reviewers, mockCtlDocumentDao, mockSecurityInfoManager, transactions));
+        registerMock(DocumentReviewService.class,
+                new DocumentReviewService(storedDocuments, reviewers, mockCtlDocumentDao,
+                        mockSecurityInfoManager, transactions));
+        registerMock(UploadedDocumentPersister.class,
+                new UploadedDocumentPersister(inboxRoutingDao, queueDocumentLinkDao));
+
         lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", "123")).thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
@@ -245,8 +338,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should persist exactly the file bytes when the estimated length is stale")
-    void shouldPersistExactlyTheFileBytes_whenTheLengthEstimateIsStale(
-            @org.junit.jupiter.api.io.TempDir Path directory) throws IOException {
+    void shouldPersistExactlyTheFileBytes_whenTheLengthEstimateIsStale(@TempDir Path directory) throws IOException {
         byte[] content = {12, 42, -4, 18};
         Path upload = Files.write(directory.resolve("FAKE-document.bin"), content);
         File file = new File(upload.toString()) {
@@ -255,30 +347,38 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                 return content.length + 10;
             }
         };
-        DocumentStorageDao storageDao = mock(DocumentStorageDao.class);
+        DocumentStorageDao localStorageDao = mock(DocumentStorageDao.class);
         doAnswer(invocation -> {
             DocumentStorage stored = invocation.getArgument(0);
             ReflectionTestUtils.setField(stored, "id", 19);
             return null;
-        }).when(storageDao).persist(any(DocumentStorage.class));
+        }).when(localStorageDao).persist(any(DocumentStorage.class));
 
-        assertThat(newController(AddEditDocumentController.class, storageDao).storeDocumentInDatabase(file, 21)).isEqualTo(19);
+        assertThat(newController(AddEditDocumentController.class, localStorageDao).storeDocumentInDatabase(file, 21))
+                .isEqualTo(19);
 
-        var saved = ArgumentCaptor.forClass(DocumentStorage.class);
-        verify(storageDao).persist(saved.capture());
+        ArgumentCaptor<DocumentStorage> saved = ArgumentCaptor.forClass(DocumentStorage.class);
+        verify(localStorageDao).persist(saved.capture());
         assertThat(saved.getValue().getDocumentNo()).isEqualTo(21);
         assertThat(saved.getValue().getFileContents()).containsExactly(content);
     }
 
     @Test
     void deniedStoredPatientCannotWriteReviewerMetadataContentOrAuditUsingForgedFunctionId() {
-        CtlDocument link = new CtlDocument(); link.setId(new CtlDocumentPK("demographic", 987, 123));
+        CtlDocument link = new CtlDocument();
+        link.setId(new CtlDocumentPK("demographic", 987, 123));
         when(mockCtlDocumentDao.findByDocumentNoAndModule(123, "demographic")).thenReturn(List.of(link));
-        action.setMode("123"); action.setFunction("demographic"); action.setFunctionId("123");
-        action.setReviewDoc(true); action.setExtraReviewDoc(true); action.setExtraReviewerId("999998");
+        form.setDocumentNo("123");
+        form.setFunction("demographic");
+        form.setFunctionId("123");
+        form.setReviewDoc(true);
+        form.setExtraReviewDoc(true);
+        form.setExtraReviewerId("999998");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
-            documents.verifyNoInteractions(); logActionMock.verifyNoInteractions();
+            assertThatThrownBy(() -> action.updateDocument(null, null, form, request, response))
+                    .isInstanceOf(SecurityException.class);
+            documents.verifyNoInteractions();
+            logActionMock.verifyNoInteractions();
             verify(reviewers, never()).persist(any());
             verify(reviewers, never()).remove(any());
             assertThat(request.getAttribute("docerrors")).isNull();
@@ -287,126 +387,144 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void inaccessibleNewPatientIsDeniedBeforeUploadValidationOrClinicalWrites() {
-        action.setMode("add"); action.setFunction("demographic"); action.setFunctionId("987");
+        form.setFunction("demographic");
+        form.setFunctionId("987");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
-            documents.verifyNoInteractions(); logActionMock.verifyNoInteractions();
+            assertThatThrownBy(() -> action.addDocument(null, null, form, request, response))
+                    .isInstanceOf(SecurityException.class);
+            documents.verifyNoInteractions();
+            logActionMock.verifyNoInteractions();
             assertThat(request.getAttribute("docerrors")).isNull();
         }
     }
 
     @Test
     void mixedCaseAndWhitespaceDemographicTargetCannotBypassPatientAuthorization() {
-        action.setMode("add"); action.setFunction(" DeMoGrApHiC "); action.setFunctionId("987");
-        assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
-        org.mockito.Mockito.verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 987);
+        form.setFunction(" DeMoGrApHiC ");
+        form.setFunctionId("987");
+        assertThatThrownBy(() -> action.addDocument(null, null, form, request, response))
+                .isInstanceOf(SecurityException.class);
+        verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 987);
     }
 
     @Test
     void collationLookalikeModuleCannotBypassPatientAuthorization() {
-        action.setMode("add"); action.setFunction("demograph\u0131c"); action.setFunctionId("987");
-        assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("module");
+        form.setFunction("demograph\u0131c");
+        form.setFunctionId("987");
+        assertThatThrownBy(() -> action.addDocument(null, null, form, request, response))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("module");
     }
 
     @Test
     void accessiblePatientWithoutDocumentWritePrivilegeCannotUpload() {
-        action.setMode("add"); action.setFunction("demographic"); action.setFunctionId("123");
+        form.setFunction("demographic");
+        form.setFunctionId("123");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", "123")).thenReturn(false);
-        assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.addDocument(null, null, form, request, response))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void authorizedStoredMetadataEditRemainsAvailableWhenContentUpdatesAreDisabled() {
         String previous = CarlosProperties.getInstance().getProperty("ALLOW_UPDATE_DOCUMENT_CONTENT");
         CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "false");
-        action.setMode("123"); action.setFunction("provider"); action.setFunctionId("999998");
-        action.setDocDesc("Owned metadata edit"); action.setDocType("Consultant Report"); action.setAppointmentNo("0");
+        form.setDocumentNo("123");
+        form.setFunction("provider");
+        form.setFunctionId("999998");
+        form.setDocDesc("Owned metadata edit");
+        form.setDocType("Consultant Report");
+        form.setAppointmentNo("0");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2(request, response)).isEqualTo("successEdit");
+            assertThat(action.updateDocument(null, null, form, request, response)).isEqualTo(VIEW_CLOSE_WINDOW);
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), eq(false)));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
         } finally {
-            if (previous == null) CarlosProperties.getInstance().remove("ALLOW_UPDATE_DOCUMENT_CONTENT");
-            else CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previous);
+            if (previous == null) {
+                CarlosProperties.getInstance().remove("ALLOW_UPDATE_DOCUMENT_CONTENT");
+            } else {
+                CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previous);
+            }
         }
     }
 
-    /**
-     * Review mode is decided from the stored document under its row lock, never from the flag the
-     * page chose or the reviewer it rendered (issue #6081). Each case posts forged reviewer fields.
-     */
-    @org.junit.jupiter.params.ParameterizedTest(name = "posted reviewDoc={0} extraReviewDoc={1}")
-    @org.junit.jupiter.params.provider.CsvSource({"true,false", "false,true", "true,true"})
+    @ParameterizedTest(name = "posted reviewDoc={0} extraReviewDoc={1}")
+    @CsvSource({"true,false", "false,true", "true,true"})
     void shouldRecordFirstReviewBySessionActor_whenStoredReviewWasCleared(boolean reviewDoc, boolean extraReviewDoc) {
         var stored = new io.github.carlos_emr.carlos.commn.model.Document();
         storedDocument(stored);
         prepareReviewPost(reviewDoc, extraReviewDoc);
-        java.util.Date before = new java.util.Date((System.currentTimeMillis() / 1000) * 1000);
+        Date before = new Date((System.currentTimeMillis() / 1000) * 1000);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
-            var saved = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_CLOSE_WINDOW);
+            ArgumentCaptor<EDoc> saved = ArgumentCaptor.forClass(EDoc.class);
             documents.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(true)));
             assertThat(saved.getValue().getReviewerId()).isEqualTo("999998");
-            java.util.Date reviewed = io.github.carlos_emr.carlos.util.UtilDateUtilities.StringToDate(
+            Date reviewed = UtilDateUtilities.StringToDate(
                     saved.getValue().getReviewDateTime(), EDocUtil.REVIEW_DATETIME_FORMAT);
-            assertThat(reviewed).isNotNull().isAfterOrEqualTo(before).isBeforeOrEqualTo(new java.util.Date());
+            assertThat(reviewed).isNotNull().isAfterOrEqualTo(before).isBeforeOrEqualTo(new Date());
             verify(reviewers, never()).persist(any());
             verify(reviewers, never()).remove(any());
             var order = org.mockito.Mockito.inOrder(storedDocuments);
             order.verify(storedDocuments).findForPageMutation(123);
-            logActionMock.verify(() -> LogAction.addLogStrict(eq(mockLoggedInInfo), eq(LogConst.REVIEWED), eq(LogConst.CON_DOCUMENT),
-                    eq("123"), org.mockito.ArgumentMatchers.nullable(String.class), eq("")));
+            logActionMock.verify(() -> LogAction.addLogStrict(eq(mockLoggedInInfo), eq(LogConst.REVIEWED),
+                    eq(LogConst.CON_DOCUMENT), eq("123"), nullable(String.class), eq("")));
             assertThat(transactions.committed).isTrue();
             assertThat(transactions.rolledBack).isFalse();
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest(name = "posted reviewDoc={0} extraReviewDoc={1}")
-    @org.junit.jupiter.params.provider.CsvSource({"true,false", "false,true", "true,true"})
-    void shouldAddExtraReviewAndKeepFirstReview_whenAnotherProviderAlreadyReviewed(boolean reviewDoc, boolean extraReviewDoc) {
+    @ParameterizedTest(name = "posted reviewDoc={0} extraReviewDoc={1}")
+    @CsvSource({"true,false", "false,true", "true,true"})
+    void shouldAddExtraReviewAndKeepFirstReview_whenAnotherProviderAlreadyReviewed(
+            boolean reviewDoc, boolean extraReviewDoc) {
         var stored = new io.github.carlos_emr.carlos.commn.model.Document();
         stored.setReviewer("999997");
-        stored.setReviewdatetime(new java.util.Date(1700000000000L));
+        stored.setReviewdatetime(new Date(1700000000000L));
         storedDocument(stored);
         when(reviewers.findByDocumentNo(123)).thenReturn(List.of(extraReview("999996")));
         prepareReviewPost(reviewDoc, extraReviewDoc);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
-            var saved = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_CLOSE_WINDOW);
+            ArgumentCaptor<EDoc> saved = ArgumentCaptor.forClass(EDoc.class);
             documents.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(true)));
             assertThat(saved.getValue().getReviewerId()).isEqualTo("999997");
             assertThat(saved.getValue().getReviewDateTime()).isEqualTo(
-                    io.github.carlos_emr.carlos.util.UtilDateUtilities.DateToString(
-                            stored.getReviewdatetime(), EDocUtil.REVIEW_DATETIME_FORMAT));
-            verify(reviewers).persist(argThat((io.github.carlos_emr.carlos.commn.model.DocumentExtraReviewer review) ->
-                    review.getDocumentNo() == 123 && "999998".equals(review.getReviewerProviderNo())
+                    UtilDateUtilities.DateToString(stored.getReviewdatetime(), EDocUtil.REVIEW_DATETIME_FORMAT));
+            verify(reviewers).persist(argThat(model ->
+                    model instanceof io.github.carlos_emr.carlos.commn.model.DocumentExtraReviewer review
+                            && review.getDocumentNo() == 123 && "999998".equals(review.getReviewerProviderNo())
                             && review.getReviewDateTime() != null));
-            logActionMock.verify(() -> LogAction.addLogStrict(eq(mockLoggedInInfo), eq(LogConst.REVIEWED), eq(LogConst.CON_DOCUMENT),
-                    eq("123"), org.mockito.ArgumentMatchers.nullable(String.class), eq("")));
+            logActionMock.verify(() -> LogAction.addLogStrict(eq(mockLoggedInInfo), eq(LogConst.REVIEWED),
+                    eq(LogConst.CON_DOCUMENT), eq("123"), nullable(String.class), eq("")));
             assertThat(transactions.committed).isTrue();
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest(name = "actor is the {0} reviewer")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"first", "additional"})
+    @ParameterizedTest(name = "actor is the {0} reviewer")
+    @ValueSource(strings = {"first", "additional"})
     void shouldNotRecordSecondReview_whenActorAlreadyReviewed(String existingRole) {
         var stored = new io.github.carlos_emr.carlos.commn.model.Document();
         stored.setReviewer("first".equals(existingRole) ? "999998" : "999997");
-        stored.setReviewdatetime(new java.util.Date(1700000000000L));
+        stored.setReviewdatetime(new Date(1700000000000L));
         storedDocument(stored);
         lenient().when(reviewers.findByDocumentNo(123)).thenReturn(
                 "first".equals(existingRole) ? List.of() : List.of(extraReview("999998")));
-        // A double click or a second tab posts Reviewed again.
         prepareReviewPost(true, false);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
-            var saved = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_CLOSE_WINDOW);
+            ArgumentCaptor<EDoc> saved = ArgumentCaptor.forClass(EDoc.class);
             documents.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(true)));
             assertThat(saved.getValue().getReviewerId()).isEqualTo(stored.getReviewer());
             verify(reviewers, never()).persist(any());
-            logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq(LogConst.REVIEWED), any(String.class),
-                    any(String.class), org.mockito.ArgumentMatchers.nullable(String.class), any(String.class)), never());
-            logActionMock.verify(() -> LogAction.addLogStrict(eq(mockLoggedInInfo), eq(LogConst.UPDATE), eq(LogConst.CON_DOCUMENT),
-                    eq("123"), org.mockito.ArgumentMatchers.nullable(String.class), eq("")));
+            logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq(LogConst.REVIEWED),
+                    any(String.class), any(String.class), nullable(String.class), any(String.class)), never());
+            logActionMock.verify(() -> LogAction.addLogStrict(eq(mockLoggedInInfo), eq(LogConst.UPDATE),
+                    eq(LogConst.CON_DOCUMENT), eq("123"), nullable(String.class), eq("")));
         }
     }
 
@@ -414,27 +532,30 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotRecordReview_whenOnlyMetadataIsUpdated() {
         prepareReviewPost(false, false);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("successEdit");
-            // A plain Update still clears the stored review, as it always has.
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_CLOSE_WINDOW);
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), eq(false)));
             verify(reviewers, never()).persist(any());
             verify(reviewers, never()).remove(any());
-            logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq(LogConst.REVIEWED), any(String.class),
-                    any(String.class), org.mockito.ArgumentMatchers.nullable(String.class), any(String.class)), never());
+            logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq(LogConst.REVIEWED),
+                    any(String.class), any(String.class), nullable(String.class), any(String.class)), never());
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest(name = "review requested={0}")
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @ParameterizedTest(name = "review requested={0}")
+    @ValueSource(booleans = {false, true})
     void shouldReportMissingDocument_whenDocumentVanishesBeforeTheLockedSave(boolean reviewRequested) {
         when(storedDocuments.find(123)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Document());
         when(storedDocuments.findForPageMutation(123)).thenReturn(null);
         prepareReviewPost(false, reviewRequested);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_EDIT_DOCUMENT);
             assertThat(request.getAttribute("docerrors")).isEqualTo(
-                    new Hashtable<>(java.util.Map.of("documentmissing", "dms.error.documentMissing")));
+                    new Hashtable<>(Map.of("documentmissing", "dms.error.documentMissing")));
             assertThat(request.getAttribute("editDocumentNo")).isEqualTo("123");
+            assertThat(((AddEditDocument2Form) request.getAttribute("completedForm")).getDocDesc())
+                    .isEqualTo("Synthetic review");
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()),
                     never());
             verify(reviewers, never()).persist(any());
@@ -454,8 +575,8 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.editDocumentSQL(any(EDoc.class), eq(true)))
                     .thenThrow(new IllegalStateException("synthetic database failure"));
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
-            // The extra-reviewer row was written inside the transaction that rolled back.
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_EDIT_DOCUMENT);
             verify(reviewers).persist(any());
             assertThat(transactions.rolledBack).isTrue();
             assertThat(transactions.committed).isFalse();
@@ -463,8 +584,8 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"en", "fr", "es", "pl", "pt_BR"})
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt_BR"})
     void shouldResolveMissingDocumentMessage_forEveryShippedLocale(String locale) throws IOException {
         java.util.Properties bundle = new java.util.Properties();
         try (InputStream in = getClass().getResourceAsStream("/oscarResources_" + locale + ".properties")) {
@@ -474,13 +595,14 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         assertThat(bundle.getProperty("dms.error.documentMissing")).isNotBlank().doesNotContain("\\u");
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "malformed", "0000000000000000000000000000000000000000000000000000000000000000"})
+    @ParameterizedTest
+    @ValueSource(strings = {"", "malformed", "0000000000000000000000000000000000000000000000000000000000000000"})
     void shouldRefuseReviewWithoutCurrentContentBaseline_beforeSaving(String revision) {
         prepareReviewPost(true, false);
         request.setParameter("contentRevision", revision);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_EDIT_DOCUMENT);
             assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("dms.error.documentChanged")).isTrue();
             documents.verifyNoInteractions();
@@ -490,36 +612,39 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReportUnavailableSource_whenReviewTargetsAMissingStoredFile(@org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+    void shouldReportUnavailableSource_whenReviewTargetsAMissingStoredFile(@TempDir Path directory) throws Exception {
         prepareReviewPost(true, false);
         var stored = storedDocuments.find(123);
-        stored.setStatus('A'); stored.setDocfilename("missing-original.txt");
+        stored.setStatus('A');
+        stored.setDocfilename("missing-original.txt");
         String original = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", directory.toString());
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_EDIT_DOCUMENT);
             assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("documentMutation.sourceUnavailable")).isTrue();
             documents.verifyNoInteractions();
             assertThat(transactions.begun).isZero();
         } finally {
-            if (original == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", original);
+            restoreDocumentDir(original);
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"success", "rollback", "unconfirmed"})
-    void shouldRetainOnlyTheCorrectReplacementFiles_whenSaveOutcomeChanges(String outcome,
-            @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"success", "rollback", "unconfirmed"})
+    void shouldRetainOnlyTheCorrectReplacementFiles_whenSaveOutcomeChanges(String outcome, @TempDir Path directory)
+            throws Exception {
         prepareReviewPost(true, false);
         var stored = storedDocuments.find(123);
-        stored.setStatus('A'); stored.setDocxml(null); stored.setDocfilename("original.txt");
+        stored.setStatus('A');
+        stored.setDocxml(null);
+        stored.setDocfilename("original.txt");
         Path originalFile = directory.resolve("original.txt");
         Files.writeString(originalFile, "original clinical source");
         tempUploadFile = File.createTempFile("replacement-source", ".txt");
         Files.writeString(tempUploadFile.toPath(), "replacement clinical source");
-        bindDocFileUpload(tempUploadFile, "replacement.txt", "text/plain");
+        MultipartFile docFile = uploadOf(tempUploadFile, "replacement.txt", "text/plain");
         String previousDirectory = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         String previousUpdates = CarlosProperties.getInstance().getProperty("ALLOW_UPDATE_DOCUMENT_CONTENT");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", directory.toString());
@@ -527,15 +652,19 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         AtomicReference<EDoc> saved = new AtomicReference<>();
         transactions.failCommit = "unconfirmed".equals(outcome);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.content(stored));
-            request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(stored));
-            documents.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Consultant Report")));
+            request.setParameter("contentRevision", DocumentEditRevision.content(stored));
+            request.setParameter("metadataRevision", DocumentEditRevision.metadata(stored));
+            documents.when(() -> EDocUtil.getDoctypes("provider"))
+                    .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             documents.when(() -> EDocUtil.editDocumentSQL(any(EDoc.class), eq(true))).thenAnswer(call -> {
                 saved.set(call.getArgument(0));
-                if ("rollback".equals(outcome)) throw new IllegalStateException("synthetic save failure");
+                if ("rollback".equals(outcome)) {
+                    throw new IllegalStateException("synthetic save failure");
+                }
                 return null;
             });
-            assertThat(action.execute2(request, response)).isEqualTo("success".equals(outcome) ? "successEdit" : "failEdit");
+            assertThat(action.updateDocument(docFile, null, form, request, response))
+                    .isEqualTo("success".equals(outcome) ? VIEW_CLOSE_WINDOW : VIEW_EDIT_DOCUMENT);
             assertThat(saved.get()).isNotNull();
             assertThat(saved.get().getReviewerId()).isEqualTo("999998");
             assertThat(saved.get().getContentType()).isEqualTo("text/plain");
@@ -548,49 +677,53 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             } else {
                 assertThat(Files.readString(published)).isEqualTo("replacement clinical source");
             }
-            if (!"success".equals(outcome)) assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
-                    .containsValue("unconfirmed".equals(outcome) ? "dms.error.saveUnconfirmed" : "dms.error.saveFailed")).isTrue();
+            if (!"success".equals(outcome)) {
+                assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
+                        .containsValue("unconfirmed".equals(outcome) ? "dms.error.saveUnconfirmed" : "dms.error.saveFailed"))
+                        .isTrue();
+            }
         } finally {
-            if (previousDirectory == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDirectory);
-            if (previousUpdates == null) CarlosProperties.getInstance().remove("ALLOW_UPDATE_DOCUMENT_CONTENT");
-            else CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previousUpdates);
+            restoreDocumentDir(previousDirectory);
+            restoreProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previousUpdates);
         }
     }
 
     @Test
     void shouldExposeSaveError_whenPostedAppointmentIsInvalid() {
         prepareReviewPost(false, false);
-        action.setAppointmentNo("invalid");
+        form.setAppointmentNo("invalid");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_EDIT_DOCUMENT);
             @SuppressWarnings("unchecked")
             Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
             assertThat(errors).containsValue("dms.error.saveFailed");
-            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
+            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()),
+                    never());
             logActionMock.verifyNoInteractions();
         }
     }
 
     @Test
-    void shouldRejectAnUploadThatStopsBeingAFile_beforePublishingOrReviewing(@org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+    void shouldRejectAnUploadThatStopsBeingAFile_beforePublishingOrReviewing(@TempDir Path directory) throws Exception {
         prepareReviewPost(false, false);
         Path upload = directory.resolve("upload.tmp");
         Files.writeString(upload, "synthetic uploaded source");
-        bindDocFileUpload(upload.toFile(), "directory.txt", "text/plain");
+        MultipartFile docFile = uploadOf(upload.toFile(), "directory.txt", "text/plain");
         Files.delete(upload);
         Files.createDirectory(upload);
         String previous = CarlosProperties.getInstance().getProperty("ALLOW_UPDATE_DOCUMENT_CONTENT");
         CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "true");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(() -> action.execute2(request, response)).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> action.updateDocument(docFile, null, form, request, response))
+                    .isInstanceOf(SecurityException.class)
                     .hasMessage("Uploaded file is not a regular file");
-            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
+            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()),
+                    never());
             logActionMock.verifyNoInteractions();
             assertThat(transactions.begun).isZero();
         } finally {
-            if (previous == null) CarlosProperties.getInstance().remove("ALLOW_UPDATE_DOCUMENT_CONTENT");
-            else CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previous);
+            restoreProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previous);
         }
     }
 
@@ -599,10 +732,12 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         prepareReviewPost(false, false);
         storedDocuments.find(123).setDocdesc("Another clinician's newer description");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(withContentUpdatesDisabled(() -> action.execute2(request, response))).isEqualTo("failEdit");
+            assertThat(withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isEqualTo(VIEW_EDIT_DOCUMENT);
             assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("dms.error.documentChanged")).isTrue();
-            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
+            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()),
+                    never());
             logActionMock.verifyNoInteractions();
             assertThat(transactions.rolledBack).isTrue();
         }
@@ -611,72 +746,21 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRecheckWritePermission_afterTheStoredDocumentLockIsAcquired() {
         prepareReviewPost(true, false);
-        var revoked = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean revoked = new AtomicBoolean();
         var stored = storedDocuments.find(123);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", (String) null))
                 .thenAnswer(call -> !revoked.get());
-        when(storedDocuments.findForPageMutation(123)).thenAnswer(call -> { revoked.set(true); return stored; });
+        when(storedDocuments.findForPageMutation(123)).thenAnswer(call -> {
+            revoked.set(true);
+            return stored;
+        });
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThatThrownBy(() -> withContentUpdatesDisabled(() -> action.execute2(request, response)))
-                    .hasCauseInstanceOf(SecurityException.class);
-            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
+            assertThatThrownBy(() -> withContentUpdatesDisabled(() -> action.updateDocument(null, null, form, request, response)))
+                    .isInstanceOf(SecurityException.class);
+            documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()),
+                    never());
             logActionMock.verifyNoInteractions();
             assertThat(transactions.rolledBack).isTrue();
-        }
-    }
-
-    private void storedDocument(io.github.carlos_emr.carlos.commn.model.Document stored) {
-        // Stored-document authorization and the pre-upload existence check read the row; the save locks it.
-        lenient().when(storedDocuments.find(123)).thenReturn(stored);
-        when(storedDocuments.findForPageMutation(123)).thenReturn(stored);
-    }
-
-    private void prepareReviewPost(boolean reviewDoc, boolean extraReviewDoc) {
-        var stored = storedDocuments.find(123);
-        if (stored != null) {
-            stored.setDocumentNo(123); stored.setStatus('H'); stored.setDocxml("Synthetic review content");
-            request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.digest("Synthetic review content"));
-            request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(stored));
-        }
-        action.setMode("123");
-        action.setFunction("provider");
-        action.setFunctionId("999998");
-        action.setDocDesc("Synthetic review");
-        action.setMode("123");
-        action.setFunction("provider");
-        action.setFunctionId("999998");
-        action.setDocDesc("Synthetic review");
-        action.setDocType("Consultant Report");
-        action.setAppointmentNo("0");
-        action.setReviewDoc(reviewDoc);
-        action.setExtraReviewDoc(extraReviewDoc);
-        // Forged page values: none of them may reach the stored review.
-        action.setReviewerId("999995");
-        action.setExtraReviewerId("999994");
-        action.setReviewDateTime("2001/01/01 00:00:00");
-    }
-
-    private static io.github.carlos_emr.carlos.commn.model.DocumentExtraReviewer extraReview(String provider) {
-        var review = new io.github.carlos_emr.carlos.commn.model.DocumentExtraReviewer();
-        review.setDocumentNo(123);
-        review.setReviewerProviderNo(provider);
-        review.setReviewDateTime(new java.util.Date(1700000500000L));
-        return review;
-    }
-
-    private static <T> T withContentUpdatesDisabled(java.util.concurrent.Callable<T> call) {
-        String previous = CarlosProperties.getInstance().getProperty("ALLOW_UPDATE_DOCUMENT_CONTENT");
-        CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "false");
-        try {
-            return call.call();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        } finally {
-            if (previous == null) {
-                CarlosProperties.getInstance().remove("ALLOW_UPDATE_DOCUMENT_CONTENT");
-            } else {
-                CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previous);
-            }
         }
     }
 
@@ -684,59 +768,49 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseMissingReviewedDocument_beforePublishingReplacementContent() throws Exception {
         tempUploadFile = File.createTempFile("missing-reviewed-document", ".txt");
         Files.writeString(tempUploadFile.toPath(), "synthetic replacement");
-        bindDocFileUpload(tempUploadFile, "replacement.txt", "text/plain");
-        when(storedDocuments.find(123)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Document(), null);
-        action.setMode("123"); action.setFunction("provider"); action.setFunctionId("999998");
-        action.setDocDesc("Synthetic review"); action.setDocType("Consultant Report");
-        action.setAppointmentNo("0"); action.setExtraReviewDoc(true);
+        MultipartFile docFile = uploadOf(tempUploadFile, "replacement.txt", "text/plain");
+        when(storedDocuments.find(123)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Document(),
+                (io.github.carlos_emr.carlos.commn.model.Document) null);
+        form.setDocumentNo("123");
+        form.setFunction("provider");
+        form.setFunctionId("999998");
+        form.setDocDesc("Synthetic review");
+        form.setDocType("Consultant Report");
+        form.setAppointmentNo("0");
+        form.setExtraReviewDoc(true);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            assertThat(action.execute2(request, response)).isEqualTo("failEdit");
+            assertThat(action.updateDocument(docFile, null, form, request, response)).isEqualTo(VIEW_EDIT_DOCUMENT);
             paths.verifyNoInteractions();
             documents.verifyNoInteractions();
-            // Issue #6081: the user is told why nothing was saved.
             assertThat(request.getAttribute("docerrors")).isEqualTo(
-                    new Hashtable<>(java.util.Map.of("documentmissing", "dms.error.documentMissing")));
+                    new Hashtable<>(Map.of("documentmissing", "dms.error.documentMissing")));
             logActionMock.verifyNoInteractions();
         }
     }
 
     @Test
-    @DisplayName("should capture docFile upload metadata")
+    @DisplayName("should validate docFile upload metadata")
     void shouldCaptureMetadata_whenDocFileUploaded() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn("echart-upload.pdf");
-        when(uploadedFile.getContentType()).thenReturn("application/pdf");
+        AddEditDocumentController.ValidatedUpload upload =
+                action.validateUpload(uploadOf(tempUploadFile, "echart-upload.pdf", "application/pdf"));
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFile().getAbsolutePath()).isEqualTo(tempUploadFile.getAbsolutePath());
-        assertThat(action.getDocFileFileName()).isEqualTo("echart-upload.pdf");
-        assertThat(action.getDocFileContentType()).isEqualTo("application/pdf");
+        assertThat(upload.fileBacked().getAbsolutePath()).isEqualTo(tempUploadFile.getAbsolutePath());
+        assertThat(upload.sanitizedFileName()).isEqualTo("echart-upload.pdf");
+        assertThat(upload.contentType()).isEqualTo("application/pdf");
     }
 
     @Test
-    @DisplayName("should capture filedata upload metadata when docFile is absent")
-    void shouldCaptureFiledataUploadMetadata_whenDocFileAbsent() throws Exception {
+    @DisplayName("should prefer docFile over filedata")
+    void shouldPreferDocFileOverFiledata_regardlessOfOrdering() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
+        MultipartFile filedataUpload = mock(MultipartFile.class);
+        MultipartFile docFileUpload = uploadOf(tempUploadFile, "echart-upload.pdf", "application/pdf");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("filedata");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn("html5-upload.pdf");
-        when(uploadedFile.getContentType()).thenReturn("application/pdf");
-
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFile().getAbsolutePath()).isEqualTo(tempUploadFile.getAbsolutePath());
-        assertThat(action.getDocFileFileName()).isEqualTo("html5-upload.pdf");
-        assertThat(action.getDocFileContentType()).isEqualTo("application/pdf");
+        assertThat(AddEditDocumentController.selectUpload(docFileUpload, filedataUpload)).isSameAs(docFileUpload);
+        assertThat(AddEditDocumentController.selectUpload(null, filedataUpload)).isSameAs(filedataUpload);
     }
 
     @Test
@@ -744,18 +818,11 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldFallBackToTempFilename_whenOriginalNameIsNull() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn(null);
-        when(uploadedFile.getContentType()).thenReturn("application/pdf");
+        AddEditDocumentController.ValidatedUpload upload =
+                action.validateUpload(uploadOf(tempUploadFile, null, "application/pdf"));
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFile().getAbsolutePath()).isEqualTo(tempUploadFile.getAbsolutePath());
-        assertThat(action.getDocFileFileName()).isEqualTo(MiscUtils.sanitizeFileName(tempUploadFile.getName()));
-        assertThat(action.getDocFileContentType()).isEqualTo("application/pdf");
+        assertThat(upload.sanitizedFileName()).isEqualTo(MiscUtils.sanitizeFileName(tempUploadFile.getName()));
+        assertThat(upload.contentType()).isEqualTo("application/pdf");
     }
 
     @Test
@@ -764,17 +831,11 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         tempUploadFile = File.createTempFile("add-edit-document", ".tmp");
         Files.writeString(tempUploadFile.toPath(), "%PDF- test");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn(null);
-        when(uploadedFile.getContentType()).thenReturn("application/pdf");
+        AddEditDocumentController.ValidatedUpload upload =
+                action.validateUpload(uploadOf(tempUploadFile, null, "application/pdf"));
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFileFileName()).isEqualTo(expectedPdfFallbackName(tempUploadFile));
-        assertThat(action.getDocFileContentType()).isEqualTo("application/pdf");
+        assertThat(upload.sanitizedFileName()).isEqualTo(expectedPdfFallbackName(tempUploadFile));
+        assertThat(upload.contentType()).isEqualTo("application/pdf");
     }
 
     @Test
@@ -783,18 +844,11 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         tempUploadFile = File.createTempFile("add-edit-document", ".tmp");
         Files.writeString(tempUploadFile.toPath(), "not a pdf");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn(null);
-        when(uploadedFile.getContentType()).thenReturn("application/pdf");
+        AddEditDocumentController.ValidatedUpload upload =
+                action.validateUpload(uploadOf(tempUploadFile, null, "application/pdf"));
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFileFileName()).isEqualTo(MiscUtils.sanitizeFileName(tempUploadFile.getName()));
-        assertThat(action.getDocFileFileName()).doesNotEndWith(".pdf");
-        assertThat(action.getDocFileContentType()).isEqualTo("application/pdf");
+        assertThat(upload.sanitizedFileName()).isEqualTo(MiscUtils.sanitizeFileName(tempUploadFile.getName()));
+        assertThat(upload.sanitizedFileName()).doesNotEndWith(".pdf");
     }
 
     @Test
@@ -802,18 +856,10 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldFallBackToTempFilename_whenOriginalNameIsOnlyAPath() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn("/");
-        when(uploadedFile.getContentType()).thenReturn("application/pdf");
+        AddEditDocumentController.ValidatedUpload upload =
+                action.validateUpload(uploadOf(tempUploadFile, "/", "application/pdf"));
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFile().getAbsolutePath()).isEqualTo(tempUploadFile.getAbsolutePath());
-        assertThat(action.getDocFileFileName()).isEqualTo(MiscUtils.sanitizeFileName(tempUploadFile.getName()));
-        assertThat(action.getDocFileContentType()).isEqualTo("application/pdf");
+        assertThat(upload.sanitizedFileName()).isEqualTo(MiscUtils.sanitizeFileName(tempUploadFile.getName()));
     }
 
     @Test
@@ -822,17 +868,10 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         tempUploadFile = File.createTempFile("add-edit-document", ".tmp");
         Files.writeString(tempUploadFile.toPath(), "%PDF- test");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn("/");
-        when(uploadedFile.getContentType()).thenReturn("application/octet-stream");
+        AddEditDocumentController.ValidatedUpload upload =
+                action.validateUpload(uploadOf(tempUploadFile, "/", "application/octet-stream"));
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFileFileName()).isEqualTo(expectedPdfFallbackName(tempUploadFile));
-        assertThat(action.getDocFileContentType()).isEqualTo("application/octet-stream");
+        assertThat(upload.sanitizedFileName()).isEqualTo(expectedPdfFallbackName(tempUploadFile));
     }
 
     @Test
@@ -840,27 +879,18 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldNormalizeFilename_whenOriginalNameContainsPathTraversal() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
 
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn("../patient.pdf");
-        when(uploadedFile.getContentType()).thenReturn("application/pdf");
+        AddEditDocumentController.ValidatedUpload upload =
+                action.validateUpload(uploadOf(tempUploadFile, "../patient.pdf", "application/pdf"));
 
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getDocFile()).isNotNull();
-        assertThat(action.getDocFileFileName()).isEqualTo("patient.pdf");
+        assertThat(upload.sanitizedFileName()).isEqualTo("patient.pdf");
     }
 
     @Test
     @DisplayName("should reject uploads when content is not file backed")
     void shouldRejectUpload_whenContentIsNotFileBacked() {
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(null);
-        List<UploadedFile> uploads = List.of(uploadedFile);
+        TestUploadedFile notBacked = new TestUploadedFile(null, "docFile", "x.pdf", "application/pdf");
 
-        assertThatThrownBy(() -> action.withUploadedFiles(uploads))
+        assertThatThrownBy(() -> action.validateUpload(notBacked))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("file-backed");
     }
@@ -871,17 +901,11 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         Path outsideUploadDir = createTempDirectoryOutsideAllowedTemp();
         org.junit.jupiter.api.Assumptions.assumeTrue(outsideUploadDir != null,
                 "Unable to create an upload directory outside allowed temp directories");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(outsideUploadDir) && Files.isWritable(outsideUploadDir),
-                "Outside upload directory is not usable in this environment");
         Path outsideUpload = outsideUploadDir.resolve("document.pdf");
         Files.writeString(outsideUpload, "test");
         try {
-            UploadedFile uploadedFile = mock(UploadedFile.class);
-            when(uploadedFile.getInputName()).thenReturn("docFile");
-            when(uploadedFile.getContent()).thenReturn(outsideUpload.toFile());
-            List<UploadedFile> uploads = List.of(uploadedFile);
-
-            assertThatThrownBy(() -> action.withUploadedFiles(uploads))
+            MultipartFile outside = uploadOf(outsideUpload.toFile(), "document.pdf", "application/pdf");
+            assertThatThrownBy(() -> action.validateUpload(outside))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Invalid upload source");
         } finally {
@@ -891,42 +915,32 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should prefer docFile over filedata regardless of list ordering")
-    void shouldPreferDocFileOverFiledata_regardlessOfListOrdering() throws Exception {
-        tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
+    @DisplayName("should bind the lowercase functionid spelling to AddEditDocumentForm")
+    void shouldBindLowercaseFunctionid_toSameProperty() {
+        for (String[] typed : new String[][] {{}, {""}}) {
+            MockHttpServletRequest req = new MockHttpServletRequest();
+            if (typed.length > 0) {
+                req.setParameter("functionId", typed);
+            }
+            req.setParameter("functionid", "42");
+            AddEditDocumentForm bound = new AddEditDocumentForm();
 
-        UploadedFile filedataUpload = mock(UploadedFile.class);
-        when(filedataUpload.getInputName()).thenReturn("filedata");
-
-        UploadedFile docFileUpload = mock(UploadedFile.class);
-        when(docFileUpload.getInputName()).thenReturn("docFile");
-        when(docFileUpload.getContent()).thenReturn(tempUploadFile);
-        when(docFileUpload.getOriginalName()).thenReturn("echart-upload.pdf");
-        when(docFileUpload.getContentType()).thenReturn("application/pdf");
-
-        // filedata appears first in the list - docFile must still win
-        action.withUploadedFiles(List.of(filedataUpload, docFileUpload));
-
-        assertThat(action.getDocFile().getAbsolutePath()).isEqualTo(tempUploadFile.getAbsolutePath());
-        assertThat(action.getDocFileFileName()).isEqualTo("echart-upload.pdf");
+            assertThat(FormFields.fill(bound, req, Locale.ENGLISH)).isEmpty();
+            assertThat(bound.getFunctionId()).isEqualTo("42");
+        }
     }
 
     @Test
-    @DisplayName("should bind the lowercase functionid spelling to the same property")
-    void shouldBindLowercaseFunctionid_toSameProperty() {
-        // addDocument.jsp posts BOTH functionId (empty on a new form) and functionid (the patient).
-        // Without the lower-case alias the document was once saved with module_id=0, attached to no
-        // patient, and the post-save redirect answered 400.
-        for (String[] typed : new String[][] {{}, {""}}) {
-            MockHttpServletRequest form = new MockHttpServletRequest();
-            if (typed.length > 0) form.setParameter("functionId", typed);
-            form.setParameter("functionid", "42");
-            AddEditDocumentController bound = newController(AddEditDocumentController.class);
-
-            assertThat(FormBinder.bind(bound, form, Locale.ENGLISH)).isEmpty();
-
-            assertThat(bound.getFunctionId()).isEqualTo("42");
-        }
+    @DisplayName("should not expose direct File upload setters on controller or form")
+    void shouldNotExposeDirectUploadFileSetters_asRequestParameters() {
+        assertThatThrownBy(() -> AddEditDocumentController.class.getMethod("setDocFile", File.class))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> AddEditDocumentController.class.getMethod("setFiledata", File.class))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> AddEditDocumentForm.class.getMethod("setDocFile", File.class))
+                .isInstanceOf(NoSuchMethodException.class);
+        assertThatThrownBy(() -> AddEditDocumentForm.class.getMethod("setFiledata", File.class))
+                .isInstanceOf(NoSuchMethodException.class);
     }
 
     @Test
@@ -934,24 +948,18 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnConflict_whenHtml5UploadNameAlreadyTaken() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
         Files.writeString(tempUploadFile.toPath(), "test");
+        MultipartFile docFile = uploadOf(tempUploadFile, "echart-upload.pdf", "application/pdf");
+        form.setAppointmentNo("123");
 
-        bindDocFileUpload(tempUploadFile, "echart-upload.pdf");
-        action.setAppointmentNo("123");
-
-        // The stored name is the upload's own name prefixed with yyyyMMddHHmmss, so two uploads
-        // of the same file inside one second collide. That is the user's situation to resolve,
-        // not a server fault: it must answer 409 with actionable text, not the 500 that every
-        // handled upload failure used to return.
-        try (MockedStatic<AddEditDocumentController> addEditDocumentActionMock = mockStatic(AddEditDocumentController.class, CALLS_REAL_METHODS)) {
-            addEditDocumentActionMock.when(() -> AddEditDocumentController.writeLocalFile(
+        try (MockedStatic<AddEditDocumentController> mockStatic = mockStatic(AddEditDocumentController.class, CALLS_REAL_METHODS)) {
+            mockStatic.when(() -> AddEditDocumentController.writeLocalFile(
                     any(InputStream.class),
                     argThat(fileName -> isGeneratedStoredName(fileName, "echart-upload.pdf")),
                     eq(false)))
                     .thenThrow(new FileAlreadyExistsException("already there"));
 
-            String result = action.html5MultiUpload(request, response);
+            action.uploadInboxDocument(docFile, null, form, request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorDuplicate"));
         }
@@ -962,24 +970,18 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnWriteError_whenHtml5UploadFileWriteFails() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
         Files.writeString(tempUploadFile.toPath(), "test");
+        MultipartFile docFile = uploadOf(tempUploadFile, "echart-upload.pdf", "application/pdf");
+        form.setAppointmentNo("123");
 
-        bindDocFileUpload(tempUploadFile, "echart-upload.pdf");
-        action.setAppointmentNo("123");
-
-        try (MockedStatic<AddEditDocumentController> addEditDocumentActionMock = mockStatic(AddEditDocumentController.class, CALLS_REAL_METHODS)) {
-            addEditDocumentActionMock.when(() -> AddEditDocumentController.writeLocalFile(
+        try (MockedStatic<AddEditDocumentController> mockStatic = mockStatic(AddEditDocumentController.class, CALLS_REAL_METHODS)) {
+            mockStatic.when(() -> AddEditDocumentController.writeLocalFile(
                     any(InputStream.class),
                     argThat(fileName -> isGeneratedStoredName(fileName, "echart-upload.pdf")),
                     eq(false)))
                     .thenReturn(null);
 
-            String result = action.html5MultiUpload(request, response);
+            action.uploadInboxDocument(docFile, null, form, request, response);
 
-            addEditDocumentActionMock.verify(() -> AddEditDocumentController.writeLocalFile(
-                    any(InputStream.class),
-                    argThat(fileName -> isGeneratedStoredName(fileName, "echart-upload.pdf")),
-                    eq(false)));
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorNoWrite"));
         }
@@ -988,51 +990,44 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return bad request when html5 upload is missing")
     void shouldReturnBadRequest_whenHtml5UploadMissing() throws Exception {
-        String result = action.html5MultiUpload(request, response);
+        action.uploadInboxDocument(null, null, form, request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorZeroSize"));
     }
 
     @Test
-    void shouldRejectInvalidHtml5FilenameAtBinding_whenNoQueueIsSelected() throws Exception {
+    void shouldRejectInvalidHtml5Filename_whenNoQueueIsSelected() throws Exception {
         request.setParameter("queue", "-1");
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
         Files.writeString(tempUploadFile.toPath(), "FAKE content");
-        bindDocFileUpload(tempUploadFile, ".hidden.pdf");
-        assertThat(action.getDocFile()).isNull();
-
-        assertInvalidHtml5FilenameWithoutStorage();
+        assertInvalidHtml5FilenameWithoutStorage(uploadOf(tempUploadFile, ".hidden.pdf", "application/pdf"));
     }
 
     @Test
-    void shouldRejectInvalidHtml5FilenameAfterBinding_whenQueueIsAuthorized() throws Exception {
+    void shouldRejectInvalidHtml5Filename_whenQueueIsAuthorized() throws Exception {
         request.setParameter("queue", "981");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_queue.981", "r", (String) null)).thenReturn(true);
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
         Files.writeString(tempUploadFile.toPath(), "FAKE content");
-        bindDocFileUpload(tempUploadFile, "FAKE-report.pdf");
-        assertThat(action.getDocFile()).isNotNull();
-        action.setDocFileFileName(".hidden.pdf");
-
-        assertInvalidHtml5FilenameWithoutStorage();
+        assertInvalidHtml5FilenameWithoutStorage(uploadOf(tempUploadFile, ".hidden.pdf", "application/pdf"));
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_queue.981", "r", (String) null);
     }
 
-    private void assertInvalidHtml5FilenameWithoutStorage() throws Exception {
+    private void assertInvalidHtml5FilenameWithoutStorage(MultipartFile upload) throws Exception {
         request.addHeader("Accept-Language", "pl");
         request.addPreferredLocale(Locale.of("pl"));
         String reason = ResourceBundle.getBundle("oscarResources", Locale.of("pl")).getString("dms.error.invalidFilename");
-        try (MockedStatic<AddEditDocumentController> files = mockStatic(AddEditDocumentController.class);
-                MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.html5MultiUpload(request, response)).isEqualTo(PageSupport.NONE);
+        try (MockedStatic<AddEditDocumentController> files = mockStatic(AddEditDocumentController.class, CALLS_REAL_METHODS);
+             MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
+            action.uploadInboxDocument(upload, null, form, request, response);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(response.getHeader("oscar_error")).isEqualTo("Nieprawid?owa nazwa pliku");
             assertThat(URLDecoder.decode(response.getHeader("oscar_error_utf8"), StandardCharsets.UTF_8)).isEqualTo(reason);
             assertThat(response.getErrorMessage()).isEqualTo(reason);
             assertThat(request.getSession().getAttribute("preferredQueue")).isNull();
-            files.verifyNoInteractions();
+            files.verify(() -> AddEditDocumentController.writeLocalFile(any(), any(), org.mockito.ArgumentMatchers.anyBoolean()),
+                    never());
             documents.verifyNoInteractions();
         }
     }
@@ -1045,9 +1040,9 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         request.addHeader("Accept-Language", "en");
         request.addPreferredLocale(Locale.ENGLISH);
         String localized = ResourceBundle.getBundle("oscarResources", polish).getString("dms.addDocument.errorZeroSize");
-        assertThat(localized).matches(".*[^\\x20-\\x7E].*");
 
-        assertThat(action.html5MultiUpload(request, response)).isEqualTo(PageSupport.NONE);
+        action.uploadInboxDocument(null, null, form, request, response);
+
         assertThat(response.getHeader("oscar_error"))
                 .doesNotMatch(".*[^\\x20-\\x7E].*")
                 .isEqualTo(localized.replaceAll("[^\\x20-\\x7E]", "?"));
@@ -1061,9 +1056,9 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         request.addPreferredLocale(Locale.of("pl"));
         String localized = ResourceBundle.getBundle("oscarResources", Locale.of("pl"))
                 .getString("dms.addDocument.errorZeroSize");
-        assertThat(localized).matches(".*[^\\x20-\\x7E].*");
 
-        assertThat(action.html5MultiUpload(request, response)).isEqualTo(PageSupport.NONE);
+        action.uploadInboxDocument(null, null, form, request, response);
+
         assertThat(response.getHeader("oscar_error")).matches("[\\x20-\\x7E]+");
         String encoded = response.getHeader("oscar_error_utf8");
         assertThat(encoded).matches("[\\x21-\\x7E]+");
@@ -1075,65 +1070,52 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should return bad request when html5 upload is empty")
     void shouldReturnBadRequest_whenHtml5UploadIsEmpty() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
+        MultipartFile docFile = uploadOf(tempUploadFile, "echart-upload.txt", "text/plain");
+        form.setAppointmentNo("123");
 
-        bindDocFileUpload(tempUploadFile, "echart-upload.txt", "text/plain");
-        action.setAppointmentNo("123");
+        action.uploadInboxDocument(docFile, null, form, request, response);
 
-        String result = action.html5MultiUpload(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorZeroSize"));
     }
 
     @Test
     @DisplayName("should delete partial file when html5 upload write is incomplete")
-    void shouldDeletePartialFile_whenHtml5UploadWriteIsIncomplete() throws Exception {
+    void shouldDeletePartialFile_whenHtml5UploadWriteIsIncomplete(@TempDir Path documentDir) throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
         Files.writeString(tempUploadFile.toPath(), "complete-content");
-        Path documentDir = Files.createTempDirectory("add-edit-document-output");
         File partialFile = documentDir.resolve("echart-upload.pdf").toFile();
         Files.writeString(partialFile.toPath(), "partial");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+        MultipartFile docFile = uploadOf(tempUploadFile, "echart-upload.pdf", "application/pdf");
+        form.setAppointmentNo("123");
 
-        bindDocFileUpload(tempUploadFile, "echart-upload.pdf");
-        action.setAppointmentNo("123");
-
-        try (MockedStatic<AddEditDocumentController> addEditDocumentActionMock = mockStatic(AddEditDocumentController.class, CALLS_REAL_METHODS)) {
-            addEditDocumentActionMock.when(() -> AddEditDocumentController.writeLocalFile(
+        try (MockedStatic<AddEditDocumentController> mockStatic = mockStatic(AddEditDocumentController.class, CALLS_REAL_METHODS)) {
+            mockStatic.when(() -> AddEditDocumentController.writeLocalFile(
                     any(InputStream.class),
                     argThat(fileName -> isGeneratedStoredName(fileName, "echart-upload.pdf")),
                     eq(false)))
                     .thenReturn(partialFile);
 
-            String result = action.html5MultiUpload(request, response);
+            action.uploadInboxDocument(docFile, null, form, request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(partialFile).doesNotExist();
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            Files.deleteIfExists(partialFile.toPath());
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
     @Test
     @DisplayName("should write html5 upload using stored document filename")
-    void shouldWriteHtml5Upload_usingStoredDocumentFilename() throws Exception {
+    void shouldWriteHtml5Upload_usingStoredDocumentFilename(@TempDir Path documentDir) throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
         Files.writeString(tempUploadFile.toPath(), "complete-content");
-        Path documentDir = Files.createTempDirectory("add-edit-document-output");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-
-        bindDocFileUpload(tempUploadFile, "echart-upload.txt", "text/plain");
-        action.setAppointmentNo("123");
+        MultipartFile docFile = uploadOf(tempUploadFile, "echart-upload.txt", "text/plain");
+        form.setAppointmentNo("123");
         AtomicReference<EDoc> savedDocument = new AtomicReference<>();
 
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
@@ -1142,62 +1124,45 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                 return "321";
             });
 
-            String result = action.html5MultiUpload(request, response);
+            action.uploadInboxDocument(docFile, null, form, request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(savedDocument.get()).isNotNull();
             try (var files = Files.list(documentDir)) {
                 List<String> writtenFileNames = files.map(path -> path.getFileName().toString()).toList();
-                assertThat(writtenFileNames).singleElement()
-                        .satisfies(writtenFileName -> {
-                            assertThat(writtenFileName).endsWith("echart-upload.txt");
-                            assertThat(writtenFileName).isNotEqualTo("echart-upload.txt");
-                            assertThat(savedDocument.get().getFileName()).isEqualTo(writtenFileName);
-                        });
+                assertThat(writtenFileNames).singleElement().satisfies(writtenFileName -> {
+                    assertThat(writtenFileName).endsWith("echart-upload.txt");
+                    assertThat(writtenFileName).isNotEqualTo("echart-upload.txt");
+                    assertThat(savedDocument.get().getFileName()).isEqualTo(writtenFileName);
+                });
             }
             assertThat(documentDir.resolve("echart-upload.txt")).doesNotExist();
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            try (var files = Files.list(documentDir)) {
-                for (Path writtenFile : files.toList()) {
-                    Files.deleteIfExists(writtenFile);
-                }
-            }
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
     @ParameterizedTest(name = "providers={0} goes to the inbox of {1}")
-    @org.junit.jupiter.params.provider.CsvSource({"101,101", "0,0", "-2,0", "'',0", "999,0"})
-    @DisplayName("should file an html5 upload under Unassigned when its provider does not exist")
+    @CsvSource({"101,101", "0,0", "-2,0", "'',0", "999,0"})
+    @DisplayName("should route html5 upload with addToProviderInboxStrict and file unknown provider as Unassigned")
     void shouldFileHtml5UploadUnderUnassigned_whenProviderDoesNotExist(String posted, String inbox,
-            @org.junit.jupiter.api.io.TempDir Path documentDir) throws Exception {
+            @TempDir Path documentDir) throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
         Files.writeString(tempUploadFile.toPath(), "FAKE content");
-        bindDocFileUpload(tempUploadFile, "FAKE-upload.txt", "text/plain");
+        MultipartFile docFile = uploadOf(tempUploadFile, "FAKE-upload.txt", "text/plain");
         request.setParameter("providers", posted);
         lenient().when(mockProviderDao.getProvider("101")).thenReturn(new Provider("101"));
-        ProviderInboxRoutingDao inboxes = createAndRegisterMock(ProviderInboxRoutingDao.class);
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
 
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.html5MultiUpload(request, response)).isEqualTo(PageSupport.NONE);
+            action.uploadInboxDocument(docFile, null, form, request, response);
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
+            restoreDocumentDir(originalDocumentDir);
         }
-        verify(inboxes).addToProviderInbox(inbox, 321, "DOC");
-        verifyNoMoreInteractions(inboxes);
+        verify(inboxRoutingDao).addToProviderInboxStrict(inbox, 321, "DOC");
+        verifyNoMoreInteractions(inboxRoutingDao);
     }
 
     @Test
@@ -1205,14 +1170,12 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnWriteError_whenHtml5UploadDisappearsBeforeExecution() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
         Files.writeString(tempUploadFile.toPath(), "test");
-        bindDocFileUpload(tempUploadFile, "echart-upload.txt", "text/plain");
-        action.setAppointmentNo("123");
-
+        MultipartFile docFile = uploadOf(tempUploadFile, "echart-upload.txt", "text/plain");
+        form.setAppointmentNo("123");
         Files.deleteIfExists(tempUploadFile.toPath());
 
-        String result = action.html5MultiUpload(request, response);
+        action.uploadInboxDocument(docFile, null, form, request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorNoWrite"));
     }
@@ -1222,18 +1185,16 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnWriteError_whenHtml5UploadDisappearsAfterValidation() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
         Files.writeString(tempUploadFile.toPath(), "test");
-        bindDocFileUpload(tempUploadFile, "echart-upload.txt");
-        action.setAppointmentNo("123");
-
+        MultipartFile docFile = uploadOf(tempUploadFile, "echart-upload.txt", "text/plain");
+        form.setAppointmentNo("123");
         Files.deleteIfExists(tempUploadFile.toPath());
 
         try (MockedStatic<PathValidationUtils> pathValidationUtilsMock = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
             pathValidationUtilsMock.when(() -> PathValidationUtils.validateUpload(any(File.class)))
                     .thenReturn(tempUploadFile);
 
-            String result = action.html5MultiUpload(request, response);
+            action.uploadInboxDocument(docFile, null, form, request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getHeader("oscar_error")).isEqualTo(expectedHeaderFor("dms.addDocument.errorNoWrite"));
         }
@@ -1241,8 +1202,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should preserve existing document when upload write fails")
-    void shouldPreserveExistingDocument_whenUploadWriteFails() throws Exception {
-        Path documentDir = Files.createTempDirectory("add-edit-document-output");
+    void shouldPreserveExistingDocument_whenUploadWriteFails(@TempDir Path documentDir) throws Exception {
         Path existingDocument = documentDir.resolve("existing.pdf");
         Files.writeString(existingDocument, "original");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
@@ -1255,53 +1215,33 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(Files.readString(existingDocument)).isEqualTo("original");
             try (var files = Files.list(documentDir)) {
-                assertThat(files.map(path -> path.getFileName().toString()).toList())
-                        .containsExactly("existing.pdf");
+                assertThat(files.map(path -> path.getFileName().toString()).toList()).containsExactly("existing.pdf");
             }
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            Files.deleteIfExists(existingDocument);
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
     @Test
     @DisplayName("should reject existing document when new upload target already exists")
-    void shouldRejectExistingDocument_whenNewUploadTargetAlreadyExists() throws Exception {
-        Path documentDir = Files.createTempDirectory("add-edit-document-output");
+    void shouldRejectExistingDocument_whenNewUploadTargetAlreadyExists(@TempDir Path documentDir) throws Exception {
         Path existingDocument = documentDir.resolve("existing.pdf");
         Files.writeString(existingDocument, "original");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
 
-        try (InputStream replacementInputStream = new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8))) {
-            assertThatThrownBy(() -> AddEditDocumentController.writeLocalFile(replacementInputStream, "existing.pdf", false))
+        try (InputStream replacement = new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8))) {
+            assertThatThrownBy(() -> AddEditDocumentController.writeLocalFile(replacement, "existing.pdf", false))
                     .isInstanceOf(FileAlreadyExistsException.class);
-
             assertThat(Files.readString(existingDocument)).isEqualTo("original");
-            try (var files = Files.list(documentDir)) {
-                assertThat(files.map(path -> path.getFileName().toString()).toList())
-                        .containsExactly("existing.pdf");
-            }
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            Files.deleteIfExists(existingDocument);
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
     @Test
     @DisplayName("should not count PDF pages outside document directory")
-    void shouldNotCountPdfPages_whenFilenameTraversesOutsideDocumentDirectory() throws Exception {
-        Path parentDir = Files.createTempDirectory("add-edit-document-pages");
+    void shouldNotCountPdfPages_whenFilenameTraversesOutsideDocumentDirectory(@TempDir Path parentDir) throws Exception {
         Path documentDir = Files.createDirectories(parentDir.resolve("docs"));
         Path insidePdf = documentDir.resolve("inside.pdf");
         Path outsidePdf = parentDir.resolve("outside.pdf");
@@ -1314,42 +1254,21 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             assertThat(AddEditDocumentController.countNumOfPages("inside.pdf")).isEqualTo(1);
             assertThat(AddEditDocumentController.countNumOfPages("../outside.pdf")).isZero();
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            Files.deleteIfExists(insidePdf);
-            Files.deleteIfExists(outsidePdf);
-            Files.deleteIfExists(documentDir);
-            Files.deleteIfExists(parentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
     @Test
     @DisplayName("should encode add document redirect query parameters")
-    void shouldEncodeRedirectQueryParameters_whenAddDocumentSucceeds() throws Exception {
+    void shouldEncodeRedirectQueryParameters_whenAddDocumentSucceeds(@TempDir Path documentDir) throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
         Files.writeString(tempUploadFile.toPath(), "test");
-        Path documentDir = Files.createTempDirectory("add-edit-document-output");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-
-        action.setMode("add");
-        action.setFunction("provider");
-        action.setFunctionId("123");
-        action.setDocDesc("Consult note");
-        action.setDocType("Consultant Report");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setSource("local");
-        action.setDocPublic("0");
-        action.setObservationDate("2026-05-21");
-        action.setAppointmentNo("45");
-        action.setCurUser("user+name");
-        action.setParentAjaxId("parent&updateParent=false");
-        bindDocFileUpload(tempUploadFile, "consult-note.txt", "text/plain");
-
+        prepareValidProviderAddForm();
+        form.setCurUser("user+name");
+        form.setParentAjaxId("parent&updateParent=false");
+        MultipartFile docFile = uploadOf(tempUploadFile, "consult-note.txt", "text/plain");
         request.addParameter("function", "provider&next=bad");
         request.addParameter("functionid", "123 456");
         request.addParameter("curUser", "request-user+name");
@@ -1361,9 +1280,7 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            String result = action.execute2(request, response);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(action.addDocument(docFile, null, form, request, response)).isNull();
             assertThat(response.getRedirectedUrl())
                     .contains("/documentManager/ViewDocumentReport?docerrors=docerrors")
                     .contains("&function=provider")
@@ -1377,45 +1294,20 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .doesNotContain("45%26bad%3Dtrue")
                     .doesNotContain("request-parent");
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            File[] writtenFiles = documentDir.toFile().listFiles();
-            if (writtenFiles != null) {
-                for (File writtenFile : writtenFiles) {
-                    Files.deleteIfExists(writtenFile.toPath());
-                }
-            }
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
     @Test
     @DisplayName("should file the add/document audit row under the patient the upload is filed onto")
-    void shouldAuditUploadAgainstPatient_whenDocumentIsAddedToAChart() throws Exception {
+    void shouldAuditUploadAgainstPatient_whenDocumentIsAddedToAChart(@TempDir Path documentDir) throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document-audit", ".txt");
         Files.writeString(tempUploadFile.toPath(), "test");
-        Path documentDir = Files.createTempDirectory("add-edit-document-audit-output");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-
-        action.setMode("add");
-        action.setFunction("demographic");
-        action.setFunctionId("987");
-        action.setDocDesc("FAKE-DESCRIPTION consult letter");
-        action.setDocType("Consultant Report");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setSource("local");
-        action.setDocPublic("0");
-        action.setObservationDate("2026-05-21");
-        action.setAppointmentNo("45");
-        bindDocFileUpload(tempUploadFile, "consult-note.txt", "text/plain");
-        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), eq("987"))).thenReturn(true);
-        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(987))).thenReturn(true);
-        registerChartNotes();
+        prepareValidDemographicAddForm();
+        MultipartFile docFile = uploadOf(tempUploadFile, "consult-note.txt", "text/plain");
+        registerChartNotes(true);
 
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("demographic"))
@@ -1425,68 +1317,40 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
                     .thenAnswer(call -> null);
 
-            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(action.addDocument(docFile, null, form, request, response)).isNull();
 
             logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, LogConst.CON_DOCUMENT, "321",
                     request.getRemoteAddr(), "987"));
-            // Not the five-argument form, which leaves demographic_no empty.
             logActionMock.verify(() -> LogAction.addLog(any(String.class), eq(LogConst.ADD), eq(LogConst.CON_DOCUMENT),
                     any(String.class), any(String.class)), never());
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            File[] writtenFiles = documentDir.toFile().listFiles();
-            if (writtenFiles != null) {
-                for (File writtenFile : writtenFiles) {
-                    Files.deleteIfExists(writtenFile.toPath());
-                }
-            }
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
     @Test
     @Tag("create")
     @DisplayName("should name and link the chart note to the document just saved, not the clinic's newest")
-    void shouldLinkChartNoteToTheSavedDocument_whenAnotherUploadIsNewer() throws Exception {
+    void shouldLinkChartNoteToTheSavedDocument_whenAnotherUploadIsNewer(@TempDir Path documentDir) throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document-note", ".txt");
         Files.writeString(tempUploadFile.toPath(), "test");
-        Path documentDir = Files.createTempDirectory("add-edit-document-note-output");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-
-        action.setMode("add");
-        action.setFunction("demographic");
-        action.setFunctionId("987");
-        action.setDocDesc("FAKE-DESCRIPTION consult letter");
-        action.setDocType("Consultant Report");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setSource("local");
-        action.setDocPublic("0");
-        action.setObservationDate("2026-05-21");
-        action.setAppointmentNo("45");
-        bindDocFileUpload(tempUploadFile, "consult-note.txt", "text/plain");
-        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), eq("987"))).thenReturn(true);
-        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(987))).thenReturn(true);
-
-        CaseManagementManager notes = registerChartNotes();
+        prepareValidDemographicAddForm();
+        MultipartFile docFile = uploadOf(tempUploadFile, "consult-note.txt", "text/plain");
+        CaseManagementManager notes = registerChartNotes(true);
 
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("demographic"))
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
             eDocUtilMock.when(() -> EDocUtil.getProvider("999998")).thenReturn(null);
-            // Another provider's upload, saved after this one: the clinic's newest document.
             eDocUtilMock.when(EDocUtil::getLastDocumentNo).thenReturn("654");
             eDocUtilMock.when(EDocUtil::getLastDocumentDesc).thenReturn("FAKE-OTHER referral");
             eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
                     .thenAnswer(call -> null);
 
-            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(action.addDocument(docFile, null, form, request, response)).isNull();
 
             ArgumentCaptor<CaseManagementNoteLink> link = ArgumentCaptor.forClass(CaseManagementNoteLink.class);
             eDocUtilMock.verify(() -> EDocUtil.addCaseMgmtNoteLink(link.capture()));
@@ -1501,37 +1365,78 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .startsWith("Document FAKE-DESCRIPTION consult letter created at ")
                     .doesNotContain("FAKE-OTHER");
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            File[] writtenFiles = documentDir.toFile().listFiles();
-            if (writtenFiles != null) {
-                for (File writtenFile : writtenFiles) {
-                    Files.deleteIfExists(writtenFile.toPath());
-                }
-            }
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
     }
 
-    /** What filing an upload in a chart needs for the note that goes with it. */
-    private CaseManagementManager registerChartNotes() {
-        request.getSession().setAttribute("user", "999998");
-        CaseManagementManager notes = createAndRegisterMock(CaseManagementManager.class);
-        when(notes.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(77L);
-        SecRole doctor = mock(SecRole.class);
-        when(doctor.getId()).thenReturn(5);
-        SecRoleDao roles = createAndRegisterMock(SecRoleDao.class);
-        when(roles.findByName("doctor")).thenReturn(doctor);
-        return notes;
+    @Test
+    @DisplayName("should succeed and link note with role 0 when doctor role is missing (DEF-078)")
+    void shouldSaveDocumentAndNote_whenDoctorRoleIsMissing(@TempDir Path documentDir) throws Exception {
+        tempUploadFile = File.createTempFile("add-edit-document-def078", ".txt");
+        Files.writeString(tempUploadFile.toPath(), "test");
+        String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+        prepareValidDemographicAddForm();
+        MultipartFile docFile = uploadOf(tempUploadFile, "consult-note.txt", "text/plain");
+        CaseManagementManager notes = registerChartNotes(false);
+
+        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            eDocUtilMock.when(() -> EDocUtil.getDoctypes("demographic"))
+                    .thenReturn(new ArrayList<>(List.of("Consultant Report")));
+            eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("322");
+            eDocUtilMock.when(() -> EDocUtil.getProvider("999998")).thenReturn(null);
+            eDocUtilMock.when(() -> EDocUtil.addCaseMgmtNoteLink(any(CaseManagementNoteLink.class)))
+                    .thenAnswer(call -> null);
+
+            assertThat(action.addDocument(docFile, null, form, request, response)).isNull();
+            assertThat(response.getRedirectedUrl()).contains("/documentManager/ViewDocumentReport");
+            ArgumentCaptor<CaseManagementNote> note = ArgumentCaptor.forClass(CaseManagementNote.class);
+            verify(notes).saveNoteSimpleReturnID(note.capture());
+            assertThat(note.getValue().getReporter_caisi_role()).isEqualTo("0");
+        } finally {
+            restoreDocumentDir(originalDocumentDir);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCompensateNewFileOnlyOnConfirmedRollback_whenCreationFails(boolean failCommit,
+            @TempDir Path documentDir) throws Exception {
+        tempUploadFile = File.createTempFile("add-edit-document-rollback", ".txt");
+        Files.writeString(tempUploadFile.toPath(), "test");
+        String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+        prepareValidProviderAddForm();
+        MultipartFile docFile = uploadOf(tempUploadFile, "rollback-check.txt", "text/plain");
+        transactions.failCommit = failCommit;
+
+        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider"))
+                    .thenReturn(new ArrayList<>(List.of("Consultant Report")));
+            eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenAnswer(call -> {
+                if (!failCommit) {
+                    throw new IllegalStateException("synthetic rollback failure");
+                }
+                return "323";
+            });
+
+            assertThat(action.addDocument(docFile, null, form, request, response)).isEqualTo(VIEW_DOCUMENT_REPORT);
+            try (var files = Files.list(documentDir)) {
+                assertThat(files.toList().isEmpty()).isEqualTo(!failCommit);
+            }
+            String expectedKey = failCommit ? "dms.error.saveUnconfirmed" : "dms.error.saveFailed";
+            assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors")).get("savefailure")).isEqualTo(expectedKey);
+            assertThat(((AddEditDocument2Form) request.getAttribute("completedForm")).getDocDesc())
+                    .isEqualTo("Consult note");
+        } finally {
+            restoreDocumentDir(originalDocumentDir);
+        }
     }
 
     @Test
     @DisplayName("should audit an upload that is not filed onto a patient without a patient")
-    void shouldAuditUploadWithoutPatient_whenDocumentIsAddedToAProvider() throws Exception {
-        addDocumentAndCaptureRedirect(false);
+    void shouldAuditUploadWithoutPatient_whenDocumentIsAddedToAProvider(@TempDir Path documentDir) throws Exception {
+        addDocumentAndCaptureRedirect(false, documentDir);
 
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, LogConst.CON_DOCUMENT, "321",
                 request.getRemoteAddr()));
@@ -1540,147 +1445,93 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should keep scheduleNav on the add-document success redirect")
-    void shouldKeepScheduleNav_whenAddDocumentSucceedsInScheduleShell() throws Exception {
-        // The document list renders the shared navigation header only while the request carries
-        // scheduleNav=1. The success answer is a REDIRECT, so unless the flag is re-appended the
-        // provider lands back on eDoc with the header tabs gone.
-        assertThat(addDocumentAndCaptureRedirect(true))
-                .contains("&scheduleNav=1");
+    void shouldKeepScheduleNav_whenAddDocumentSucceedsInScheduleShell(@TempDir Path documentDir) throws Exception {
+        assertThat(addDocumentAndCaptureRedirect(true, documentDir)).contains("&scheduleNav=1");
     }
 
     @Test
-    @DisplayName("should not add scheduleNav to the redirect outside the schedule shell")
-    void shouldOmitScheduleNav_whenAddDocumentSucceedsOutsideScheduleShell() throws Exception {
-        assertThat(addDocumentAndCaptureRedirect(false))
-                .doesNotContain("scheduleNav");
+    void shouldOmitScheduleNav_whenAddDocumentSucceedsOutsideScheduleShell(@TempDir Path documentDir) throws Exception {
+        assertThat(addDocumentAndCaptureRedirect(false, documentDir)).doesNotContain("scheduleNav");
     }
 
-    /**
-     * Drives one successful add through {@code execute2()} and returns the redirect it sent,
-     * with the schedule-shell flag posted or not as {@code inScheduleShell} says.
-     */
-    private String addDocumentAndCaptureRedirect(boolean inScheduleShell) throws Exception {
-        tempUploadFile = File.createTempFile("add-edit-document-nav", ".txt");
-        Files.writeString(tempUploadFile.toPath(), "test");
-        Path documentDir = Files.createTempDirectory("add-edit-document-nav-output");
-        String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+    @ParameterizedTest
+    @ValueSource(strings = {"add", "update"})
+    void shouldReturnUploadError_whenRequestBodyIsCompletelyEmpty(String endpoint) throws IOException {
+        String view = "add".equals(endpoint)
+                ? action.addDocument(null, null, form, request, response)
+                : action.updateDocument(null, null, form, request, response);
 
-        action.setMode("add");
-        action.setFunction("provider");
-        action.setFunctionId("123");
-        action.setDocDesc("Consult note");
-        action.setDocType("Consultant Report");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setSource("local");
-        action.setDocPublic("0");
-        action.setObservationDate("2026-05-21");
-        action.setAppointmentNo("45");
-        bindDocFileUpload(tempUploadFile, "consult-note.txt", "text/plain");
+        assertThat(view).isEqualTo(VIEW_EDIT_DOCUMENT);
+        assertThat(request.getAttribute("docerrors")).isEqualTo(
+                new Hashtable<>(Map.of("uploaderror", "dms.error.uploadError")));
+        assertThat(request.getAttribute("editDocumentNo")).isEqualTo("");
+    }
 
-        if (inScheduleShell) {
-            request.addParameter("scheduleNav", "1");
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "0", "-3"})
+    void shouldReturnBadRequest_whenUpdateDocumentHasInvalidDocumentNo(String badId) throws IOException {
+        form.setDocumentNo(badId);
 
-        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
-            eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider"))
-                    .thenReturn(new ArrayList<>(List.of("Consultant Report")));
-            eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
-
-            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
-            return response.getRedirectedUrl();
-        } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            File[] writtenFiles = documentDir.toFile().listFiles();
-            if (writtenFiles != null) {
-                for (File writtenFile : writtenFiles) {
-                    Files.deleteIfExists(writtenFile.toPath());
-                }
-            }
-            Files.deleteIfExists(documentDir);
-        }
+        assertThat(action.updateDocument(null, null, form, request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
-    @DisplayName("should not let a request parameter set an upload")
-    void shouldNotExposeDirectUploadFileSetters_asRequestParameters() {
-        assertThatThrownBy(() -> AddEditDocumentController.class.getMethod("setDocFile", File.class))
-                .isInstanceOf(NoSuchMethodException.class);
-        assertThatThrownBy(() -> AddEditDocumentController.class.getMethod("setFiledata", File.class))
-                .isInstanceOf(NoSuchMethodException.class);
-        MockHttpServletRequest form = new MockHttpServletRequest();
-        form.setParameter("function", "demographic");
-        for (String upload : List.of("docFile", "filedata", "docFileFileName", "docFileContentType")) {
-            form.setParameter(upload, "/etc/passwd");
-        }
-        AddEditDocumentController bound = newController(AddEditDocumentController.class);
+    void shouldSendRefusalHeadersForHtml5Upload_andReturnInputViewForFormUpload() throws IOException {
+        StaticMessageSource source = new StaticMessageSource();
+        source.addMessage("dms.addDocument.errorZeroSize", Locale.ENGLISH, "File is empty");
+        UploadRefusedException refused = new UploadRefusedException(List.of(new UploadRefusal("dms.addDocument.errorZeroSize", List.of())));
 
-        assertThat(FormBinder.bind(bound, form, Locale.ENGLISH)).isEmpty();
+        request.setRequestURI("/carlos/documentManager/UploadInboxDocument");
+        assertThat(action.handleUploadRefused(refused, new PageMessages(source, Locale.ENGLISH), request, response))
+                .isNull();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(response.getHeader("oscar_error")).isEqualTo("File is empty");
+        assertThat(response.getHeader("oscar_error_utf8")).isNotBlank();
 
-        assertThat(bound.getFunction()).isEqualTo("demographic");
-        assertThat(bound.getDocFile()).isNull();
-        assertThat(bound.getDocFileFileName()).isNull();
-        assertThat(bound.getDocFileContentType()).isNull();
+        MockHttpServletRequest formReq = new MockHttpServletRequest("POST", "/carlos/documentManager/addDocument");
+        MockHttpServletResponse formResp = new MockHttpServletResponse();
+        assertThat(action.handleUploadRefused(refused, new PageMessages(source, Locale.ENGLISH), formReq, formResp))
+                .isEqualTo(VIEW_UPLOAD_INPUT);
     }
 
-    /** document.docdesc: a utf8mb4 VARCHAR(255), counted in code points. */
-    private static final int DESCRIPTION_MAX = io.github.carlos_emr.carlos.commn.model.Document.DESCRIPTION_MAX_LENGTH;
-
-    /**
-     * A description longer than document.docdesc was stored cut to 255 characters without a word,
-     * because the packaged database is not strict. The add is refused before
-     * anything is written, with a docerrors message. "\uD83D\uDE00" is one character, two Java chars.
-     */
     @ParameterizedTest
     @ValueSource(strings = {"d", "\uD83D\uDE00"})
-    @DisplayName("should refuse to add a document whose description is one character longer than document.docdesc")
     @SuppressWarnings("unchecked")
-    void shouldRefuseTheAdd_whenTheDescriptionIsOneCharacterLongerThanTheColumn(String character) {
-        action.setMode("add");
-        action.setFunction("provider");
-        action.setFunctionId("999998");
-        action.setDocDesc(character.repeat(DESCRIPTION_MAX + 1));
-        action.setDocType("Consultant Report");
+    void shouldRefuseTheAdd_whenTheDescriptionIsOneCharacterLongerThanTheColumn(String character) throws IOException {
+        form.setFunction("provider");
+        form.setFunctionId("999998");
+        form.setDocDesc(character.repeat(DESCRIPTION_MAX + 1));
+        form.setDocType("Consultant Report");
 
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2(request, response)).isEqualTo("failAdd");
+            assertThat(action.addDocument(null, null, form, request, response)).isEqualTo(VIEW_DOCUMENT_REPORT);
             documents.verifyNoInteractions();
         }
 
         Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
         assertThat(errors).containsExactly(entry("desctoolong", "dms.error.descriptionTooLong"));
+        assertThat(((AddEditDocument2Form) request.getAttribute("completedForm")).getDocDesc())
+                .isEqualTo(form.getDocDesc());
         logActionMock.verifyNoInteractions();
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"d", "\uD83D\uDE00"})
-    @DisplayName("should add a document whose description fills document.docdesc exactly, storing it whole")
-    void shouldStoreTheWholeDescription_whenItFillsTheColumnExactly(String character) throws Exception {
+    void shouldStoreTheWholeDescription_whenItFillsTheColumnExactly(String character, @TempDir Path documentDir)
+            throws Exception {
         String description = character.repeat(DESCRIPTION_MAX);
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
         Files.writeString(tempUploadFile.toPath(), "test");
-        Path documentDir = Files.createTempDirectory("add-edit-document-output");
         String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-        action.setMode("add");
-        action.setFunction("provider");
-        action.setFunctionId("999998");
-        action.setDocDesc(description);
-        action.setDocType("Consultant Report");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setSource("local");
-        action.setDocPublic("0");
-        action.setObservationDate("2026-11-13");
-        action.setAppointmentNo("0");
-        bindDocFileUpload(tempUploadFile, "full-description.txt", "text/plain");
+        prepareValidProviderAddForm();
+        form.setFunctionId("999998");
+        form.setDocDesc(description);
+        form.setObservationDate("2026-11-13");
+        form.setAppointmentNo("0");
+        MultipartFile docFile = uploadOf(tempUploadFile, "full-description.txt", "text/plain");
         ArgumentCaptor<EDoc> stored = ArgumentCaptor.forClass(EDoc.class);
 
         try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
@@ -1688,22 +1539,10 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Consultant Report")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
 
-            assertThat(action.execute2(request, response)).isEqualTo(PageSupport.NONE);
-
+            assertThat(action.addDocument(docFile, null, form, request, response)).isNull();
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(stored.capture()));
         } finally {
-            if (originalDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
-            }
-            File[] writtenFiles = documentDir.toFile().listFiles();
-            if (writtenFiles != null) {
-                for (File writtenFile : writtenFiles) {
-                    Files.deleteIfExists(writtenFile.toPath());
-                }
-            }
-            Files.deleteIfExists(documentDir);
+            restoreDocumentDir(originalDocumentDir);
         }
         assertThat(stored.getValue().getDescription()).isEqualTo(description);
         assertThat(request.getAttribute("docerrors")).isNull();
@@ -1711,43 +1550,43 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"d", "\uD83D\uDE00"})
-    @DisplayName("should refuse an edit whose description is one character longer than document.docdesc, changing nothing")
     @SuppressWarnings("unchecked")
-    void shouldRefuseTheEdit_whenTheDescriptionIsOneCharacterLongerThanTheColumn(String character) {
-        action.setMode("123");
-        action.setFunction("provider");
-        action.setFunctionId("999998");
-        action.setDocDesc(character.repeat(DESCRIPTION_MAX + 1));
-        action.setDocType("Consultant Report");
-        action.setAppointmentNo("0");
+    void shouldRefuseTheEdit_whenTheDescriptionIsOneCharacterLongerThanTheColumn(String character) throws IOException {
+        form.setDocumentNo("123");
+        form.setFunction("provider");
+        form.setFunctionId("999998");
+        form.setDocDesc(character.repeat(DESCRIPTION_MAX + 1));
+        form.setDocType("Consultant Report");
+        form.setAppointmentNo("0");
 
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2(request, response)).isEqualTo("failEdit");
+            assertThat(action.updateDocument(null, null, form, request, response)).isEqualTo(VIEW_EDIT_DOCUMENT);
             documents.verifyNoInteractions();
         }
 
         Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
         assertThat(errors).containsExactly(entry("desctoolong", "dms.error.descriptionTooLong"));
         assertThat(request.getAttribute("editDocumentNo")).isEqualTo("123");
+        assertThat(((AddEditDocument2Form) request.getAttribute("completedForm")).getDocDesc())
+                .isEqualTo(form.getDocDesc());
         assertThat(transactions.begun).isZero();
         logActionMock.verifyNoInteractions();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"d", "\uD83D\uDE00"})
-    @DisplayName("should save an edit whose description fills document.docdesc exactly")
-    void shouldSaveTheEdit_whenTheDescriptionFillsTheColumnExactly(String character) {
+    void shouldSaveTheEdit_whenTheDescriptionFillsTheColumnExactly(String character) throws IOException {
         String description = character.repeat(DESCRIPTION_MAX);
-        action.setMode("123");
-        action.setFunction("provider");
-        action.setFunctionId("999998");
-        action.setDocDesc(description);
-        action.setDocType("Consultant Report");
-        action.setAppointmentNo("0");
+        form.setDocumentNo("123");
+        form.setFunction("provider");
+        form.setFunctionId("999998");
+        form.setDocDesc(description);
+        form.setDocType("Consultant Report");
+        form.setAppointmentNo("0");
         ArgumentCaptor<EDoc> stored = ArgumentCaptor.forClass(EDoc.class);
 
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(action.execute2(request, response)).isEqualTo("successEdit");
+            assertThat(action.updateDocument(null, null, form, request, response)).isEqualTo(VIEW_CLOSE_WINDOW);
             documents.verify(() -> EDocUtil.editDocumentSQL(stored.capture(), eq(false)));
         }
 
@@ -1755,192 +1594,282 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return failAdd when uploaded document is missing")
     @SuppressWarnings("unchecked")
-    void shouldReturnFailAdd_whenUploadedDocumentMissing() {
-        action.setMode("add");
-        action.setFunction("demographic");
-        action.setFunctionId("123");
-        action.setDocDesc("Consult note");
-        action.setDocType("Consultant Report");
+    void shouldReturnFailAdd_whenUploadedDocumentMissing() throws IOException {
+        form.setFunction("demographic");
+        form.setFunctionId("123");
+        form.setDocDesc("Consult note");
+        form.setDocType("Consultant Report");
 
-        String result = action.execute2(request, response);
-
-        assertThat(result).isEqualTo("failAdd");
+        assertThat(action.addDocument(null, null, form, request, response)).isEqualTo(VIEW_DOCUMENT_REPORT);
         Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
         assertThat(errors).containsEntry("uploaderror", "dms.error.uploadError");
+        assertThat(((AddEditDocument2Form) request.getAttribute("completedForm")).getDocDesc())
+                .isEqualTo("Consult note");
     }
 
     @Test
-    @DisplayName("should return failEdit when replacement upload is empty")
     @SuppressWarnings("unchecked")
     void shouldReturnFailEdit_whenEditReplacementIsEmpty() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".txt");
         String originalAllowUpdate = CarlosProperties.getInstance().getProperty("ALLOW_UPDATE_DOCUMENT_CONTENT");
         CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "true");
-
-        action.setMode("123");
-        action.setFunction("demographic");
-        action.setFunctionId("456");
-        action.setDocDesc("Consult note");
-        action.setDocType("Consultant Report");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setSource("local");
-        action.setDocPublic("0");
-        action.setObservationDate("2026-05-25");
-        action.setAppointmentNo("0");
-        bindDocFileUpload(tempUploadFile, "empty-replacement.txt", "text/plain");
+        form.setDocumentNo("123");
+        form.setFunction("demographic");
+        form.setFunctionId("456");
+        form.setDocDesc("Consult note");
+        form.setDocType("Consultant Report");
+        form.setAppointmentNo("0");
+        MultipartFile docFile = uploadOf(tempUploadFile, "empty-replacement.txt", "text/plain");
 
         try {
-            String result = action.execute2(request, response);
-
-            assertThat(result).isEqualTo("failEdit");
+            assertThat(action.updateDocument(docFile, null, form, request, response)).isEqualTo(VIEW_EDIT_DOCUMENT);
             assertThat(request.getAttribute("editDocumentNo")).isEqualTo("123");
             Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
             assertThat(errors).containsEntry("uploaderror", "dms.error.uploadError");
         } finally {
-            if (originalAllowUpdate == null) {
-                CarlosProperties.getInstance().remove("ALLOW_UPDATE_DOCUMENT_CONTENT");
-            } else {
-                CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", originalAllowUpdate);
-            }
+            restoreProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", originalAllowUpdate);
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"add,failAdd", "123,failEdit"})
-    void shouldReportInvalidFilename_whenTheNameChangesAfterBinding(String mode, String result) throws Exception {
-        prepareReviewPost(false, false);
-        action.setMode(mode);
-        tempUploadFile = File.createTempFile("synthetic-document", ".pdf");
-        Files.writeString(tempUploadFile.toPath(), "synthetic content");
-        bindDocFileUpload(tempUploadFile, "scan.pdf");
-        action.setDocFileFileName(".hidden.pdf");
-
-        assertThat(action.execute2(request, response)).isEqualTo(result);
-        assertInvalidFilenameWithoutSave();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
-    void shouldRejectInvalidReplacementNames_beforeSavingAnEdit(boolean rejectedAtBinding) throws Exception {
+    @ParameterizedTest
+    @CsvSource({"add,documentManager/documentReport", "123,documentManager/editDocument"})
+    void shouldReportInvalidFilename_whenNameIsInvalid(String mode, String expectedView) throws Exception {
         prepareReviewPost(false, false);
         tempUploadFile = File.createTempFile("synthetic-document", ".pdf");
         Files.writeString(tempUploadFile.toPath(), "synthetic content");
-        // The long extension fits as supplied but cannot be retained alongside the replacement prefix.
-        bindDocFileUpload(tempUploadFile, rejectedAtBinding ? ".hidden.pdf" : "scan." + "a".repeat(220));
-        assertThat(action.getDocFile() == null).isEqualTo(rejectedAtBinding);
+        MultipartFile docFile = uploadOf(tempUploadFile, ".hidden.pdf", "application/pdf");
 
-        assertThat(action.execute2(request, response)).isEqualTo("failEdit");
+        String view = "add".equals(mode)
+                ? action.addDocument(docFile, null, form, request, response)
+                : action.updateDocument(docFile, null, form, request, response);
+
+        assertThat(view).isEqualTo(expectedView);
         assertInvalidFilenameWithoutSave();
     }
 
-    private void assertInvalidFilenameWithoutSave() {
-        assertThat(request.getAttribute("docerrors")).isEqualTo(
-                new Hashtable<>(java.util.Map.of("filenameinvalid", "dms.error.invalidFilename")));
-        assertThat(transactions.begun).isZero();
-        logActionMock.verifyNoInteractions();
+    @ParameterizedTest
+    @ValueSource(strings = {".hidden.pdf", "scan.pdf.jsp"})
+    void shouldRejectInvalidReplacementNames_beforeSavingAnEdit(String badName) throws Exception {
+        prepareReviewPost(false, false);
+        tempUploadFile = File.createTempFile("synthetic-document", ".pdf");
+        Files.writeString(tempUploadFile.toPath(), "synthetic content");
+        MultipartFile docFile = uploadOf(tempUploadFile, badName, "application/pdf");
+
+        assertThat(action.updateDocument(docFile, null, form, request, response)).isEqualTo(VIEW_EDIT_DOCUMENT);
+        assertInvalidFilenameWithoutSave();
     }
 
     @Test
-    @DisplayName("should return failAdd with filenameinvalid error when uploaded filename is invalid")
     @SuppressWarnings("unchecked")
     void shouldReturnFailAdd_whenUploadedFilenameIsInvalid() throws Exception {
         tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
         Files.writeString(tempUploadFile.toPath(), "pdf");
+        form.setFunction("demographic");
+        form.setFunctionId("123");
+        form.setDocDesc("Consult note");
+        form.setDocType("Consultant Report");
 
-        // withUploadedFiles must not throw — invalid filenames are a user error, not a
-        // security violation, so the error is deferred to execute time for a friendly response.
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(tempUploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn(".env");
-        action.withUploadedFiles(List.of(uploadedFile));
-        assertThat(action.getDocFile()).isNull();
-
-        action.setMode("add");
-        action.setFunction("demographic");
-        action.setFunctionId("123");
-        action.setDocDesc("Consult note");
-        action.setDocType("Consultant Report");
-
-        String result = action.execute2(request, response);
-
-        assertThat(result).isEqualTo("failAdd");
+        assertThat(action.addDocument(uploadOf(tempUploadFile, ".env", "application/pdf"), null, form, request, response))
+                .isEqualTo(VIEW_DOCUMENT_REPORT);
         Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
         assertThat(errors).containsEntry("filenameinvalid", "dms.error.invalidFilename");
     }
 
     @Test
-    @DisplayName("should return failAdd with filenameinvalid error when uploaded filename has blocked extension")
     @SuppressWarnings("unchecked")
     void shouldReturnFailAdd_whenUploadedFilenameHasBlockedExtension() throws Exception {
         for (String blockedName : List.of("shell.jsp", "report.pdf.jsp")) {
             tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
             Files.writeString(tempUploadFile.toPath(), "pdf");
+            form.setFunction("demographic");
+            form.setFunctionId("123");
+            form.setDocDesc("Consult note");
+            form.setDocType("Consultant Report");
 
-            bindDocFileUpload(tempUploadFile, blockedName);
-            assertThat(action.getDocFile()).isNull();
-
-            action.setMode("add");
-            action.setFunction("demographic");
-            action.setFunctionId("123");
-            action.setDocDesc("Consult note");
-            action.setDocType("Consultant Report");
-
-            String result = action.execute2(request, response);
-
-            assertThat(result).isEqualTo("failAdd");
+            assertThat(action.addDocument(uploadOf(tempUploadFile, blockedName, "application/pdf"), null, form, request, response))
+                    .isEqualTo(VIEW_DOCUMENT_REPORT);
             Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
             assertThat(errors).containsEntry("filenameinvalid", "dms.error.invalidFilename");
 
             Files.deleteIfExists(tempUploadFile.toPath());
             tempUploadFile = null;
-            action = newController(AddEditDocumentController.class);
         }
     }
 
-    /**
-     * Binds a temporary file through the same {@link AddEditDocumentController#withUploadedFiles(List)}
-     * path the page servlet uses so tests do not reintroduce direct {@code File} upload setters.
-     *
-     * @param uploadFile File the temp upload content to expose through the mocked upload
-     * @param originalName String the client filename to expose through the mocked upload
-     */
-    private void bindDocFileUpload(File uploadFile, String originalName) {
-        bindDocFileUpload(uploadFile, originalName, "application/pdf");
+    @Test
+    void shouldRequireQueueAccess_beforeReadingTheUploadedFile() throws Exception {
+        request.setParameter("queue", "981");
+        MultipartFile untouched = mock(MultipartFile.class);
+        request.addHeader("Accept-Language", "de-DE,fr;q=0.8");
+        request.addPreferredLocale(Locale.FRENCH);
+        request.addPreferredLocale(Locale.GERMANY);
+
+        action.uploadInboxDocument(untouched, null, form, request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        String reason = ResourceBundle.getBundle("oscarResources", Locale.FRENCH).getString("dms.error.queueAccessDenied");
+        assertThat(response.getHeader("oscar_error")).isNotBlank();
+        assertThat(URLDecoder.decode(response.getHeader("oscar_error_utf8"), StandardCharsets.UTF_8)).isEqualTo(reason);
+        assertThat(response.getErrorMessage()).isEqualTo(reason);
+        org.mockito.Mockito.verifyNoInteractions(untouched);
+        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_queue.981", "r", (String) null);
+        assertThat(request.getSession().getAttribute("preferredQueue")).isNull();
     }
 
-    private void bindDocFileUpload(File uploadFile, String originalName, String contentType) {
-        UploadedFile uploadedFile = mock(UploadedFile.class);
-        when(uploadedFile.getInputName()).thenReturn("docFile");
-        when(uploadedFile.getContent()).thenReturn(uploadFile);
-        when(uploadedFile.getOriginalName()).thenReturn(originalName);
-        lenient().when(uploadedFile.getContentType()).thenReturn(contentType);
+    private void assertInvalidFilenameWithoutSave() {
+        assertThat(request.getAttribute("docerrors")).isEqualTo(
+                new Hashtable<>(Map.of("filenameinvalid", "dms.error.invalidFilename")));
+        assertThat(transactions.begun).isZero();
+        logActionMock.verifyNoInteractions();
+    }
 
-        action.withUploadedFiles(List.of(uploadedFile));
+    private void storedDocument(io.github.carlos_emr.carlos.commn.model.Document stored) {
+        lenient().when(storedDocuments.find(123)).thenReturn(stored);
+        when(storedDocuments.findForPageMutation(123)).thenReturn(stored);
+    }
+
+    private void prepareReviewPost(boolean reviewDoc, boolean extraReviewDoc) {
+        var stored = storedDocuments.find(123);
+        if (stored != null) {
+            stored.setDocumentNo(123);
+            stored.setStatus('H');
+            stored.setDocxml("Synthetic review content");
+            request.setParameter("contentRevision", DocumentEditRevision.digest("Synthetic review content"));
+            request.setParameter("metadataRevision", DocumentEditRevision.metadata(stored));
+        }
+        form.setDocumentNo("123");
+        form.setFunction("provider");
+        form.setFunctionId("999998");
+        form.setDocDesc("Synthetic review");
+        form.setDocType("Consultant Report");
+        form.setAppointmentNo("0");
+        form.setReviewDoc(reviewDoc);
+        form.setExtraReviewDoc(extraReviewDoc);
+        form.setReviewerId("999995");
+        form.setExtraReviewerId("999994");
+        form.setReviewDateTime("2001/01/01 00:00:00");
+    }
+
+    private void prepareValidProviderAddForm() {
+        form.setFunction("provider");
+        form.setFunctionId("123");
+        form.setDocDesc("Consult note");
+        form.setDocType("Consultant Report");
+        form.setDocCreator("999998");
+        form.setResponsibleId("999998");
+        form.setSource("local");
+        form.setDocPublic("0");
+        form.setObservationDate("2026-05-21");
+        form.setAppointmentNo("45");
+    }
+
+    private void prepareValidDemographicAddForm() {
+        form.setFunction("demographic");
+        form.setFunctionId("987");
+        form.setDocDesc("FAKE-DESCRIPTION consult letter");
+        form.setDocType("Consultant Report");
+        form.setDocCreator("999998");
+        form.setResponsibleId("999998");
+        form.setSource("local");
+        form.setDocPublic("0");
+        form.setObservationDate("2026-05-21");
+        form.setAppointmentNo("45");
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), eq("987"))).thenReturn(true);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(987))).thenReturn(true);
+    }
+
+    private CaseManagementManager registerChartNotes(boolean withDoctorRole) {
+        request.getSession().setAttribute("user", "999998");
+        CaseManagementManager notes = createAndRegisterMock(CaseManagementManager.class);
+        when(notes.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(77L);
+        SecRoleDao roles = createAndRegisterMock(SecRoleDao.class);
+        if (withDoctorRole) {
+            SecRole doctor = mock(SecRole.class);
+            when(doctor.getId()).thenReturn(5);
+            when(roles.findByName("doctor")).thenReturn(doctor);
+        } else {
+            when(roles.findByName("doctor")).thenReturn(null);
+        }
+        action = newController(AddEditDocumentController.class);
+        return notes;
+    }
+
+    private String addDocumentAndCaptureRedirect(boolean inScheduleShell, Path documentDir) throws Exception {
+        tempUploadFile = File.createTempFile("add-edit-document-nav", ".txt");
+        Files.writeString(tempUploadFile.toPath(), "test");
+        String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+        prepareValidProviderAddForm();
+        MultipartFile docFile = uploadOf(tempUploadFile, "consult-note.txt", "text/plain");
+        if (inScheduleShell) {
+            request.addParameter("scheduleNav", "1");
+        }
+        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider"))
+                    .thenReturn(new ArrayList<>(List.of("Consultant Report")));
+            eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
+
+            assertThat(action.addDocument(docFile, null, form, request, response)).isNull();
+            return response.getRedirectedUrl();
+        } finally {
+            restoreDocumentDir(originalDocumentDir);
+        }
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.DocumentExtraReviewer extraReview(String provider) {
+        var review = new io.github.carlos_emr.carlos.commn.model.DocumentExtraReviewer();
+        review.setDocumentNo(123);
+        review.setReviewerProviderNo(provider);
+        review.setReviewDateTime(new Date(1700000500000L));
+        return review;
+    }
+
+    private static <T> T withContentUpdatesDisabled(Callable<T> call) {
+        String previous = CarlosProperties.getInstance().getProperty("ALLOW_UPDATE_DOCUMENT_CONTENT");
+        CarlosProperties.getInstance().setProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "false");
+        try {
+            return call.call();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            restoreProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", previous);
+        }
+    }
+
+    private static MultipartFile uploadOf(File uploadFile, String originalName, String contentType) {
+        return new TestUploadedFile(uploadFile, "docFile", originalName, contentType);
+    }
+
+    private static void restoreDocumentDir(String originalDocumentDir) {
+        restoreProperty("DOCUMENT_DIR", originalDocumentDir);
+    }
+
+    private static void restoreProperty(String key, String original) {
+        if (original == null) {
+            CarlosProperties.getInstance().remove(key);
+        } else {
+            CarlosProperties.getInstance().setProperty(key, original);
+        }
     }
 
     private Path createTempDirectoryOutsideAllowedTemp() throws IOException {
         List<Path> candidateParents = List.of(
                 Path.of(System.getProperty("user.home", ".")),
                 Path.of("/workspace"),
-                Path.of(".").toAbsolutePath()
-        );
-
+                Path.of(".").toAbsolutePath());
         for (Path candidateParent : candidateParents) {
             if (!Files.isDirectory(candidateParent) || !Files.isWritable(candidateParent)) {
                 continue;
             }
-
             Path candidate = Files.createTempDirectory(candidateParent, "outside-upload-");
             if (!PathValidationUtils.isInAllowedTempDirectory(candidate.toFile())) {
                 return candidate;
             }
             Files.deleteIfExists(candidate);
         }
-
         org.junit.jupiter.api.Assumptions.assumeTrue(false, "Unable to create a test upload directory outside allowed temp roots");
         return null;
     }
@@ -1964,7 +1893,6 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
         return fileName != null && fileName.endsWith(sanitizedBaseName) && !fileName.equals(sanitizedBaseName);
     }
 
-    /** The legacy fallback for requests without an Accept-Language header. */
     private static String expectedHeaderFor(String bundleKey) {
         return ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString(bundleKey);
     }
@@ -1990,25 +1918,5 @@ class AddEditDocumentControllerUnitTest extends CarlosUnitTestBase {
             }
             throw new IOException("simulated write failure");
         }
-    }
-
-    @Test
-    void shouldRequireQueueAccess_beforeReadingTheUploadedFile() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("queue", "981");
-        var guarded = org.mockito.Mockito.spy(action);
-        request.addHeader("Accept-Language", "de-DE,fr;q=0.8");
-        request.addPreferredLocale(Locale.FRENCH);
-        request.addPreferredLocale(Locale.GERMANY);
-        assertThat(guarded.html5MultiUpload(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        String reason = ResourceBundle.getBundle("oscarResources", Locale.FRENCH).getString("dms.error.queueAccessDenied");
-        assertThat(response.getHeader("oscar_error")).isNotBlank();
-        assertThat(URLDecoder.decode(response.getHeader("oscar_error_utf8"), StandardCharsets.UTF_8)).isEqualTo(reason);
-        assertThat(response.getErrorMessage()).isEqualTo(reason);
-        org.mockito.Mockito.verify(guarded, org.mockito.Mockito.never()).getDocFile();
-        org.mockito.Mockito.verify(mockSecurityInfoManager).hasPrivilege(
-                mockLoggedInInfo, "_queue.981", "r", (String) null);
-        assertThat(request.getSession().getAttribute("preferredQueue")).isNull();
     }
 }

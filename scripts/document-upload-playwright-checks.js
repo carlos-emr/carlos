@@ -350,7 +350,7 @@ async function submitUpload(popup, filePath) {
   await popup.locator('input[type="file"]').first().setInputFiles(filePath);
   const [response] = await Promise.all([
     popup.waitForResponse(
-      (r) => /\/documentManager\/(addEditDocument|documentUpload)/.test(r.url())
+      (r) => /\/documentManager\/(addDocument|documentUpload)/.test(r.url())
         && r.request().method() === 'POST',
       { timeout: 60000 },
     ),
@@ -469,7 +469,7 @@ async function main({cancellation}) {
     // This is the path the tester meant by "upload not working from edocs": the
     // chart's documents "+" opens ViewDocumentReport?...&mode=add (the exact URL
     // EctDisplayDocsController puts on that button) and the form posts to
-    // addEditDocument. Two defects hid here, and both were invisible to a check
+    // addDocument. Two defects hid here, and both were invisible to a check
     // that only watched the HTTP status:
     //   - the form sends functionId and functionid; when the server read the wrong
     //     one, the document saved with module_id=0 — ATTACHED TO NO PATIENT — and
@@ -486,7 +486,7 @@ async function main({cancellation}) {
     await edocsPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await cancellation.throwIfCancelled();
 
-    const edocsForm = edocsPage.locator('form[action*="addEditDocument"]').first();
+    const edocsForm = edocsPage.locator('form[action*="addDocument"]').first();
     const edocsDesc = `edocs check ${stamp}`;
     const typeSelect = edocsForm.locator('select[name="docType"]');
     const typeValues = await typeSelect.locator('option').evaluateAll((os2) => os2.map((o) => o.value).filter((v) => v));
@@ -501,7 +501,7 @@ async function main({cancellation}) {
 
     const [edocsResponse] = await Promise.all([
       edocsPage.waitForResponse(
-        (r) => r.url().includes('/documentManager/addEditDocument') && r.request().method() === 'POST',
+        (r) => r.url().includes('/documentManager/addDocument') && r.request().method() === 'POST',
         { timeout: 60000 },
       ),
       edocsForm.locator('input[name="Submit"], input[type="submit"]').first().click(),
@@ -620,7 +620,7 @@ async function main({cancellation}) {
     await cancellation.throwIfCancelled();
     await emptyPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await cancellation.throwIfCancelled();
-    const emptyForm = emptyPage.locator('form[action*="addEditDocument"]').first();
+    const emptyForm = emptyPage.locator('form[action*="addDocument"]').first();
     const emptyTypes = await emptyForm.locator('select[name="docType"] option').evaluateAll((os2) => os2.map((o) => o.value).filter((v) => v));
     await cancellation.throwIfCancelled();
     if (emptyTypes.length) await emptyForm.locator('select[name="docType"]').selectOption(emptyTypes[0]);
@@ -631,7 +631,7 @@ async function main({cancellation}) {
     await cancellation.throwIfCancelled();
     const [emptyResponse] = await Promise.all([
       emptyPage.waitForResponse(
-        (r) => r.url().includes('/documentManager/addEditDocument') && r.request().method() === 'POST',
+        (r) => r.url().includes('/documentManager/addDocument') && r.request().method() === 'POST',
         { timeout: 60000 },
       ),
       emptyForm.locator('input[name="Submit"], input[type="submit"]').first().click(),

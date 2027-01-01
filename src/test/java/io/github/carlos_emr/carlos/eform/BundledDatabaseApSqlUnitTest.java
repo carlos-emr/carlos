@@ -55,7 +55,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.eform.data.DatabaseAP;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.data.EFormApConfig;
-import io.github.carlos_emr.carlos.eform.util.EFormApCacheForPdfGenerationServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormApCacheController;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -295,7 +295,7 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
             form.setFormHtml("<form><input type=hidden name=Literal oscarDB=literal_output></form>");
             form.setDatabaseAPs();
             assertThat(Jsoup.parse(form.getFormHtml()).selectFirst("[name=Literal]").val()).isEqualTo(expected);
-            var execute = EFormApCacheForPdfGenerationServlet.class.getDeclaredMethod("execute", EForm.class, DatabaseAP.class);
+            var execute = EFormApCacheController.class.getDeclaredMethod("execute", EForm.class, DatabaseAP.class);
             execute.setAccessible(true);
             assertThat(execute.invoke(null, form, ap)).isEqualTo(expected);
 

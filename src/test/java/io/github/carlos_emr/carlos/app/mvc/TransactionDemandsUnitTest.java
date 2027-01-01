@@ -41,8 +41,6 @@ class TransactionDemandsUnitTest {
     private static final Map<String, String> HOLDING = Map.of(
             "billings.ca.bc.pageUtil.TeleplanFileController.preview TeleplanFileWriter.preview",
             "A preview reads the claims without locking them; only a real submission takes the way with the locks",
-            "casemgmt.web.CaseManagementEntryController.replacingGroupNoteCopies lambda",
-            "The method returns the lambda to its callers, and they hand it to saveWithOwnedNoteLock, which calls it in its transaction",
             "phone.PhoneColumnForm.save PhoneOriginalDao.save",
             "Runs only when the server has corrected a number, and then the whole lambda is given to a TransactionTemplate");
 

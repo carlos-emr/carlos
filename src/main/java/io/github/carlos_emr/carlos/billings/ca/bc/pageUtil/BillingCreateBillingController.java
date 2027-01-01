@@ -30,16 +30,15 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -63,7 +62,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -71,22 +69,41 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-@PageController
-public class BillingCreateBillingController extends PageSupport {
+/**
+ * Validates a posted BC bill form and prepares its staged review page ({@code billingCreated.jsp}).
+ *
+ * <p>All per-request validation state ({@link ServiceCodeValidationLogic}, patient diagnosis codes,
+ * time rules, and condition rules) lives in a request-local {@link ValidationContext} so concurrent
+ * requests never share mutable state on the singleton controller.</p>
+ *
+ * @since 2026-04-27
+ */
+@Controller
+@OnlyInProvince(OnlyInProvince.Province.BRITISH_COLUMBIA)
+public class BillingCreateBillingController {
 
-    /** Validation-failure redirect target — the Struts entry for the billing form. */
+    /** Validation-failure redirect target — the entry for the billing form. */
     private static final String BILLING_REDIRECT = "/billing";
+    private static final String CREATED_VIEW = "billing/CA/BC/billingCreated";
 
     /** A billing form (service type) code as the bill form posts it. */
     private static final Pattern BILL_FORM_CODE = Pattern.compile("[A-Za-z0-9_-]{1,20}");
 
     private static final Logger log = MiscUtils.getLogger();
 
-    private ServiceCodeValidationLogic vldt = new ServiceCodeValidationLogic();
-    private ArrayList<String> patientDX = new ArrayList<String>(); //List of disease codes for current patient
     private final BillingServiceDao billingServiceDao;
     private final BillingmasterDAO billingmasterDAO;
     private final ServiceCodeAssociationService associations;
+
+    /**
+     * Per-request state shared across the validation helpers for a single Continue submission.
+     */
+    private static final class ValidationContext {
+        private final ServiceCodeValidationLogic validator = new ServiceCodeValidationLogic();
+        private List<String> patientDx = List.of();
+        private List<BillingServiceDao.TimeRule> timeRules;
+        private List<BillingServiceDao.ConditionRule> conditionRules;
+    }
 
     public BillingCreateBillingController(BillingServiceDao billingServiceDao,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, ServiceCodeAssociationService associations) {
@@ -95,12 +112,25 @@ public class BillingCreateBillingController extends PageSupport {
         this.associations = associations;
     }
 
+    /**
+     * Validates the submitted BC bill form and stages the review page, or redirects back to the
+     * bill form with held refusal messages.
+     *
+     * @param request HttpServletRequest the incoming POST request
+     * @param response HttpServletResponse the response used for redirects and plain-text refusals
+     * @param form CreateBillingForm the submitted BC bill form fields
+     * @param messages PageMessages collector for warnings and refusal messages
+     * @return String the logical view name {@code "billing/CA/BC/billingCreated"}, or {@code null}
+     *         after a redirect or plain-text refusal has been written
+     * @throws IOException if writing a redirect or error body fails
+     * @throws ServletException if request handling fails
+     */
     @PostMapping("/billing/CA/BC/CreateBilling")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CreateBillingForm form,
             PageMessages messages)
             throws IOException, ServletException {
+        ValidationContext context = new ValidationContext();
         List<String> errors = new ArrayList<>();
         BillingBillingManager bmanager = new BillingBillingManager();
 
@@ -119,11 +149,11 @@ public class BillingCreateBillingController extends PageSupport {
         if (bean == null) {
             // Its bill was dropped for newer ones, or the form names none: told, as the save step
             // tells it, that its billing session expired.
-            BillingSaveBillingController.rejectExpiredBillingSession(request, response);
-            return NONE;
+            BcBillingSessionSupport.rejectExpiredBillingSession(request, response);
+            return null;
         }
         Demographic demo = new DemographicData().getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
-        this.patientDX = vldt.getPatientDxCodes(demo.getDemographicNo().toString());
+        context.patientDx = context.validator.getPatientDxCodes(demo.getDemographicNo().toString());
         ArrayList<BillingItem> billItem;
         String codeWithoutPrice = null;
         try {
@@ -215,38 +245,40 @@ public class BillingCreateBillingController extends PageSupport {
         log.debug("Ignore warnings ? {}", LogSafe.sanitize(request.getParameter("ignoreWarn")));
         // Database availability is never a business warning that ignoreWarn may override.
         try {
-            timeRules = billingServiceDao.findTimeRules();
-            conditionRules = billingServiceDao.findAllConditionRules();
-            if (timeRules == null || conditionRules == null) throw new org.springframework.dao.DataRetrievalFailureException("Billing rules are unavailable");
+            context.timeRules = billingServiceDao.findTimeRules();
+            context.conditionRules = billingServiceDao.findAllConditionRules();
+            if (context.timeRules == null || context.conditionRules == null) {
+                throw new org.springframework.dao.DataRetrievalFailureException("Billing rules are unavailable");
+            }
         } catch (jakarta.persistence.PersistenceException | org.springframework.dao.DataAccessException
                 | org.springframework.transaction.TransactionException failure) {
             messages.addError("oscarMDS.patientSearch.errorDatabase");
             return refuse(request, response, messages, bean, null);
         }
         if (request.getParameter("ignoreWarn") == null) {
-            validateServiceCodeList(messages, billItem, demo, errors);
+            validateServiceCodeList(context, messages, billItem, demo, errors);
             validateDxCodeList(messages, bean, errors);
-            validateServiceCodeTimes(form, messages, billItem, errors);
+            validateServiceCodeTimes(context.timeRules, form, messages, billItem, errors);
 
             for (Iterator<BillingItem> iter = billItem.iterator(); iter.hasNext(); ) {
                 BillingItem item = iter.next();
-                validateCDMCodeConditions(messages, errors, demo.getDemographicNo().toString(),
+                validateCDMCodeConditions(context, messages, errors, demo.getDemographicNo().toString(),
                         item.getServiceCode());
             }
 
             if (!errors.isEmpty()) {
-                validateCodeLastBilled(request, messages, errors, demo.getDemographicNo().toString());
+                validateCodeLastBilled(context, messages, errors, demo.getDemographicNo().toString());
                 return refuse(request, response, messages, bean, null);
             }
-            validate00120(messages, errors, demo, billItem, bean.getServiceDate());
+            validate00120(context, messages, errors, demo, billItem, bean.getServiceDate());
             if (!errors.isEmpty()) {
-                validateCodeLastBilled(request, messages, errors, demo.getDemographicNo().toString());
+                validateCodeLastBilled(context, messages, errors, demo.getDemographicNo().toString());
                 return refuse(request, response, messages, bean, null);
             }
-            this.validatePatientManagementCodes(messages, errors, demo, billItem,
+            validatePatientManagementCodes(context, messages, errors, demo, billItem,
                     bean.getServiceDate());
             if (!errors.isEmpty()) {
-                validateCodeLastBilled(request, messages, errors, demo.getDemographicNo().toString());
+                validateCodeLastBilled(context, messages, errors, demo.getDemographicNo().toString());
                 return refuse(request, response, messages, bean, null);
             }
         }
@@ -259,27 +291,25 @@ public class BillingCreateBillingController extends PageSupport {
         }
 
         if (request.getParameter("WCBid") != null) {
-            MiscUtils.getLogger().debug("WCB id is not null {}", LogSafe.sanitize(request.getParameter("WCBid")));
+            log.debug("WCB id is not null {}", LogSafe.sanitize(request.getParameter("WCBid")));
             List<String> errs = null;
-            WCB wcbForm = patientsWcbForm(billingmasterDAO, request.getParameter("WCBid"), demo.getDemographicNo());
+            WCB wcbForm = BcBillingSessionSupport.patientsWcbForm(billingmasterDAO, request.getParameter("WCBid"), demo.getDemographicNo());
             if (wcbForm == null) {
                 // Only a crafted post names another patient's form: answered as plainly as the
                 // expired-bill refusal, without billing anything.
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-                response.setContentType("text/plain;charset=UTF-8");
-                response.setHeader("X-Content-Type-Options", "nosniff");
-                response.getWriter().write("This WCB form is not this patient's.");
-                return NONE;
+                BcBillingSessionSupport.preparePlainTextRejection(response);
+                BcBillingSessionSupport.writeBody(request, response, "This WCB form is not this patient's.");
+                return null;
             }
 
             for (Iterator<BillingItem> iter = billItem.iterator(); iter.hasNext(); ) {
                 BillingItem item = iter.next();
                 String sc = item.getServiceCode();
                 boolean formNeeded = WCBCodes.getInstance().isFormNeeded(sc);
-                MiscUtils.getLogger().debug("code:" + sc + " form needed " + formNeeded);
+                log.debug("code:{} form needed {}", LogSafe.sanitize(sc), formNeeded);
                 if (formNeeded) {
-                    MiscUtils.getLogger().debug("Setting form needed 1");
+                    log.debug("Setting form needed 1");
                     errs = wcbForm.verifyEverythingOnForm();
                     if (errs != null && errs.size() > 0) {
                         return refuse(request, response, messages, bean, errs);
@@ -289,30 +319,16 @@ public class BillingCreateBillingController extends PageSupport {
                 }
             }
             if (errs != null && errs.size() > 0) {
-                MiscUtils.getLogger().debug("Setting form needed 2");
+                log.debug("Setting form needed 2");
                 return refuse(request, response, messages, bean, errs);
             }
         }
 
         //We want this alert to show up regardless
         //However we don't necessarily want it to force the user to enter a bill
-        validateCodeLastBilled(request, messages, errors, demo.getDemographicNo().toString());
+        validateCodeLastBilled(context, messages, errors, demo.getDemographicNo().toString());
 
-
-        //if fromBilling is true set forward to WCB Form
-////    if ("true".equals(fromBilling)) {
-////      if (this.getXml_billtype().equalsIgnoreCase("WCB")) {
-////        WCBForm wcbForm = new WCBForm();
-////        wcbForm.Set(bean);
-////        request.setAttribute("WCBForm", wcbForm);
-////        wcbForm.setFormNeeded("1");
-////        wcbForm.setProviderNo(bean.getApptProviderNo());
-////        wcbForm.setDoValidate(true);
-////
-////        return "WCB";
-////      }
-////    }
-        return SUCCESS;
+        return CREATED_VIEW;
     }
 
     /**
@@ -328,32 +344,13 @@ public class BillingCreateBillingController extends PageSupport {
     }
 
     /**
-     * The bill form of this window's own bill: back to it after a validation failure.
-     */
-    /**
-     * The WCB form a WCB bill names, when it is one of the bill's own patient's forms. The bill form
-     * lists only that patient's forms; a form of another patient would be billed, and its report
-     * sent to WorkSafeBC, for this patient.
-     *
-     * @return the form, or null for a malformed id, a form that does not exist or another
-     *         patient's form
-     */
-    static WCB patientsWcbForm(BillingmasterDAO dao, String wcbId, Integer patient) {
-        if (wcbId == null || !wcbId.matches("[1-9]\\d{0,8}")) {
-            return null;
-        }
-        WCB form = dao.getWCBForm(wcbId);
-        return form != null && Integer.valueOf(form.getDemographic_no()).equals(patient) ? form : null;
-    }
-
-    /**
      * Sends a refused Continue back to its bill form with the reasons held on the bill, so the
      * form shows them on its next render (issue #4864 item 10, finding 432). They used to be set as
      * request attributes, which the redirect drops, so the form came back without saying why.
      *
      * @param bean the bill being continued
      * @param wcbFormNeeds the bundle keys of what the chosen WCB form lacks, or null
-     * @return {@code NONE}, the redirect having been sent
+     * @return {@code null}, the redirect having been sent
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
@@ -362,7 +359,7 @@ public class BillingCreateBillingController extends PageSupport {
         bean.holdRefusal(messages.errors(), wcbFormNeeds);
         BcBillStaging.save(request, bean);
         response.sendRedirect(billingRedirect(request));
-        return NONE;
+        return null;
     }
 
     private String billingRedirect(HttpServletRequest request) {
@@ -371,18 +368,21 @@ public class BillingCreateBillingController extends PageSupport {
     }
 
     /**
-     * validateServiceCodeTimes
+     * Validates start and end time rules for the submitted service codes.
      *
-     * @param errors ActionMessages
+     * @param timeRules List<BillingServiceDao.TimeRule> loaded mandatory time rules
+     * @param form CreateBillingForm posted billing form
+     * @param messages PageMessages collector for rendered messages
+     * @param billItems ArrayList<BillingItem> billed items
+     * @param errors List<String> blocking error keys
      */
-    private transient List<BillingServiceDao.TimeRule> timeRules;
-    private transient List<BillingServiceDao.ConditionRule> conditionRules;
-
-    private void validateServiceCodeTimes(CreateBillingForm form,
-            PageMessages messages, ArrayList<BillingItem> billItems,
-                                          List<String> errors) {
-        List<BillingServiceDao.TimeRule> results = timeRules;
-        java.util.Objects.requireNonNull(results, "Mandatory time rules must be loaded");
+    void validateServiceCodeTimes(List<BillingServiceDao.TimeRule> timeRules,
+            CreateBillingForm form,
+            PageMessages messages,
+            ArrayList<BillingItem> billItems,
+            List<String> errors) {
+        List<BillingServiceDao.TimeRule> results = java.util.Objects.requireNonNull(
+                timeRules, "Mandatory time rules must be loaded");
 
         for (int i = 0; i < billItems.size(); i++) {
             BillingItem item = billItems.get(i);
@@ -428,7 +428,7 @@ public class BillingCreateBillingController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void validateDxCodeList(PageMessages messages, BillingSessionBean bean,
+    void validateDxCodeList(PageMessages messages, BillingSessionBean bean,
                                     List<String> errors) {
         String[] dxcodes = {bean.getDx1(), bean.getDx2(), bean.getDx3()};
 
@@ -448,23 +448,26 @@ public class BillingCreateBillingController extends PageSupport {
     }
 
     /**
-     * Validates a String array of service codes and adds and ActionMessage
-     * to the ActionMessages object, for any of the codes that don't validate
-     * successfully
+     * Validates a String array of service codes and adds an error message
+     * for any of the codes that don't validate successfully.
      *
-     * @param demo   Demographic
-     * @param errors ActionMessages
+     * @param context ValidationContext per-request validation state
+     * @param messages PageMessages collector for rendered messages
+     * @param billItems ArrayList<BillingItem> billed items
+     * @param demo Demographic the billed patient
+     * @param errors List<String> blocking error keys
      */
-    private void validateServiceCodeList(PageMessages messages, ArrayList<BillingItem> billItems,
+    private void validateServiceCodeList(ValidationContext context, PageMessages messages,
+                                         ArrayList<BillingItem> billItems,
                                          Demographic demo,
                                          List<String> errors) {
         for (int i = 0; i < billItems.size(); i++) {
             BillingItem item = billItems.get(i);
             if (associations.serviceCodeExists(item.
                     getServiceCode())) {
-                AgeValidator age = (AgeValidator) vldt.getAgeValidator(item.
+                AgeValidator age = (AgeValidator) context.validator.getAgeValidator(item.
                         getServiceCode(), demo);
-                SexValidator sex = (SexValidator) vldt.getSexValidator(item.
+                SexValidator sex = (SexValidator) context.validator.getSexValidator(item.
                         getServiceCode(), demo);
                 if (!age.isValid()) {
                     errors.add("oscar.billing.CA.BC.billingBC.error.invalidAge");
@@ -484,7 +487,7 @@ public class BillingCreateBillingController extends PageSupport {
         }
     }
 
-    private void validate00120(PageMessages messages, List<String> errors,
+    private void validate00120(ValidationContext context, PageMessages messages, List<String> errors,
                                Demographic demo,
                                ArrayList<BillingItem> billItem, String serviceDate) {
         for (Iterator<BillingItem> iter = billItem.iterator(); iter.hasNext(); ) {
@@ -493,7 +496,7 @@ public class BillingCreateBillingController extends PageSupport {
                     "COUNSELING_CODES", "").split(",");
             Vector vCodes = new Vector(Arrays.asList(cnlsCodes));
             if (vCodes.contains(item.getServiceCode())) {
-                if (!vldt.hasMore00120Codes(demo.getDemographicNo().toString(),
+                if (!context.validator.hasMore00120Codes(demo.getDemographicNo().toString(),
                         item.getServiceCode(), serviceDate)) {
                     errors.add("oscar.billing.CA.BC.billingBC.error.noMore00120");
                     messages.addError("oscar.billing.CA.BC.billingBC.error.noMore00120");
@@ -504,14 +507,18 @@ public class BillingCreateBillingController extends PageSupport {
     }
 
     /**
-     * The rules for the 145015  code are as follows:
+     * The rules for the 14015/14016 codes are as follows:
      * A maximum of 6 units may be billed per calendar year
      * A maximum of 4 units may be billed on any given day
      *
-     * @param serviceDate String - The date of service
-     * @return boolean -  true if the specified service is billable
+     * @param context ValidationContext per-request validation state
+     * @param messages PageMessages warning message collector
+     * @param errors List<String> blocking error keys (intentionally not populated by this warning check)
+     * @param demo Demographic the billed patient
+     * @param billItem ArrayList<BillingItem> billed items
+     * @param serviceDate String the date of service
      */
-    private void validatePatientManagementCodes(PageMessages messages, List<String> errors,
+    private void validatePatientManagementCodes(ValidationContext context, PageMessages messages, List<String> errors,
                                                 Demographic demo,
                                                 ArrayList<BillingItem> billItem,
                                                 String serviceDate) {
@@ -535,7 +542,7 @@ public class BillingCreateBillingController extends PageSupport {
             String key = iter.next();
             double count = (mgmCodeCount.get(key)).doubleValue();
             if (count > 0) {
-                Map<String, Double> availableUnits = vldt.getCountAvailablePatientManagementUnits(demo.
+                Map<String, Double> availableUnits = context.validator.getCountAvailablePatientManagementUnits(demo.
                         getDemographicNo().toString(), key, serviceDate);
                 double dailyAvail = (availableUnits.get(ServiceCodeValidationLogic.
                         DAILY_AVAILABLE_UNITS)).doubleValue();
@@ -553,25 +560,25 @@ public class BillingCreateBillingController extends PageSupport {
         }
     }
 
-    private void validateCDMCodeConditions(PageMessages messages, List<String> errors, String demoNo,
+    private void validateCDMCodeConditions(ValidationContext context, PageMessages messages, List<String> errors, String demoNo,
                                            String serviceCode) {
-        List<BillingServiceDao.ConditionRule> cdmRules = conditionRules;
-        java.util.Objects.requireNonNull(cdmRules, "Mandatory condition rules must be loaded");
-        List<String[]> cdmSvcCodes = vldt.getCDMCodes();
+        List<BillingServiceDao.ConditionRule> cdmRules = java.util.Objects.requireNonNull(
+                context.conditionRules, "Mandatory condition rules must be loaded");
+        List<String[]> cdmSvcCodes = context.validator.getCDMCodes();
         for (String[] item : cdmSvcCodes) {
-            if (patientDX.contains(item[0])) {
+            if (context.patientDx.contains(item[0])) {
                 if (serviceCode.equals(item[1])) {
-                    validateCDMCodeConditionsHlp(messages, errors, demoNo, cdmRules, item[1]);
+                    validateCDMCodeConditionsHlp(context, messages, errors, demoNo, cdmRules, item[1]);
                 }
             }
         }
     }
 
-    private void validateCDMCodeConditionsHlp(PageMessages messages, List<String> errors, String demoNo,
+    private void validateCDMCodeConditionsHlp(ValidationContext context, PageMessages messages, List<String> errors, String demoNo,
                                               List<BillingServiceDao.ConditionRule> cdmRules, String code) {
         for (BillingServiceDao.ConditionRule item : cdmRules) {
             if (code.equals(item.serviceCode())) {
-                int days = vldt.daysSinceCodeLastBilled(demoNo, item.conditionCode());
+                int days = context.validator.daysSinceCodeLastBilled(demoNo, item.conditionCode());
                 if (days >= 0 && days < 365) {
                     messages.addError("oscar.billing.CA.BC.billingBC.error.codeCond", item.serviceCode(), item.conditionCode());
                 }
@@ -579,27 +586,24 @@ public class BillingCreateBillingController extends PageSupport {
         }
     }
 
-    /**
-     * @param errors ActionMessages
-     * @todo Document Me
-     */
-    private void validateCodeLastBilled(HttpServletRequest request,
+    private void validateCodeLastBilled(ValidationContext context,
                                         PageMessages messages, List<String> errors, String demoNo) {
-        List<String[]> cdmSvcCodes = vldt.getCDMCodes();
+        List<String[]> cdmSvcCodes = context.validator.getCDMCodes();
         for (Iterator<String[]> iter = cdmSvcCodes.iterator(); iter.hasNext(); ) {
             String[] item = iter.next();
-            if (patientDX.contains(item[0])) {
-                validateCodeLastBilledHlp(messages, errors, demoNo, item[1]);
+            if (context.patientDx.contains(item[0])) {
+                validateCodeLastBilledHlp(context, messages, errors, demoNo, item[1]);
             }
         }
     }
 
-    private void validateCodeLastBilledHlp(PageMessages messages, List<String> errors,
+    private void validateCodeLastBilledHlp(ValidationContext context, PageMessages messages, List<String> errors,
                                            String demoNo, String code) {
         int codeLastBilled = -1;
-        List<BillingServiceDao.ConditionRule> conditions = conditionRules.stream().filter(rule -> code.equals(rule.serviceCode())).toList();
+        List<BillingServiceDao.ConditionRule> conditions = context.conditionRules.stream()
+                .filter(rule -> code.equals(rule.serviceCode())).toList();
         for (BillingServiceDao.ConditionRule row : conditions) {
-            codeLastBilled = vldt.daysSinceCodeLastBilled(demoNo, row.conditionCode());
+            codeLastBilled = context.validator.daysSinceCodeLastBilled(demoNo, row.conditionCode());
             if (codeLastBilled < 365 && codeLastBilled > -1) {
                 break;
             }

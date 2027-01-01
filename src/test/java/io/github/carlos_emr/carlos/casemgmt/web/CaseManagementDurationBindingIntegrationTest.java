@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -157,9 +156,7 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
 
         BoundSave result = executeFullSave();
 
-        assertThat(result.page()).isEqualTo(target("list"));
-        assertThat(result.action().getFieldErrors()).isEmpty();
-        assertThat(result.action().hasActionErrors()).isFalse();
+        assertThat(result.page()).isEqualTo("/CaseManagementView");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         assertThat(duration(form.getCaseNote(), field)).isEqualTo(expected);
@@ -174,8 +171,7 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
 
         BoundSave result = executeFullSave();
 
-        assertThat(result.page()).isEqualTo(target("list"));
-        assertThat(result.action().getFieldErrors()).isEmpty();
+        assertThat(result.page()).isEqualTo("/CaseManagementView");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         FIELDS.forEach(field -> assertThat(duration(form.getCaseNote(), field)).isNull());
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
@@ -199,9 +195,7 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
 
         BoundSave result = executeFullSave();
 
-        assertThat(result.page()).isEqualTo(target("windowCloseError"));
-        assertThat(result.action().getFieldErrors()).isEmpty();
-        assertThat(result.action().hasActionErrors()).isFalse();
+        assertThat(result.page()).isEqualTo("/WEB-INF/jsp/casemgmt/closeWithError.jsp");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("noteInputRejected")).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute("unsavedNoteText")).isEqualTo(DRAFT);
@@ -233,10 +227,9 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
 
         BoundSave result = executeFullSave();
 
-        assertThat(result.page()).isEqualTo(target("list"));
-        assertThat(result.action().getDemographicNo()).isEqualTo("101");
-        assertThat(result.action().getIssueCheckList()).isSameAs(selectedIssues);
-        assertThat(result.action().getFieldErrors()).isEmpty();
+        assertThat(result.page()).isEqualTo("/CaseManagementView");
+        assertThat(mockRequest.getAttribute("casemgmt_DemoNo")).isEqualTo("101");
+        assertThat(form.getIssueCheckList()).isEqualTo(selectedIssues);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         assertThat(form.getCaseNote().getDemographic_no()).isEqualTo("101");
@@ -262,7 +255,6 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
         BoundSave result = executeFullSave();
 
         assertThat(result.page()).isNull();
-        assertThat(result.action().getFieldErrors()).isEmpty();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getParameter("caseNote_note")).isEqualTo(DRAFT);
         assertThat(form.getCaseNote()).isSameAs(note);
@@ -300,13 +292,6 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
         }
         assertThat(built).hasSize(1);
         return new BoundSave(built.getFirst(), mockResponse.getForwardedUrl());
-    }
-
-    /** The page or address to which the route forwards for an outcome; the route must declare it. */
-    private static String target(String outcome) {
-        String target = PageRoutes.of(ROUTE).outcomes().get(outcome);
-        assertThat(target).as(outcome).isNotNull();
-        return target.substring(target.indexOf(':') + 1);
     }
 
     private static Integer duration(CaseManagementNote value, String field) {

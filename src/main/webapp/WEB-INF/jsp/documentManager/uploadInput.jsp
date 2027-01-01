@@ -2,15 +2,14 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    What documentManager/addEditDocument answers when the upload itself is refused
-    (an empty file, more than 50 MB, a body that cannot be read) and nothing was
-    stored. Two kinds of client need different answers:
+    What documentManager/addDocument, updateDocument, and UploadInboxDocument answer when
+    the upload itself is refused (an empty file, more than 50 MB, a body that cannot be
+    read) and nothing was stored. Two kinds of client need different answers:
 
-      - the legacy inbox uploader (method=html5MultiUpload, raw XHR via
-        noswfupload.js): that client treats any 2xx as success, so a 200 would
-        silently report a REJECTED upload as uploaded. It reads the oscar_error
-        header on >= 400, so answer with sendError. This client sends "method" in
-        the QUERY STRING, which is there even if the body cannot be read.
+      - the legacy inbox uploader (UploadInboxDocument, raw XHR via noswfupload.js):
+        that client treats any 2xx as success, so a 200 would silently report a REJECTED
+        upload as uploaded. It reads the oscar_error* headers on >= 400, so answer with
+        sendError.
       - every browser form (eDocs add, Add Link, edit): show the refusal below.
 
     Do not show documentReport.jsp instead, as a refused Add does: that page is
@@ -24,10 +23,12 @@
             ? LocaleUtils.getBundle().getString("dms.error.uploadError")
             : String.join(" ", uploadErrors);
 
-    if ("html5MultiUpload".equals(request.getParameter("method"))) {
+    String originalUri = (String) request.getAttribute(jakarta.servlet.RequestDispatcher.FORWARD_REQUEST_URI);
+    if (originalUri != null && originalUri.endsWith("/documentManager/UploadInboxDocument")) {
         // Servlet headers are ISO-8859-1, so a localized message with non-Latin-1 characters
-        // would reach the browser mangled. Stripping to printable ASCII also removes CR/LF, so
-        // a filename embedded in the message cannot inject a header.
+        // would reach the browser mangled. Percent-encode UTF-8 text and strip the fallback
+        // header to printable ASCII so CR/LF cannot inject headers.
+        response.setHeader("oscar_error_utf8", io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(message));
         response.setHeader("oscar_error", message.replaceAll("[^\\x20-\\x7E]", "?"));
         response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST, message);
         return;

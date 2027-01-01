@@ -305,7 +305,8 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
 
         assertThat(storedIssues()).containsExactly("FAKE bronchitis");
         // The page of a refused deletion gives the text of the note back.
-        assertThat(answer).isEqualTo(new Answer("issueDelete".equals(operation) ? "windowCloseError" : "none", 409, List.of(), "true"));
+        assertThat(answer).isEqualTo(new Answer("issueDelete".equals(operation) ? "casemgmt/closeWithError" : null,
+                409, List.of(), "true"));
         assertThat(second.issues()).containsExactly("FAKE asthma off");
     }
 
@@ -383,7 +384,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         Answer answer = send(editor, "changeDiagnosis",
                 Map.of("changeDiagnosisIssueId", shown(editor, asthma), "caseNote_note", "FAKE saved text, and more"));
 
-        assertThat(answer.outcome()).isEqualTo("IssueSearch");
+        assertThat(answer.outcome()).isEqualTo("casemgmt/IssueSearch");
         assertThat(editor.form().getCaseNote_note()).isEqualTo("FAKE saved text, and more");
     }
 
@@ -484,7 +485,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
             default -> Map.of("ajax", "true", "newIssueId", chosen);
         };
 
-        assertThat(send(editor, "makeIssue", fields)).isEqualTo(new Answer("none", 400, List.of(), null));
+        assertThat(send(editor, "makeIssue", fields)).isEqualTo(new Answer(null, 400, List.of(), null));
 
         assertThat(storedIssues()).isEmpty();
         assertThat(editor.issues()).isEmpty();
@@ -550,8 +551,9 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         request.setParameters(fields);
         MockHttpServletResponse response = new MockHttpServletResponse();
         PageMessages messages = PageRequests.messageKeys();
-        CaseManagementEntryController controller = newController(CaseManagementEntryController.class, manager, permissions,
-                caseManagementIssueDAO, issueDAO, new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO));
+        CaseManagementIssueController controller = newController(CaseManagementIssueController.class, manager,
+                permissions, caseManagementIssueDAO, issueDAO,
+                new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO));
         try {
             String outcome = PageRequests.call(controller, operation, request, response, messages);
             return new Answer(outcome, response.getStatus(), messages.errors(), response.getHeader("X-Carlos-Issues-Changed"));
@@ -586,8 +588,8 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
 
     /** The classic page comes back with the reason. The chart script has a text of its own for the header. */
     private static void assertRefused(Answer answer, boolean modernChart) {
-        assertThat(answer).isEqualTo(modernChart ? new Answer("none", 409, List.of(), "true")
-                : new Answer("IssueSearch", 409, List.of(ISSUES_CHANGED), null));
+        assertThat(answer).isEqualTo(modernChart ? new Answer(null, 409, List.of(), "true")
+                : new Answer("casemgmt/IssueSearch", 409, List.of(ISSUES_CHANGED), null));
     }
 
     private Issue storeInCatalogue(String name) {

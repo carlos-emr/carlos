@@ -7,7 +7,7 @@
  * popup's description, type and date, with the File field left blank; nothing chose a file there.
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Documents (eDoc report popup) ▸ Edit
- * (documentManager/ViewEditDocument popup) ▸ File: a new PDF ▸ Update (POST documentManager/addEditDocument).
+ * (documentManager/ViewEditDocument popup) ▸ File: a new PDF ▸ Update (POST documentManager/updateDocument).
  * Asserted: the document now names a new stored file that holds exactly the uploaded bytes, the old
  * file is left as it was, the description and patient link are kept, the report's own link serves exactly
  * the uploaded bytes, and the document records the new file's page count. Last, the document's viewer
@@ -72,7 +72,7 @@ async function workflow(s) {
   await s.step('Update with a new PDF stores it as a new file and points the document at it', async () => {
     await editor.locator('input[type="file"][name="docFile"]').setInputFiles(replacement);
     const [post] = await Promise.all([
-      editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/addEditDocument')
+      editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/updateDocument')
         && response.request().method() === 'POST'),
       report.waitForEvent('load'),
       h.withExpectedDialogs(editor, () => editor.locator('input[name="Submit"]').click()),

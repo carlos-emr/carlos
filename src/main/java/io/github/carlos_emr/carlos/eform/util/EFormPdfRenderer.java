@@ -20,22 +20,33 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.eform.util;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
-
+import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
+import io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory;
+import io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphic;
+import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFPostValueProcessor;
+import io.github.carlos_emr.carlos.form.pdfservlet.PostProcessorRegistry;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletRequest;
+import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
@@ -45,38 +56,13 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
-
-import jakarta.servlet.ServletContext;
-import jakarta.servlet.ServletOutputStream;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import java.awt.Color;
-import org.openpdf.text.*;
-
 import org.apache.commons.io.FilenameUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.printing.FontSettings;
-import io.github.carlos_emr.carlos.eform.EFormNotice;
-import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.FileValidationException;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory;
-import io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphic;
-import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFPostValueProcessor;
-import io.github.carlos_emr.carlos.form.pdfservlet.PostProcessorRegistry;
-import io.github.carlos_emr.carlos.util.ConcatPDF;
-
+import org.openpdf.text.Document;
+import org.openpdf.text.Element;
+import org.openpdf.text.Font;
+import org.openpdf.text.PageSize;
+import org.openpdf.text.Rectangle;
 import org.openpdf.text.pdf.BaseFont;
 import org.openpdf.text.pdf.ColumnText;
 import org.openpdf.text.pdf.PdfContentByte;
@@ -85,198 +71,31 @@ import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfWriter;
 
 /**
- * Servlet that generates PDF documents from electronic form (e-form) templates.
+ * Stateless helper that renders eForm PDF documents by overlaying request field values onto a
+ * pre-existing PDF template using coordinate-based text configuration files and optional graphic
+ * plotters.
  *
- * <p>Overlays form field values onto a pre-existing PDF template using coordinate-based
- * positioning defined in text configuration files. Supports single-line text, multi-line
- * text areas, checkboxes (ZapfDingbats), rectangles, lines, and graphical plots
- * (e.g., growth charts for Rourke forms).</p>
+ * <p>Callers must authorize access to the patient record before invoking
+ * {@link #generatePDFDocumentBytes(HttpServletRequest, ServletContext, int)}.</p>
  *
- * <p>Configuration files ({@code .txt}) define field placement using a CSV format:
- * {@code paramName : alignment, X, Y, 0, font, fontSize [, textToPrint] [, topRightX, topRightY, lineSpacing]}.
- * Coordinates reference the bottom-left corner of each element and are measured in PDF points.
- * Graphic configuration files drive measurement plotting via {@link FrmPdfGraphic} implementations.</p>
- *
- * <p>Uses OpenPDF ({@code org.openpdf.*}) for PDF template reading, content overlay,
- * and multi-page document generation.</p>
- *
+ * @see EFormPdfController
  * @see io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphic
  * @see io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory
  * @see io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory
  * @since 2013-07-26
  */
-public class EFormPDFServlet extends HttpServlet {
+public final class EFormPdfRenderer {
 
-    Logger log = MiscUtils.getLogger();
+    private static final Logger log = MiscUtils.getLogger();
 
-    /**
-     * Default constructor.
-     */
-    public EFormPDFServlet() {
-        super();
-    }
-
-    /**
-     * Delegates GET requests to {@link #doPost(HttpServletRequest, HttpServletResponse)}.
-     *
-     * @param req HttpServletRequest the incoming request
-     * @param res HttpServletResponse the outgoing response
-     * @throws jakarta.servlet.ServletException if a servlet error occurs
-     * @throws java.io.IOException if an I/O error occurs
-     */
-    public void doGet(HttpServletRequest req, HttpServletResponse res) throws jakarta.servlet.ServletException,
-            java.io.IOException {
-        doPost(req, res);
-    }
-
-    /**
-     * Generates one or more e-form PDFs and streams the result to the HTTP response.
-     *
-     * <p>If the {@code multiple} parameter is present, generates multiple PDFs and
-     * concatenates them via {@link ConcatPDF}. Otherwise generates a single PDF.
-     * The response is set to {@code application/pdf} with inline content disposition.</p>
-     *
-     * @param req HttpServletRequest containing e-form field values and configuration parameters
-     * @param res HttpServletResponse to write the generated PDF to
-     * @throws jakarta.servlet.ServletException if a servlet error occurs
-     * @throws java.io.IOException if an I/O error occurs
-     */
-    public void doPost(HttpServletRequest req, HttpServletResponse res) throws jakarta.servlet.ServletException,
-            java.io.IOException {
-
-        // This servlet is mapped at /eform/createpdf in web.xml, so it is reachable by direct URL
-        // independently of PrintPDFController — the only route that forwards here. LoginFilter covers
-        // authentication, not the right to this patient, so that is checked here, as the controller
-        // does.
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        PatientRecordAccess.requireCanonicalOrGeneral(
-                securityInfoManager, loggedInInfo, req.getParameter("demographic_no"), "_eform", "r");
-
-        ByteArrayOutputStream baosPDF = null;
-        FileInputStream fis = null;
-        File tmpFile = null;
-        ArrayList<File> intermediateFiles = new ArrayList<File>();
-
-        try {
-
-            if (req.getParameter("multiple") != null) {
-                ArrayList<Object> files = new ArrayList<Object>();
-                for (int x = 0; x < Integer.parseInt(req.getParameter("multiple")); x++) {
-                    baosPDF = generatePDFDocumentBytes(req, this.getServletContext(), x);
-                    tmpFile = PathValidationUtils.createSecureTempFile(PathValidationUtils.validateGeneratedFileName("formpdf"), ".pdf");
-                    try (FileOutputStream fos = new FileOutputStream(PathValidationUtils.resolveTrustedPath(tmpFile))) {
-                        baosPDF.writeTo(fos);
-                    }
-                    files.add(tmpFile.getAbsolutePath());
-                    intermediateFiles.add(tmpFile);
-                }
-                tmpFile = PathValidationUtils.createSecureTempFile(PathValidationUtils.validateGeneratedFileName("formpdf"), ".pdf");
-                ConcatPDF.concatRequired(files, tmpFile.getAbsolutePath());
-                for (File intermediateFile : intermediateFiles) {
-                    if (!intermediateFile.delete()) {
-                        intermediateFile.deleteOnExit();
-                    }
-                }
-                intermediateFiles.clear();
-            } else {
-                baosPDF = generatePDFDocumentBytes(req, this.getServletContext(), 0);
-                tmpFile = PathValidationUtils.createSecureTempFile(PathValidationUtils.validateGeneratedFileName("formpdf"), ".pdf");
-                try (FileOutputStream fos = new FileOutputStream(PathValidationUtils.resolveTrustedPath(tmpFile))) {
-                    baosPDF.writeTo(fos);
-                }
-            }
-            String filename = "filename_.pdf";
-
-            // The PDF is patient data, so no browser or intermediary may store it. This is the
-            // value ResponseDefaultsFilter gives an extensionless route; it is set here as well
-            // because that default depends on the request path. The max-age=0 it replaces let a
-            // browser write the PDF to its disk cache.
-            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-            res.setDateHeader("Expires", 0);
-            res.setContentType("application/pdf");
-
-            res.setHeader("Content-disposition", "inline; filename=\"" + filename + "\"");
-            res.setContentLength((int) tmpFile.length());
-
-            ServletOutputStream sout = res.getOutputStream();
-            fis = new FileInputStream(tmpFile);
-            byte[] buffer = new byte[64000];
-            int bytesRead = 0;
-
-            while (true) {
-                bytesRead = fis.read(buffer);
-                if (bytesRead == -1)
-                    break;
-
-                sout.write(buffer, 0, bytesRead);
-            }
-
-        } catch (jakarta.servlet.ServletException | java.io.IOException e) {
-            throw e;
-        } catch (InvalidGraphLayoutNameException _) {
-            // A __cfgGraphicFile value that leaves no usable file name. Reported as the layout it
-            // is, not as the PDF template the next clause names; the value is not logged or echoed.
-            log.warn("Rejected an invalid eForm growth graph layout name");
-            if (!res.isCommitted()) {
-                try {
-                    res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid growth graph layout.");
-                } catch (IOException ioe) {
-                    log.warn("Unable to send 400 for an invalid eForm growth graph layout: {}",
-                            LogSafe.exceptionTrace(ioe));
-                }
-            }
-        } catch (FileValidationException _) {
-            // A missing or rejected __template value is a bad request, not a server fault; the value
-            // itself is not logged or echoed. The sendError IOException is handled here so it never
-            // escapes doPost() (Sonar S1989), as in FrmPDFServlet.
-            log.warn("Rejected an invalid eForm PDF template name");
-            if (!res.isCommitted()) {
-                try {
-                    res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid PDF template.");
-                } catch (IOException ioe) {
-                    log.warn("Unable to send 400 for an invalid eForm PDF template: {}", LogSafe.exceptionTrace(ioe));
-                }
-            }
-        } catch (EFormPdfFileMissingException missing) {
-            // The files are the clinic's own, uploaded with the form, so this is a set-up gap an
-            // administrator can close: say which file, instead of the 500 this used to end in.
-            // The response is still untouched: this servlet writes nothing until every PDF of
-            // the request has been generated, and the exception is raised before a document opens.
-            log.warn("An eForm PDF was not produced: a file it needs is not in the eForm image directory");
-            try {
-                EFormNotice.forward(req, res, HttpServletResponse.SC_NOT_FOUND, NOTICE_TITLE_KEY,
-                        missing.getMessageKey(), missing.getFileName(), UPLOAD_ADVICE_KEY);
-            } catch (jakarta.servlet.ServletException | IOException noticeFailure) {
-                // Handled here so it never escapes doPost() (Sonar S1989). The 404 was set before
-                // the forward, so the browser still learns that no PDF was produced.
-                log.warn("Unable to show the missing eForm PDF file notice: {}",
-                        LogSafe.exceptionTrace(noticeFailure));
-            }
-        } catch (Exception e) {
-            log.error("Error generating eForm PDF: {}", LogSafe.exceptionTrace(e));
-            if (!res.isCommitted()) {
-                res.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "An internal error occurred. Please try again or contact your system administrator.");
-            }
-        } finally {
-            if (baosPDF != null) baosPDF.close();
-            if (fis != null) fis.close();
-            for (File intermediateFile : intermediateFiles) {
-                if (!intermediateFile.delete()) {
-                    intermediateFile.deleteOnExit();
-                }
-            }
-            if (tmpFile != null && !tmpFile.delete()) tmpFile.deleteOnExit();
-        }
-    }
-
-
-    /** Heading of the notice shown when a PDF cannot be produced; see {@link EFormNotice}. */
+    /** Heading of the notice shown when a PDF cannot be produced; see {@link io.github.carlos_emr.carlos.eform.EFormNotice}. */
     static final String NOTICE_TITLE_KEY = "eform.pdf.title";
     static final String TEMPLATE_MISSING_KEY = "eform.pdf.templateMissing";
     static final String LAYOUT_MISSING_KEY = "eform.pdf.layoutMissing";
     static final String UPLOAD_ADVICE_KEY = "eform.pdf.uploadAdvice";
+
+    private EFormPdfRenderer() {
+    }
 
     /**
      * Generates a PDF document by overlaying e-form field values onto a PDF template.
@@ -298,8 +117,8 @@ public class EFormPDFServlet extends HttpServlet {
      * @return ByteArrayOutputStream containing the generated PDF bytes
      * @throws Exception if template reading, PDF generation, or config loading fails
      */
-    protected ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req, final ServletContext ctx, int multiple) throws Exception {
-
+    public static ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req, final ServletContext ctx,
+            int multiple) throws Exception {
 
         String suffix = (multiple > 0) ? String.valueOf(multiple) : "";
 
@@ -314,7 +133,7 @@ public class EFormPDFServlet extends HttpServlet {
             // __template names a PDF in the eForm image directory, which PdfReader opens below. It is
             // request data, so it must be exactly one file-name component: "../" or an absolute path
             // would otherwise let any eForm reader overlay arbitrary server PDFs, such as other
-            // patients' documents (#5316). Same rule as FrmPDFServlet. This servlet cannot render
+            // patients' documents (#5316). Same rule as FrmPDFServlet. This renderer cannot render
             // without a template (a missing one used to end in a 500), so a blank value is refused
             // the same way as an unsafe one.
             String templateParam = req.getParameter("__template" + suffix);
@@ -370,7 +189,6 @@ public class EFormPDFServlet extends HttpServlet {
 
             saveMeasurementValues(measurements, props, req, numPages, xMeasurementValues, yMeasurementValues);
             addDocumentProps(document, title, props);
-
 
             try {
                 reader = new PdfReader(propFilename);
@@ -434,12 +252,15 @@ public class EFormPDFServlet extends HttpServlet {
             }
 
         } finally {
-            if (document.isOpen())
+            if (document.isOpen()) {
                 document.close();
-            if (writer != null)
+            }
+            if (writer != null) {
                 writer.close();
-            if (reader != null)
+            }
+            if (reader != null) {
                 reader.close();
+            }
         }
 
         return baosPDF;
@@ -455,27 +276,27 @@ public class EFormPDFServlet extends HttpServlet {
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    protected Properties getCfgProp(String cfgFilename) {
+    static Properties getCfgProp(String cfgFilename) {
         Properties ret = new Properties();
-        
+
         // Additional validation at file access point
         if (cfgFilename == null || cfgFilename.isEmpty()) {
             log.warn("Invalid config filename: null or empty");
             return ret;
         }
-        
+
         // Final safety check - ensure no path traversal characters remain
         if (cfgFilename.contains("..") || cfgFilename.contains("/") || cfgFilename.contains("\\")) {
             log.warn("Potential path traversal attempt blocked");
             return ret;
         }
-        
+
         // Validate filename format - should only be alphanumeric with dots, dashes, underscores
         if (!cfgFilename.matches("^[a-zA-Z0-9._-]+$")) {
             log.warn("Invalid filename format");
             return ret;
         }
-        
+
         InputStream is = null;
 
         try {
@@ -495,53 +316,54 @@ public class EFormPDFServlet extends HttpServlet {
         } catch (Exception e) {
             log.warn("Can't find the prop file");
         } finally {
-            if (is != null) try {
-                is.close();
-            } catch (IOException e) {
-                log.warn("Cannot close FileInputStream");
+            if (is != null) {
+                try {
+                    is.close();
+                } catch (IOException e) {
+                    log.warn("Cannot close FileInputStream");
+                }
             }
         }
         return ret;
     }
 
-
-    private Properties[] loadPrintCfg(HttpServletRequest req, String suffix, int numPages)
+    private static Properties[] loadPrintCfg(HttpServletRequest req, String suffix, int numPages)
             throws EFormPdfFileMissingException {
         Properties[] printCfg = null;
-        
+
         // Get user parameters
         String[] userProvidedFiles = req.getParameterValues("__cfgfile" + suffix);
-        
+
         // Validate and sanitize immediately at point of user input
         if (userProvidedFiles == null || userProvidedFiles.length == 0) {
             return printCfg;
         }
-        
+
         // Create array for sanitized values only
         printCfg = new Properties[userProvidedFiles.length];
-        
+
         for (int idx2 = 0; idx2 < userProvidedFiles.length; ++idx2) {
             // Sanitize each user input immediately
             String userInput = userProvidedFiles[idx2];
             String safeFilename = null;
-            
+
             if (userInput != null && !userInput.isEmpty()) {
                 // Extract just the filename, removing any path components
-                String cleanName = org.apache.commons.io.FilenameUtils.getName(userInput);
-                
+                String cleanName = FilenameUtils.getName(userInput);
+
                 if (cleanName != null && !cleanName.isEmpty()) {
                     // Additional sanitization - remove dangerous patterns
                     cleanName = cleanName.replaceAll("\\.\\.", "")
                                         .replaceAll("[/\\\\]", "")
                                         .replaceAll("[^a-zA-Z0-9._-]", "");
-                    
+
                     // Only proceed if we have a valid name after cleaning
                     if (!cleanName.isEmpty()) {
                         safeFilename = cleanName + ".txt";
                     }
                 }
             }
-            
+
             // Use sanitized filename or empty string
             printCfg[idx2] = getCfgProp(safeFilename != null ? safeFilename : "");
             // A blank slot prints no fields on its page, and neither does a stored layout without entries. A layout
@@ -552,7 +374,7 @@ public class EFormPDFServlet extends HttpServlet {
                         safeFilename != null ? safeFilename : userInput);
             }
         }
-        
+
         return printCfg;
     }
 
@@ -570,7 +392,7 @@ public class EFormPDFServlet extends HttpServlet {
         }
     }
 
-    private Properties[][] loadGraphicCfg(HttpServletRequest req, String suffix, int numPages)
+    private static Properties[][] loadGraphicCfg(HttpServletRequest req, String suffix, int numPages)
             throws EFormPdfFileMissingException {
         Properties[][] graphicCfg = new Properties[numPages][];
         String[] cfgGraphicFile;
@@ -593,24 +415,24 @@ public class EFormPDFServlet extends HttpServlet {
                     // Sanitize user input to prevent path traversal
                     String userInput = cfgGraphicFile[idx2];
                     String safeFilename = null;
-                    
+
                     if (userInput != null && !userInput.isEmpty()) {
                         // Extract just the filename, removing any path components
                         String cleanName = FilenameUtils.getName(userInput);
-                        
+
                         if (cleanName != null && !cleanName.isEmpty()) {
                             // Additional sanitization - remove dangerous patterns
                             cleanName = cleanName.replaceAll("\\.\\.", "")
                                                 .replaceAll("[/\\\\]", "")
                                                 .replaceAll("[^a-zA-Z0-9._-]", "");
-                            
+
                             // Only proceed if we have a valid name after cleaning
                             if (!cleanName.isEmpty()) {
                                 safeFilename = cleanName + ".txt";
                             }
                         }
                     }
-                    
+
                     // A value that names something but leaves no usable file name once cleaned
                     // ("../", "***") is not a blank slot: refuse it as a bad request instead of
                     // returning a chart with that graph silently missing.
@@ -630,7 +452,7 @@ public class EFormPDFServlet extends HttpServlet {
         return graphicCfg;
     }
 
-    private Properties getPrintPropValues(Properties props, HttpServletRequest req, String suffix) {
+    private static Properties getPrintPropValues(Properties props, HttpServletRequest req, String suffix) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
         StringBuilder temp = new StringBuilder("");
         for (Enumeration<String> e = req.getParameterNames(); e.hasMoreElements(); ) {
@@ -645,17 +467,20 @@ public class EFormPDFServlet extends HttpServlet {
                 try {
                     props = pp.get().process(props);
                 } catch (Exception e) {
-                    log.warn("Post-processor {} failed during execution - form rendered without post-processing {}", LogSafe.sanitize(postProcessorName), LogSafe.exceptionTrace(e));
+                    log.warn("Post-processor {} failed during execution - form rendered without post-processing {}",
+                            LogSafe.sanitize(postProcessorName), LogSafe.exceptionTrace(e));
                 }
             } else {
-                log.warn("Post-processor '{}' is not on the allowlist and will not be applied", LogSafe.sanitize(postProcessorName));
+                log.warn("Post-processor '{}' is not on the allowlist and will not be applied",
+                        LogSafe.sanitize(postProcessorName));
             }
         }
 
         String currentDate = new SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date());
         int totalPages = 1;
-        if (req.getParameter("multiple") != null)
+        if (req.getParameter("multiple") != null) {
             totalPages = Integer.parseInt(req.getParameter("multiple"));
+        }
         String currentUser = loggedInInfo.getLoggedInProvider().getFormattedName();
         String pg = suffix.length() == 0 || suffix.equals("0") ? "0" : suffix;
         String currentPage = String.valueOf(Integer.parseInt(pg) + 1);
@@ -668,7 +493,8 @@ public class EFormPDFServlet extends HttpServlet {
         return props;
     }
 
-    private void saveMeasurementValues(Properties measurements, Properties props, HttpServletRequest req, int numPages, List<List<List<String>>> xMeasurementValues, List<List<List<String>>> yMeasurementValues) {
+    private static void saveMeasurementValues(Properties measurements, Properties props, HttpServletRequest req,
+            int numPages, List<List<List<String>>> xMeasurementValues, List<List<List<String>>> yMeasurementValues) {
         StringBuilder temp = null;
         String tempValue = null;
         String elementNum = null;
@@ -681,7 +507,7 @@ public class EFormPDFServlet extends HttpServlet {
 
             //for graphing measurements of height and weight
             //since we don't know how many there could be they cannot be defined in a config file
-            //save them here so they can be added to the graph vectors below    
+            //save them here so they can be added to the graph vectors below
             //naming convention of measurements is xVal_num_section_page, yVal_num_section_page
             //num uniquely identifies value so x num should = y num
             //section allows graphing of more than one measurement axis e.g. if top of page is different graph than bottom of page see rourke
@@ -733,7 +559,7 @@ public class EFormPDFServlet extends HttpServlet {
         }
     }
 
-    private void addDocumentProps(Document document, String title, Properties props) {
+    private static void addDocumentProps(Document document, String title, Properties props) {
         document.addTitle(title);
         document.addSubject("");
         document.addKeywords("pdf");
@@ -745,10 +571,12 @@ public class EFormPDFServlet extends HttpServlet {
         // the following shows a temp way to get a print page size
         final String PAGESIZE = "printPageSize";
         Rectangle pageSize = PageSize.LETTER;
-        if ("PageSize.HALFLETTER".equals(props.getProperty(PAGESIZE)))
+        if ("PageSize.HALFLETTER".equals(props.getProperty(PAGESIZE))) {
             pageSize = PageSize.HALFLETTER;
-        if ("PageSize.A6".equals(props.getProperty(PAGESIZE)))
+        }
+        if ("PageSize.A6".equals(props.getProperty(PAGESIZE))) {
             pageSize = PageSize.A6;
+        }
         document.setPageSize(pageSize);
         document.open();
     }
@@ -765,8 +593,9 @@ public class EFormPDFServlet extends HttpServlet {
      * @param cb PdfContentByte the direct content layer to draw on
      * @throws Exception if font creation or rendering fails
      */
-    private void writeContent(Properties printCfg, Properties props, Properties measurements, float height, PdfContentByte cb) throws Exception {
-        for (Enumeration e = printCfg.propertyNames(); e.hasMoreElements(); ) {
+    static void writeContent(Properties printCfg, Properties props, Properties measurements, float height,
+            PdfContentByte cb) throws Exception {
+        for (Enumeration<?> e = printCfg.propertyNames(); e.hasMoreElements(); ) {
             StringBuilder temp = new StringBuilder(e.nextElement().toString());
             String[] cfgVal = printCfg.getProperty(temp.toString()).split(",");
             for (int x = 0; x < cfgVal.length; x++) {
@@ -777,14 +606,15 @@ public class EFormPDFServlet extends HttpServlet {
             int fontFlags = 0;
             if (cfgVal[4].indexOf(";") > -1) {
                 fontType = cfgVal[4].split(";");
-                if (fontType[1].trim().equals("italic"))
+                if (fontType[1].trim().equals("italic")) {
                     fontFlags = Font.ITALIC;
-                else if (fontType[1].trim().equals("bold"))
+                } else if (fontType[1].trim().equals("bold")) {
                     fontFlags = Font.BOLD;
-                else if (fontType[1].trim().equals("bolditalic"))
+                } else if (fontType[1].trim().equals("bolditalic")) {
                     fontFlags = Font.BOLDITALIC;
-                else
+                } else {
                     fontFlags = Font.NORMAL;
+                }
             } else {
                 fontFlags = Font.NORMAL;
                 fontType = new String[]{cfgVal[4].trim()};
@@ -867,7 +697,8 @@ public class EFormPDFServlet extends HttpServlet {
         }
     }
 
-    private void plotProperties(Properties tp, Properties props, List<String> xDate, List<String> yHeight, float height, PdfContentByte cb, boolean countEven) {
+    private static void plotProperties(Properties tp, Properties props, List<String> xDate, List<String> yHeight,
+            float height, PdfContentByte cb, boolean countEven) {
         if (tp.isEmpty()) {
             return; // a blank __cfgGraphicFile slot: no layout, so nothing to plot
         }
@@ -879,41 +710,41 @@ public class EFormPDFServlet extends HttpServlet {
         int origY = 0;
         Properties args = new Properties();
 
-        for (Enumeration e = tp.propertyNames(); e.hasMoreElements(); ) {
+        for (Enumeration<?> e = tp.propertyNames(); e.hasMoreElements(); ) {
             temp = new StringBuilder(e.nextElement().toString());
             tempValue = tp.getProperty(temp.toString()).trim();
-            if (temp.toString().equals("__finalEDB"))
+            if (temp.toString().equals("__finalEDB")) {
                 args.setProperty(temp.toString(), props.getProperty(tempValue));
-            else if (temp.toString().equals("__xDateScale"))
+            } else if (temp.toString().equals("__xDateScale")) {
                 args.setProperty(temp.toString(), props.getProperty(tempValue));
-            else if (temp.toString().equals("__dateFormat"))
+            } else if (temp.toString().equals("__dateFormat")) {
                 args.setProperty(temp.toString(), tempValue);
-            else if (temp.toString().equals("__nMaxPixX"))
+            } else if (temp.toString().equals("__nMaxPixX")) {
                 args.setProperty(temp.toString(), tempValue);
-            else if (temp.toString().equals("__nMaxPixY"))
+            } else if (temp.toString().equals("__nMaxPixY")) {
                 args.setProperty(temp.toString(), tempValue);
-            else if (temp.toString().equals("__fStartX"))
+            } else if (temp.toString().equals("__fStartX")) {
                 args.setProperty(temp.toString(), tempValue);
-            else if (temp.toString().equals("__fEndX"))
+            } else if (temp.toString().equals("__fEndX")) {
                 args.setProperty(temp.toString(), tempValue);
-            else if (temp.toString().equals("__fStartY"))
+            } else if (temp.toString().equals("__fStartY")) {
                 args.setProperty(temp.toString(), tempValue);
-            else if (temp.toString().equals("__fEndY"))
+            } else if (temp.toString().equals("__fEndY")) {
                 args.setProperty(temp.toString(), tempValue);
-            else if (temp.toString().equals("__origX"))
+            } else if (temp.toString().equals("__origX")) {
                 origX = Integer.parseInt(tempValue);
-            else if (temp.toString().equals("__origY"))
+            } else if (temp.toString().equals("__origY")) {
                 origY = Integer.parseInt(tempValue);
-            else if (temp.toString().equals("__className"))
+            } else if (temp.toString().equals("__className")) {
                 className = tempValue;
-            else {
+            } else {
                 // Log the coordinate keys only, never the plotted measurement values (growth-chart PHI).
                 MiscUtils.getLogger().debug("Adding xDate for key {}", LogSafe.sanitize(temp.toString()));
                 MiscUtils.getLogger().debug("Adding yHeight for key {}", LogSafe.sanitize(tempValue));
                 xDate.add(props.getProperty(temp.toString()));
                 yHeight.add(props.getProperty(tempValue));
             }
-        } // end for read in from config file                                                
+        } // end for read in from config file
 
         FrmPdfGraphic pdfGraph = FrmGraphicFactory.create(className);
         pdfGraph.init(args);
@@ -929,7 +760,7 @@ public class EFormPDFServlet extends HttpServlet {
             cb.setRGBColorStrokeF(255f, 0f, 0f);
         }
 
-        for (Enumeration e = gProp.propertyNames(); e.hasMoreElements(); ) {
+        for (Enumeration<?> e = gProp.propertyNames(); e.hasMoreElements(); ) {
             temp = new StringBuilder(e.nextElement().toString());
             tempValue = gProp.getProperty(temp.toString(), "");
 

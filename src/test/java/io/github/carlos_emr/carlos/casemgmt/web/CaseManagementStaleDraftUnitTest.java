@@ -11,11 +11,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -366,14 +364,14 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
 
     private CaseManagementEntryFormBean openChart() throws Exception {
         // The issue list of the page has tests of its own; the note and its text are not built there.
-        CaseManagementEntryController action = spy(newController(CaseManagementEntryController.class, manager, locks, security,
-                mock(CaseManagementIssueListLoader.class)));
-        doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
-        doReturn("40").when(action).getDemoAge(anyString());
-        doReturn("1986-01-01").when(action).getDemoDOB(anyString());
+        when(manager.getDemoName(anyString())).thenReturn("FAKE-Last, FAKE-First");
+        when(manager.getDemoAge(anyString())).thenReturn("40");
+        when(manager.getDemoDOB(anyString())).thenReturn("1986-01-01");
+        CaseManagementEntryController action = newController(CaseManagementEntryController.class, manager, locks, security,
+                mock(CaseManagementIssueListLoader.class));
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(action.edit(request, response)).isEqualTo("view");
+            assertThat(action.edit(request, response)).isEqualTo("casemgmt/CaseManagementEntry");
         }
         return (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, PATIENT));
     }

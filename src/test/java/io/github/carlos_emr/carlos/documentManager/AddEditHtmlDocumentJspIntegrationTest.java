@@ -99,10 +99,10 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 .render(AddEditHtmlDocumentJspIntegrationTest::signIn)
                 .assertOk();
 
-        Element form = editorForm(page);
+        Element form = editorForm(page, "updateHtmlDocument");
         assertThat(only(form, "input[name=contentRevision]").val()).isEqualTo("FAKE-html-content-rev-52");
         assertThat(only(form, "input[name=metadataRevision]").val()).isEqualTo("FAKE-html-metadata-rev-52");
-        assertThat(form.selectFirst("input[name=mode]").val()).isEqualTo(String.valueOf(READABLE));
+        assertThat(form.selectFirst("input[name=documentNo]").val()).isEqualTo(String.valueOf(READABLE));
         assertThat(form.selectFirst("textarea[name=html]").text()).isEqualTo("<p>FAKE html 52</p>");
         assertThat(reviewedButton(form).hasAttr("disabled")).isFalse();
         // reviewed() sets review intent only for a submit that validates, and clears it otherwise.
@@ -119,7 +119,7 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 .render(AddEditHtmlDocumentJspIntegrationTest::signIn)
                 .assertOk();
 
-        Element form = editorForm(page);
+        Element form = editorForm(page, "updateHtmlDocument");
         assertThat(reviewedButton(form).hasAttr("disabled")).isTrue();
         assertThat(only(form, "input[name=contentRevision]").val()).isEmpty();
         assertThat(only(form, "input[name=metadataRevision]").val()).isEqualTo("FAKE-html-metadata-rev-53");
@@ -148,13 +148,13 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 })
                 .assertOk();
 
-        Element form = editorForm(page);
+        Element form = editorForm(page, "updateHtmlDocument");
         List<Element> contentRevisions = form.select("input[name=contentRevision]");
         assertThat(contentRevisions).hasSize(1);
         assertThat(contentRevisions.get(0).val()).isEqualTo(postedContent);
         assertThat(contentRevisions.get(0).hasAttr("onfocus")).isFalse();
         assertThat(only(form, "input[name=metadataRevision]").val()).isEqualTo(postedMetadata);
-        assertThat(form.selectFirst("input[name=mode]").val()).isEqualTo(String.valueOf(RETRIED));
+        assertThat(form.selectFirst("input[name=documentNo]").val()).isEqualTo(String.valueOf(RETRIED));
         assertThat(form.selectFirst("input[name=sourceFacility]").val()).isEqualTo("FAKE Facility");
         assertThat(form.selectFirst("textarea[name=html]").text()).isEqualTo("<p>FAKE retried html</p>");
         assertThat(reviewedButton(form).hasAttr("disabled")).isFalse();
@@ -170,15 +170,46 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 .assertOk();
 
         // No document number, so no baseline: the page would fail parsing one if it asked.
-        Element form = editorForm(page);
+        Element form = editorForm(page, "addHtmlDocument");
         assertThat(only(form, "input[name=contentRevision]").val()).isEmpty();
         assertThat(only(form, "input[name=metadataRevision]").val()).isEmpty();
-        assertThat(form.selectFirst("input[name=mode]").val()).isEmpty();
+        assertThat(form.selectFirst("input[name=documentNo]").val()).isEmpty();
         assertThat(form.select("input[type=button][value=Reviewed]")).isEmpty();
     }
 
-    private static Element editorForm(JspRenderServer.RenderedPage page) {
-        List<Element> forms = page.document().select("form[action$=/documentManager/addEditHtml]");
+    @Test
+    void shouldIgnoreCancelledDocTypePrompt_andPreserveNewHtmlFormOnRetry() throws Exception {
+        AddEditDocument2Form completed = submittedForm();
+        completed.setDocType("FAKE Unsaved Type");
+        completed.setDocDesc("FAKE HTML Title");
+        completed.setHtml("");
+
+        JspRenderServer.RenderedPage page = server.request(PAGE)
+                .post()
+                .parameter("function", "demographic")
+                .parameter("functionid", "1001")
+                .render(request -> {
+                    signIn(request);
+                    Hashtable<String, String> errors = new Hashtable<>();
+                    errors.put("urlmissing", "dms.error.htmlMissing");
+                    request.setAttribute("linkhtmlerrors", errors);
+                    request.setAttribute("completedForm", completed);
+                    request.setAttribute("editDocumentNo", "");
+                })
+                .assertOk();
+
+        assertThat(page.body())
+                .contains("if (newOpt === null) {")
+                .contains("if (newOpt !== \"\") {");
+        Element form = editorForm(page, "addHtmlDocument");
+        assertThat(form.select("input[type=button][value=Reviewed]")).isEmpty();
+        assertThat(only(form, "#docType option[selected]").val()).isEqualTo("FAKE Unsaved Type");
+        assertThat(form.selectFirst("input[name=docDesc]").val()).isEqualTo("FAKE HTML Title");
+        assertThat(form.selectFirst("textarea[name=html]").hasClass("warning")).isTrue();
+    }
+
+    private static Element editorForm(JspRenderServer.RenderedPage page, String actionName) {
+        List<Element> forms = page.document().select("form[action$=/documentManager/" + actionName + "]");
         assertThat(forms).hasSize(1);
         return forms.get(0);
     }

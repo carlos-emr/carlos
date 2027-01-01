@@ -257,7 +257,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
     void shouldLeaveEFormPdfServletVisible_afterTemplateFix() {
         // The eForm PDF servlet opened a template named by a request parameter without validating
         // it, and the retired eform package glob hid that. It is fixed now and stays under the rule.
-        String servlet = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + "eform/util/EFormPDFServlet.java";
+        String servlet = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + "eform/util/EFormPdfRenderer.java";
         assertThat(projectBase.resolve(servlet)).exists();
         assertThat(sonarMatches("**/eform/**/*.java", servlet)).isTrue();
         assertThat(matchingPathCriteria(servlet)).isEmpty();

@@ -83,7 +83,7 @@ async function workflow(s) {
     const closed = editor.waitForEvent('close', { timeout: 20000 }).then(() => true, () => false);
     const dialogs = await h.withExpectedDialogs(editor, async () => {
       [post] = await Promise.all([
-        editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/addEditDocument')
+        editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/updateDocument')
           && response.request().method() === 'POST', { timeout: 20000 }),
         editor.locator('input[type="button"][value="Reviewed"]').click(),
       ]);
@@ -130,7 +130,7 @@ async function workflow(s) {
     const closed = editor.waitForEvent('close', {timeout:20000}).then(() => true, () => false);
     const dialogs = await h.withExpectedDialogs(editor, async () => {
       [post] = await Promise.all([
-        editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/addEditDocument')
+        editor.waitForResponse(response => new URL(response.url()).pathname.endsWith('/documentManager/updateDocument')
           && response.request().method() === 'POST', {timeout:20000}),
         editor.locator('input[type="button"][value="Reviewed"]').click(),
       ]);

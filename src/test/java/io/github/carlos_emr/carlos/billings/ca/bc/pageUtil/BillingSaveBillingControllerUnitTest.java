@@ -35,7 +35,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
@@ -166,36 +165,40 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("/billing/CA/BC/billingViewReceipt?billing_no=101");
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "addAnother", "printReceipt"})
     @DisplayName("should reject GET before billing writes")
-    void shouldRejectGetBeforeBillingWrites_whenSavingBilling() throws Exception {
+    void shouldRejectGetBeforeBillingWrites_whenSavingBilling(String handler) throws Exception {
         request.setMethod("GET");
 
-        DeclaredMethods.refuse(newController(BillingSaveBillingController.class), "execute", request, response);
+        DeclaredMethods.refuse(newController(BillingSaveBillingController.class), handler, request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "addAnother", "printReceipt"})
     @DisplayName("should reject HEAD before billing writes")
-    void shouldRejectHeadBeforeBillingWrites_whenSavingBilling() throws Exception {
+    void shouldRejectHeadBeforeBillingWrites_whenSavingBilling(String handler) throws Exception {
         request.setMethod("HEAD");
 
-        DeclaredMethods.refuse(newController(BillingSaveBillingController.class), "execute", request, response);
+        DeclaredMethods.refuse(newController(BillingSaveBillingController.class), handler, request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "addAnother", "printReceipt"})
     @DisplayName("should redirect unauthenticated request when session user attribute is missing")
-    void shouldRefuse_whenNobodyIsSignedIn() throws Exception {
+    void shouldRefuse_whenNobodyIsSignedIn(String handler) {
         request.setMethod("POST");
 
-        assertThatThrownBy(() -> PageRequests.answer(newController(BillingSaveBillingController.class), "execute", securityInfoManager, request, response, new BillingSaveBillingForm())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(newController(BillingSaveBillingController.class), handler, securityInfoManager, request, response))
+                .isInstanceOf(SecurityException.class);
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
     }
 
@@ -213,9 +216,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Billing session expired.");
@@ -238,9 +241,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("La session de facturation a expir\u00e9.");
@@ -266,7 +269,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> newController(BillingSaveBillingController.class).execute(request, throwingResponse, new BillingSaveBillingForm()))
+            assertThatThrownBy(() -> newController(BillingSaveBillingController.class).save(request, throwingResponse))
                     .isSameAs(writeFailure);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -282,15 +285,15 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
-             LogCapture capture = LogCapture.forLogger(BillingSaveBillingController.class)) {
+             LogCapture capture = LogCapture.forLogger(BcBillingSessionSupport.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Billing session expired.");
@@ -321,9 +324,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Malformed appointment number \"badvalue\". "
@@ -352,8 +355,8 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(true);
 
             String result;
-            try (LogCapture capture = LogCapture.forLogger(BillingSaveBillingController.class)) {
-                result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            try (LogCapture capture = LogCapture.forLogger(BcBillingSessionSupport.class)) {
+                result = newController(BillingSaveBillingController.class).save(request, response);
 
                 assertThat(capture.events()).anySatisfy(event -> {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -364,7 +367,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                 });
             }
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Malformed appointment number \"bad-value\". "
@@ -391,9 +394,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
             assertThat(response.getContentAsString()).isEqualTo("Num\u00e9ro de rendez-vous non valide "
@@ -507,9 +510,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(result).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
             verifyNoInteractions(appointmentDao, appointmentArchiveDao, billingmasterDAO);
         }
     }
@@ -517,8 +520,8 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should use English fallback when billing message key is missing")
     void shouldUseEnglishFallback_whenBillingMessageKeyIsMissing() {
-        try (LogCapture capture = LogCapture.forLogger(BillingSaveBillingController.class)) {
-            assertThat(BillingSaveBillingController.message(Locale.ENGLISH,
+        try (LogCapture capture = LogCapture.forLogger(BcBillingSessionSupport.class)) {
+            assertThat(BcBillingSessionSupport.message(Locale.ENGLISH,
                     "billing.billingSave.missingRoundSevenKey", "fallback value."))
                     .isEqualTo("fallback value.");
             assertThat(capture.events()).anySatisfy(event -> {
@@ -533,7 +536,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should use English locale when billing message locale is null")
     void shouldUseEnglishLocale_whenBillingMessageLocaleIsNull() {
-        assertThat(BillingSaveBillingController.message(null,
+        assertThat(BcBillingSessionSupport.message(null,
                 "billing.billingSave.sessionExpired", "fallback value."))
                 .isEqualTo("Billing session expired.");
     }
@@ -541,7 +544,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should resolve localized malformed billing request message")
     void shouldResolveLocalizedMalformedBillingRequestMessage_whenLocaleIsFrench() {
-        assertThat(BillingSaveBillingController.message(Locale.FRENCH,
+        assertThat(BcBillingSessionSupport.message(Locale.FRENCH,
                 "billing.billingSave.malformedBillingRequest", "fallback value."))
                 .isEqualTo("Demande de facturation non valide. Veuillez retourner "
                         + "\u00e0 la facturation et r\u00e9essayer.");
@@ -563,9 +566,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(result).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
             verify(appointmentDao).findForUpdate(123);
             verify(appointmentArchiveDao, never()).archiveAppointment(any());
             verify(appointmentDao, never()).merge(any());
@@ -573,13 +576,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    // The machine action and both historical display labels are honoured for a review
-    // page rendered before the change (the packaged WAF refuses that value with rule 932115, so only a direct
-    // Tomcat request can still send it).
-    @ParameterizedTest
-    @ValueSource(strings = {"saveAndPrintReceipt", "Save and Print Receipt", "Save & Print Receipt"})
+    @Test
     @DisplayName("should save bill update appointment and redirect receipt when session is valid")
-    void shouldSaveBillUpdateAppointmentAndRedirectReceipt_whenSessionIsValid(String submit) throws Exception {
+    void shouldSaveBillUpdateAppointmentAndRedirectReceipt_whenSessionIsValid() throws Exception {
         request.setMethod("POST");
         request.setContextPath("/carlos");
         request.addParameter("dispPrice+00100", "125.50");
@@ -617,12 +616,10 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
             BillingSaveBillingController action = newController(BillingSaveBillingController.class);
-            BillingSaveBillingForm form = new BillingSaveBillingForm();
-            form.setSubmit(submit);
 
-            String result = action.execute(request, response, form);
+            String result = action.printReceipt(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getRedirectedUrl())
                     .isEqualTo("/carlos/billing/CA/BC/billingViewReceipt?billing_no=456");
             verify(appointmentArchiveDao).archiveAppointment(appointment);
@@ -688,10 +685,8 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
             BillingSaveBillingController action = newController(BillingSaveBillingController.class);
-            BillingSaveBillingForm form = new BillingSaveBillingForm();
-            form.setSubmit("Save Bill");
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.save(request, response)).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
 
             verify(billingmasterDAO).save(billingCaptor.capture());
         }
@@ -738,7 +733,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            assertThat(newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(BillingSaveBillingController.class).save(request, response)).isNull();
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).isEqualTo("Billing session expired.");
@@ -765,9 +760,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getContentAsString())
@@ -795,9 +790,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getContentAsString())
@@ -825,9 +820,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getContentAsString())
@@ -859,9 +854,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -887,9 +882,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -916,7 +911,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         }).when(billingmasterDAO).save(any(Billing.class));
         ArgumentCaptor<Billingmaster> saved = ArgumentCaptor.forClass(Billingmaster.class);
 
-        assertThat(saveAs("")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(saveAs("")).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
 
         verify(billingmasterDAO).save(saved.capture());
         assertThat(saved.getValue().getReferralFlag1()).isEqualTo(stored1);
@@ -954,18 +949,19 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+            String result = newController(BillingSaveBillingController.class).save(request, response);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(result).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
             assertThat(response.getStatus()).isEqualTo(200);
             verify(billingmasterDAO).save(any(Billing.class));
             verify(billingmasterDAO).save(any(Billingmaster.class));
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "addAnother", "printReceipt"})
     @DisplayName("should throw security exception when user lacks billing write privilege")
-    void shouldThrowSecurityException_whenUserLacksBillingWritePrivilege() {
+    void shouldThrowSecurityException_whenUserLacksBillingWritePrivilege(String handler) {
         request.setMethod("POST");
         request.getSession().setAttribute("user", "100");
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -976,7 +972,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> DeclaredRights.check(newController(BillingSaveBillingController.class), "execute", securityInfoManager, request))
+            assertThatThrownBy(() -> DeclaredRights.check(newController(BillingSaveBillingController.class), handler, securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_billing)");
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
@@ -995,7 +991,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(rules.findAllConditionRules()).thenReturn(null);
         }
 
-        assertThat(saveAs("Another Bill")).isEqualTo(PageSupport.NONE);
+        assertThat(saveAs("Another Bill")).isNull();
         assertThat(response.getStatus()).isEqualTo(503);
         verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         assertThat(revisionOfNamedBill()).isEqualTo(request.getParameter(BcBillStaging.REVISION_PARAMETER));
@@ -1012,7 +1008,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(info, "_billing", "w", null)).thenReturn(true);
         try (MockedStatic<LoggedInInfo> login=mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            assertThat(newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm())).isEqualTo("none");
+            assertThat(newController(BillingSaveBillingController.class).save(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(503);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -1034,10 +1030,10 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         stageSavableBill(1);
         reviewToken();
 
-        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
         nextRequest();
         // Issue #7115: a double click or a reload of the saved page re-posts the same review.
-        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
 
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
         verify(billingmasterDAO, times(1)).save(any(Billingmaster.class));
@@ -1050,10 +1046,10 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         stageSavableBill(2);
         reviewToken();
 
-        assertThat(saveAs("saveAndPrintReceipt")).isEqualTo(PageSupport.NONE);
+        assertThat(saveAs("saveAndPrintReceipt")).isNull();
         String receipt = response.getRedirectedUrl();
         nextRequest();
-        assertThat(saveAs("saveAndPrintReceipt")).isEqualTo(PageSupport.NONE);
+        assertThat(saveAs("saveAndPrintReceipt")).isNull();
 
         assertThat(receipt).isEqualTo("/carlos/billing/CA/BC/billingViewReceipt?billing_no=456&billing_no=457");
         assertThat(response.getRedirectedUrl()).isEqualTo(receipt);
@@ -1078,12 +1074,12 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(billingmasterDAO).save(any(Billing.class));
 
-        assertThat(saveAs("Another Bill")).isEqualTo(PageSupport.NONE);
+        assertThat(saveAs("Another Bill")).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(revisionOfNamedBill()).isEqualTo(draftRevision.get());
         assertThat(response.getContentAsString()).contains("Bill saved", "newer draft");
         nextRequest();
-        assertThat(saveAs("Another Bill")).isEqualTo(PageSupport.NONE);
+        assertThat(saveAs("Another Bill")).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(revisionOfNamedBill()).isEqualTo(draftRevision.get());
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
@@ -1096,9 +1092,9 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         stageSavableBill(1);
         reviewToken();
 
-        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
+        assertThat(saveAs("Another Bill")).isEqualTo(BillingSaveBillingController.BILLING_FORM_VIEW);
         nextRequest();
-        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
+        assertThat(saveAs("Another Bill")).isEqualTo(BillingSaveBillingController.BILLING_FORM_VIEW);
 
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
         // The bill stays open for the next one.
@@ -1110,12 +1106,12 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldReportTheBillExpired_whenAnAnotherBillRepeatFindsNoBill() throws Exception {
         stageSavableBill(1);
         reviewToken();
-        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
+        assertThat(saveAs("Another Bill")).isEqualTo(BillingSaveBillingController.BILLING_FORM_VIEW);
 
         // The session dropped the open bill meanwhile (BcBillStaging's cap, or the user logged out).
         nextRequest();
         request.getSession().removeAttribute(BcBillStaging.class.getName() + ".bills");
-        assertThat(saveAs("Another Bill")).isEqualTo(PageSupport.NONE);
+        assertThat(saveAs("Another Bill")).isNull();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
@@ -1142,7 +1138,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         assertThat(transactionManager.commits).isZero();
         // The bill is still open and its review can be submitted again.
         nextRequest();
-        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
         assertThat(transactionManager.commits).isEqualTo(1);
     }
 
@@ -1150,14 +1146,14 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a review posted without a token, billing nothing again")
     void shouldRefuseWithConflict_whenTheReviewIsPostedWithoutAToken() throws Exception {
         stageSavableBill(1);
-        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
+        assertThat(saveAs("Another Bill")).isEqualTo(BillingSaveBillingController.BILLING_FORM_VIEW);
 
         // "Another Bill" keeps the bill open. Every review page issues a token, so a post without
         // one (with the bill's current revision, even) came from none and bills nothing.
         nextRequest();
         request.removeParameter(FormSubmissionGuard.PARAMETER);
         request.setParameter(BcBillStaging.REVISION_PARAMETER, revisionOfNamedBill());
-        assertThat(saveAs("Another Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(saveAs("Another Bill")).isEqualTo(BillingSaveBillingController.REFUSED_VIEW);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.stale");
@@ -1173,11 +1169,11 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         reviewToken();
         String secondReview = request.getParameter(FormSubmissionGuard.PARAMETER);
         request.setParameter(FormSubmissionGuard.PARAMETER, firstReview);
-        assertThat(saveAs("Another Bill")).isEqualTo("anotherBill");
+        assertThat(saveAs("Another Bill")).isEqualTo(BillingSaveBillingController.BILLING_FORM_VIEW);
 
         nextRequest();
         request.setParameter(FormSubmissionGuard.PARAMETER, secondReview);
-        assertThat(saveAs("Another Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(saveAs("Another Bill")).isEqualTo(BillingSaveBillingController.REFUSED_VIEW);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.stale");
@@ -1197,7 +1193,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(BcBillStaging.SaveStart.STARTED);
         reviewToken();
 
-        assertThat(saveAs("Save Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.REFUSED_VIEW);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.inProgress");
@@ -1206,7 +1202,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         // The first save ended without billing (it failed): the second review may now save it, once.
         BcBillStaging.endSave(first);
         nextRequest();
-        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
         verify(billingmasterDAO, times(1)).save(any(Billing.class));
     }
 
@@ -1220,7 +1216,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         step.setParameter(BcBillStaging.KEY_PARAMETER, request.getParameter(BcBillStaging.KEY_PARAMETER));
         BcBillStaging.save(step, BcBillStaging.resume(step));
 
-        assertThat(saveAs("Save Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.REFUSED_VIEW);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(request.getAttribute(REFUSAL_MESSAGE_KEY)).isEqualTo("global.formSubmission.stale");
@@ -1234,7 +1230,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_BC_SAVE, "AAAAAAAAAAAAAAAAAAAAAA"));
 
-        assertThat(saveAs("Save Bill")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.REFUSED_VIEW);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(billingmasterDAO, never()).save(any(Billing.class));
@@ -1252,7 +1248,10 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                 .contains("name=\"carlosFormSubmission\"")
                 .contains("FormSubmissionGuard.Scope.BILLING_BC_SAVE")
                 .contains("name=\"" + BcBillStaging.REVISION_PARAMETER + "\"")
-                .contains("BcBillStaging.revision(request)");
+                .contains("BcBillStaging.revision(request)")
+                .contains("action=\"${pageContext.request.contextPath}/billing/CA/BC/SaveBilling\"")
+                .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/BC/SaveBillingAddAnother\"")
+                .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/BC/SaveBillingPrintReceipt\"");
     }
 
     /** Stages a WCB bill with {@code lines} service lines and no appointment, and numbers its saves. */
@@ -1325,9 +1324,13 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
             BillingSaveBillingController action = newController(BillingSaveBillingController.class);
-            BillingSaveBillingForm form = new BillingSaveBillingForm();
-            form.setSubmit(submit);
-            return action.execute(request, response, form);
+            if ("Another Bill".equals(submit)) {
+                return action.addAnother(request, response);
+            }
+            if ("saveAndPrintReceipt".equals(submit)) {
+                return action.printReceipt(request, response);
+            }
+            return action.save(request, response);
         }
     }
 
@@ -1448,7 +1451,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         bean.setDependent(TeleplanClaimFields.defaultDependent(patient, bean.getBillRegion()));
         stageSavableBill(1, bean);
 
-        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(saveAs("Save Bill")).isEqualTo(BillingSaveBillingController.SAVED_VIEW);
 
         var saved = ArgumentCaptor.forClass(Billingmaster.class);
         verify(billingmasterDAO).save(saved.capture());

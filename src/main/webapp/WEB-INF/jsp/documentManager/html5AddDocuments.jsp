@@ -305,7 +305,7 @@
         function changeProviderAndQueue() {
             // Option values come from stored queue ids and provider numbers: URI-encode them so a
             // value cannot add or replace query parameters (issue #3057).
-            upload_url = "<%=request.getContextPath()%>/documentManager/addEditDocument?method=html5MultiUpload&queue="
+            upload_url = "<%=request.getContextPath()%>/documentManager/UploadInboxDocument?queue="
                 + encodeURIComponent(document.getElementById('queue').value)
                 + "&providers=" + encodeURIComponent(document.getElementById('provider').value);
         }
@@ -389,7 +389,7 @@
     </div>
     <div class="form">
         <form id="noswfupload_form" method="post"
-              action="<%=request.getContextPath()%>/documentManager/addEditDocument?method=html5MultiUpload&queue=<%=queueId%>&providers=<carlos:encode value='<%= provider %>' context="uriComponent"/>"
+              action="<%=request.getContextPath()%>/documentManager/UploadInboxDocument?queue=<%=queueId%>&providers=<carlos:encode value='<%= provider %>' context="uriComponent"/>"
               enctype="multipart/form-data">
             <div>
                 <input type="file" name="filedata"/>

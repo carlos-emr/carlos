@@ -63,7 +63,7 @@ class PageRouteTableUnitTest {
     private static final Path WEB_ROOT = Path.of("src/main/webapp");
 
     /** Addresses of other servlets and filters that a page hands over to. */
-    private static final Set<String> OTHER_SERVLETS = Set.of("/", "/index", "/form/createpdf", "/eform/createpdf");
+    private static final Set<String> OTHER_SERVLETS = Set.of("/", "/index", "/form/createpdf");
 
     /**
      * Answers of the form pages that this test cannot follow, and the closed list each of them is taken from. No request

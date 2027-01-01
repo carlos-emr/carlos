@@ -40,7 +40,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@DisplayName("EForm renderer APCache servlet")
+@DisplayName("EForm renderer APCache controller")
 @Tag("unit")
 @Tag("fast")
 @Tag("eform")
@@ -53,7 +53,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = fixture.request("different_key");
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
@@ -71,7 +71,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = fixture.request(key);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             assertThat(response.getStatus()).isEqualTo(422);
             assertThat(response.getErrorMessage())
@@ -88,7 +88,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
             request.setRemoteAddr("10.0.0.8");
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
@@ -103,7 +103,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new SendErrorFailingResponse();
 
         assertThatCode(() ->
-                new EFormApCacheForPdfGenerationServlet().doGet(request, response))
+                new EFormApCacheController().lookup(request, response))
                 .doesNotThrowAnyException();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
@@ -117,7 +117,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("key", "patient_name");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+        new EFormApCacheController().lookup(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
     }
@@ -129,7 +129,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = fixture.request("patient name'; drop--");
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
@@ -146,7 +146,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
                     EFormRendererRequestAuthorization.COOKIE_NAME, fixture.session().cookieValue()));
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
@@ -162,7 +162,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = fixture.request(key);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             assertThat(response.getStatus()).isEqualTo(422);
             assertThat(response.getErrorMessage())
@@ -176,12 +176,12 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
         // The 422 body is a fixed text the render report can only count; the key that failed is
         // what an operator needs to find the apconfig.xml gap, so it goes to the log at WARN.
         String key = "renderer_missing_ap_" + System.nanoTime();
-        try (LogCapture logs = LogCapture.forLogger(EFormApCacheForPdfGenerationServlet.class);
+        try (LogCapture logs = LogCapture.forLogger(EFormApCacheController.class);
                 RenderFixture fixture = fixture(key)) {
             MockHttpServletRequest request = fixture.request(key);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             assertThat(response.getStatus()).isEqualTo(422);
             assertThat(response.getErrorMessage()).doesNotContain(key);
@@ -205,7 +205,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = fixture.request(key);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new EFormApCacheForPdfGenerationServlet().doGet(request, response);
+            new EFormApCacheController().lookup(request, response);
 
             // No EFormDataDao is installed, deliberately making EForm construction fail. That is a
             // server defect, not an unusable AP result or another client-side 422 condition.
@@ -243,7 +243,7 @@ class EFormApCacheForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
             when(response.getWriter()).thenThrow(new IOException("simulated client disconnect"));
 
             assertThatCode(() ->
-                    new EFormApCacheForPdfGenerationServlet().doGet(request, response))
+                    new EFormApCacheController().lookup(request, response))
                     .doesNotThrowAnyException();
             verify(response).getWriter();
         }

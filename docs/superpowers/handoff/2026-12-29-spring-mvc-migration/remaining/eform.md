@@ -18,23 +18,19 @@ Changed behaviour: `differences/eform.md` (eform-1 to 15) and Dnew-eform-1 to 5 
 
 ## Open, in this order
 
-### 3. The five servlets of the eForm PDF (not begun)
+### 3. The five servlets of the eForm PDF (finished — §3.6-S1)
 
-All in `eform/util/`, declared in `web.xml` from line 726 on. Wanted: controllers at the same addresses with a declared right, and answers that stay byte for byte (status, headers, text of `sendError`).
+All five servlets in `eform/util/` are deleted from source and `web.xml` and replaced by stateless `@BarePage` plain `@Controller` classes at the exact same addresses (preserving `HttpMethodGuardFilter.OTHER_SERVLETS`, `LoginFilter`, `@PublicPage`, status codes, headers, and error texts). `RENDER_TOKEN_PARAM` moved to `EFormRenderLoopbackSupport`. `EFormPdfRenderer` is `public final class` with `public static ByteArrayOutputStream generatePDFDocumentBytes(...)` so `FormPdfMergeFailureUnitTest` keeps its package path. Note: missing template/layout returns HTTP **404** via `EFormNotice.forward` (not 500 as earlier notes stated). `pom.xml` `s2083EFormRenderAssetController` points at `EFormRenderAssetController.java`.
 
-| class (lines) | address | what must stay |
+| Retired servlet | Replacement controller | Address |
 |---|---|---|
-| `EFormPDFServlet` (948) | `/eform/createpdf`, GET and POST | checks `_eform` r for the patient of `demographic_no`. Parameters `multiple`, `__title`, `__template`, `__cfgfile`, `__numPages`, `postProcessor`, `__cfgGraphicFile`, each with the page number as suffix, come from installed forms. 400 "Invalid growth graph layout." and "Invalid PDF template.", 500 for a missing file. Checks the PDF before the first byte |
-| `EFormBrowserRenderPageServlet` (305) | `/EFormViewForPdfGenerationServlet` | only from the machine itself, with `browserRender=true`, `fdid`, a render token and `providerId`; rights of the provider in the token |
-| `EFormRenderSignatureServlet` (273) | `/EFormSignatureViewForPdfGenerationServlet` | the same, for one signature |
-| `EFormRenderAssetServlet` (250) | `/EFormImageViewForPdfGenerationServlet` | `imagefile`, subfolders, the legacy CSS flag; also the page of a signed-in user |
-| `EFormApCacheForPdfGenerationServlet` (314) | `/EFormApCacheForPdfGenerationServlet` | `oscarAPCacheLookupType`; 422 with the text of the failure, no answer after the first byte |
+| `EFormPDFServlet` | `EFormPdfController` + `EFormPdfRenderer` | `/eform/createpdf` (GET and POST) |
+| `EFormBrowserRenderPageServlet` | `EFormBrowserRenderPageController` | `/EFormViewForPdfGenerationServlet` |
+| `EFormRenderSignatureServlet` | `EFormRenderSignatureController` | `/EFormSignatureViewForPdfGenerationServlet` |
+| `EFormRenderAssetServlet` | `EFormRenderAssetController` | `/EFormImageViewForPdfGenerationServlet` |
+| `EFormApCacheForPdfGenerationServlet` | `EFormApCacheController` | `/EFormApCacheForPdfGenerationServlet` |
 
-- The four render addresses are asked by the PDF browser without a session. `LoginFilter` lists them, and they need `@PublicPage` with their own check, or the reason in `@RequiresSignIn`. Read `EFormRenderLoopbackSupport`, `RendererLoopbackOrigin` and `EFormRendererRequestAuthorization` first (`LoginFilter` lines 241 and 311). Never make one of them broader.
-- **Trap:** `HttpMethodGuardFilter` takes a name that begins with `create` for a write. `/eform/createpdf` is in `OTHER_SERVLETS` (line 372). Without an entry there a GET answers 405.
-- `efmPrintPDF` forwards to `/eform/createpdf` with attributes of the request; the target has to take a forward by POST as well.
-- Names in other places: `web.xml`, `LoginFilter`, `HttpMethodGuardFilter`, `RenderLogRedaction`, `EFormBrowserPdfService`, `DisplayImageController`, `scripts/`, firewall rules, `docs/testing/release-2026.08-verification.json` (path of `EFormPDFServlet`), `.github/spotbugs/spotbugs-exclude.xml` lines 417, 422 and 737 (owner).
-- Give `EFormPDFServlet` a thin controller first and move the drawing into a class of its own without changing it.
+Removed 4 rows from `classes-that-fetch-beans.txt` (`330 -> 326`). Verified: `248/248` eForm PDF tests (0 skipped). Remaining owner note: `.github/spotbugs/spotbugs-exclude.xml` lines 417, 422, 737.
 
 ### 4. Form pages (not begun)
 

@@ -85,7 +85,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * Browser-backed eForm PDF renderer driven entirely from the JVM.
  *
  * <p>The separately confined chromedriver service launches a pinned headless Chromium (no Node.js runtime anywhere), navigates over
- * loopback to {@link EFormBrowserRenderPageServlet} using a render-scoped token from
+ * loopback to {@link EFormBrowserRenderPageController} using a render-scoped token from
  * {@link EFormRenderTokenService}, and prints the stabilized page to a native, text-layer PDF via
  * CDP {@code Page.printToPDF} (sizing each {@code @page} to the authored page geometry) for fax and
  * eDoc workflows.</p>
@@ -3146,7 +3146,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         Objects.requireNonNull(renderToken, "render token must be issued before building the renderer URL");
         return "/EFormViewForPdfGenerationServlet?fdid=" + fdid
                 + "&browserRender=true"
-                + "&" + EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM + "="
+                + "&" + EFormRenderLoopbackSupport.RENDER_TOKEN_PARAM + "="
                 + URLEncoder.encode(renderToken.queryValue(), StandardCharsets.UTF_8);
     }
 

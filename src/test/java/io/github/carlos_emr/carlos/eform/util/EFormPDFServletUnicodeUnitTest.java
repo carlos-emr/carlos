@@ -11,11 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.openpdf.text.Document;
 import org.openpdf.text.PageSize;
 import org.openpdf.text.pdf.PdfWriter;
-import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Draws eForm print-configuration overlays through the real {@code EFormPDFServlet.writeContent}
+ * Draws eForm print-configuration overlays through the real {@code EFormPdfRenderer.writeContent}
  * and checks they keep text in any script (issue #5046). Static {@code __} text and field values
  * were drawn with {@code PdfContentByte.showTextAligned} in one base font, and boxed fields as a
  * DejaVu-only Phrase, so Chinese, Japanese and Korean characters were left out. Values are synthetic.
@@ -41,7 +40,7 @@ class EFormPDFServletUnicodeUnitTest {
         PdfWriter writer = PdfWriter.getInstance(document, output);
         document.open();
         writer.setPageEmpty(false);
-        ReflectionTestUtils.invokeMethod(new EFormPDFServlet(), "writeContent", config, values, new Properties(),
+        EFormPdfRenderer.writeContent(config, values, new Properties(),
                 PageSize.LETTER.getHeight(), writer.getDirectContent());
         document.close();
 

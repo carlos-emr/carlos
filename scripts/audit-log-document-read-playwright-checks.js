@@ -78,7 +78,7 @@ async function workflow(s) {
   await s.step('Documents "+" > Add uploads a PDF onto the owned patient (audit rows observed)', async () => {
     const before = probe.mark();
     const add = await s.popup(chart, chart.locator('a[onclick*="ViewDocumentReport?"][onclick*="mode=add"]').first(), 'audit-document-add');
-    const form = add.locator('form[action*="addEditDocument"]').first();
+    const form = add.locator('form[action*="addDocument"]').first();
     await form.waitFor({ state: 'visible', timeout: 20000 });
     const types = await form.locator('select[name="docType"] option').evaluateAll(options => options.map(o => o.value).filter(Boolean));
     await form.locator('select[name="docType"]').selectOption(types[0]);

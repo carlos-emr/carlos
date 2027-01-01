@@ -22,14 +22,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
@@ -105,17 +103,14 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAddNoTimeWarning_whenNoServiceCodeNeedsATime() throws Exception {
+    void shouldAddNoTimeWarning_whenNoServiceCodeNeedsATime() {
         BillingCreateBillingController action = newController(BillingCreateBillingController.class);
-        org.springframework.test.util.ReflectionTestUtils.setField(action, "timeRules", List.of());
         ArrayList<BillingItem> items = new ArrayList<>();
         items.add(new BillingBillingManager().new BillingItem("00100", "1"));
         List<String> errors = new ArrayList<>();
-        Method validate = BillingCreateBillingController.class
-                .getDeclaredMethod("validateServiceCodeTimes", CreateBillingForm.class, PageMessages.class, ArrayList.class, List.class);
-        validate.setAccessible(true);
 
-        assertThatCode(() -> validate.invoke(action, new CreateBillingForm(), PageRequests.messages(), items, errors)).doesNotThrowAnyException();
+        assertThatCode(() -> action.validateServiceCodeTimes(List.of(), new CreateBillingForm(), PageRequests.messages(), items, errors))
+                .doesNotThrowAnyException();
         assertThat(errors).isEmpty();
     }
 
@@ -144,8 +139,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
      * Checks a bill with one known and one unknown code. Its bill type holds the form's "Pri" default, as
      * billingBC.jsp leaves it; the type the clinician chose is the billing type Continue stores.
      */
-    private static List<String> validateDiagnosticCodes(BillingCreateBillingController action, PageMessages messages, String billingType)
-            throws Exception {
+    private static List<String> validateDiagnosticCodes(BillingCreateBillingController action, PageMessages messages, String billingType) {
         BillingSessionBean bill = new BillingSessionBean();
         bill.setBillType("Pri");
         bill.setBillingType(billingType);
@@ -153,10 +147,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         bill.setDx2("ZZZZ");
         bill.setDx3("");
         List<String> errors = new ArrayList<>();
-        Method validate = BillingCreateBillingController.class
-                .getDeclaredMethod("validateDxCodeList", PageMessages.class, BillingSessionBean.class, List.class);
-        validate.setAccessible(true);
-        validate.invoke(action, messages, bill, errors);
+        action.validateDxCodeList(messages, bill, errors);
         return errors;
     }
 
@@ -167,7 +158,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         // A well-formed key whose bill was dropped for newer ones (or never opened).
         request.setParameter(BcBillStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
-        assertThat(newController(BillingCreateBillingController.class).execute(request, response, new CreateBillingForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingCreateBillingController.class).execute(request, response, new CreateBillingForm(), PageRequests.messages())).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -181,7 +172,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         own.setDemographic_no(101);
         when(dao.getWCBForm("7")).thenReturn(own);
 
-        assertThat(BillingCreateBillingController.patientsWcbForm(dao, "7", 101)).isSameAs(own);
+        assertThat(BcBillingSessionSupport.patientsWcbForm(dao, "7", 101)).isSameAs(own);
     }
 
     @Test
@@ -191,8 +182,8 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         other.setDemographic_no(202);
         when(dao.getWCBForm("7")).thenReturn(other);
 
-        assertThat(BillingCreateBillingController.patientsWcbForm(dao, "7", 101)).isNull();
-        assertThat(BillingCreateBillingController.patientsWcbForm(dao, "8", 101)).isNull();
+        assertThat(BcBillingSessionSupport.patientsWcbForm(dao, "7", 101)).isNull();
+        assertThat(BcBillingSessionSupport.patientsWcbForm(dao, "8", 101)).isNull();
     }
 
     @ParameterizedTest
@@ -201,7 +192,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheWcbForm_whenItsIdIsMalformed(String wcbId) {
         BillingmasterDAO dao = mock(BillingmasterDAO.class);
 
-        assertThat(BillingCreateBillingController.patientsWcbForm(dao, wcbId, 101)).isNull();
+        assertThat(BcBillingSessionSupport.patientsWcbForm(dao, wcbId, 101)).isNull();
         verify(dao, never()).getWCBForm(any());
     }
 
@@ -215,7 +206,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("WCBid", wcbId);
         }
 
-        assertThat(continueBill("WCB").execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(continueBill("WCB").execute(request, response, form, PageRequests.messages())).isNull();
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
@@ -240,7 +231,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         form.setXml_provider("999998");
         form.setXml_appointment_date("2026-12-01");
 
-        assertThat(action.execute(request, response, form, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form, PageRequests.messageKeys())).isNull();
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
         BillingSessionBean staged = BcBillStaging.resume(request);
@@ -256,7 +247,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotAskForAWcbForm_whenTheBillIsNotAWcbBill(String billType) throws Exception {
         openBillForPatient(patient("9000000001", ""));
 
-        assertThat(continueBill(billType).execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(continueBill(billType).execute(request, response, form, PageRequests.messages())).isEqualTo("billing/CA/BC/billingCreated");
 
         assertThat(response.getRedirectedUrl()).isNull();
     }
@@ -269,7 +260,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
             throws Exception {
         openBillForPatient(patient(hin, version));
 
-        assertThat(continueBill("MSP").execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(continueBill("MSP").execute(request, response, form, PageRequests.messages())).isEqualTo("billing/CA/BC/billingCreated");
 
         assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
     }
@@ -329,7 +320,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         messages.addErrorText("Service code: FAKE1 requires a start time");
 
         assertThat(action.refuse(request, response, messages, bill, List.of("oscar.billing.CA.BC.billingBC.wcb.error.enterfee")))
-                .isEqualTo(PageSupport.NONE);
+                .isNull();
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
         MockHttpServletRequest formRender = new MockHttpServletRequest("GET", "/carlos/billing");
@@ -383,7 +374,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         Demographic chart = patient("9012372173", version);
         chart.setHcType(province);
         openBillForPatient(chart);
-        assertThat(continueBill("MSP").execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(continueBill("MSP").execute(request, response, form, PageRequests.messages())).isEqualTo("billing/CA/BC/billingCreated");
         BillingSessionBean staged = BcBillStaging.resume(request);
         assertThat(staged.getPatientPHN()).isEqualTo(number);
         assertThat(staged.getDependent()).isEqualTo(dependent);

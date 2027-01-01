@@ -51,7 +51,7 @@ async function workflow(s) {
   }
   async function save(page) {
     const closed=page.waitForEvent('close'),loaded=report.waitForEvent('load');
-    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument')),
+    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/updateDocument')),
       page.locator('input[name="Submit"]').click()]);
     h.assert(response.status()===200,'Public flag update failed');await closed;await loaded;
     h.assert(JSON.stringify(sql.rows(`SELECT * FROM document WHERE document_no=${control.id}`))===controlState&&sha(control.file)===controlSha,'Public edit changed the control document');

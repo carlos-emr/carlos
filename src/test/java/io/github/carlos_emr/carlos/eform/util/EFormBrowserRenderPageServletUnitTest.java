@@ -52,19 +52,19 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * Unit tests for {@link EFormBrowserRenderPageServlet}.
+ * Unit tests for {@link EFormBrowserRenderPageController}.
  *
  * @since 2026-12-19
  */
 @Tag("unit")
 @Tag("eform")
-@DisplayName("EFormBrowserRenderPageServlet Unit Tests")
+@DisplayName("EFormBrowserRenderPageController Unit Tests")
 class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private EFormDataDao eFormDataDao;
     private EFormValueDao eFormValueDao;
-    private EFormBrowserRenderPageServlet servlet;
+    private EFormBrowserRenderPageController controller;
 
     @BeforeEach
     void setUp() {
@@ -73,7 +73,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         eFormDataDao = createAndRegisterMock(EFormDataDao.class);
         eFormValueDao = createAndRegisterMock(EFormValueDao.class);
         createAndRegisterMock(NioFileManager.class);
-        servlet = new EFormBrowserRenderPageServlet();
+        controller = new EFormBrowserRenderPageController(eFormDataDao, securityInfoManager);
     }
 
     @Test
@@ -96,10 +96,10 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
             badReq.setRemoteAddr("127.0.0.1");
             badReq.setParameter("browserRender", "true");
             badReq.setParameter("fdid", "invalid");
-            badReq.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
+            badReq.setParameter(EFormRenderLoopbackSupport.RENDER_TOKEN_PARAM, lease.token().queryValue());
             MockHttpServletResponse badResp = new MockHttpServletResponse();
 
-            servlet.doGet(badReq, badResp);
+            controller.renderPage(badReq, badResp);
 
             assertThat(badResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(badReq.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
@@ -118,7 +118,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         forwardedReq.setParameter("fdid", "invalid");
         MockHttpServletResponse forwardedResp = new MockHttpServletResponse();
 
-        servlet.doGet(forwardedReq, forwardedResp);
+        controller.renderPage(forwardedReq, forwardedResp);
 
         assertThat(forwardedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
@@ -128,7 +128,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         nonLoopbackReq.setParameter("fdid", "invalid");
         MockHttpServletResponse nonLoopbackResp = new MockHttpServletResponse();
 
-        servlet.doGet(nonLoopbackReq, nonLoopbackResp);
+        controller.renderPage(nonLoopbackReq, nonLoopbackResp);
 
         assertThat(nonLoopbackResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
@@ -152,10 +152,10 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
             request.setServerPort(8080);
             request.setParameter("browserRender", "true");
             request.setParameter("fdid", "501");
-            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
+            request.setParameter(EFormRenderLoopbackSupport.RENDER_TOKEN_PARAM, lease.token().queryValue());
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            servlet.doGet(request, response);
+            controller.renderPage(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getHeader("Set-Cookie")).contains(EFormRendererRequestAuthorization.COOKIE_NAME + "=");
@@ -183,14 +183,14 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         localhostReq.setScheme("http");
         localhostReq.setServerName("LOCALHOST");
         localhostReq.setServerPort(8080);
-        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(localhostReq, "/carlos"))
+        assertThat(EFormBrowserRenderPageController.buildLoopbackConnectSource(localhostReq, "/carlos"))
                 .isEqualTo("http://localhost:8080/carlos/EFormApCacheForPdfGenerationServlet");
 
         MockHttpServletRequest ipv6Server = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
         ipv6Server.setScheme("http");
         ipv6Server.setServerName("[::1]");
         ipv6Server.setServerPort(8443);
-        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(ipv6Server, ""))
+        assertThat(EFormBrowserRenderPageController.buildLoopbackConnectSource(ipv6Server, ""))
                 .isEqualTo("http://[::1]:8443/EFormApCacheForPdfGenerationServlet");
 
         MockHttpServletRequest ipv6Fallback = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
@@ -201,7 +201,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         ipv6Fallback.setLocalPort(8443);
         ipv6Fallback.setContextPath("");
 
-        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(ipv6Fallback, ""))
+        assertThat(EFormBrowserRenderPageController.buildLoopbackConnectSource(ipv6Fallback, ""))
                 .isEqualTo("http://[::1]:8443/EFormApCacheForPdfGenerationServlet");
 
         MockHttpServletRequest nonLoopbackServer = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
@@ -210,7 +210,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         nonLoopbackServer.setServerPort(8080);
         nonLoopbackServer.setLocalAddr("127.0.0.1");
         nonLoopbackServer.setLocalPort(8080);
-        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopbackServer, "/carlos"))
+        assertThat(EFormBrowserRenderPageController.buildLoopbackConnectSource(nonLoopbackServer, "/carlos"))
                 .isEqualTo("'none'");
 
         MockHttpServletRequest nonLoopbackLocal = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
@@ -220,7 +220,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         nonLoopbackLocal.setLocalAddr("192.0.2.5");
         nonLoopbackLocal.setLocalPort(8080);
 
-        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopbackLocal, ""))
+        assertThat(EFormBrowserRenderPageController.buildLoopbackConnectSource(nonLoopbackLocal, ""))
                 .isEqualTo("'none'");
     }
 
@@ -237,10 +237,10 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
             request.setServerName("clinic.example.invalid");
             request.setParameter("browserRender", "true");
             request.setParameter("fdid", "502");
-            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
+            request.setParameter(EFormRenderLoopbackSupport.RENDER_TOKEN_PARAM, lease.token().queryValue());
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            servlet.doGet(request, response);
+            controller.renderPage(request, response);
 
             assertThat(response.getHeader("Content-Security-Policy").split("; "))
                     .contains("frame-src 'none'", "connect-src 'none'");
@@ -264,7 +264,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         forwarded.addHeader("X-Forwarded-For", "198.51.100.1");
         forwarded.setParameter("fdid", "601");
         MockHttpServletResponse forwardedResp = new MockHttpServletResponse();
-        servlet.doGet(forwarded, forwardedResp);
+        controller.renderPage(forwarded, forwardedResp);
         assertThat(forwardedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
         // Mismatched providerId rejected with 403
@@ -272,7 +272,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         wrongProv.setParameter("fdid", "601");
         wrongProv.setParameter("providerId", "111111");
         MockHttpServletResponse wrongProvResp = new MockHttpServletResponse();
-        servlet.doGet(wrongProv, wrongProvResp);
+        controller.renderPage(wrongProv, wrongProvResp);
         assertThat(wrongProvResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
         // Authorized session succeeds with script-src 'none' CSP
@@ -280,7 +280,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
         valid.setParameter("fdid", "601");
         valid.setParameter("providerId", "999998");
         MockHttpServletResponse validResp = new MockHttpServletResponse();
-        servlet.doGet(valid, validResp);
+        controller.renderPage(valid, validResp);
         assertThat(validResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(validResp.getHeader("Content-Security-Policy"))
                 .contains("script-src 'none'")
@@ -297,10 +297,10 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
             request.setRemoteAddr("127.0.0.1");
             request.setParameter("browserRender", "true");
             request.setParameter("fdid", "701");
-            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
+            request.setParameter(EFormRenderLoopbackSupport.RENDER_TOKEN_PARAM, lease.token().queryValue());
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            servlet.doGet(request, response);
+            controller.renderPage(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }

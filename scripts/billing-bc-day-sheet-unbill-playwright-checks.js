@@ -170,7 +170,7 @@ async function workflow(s) {
     const [saved] = await Promise.all([
       form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/BC/SaveBilling'),
         { timeout: TIMEOUT }),
-      form.locator('input[type="submit"][name="submit"][value="Save Bill"]').click(),
+      form.locator('input[type="submit"][value="Save Bill"]').click(),
     ]);
     h.assert(saved.status() < 400, `Save Bill answered HTTP ${saved.status()}`);
     await closed;

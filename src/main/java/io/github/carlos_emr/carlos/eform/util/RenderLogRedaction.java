@@ -29,7 +29,7 @@ package io.github.carlos_emr.carlos.eform.util;
  * exceptions — that can embed the tokenized render URL (which carries the {@code fdid} and the live
  * render token) or a bare filesystem path. All four render surfaces — the WebDriver/CDP renderer
  * ({@link EFormBrowserPdfService}, over {@link RenderBrowser}'s JDK HTTP transport), the render-page
- * servlet ({@link EFormBrowserRenderPageServlet}),
+ * servlet ({@link EFormBrowserRenderPageController}),
  * and the asset-image and signature servlets that stream render assets — route that text through here
  * before it reaches the logs, so every render-surface catch block shares one redaction contract and
  * cannot drift.</p>

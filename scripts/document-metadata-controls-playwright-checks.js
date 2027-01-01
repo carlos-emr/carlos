@@ -41,7 +41,7 @@ async function workflow(s) {
   }
   async function save(editor) {
     const closed=editor.waitForEvent('close'),loaded=report.waitForEvent('load');
-    const [response]=await Promise.all([editor.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument')),
+    const [response]=await Promise.all([editor.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/documentManager/updateDocument')),
       editor.locator('input[name="Submit"]').click()]);
     h.assert(response.status()===200,'Document metadata update failed');await closed;await loaded;
     const changed=fields.slice(0,11).filter((name,index)=>row(primary.id)[0][index]!==stableBefore[index]);

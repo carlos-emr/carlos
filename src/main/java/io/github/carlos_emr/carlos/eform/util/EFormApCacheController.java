@@ -2,20 +2,14 @@
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.eform.util;
 
-import java.io.IOException;
-import java.io.PrintWriter;
-import java.util.ArrayList;
-import java.util.List;
-
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.logging.log4j.Logger;
-
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.NoHead;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.data.DatabaseAP;
@@ -24,17 +18,47 @@ import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 
-/** Read-only, capability-scoped APCache bridge for the browser PDF renderer. */
-public final class EFormApCacheForPdfGenerationServlet extends HttpServlet {
+/**
+ * Read-only, capability-scoped APCache bridge controller for the browser PDF renderer, mapped to
+ * {@code /EFormApCacheForPdfGenerationServlet}.
+ *
+ * @since 2026-12-19
+ */
+@Controller
+public final class EFormApCacheController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger logger = MiscUtils.getLogger();
     private static final int MAX_KEYS = 32;
     private static final String KEY_PATTERN = "[A-Za-z0-9_$.-]{1,128}";
 
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response) {
+    /**
+     * Constructs a new {@link EFormApCacheController}.
+     */
+    public EFormApCacheController() {
+    }
+
+    /**
+     * Evaluates capability-authorized APCache keys for the loopback browser PDF renderer and writes
+     * HTML-attribute-encoded hidden input elements.
+     *
+     * @param request HttpServletRequest incoming HTTP request
+     * @param response HttpServletResponse outgoing HTTP response
+     */
+    @BarePage
+    @GetMapping("/EFormApCacheForPdfGenerationServlet")
+    @PublicPage
+    @NoHead
+    public void lookup(HttpServletRequest request, HttpServletResponse response) {
         try {
             handleGet(request, response);
         } catch (IOException e) {
@@ -100,7 +124,7 @@ public final class EFormApCacheForPdfGenerationServlet extends HttpServlet {
     private static RenderRequest validateRequest(
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Nothing has been written yet on this path, so isCommitted() is always false here; every
-        // rejection still goes through the one helper so the servlet has a single response-error
+        // rejection still goes through the one helper so the controller has a single response-error
         // policy rather than two that can drift.
         if (!EFormRendererRequestAuthorization.isLoopback(request.getRemoteAddr())) {
             sendErrorIfUncommitted(response, HttpServletResponse.SC_FORBIDDEN);
@@ -141,7 +165,7 @@ public final class EFormApCacheForPdfGenerationServlet extends HttpServlet {
 
     private static List<ApDefinition> loadDefinitions(List<String> requestedKeys)
             throws ApDefinitionException {
-        // getAP reads a static list that only getInstance() populates (via parseXML). This servlet
+        // getAP reads a static list that only getInstance() populates (via parseXML). This controller
         // resolves keys before it constructs its EForm, so on a JVM whose first eForm touch is a
         // scheduled render every key would otherwise resolve null and be reported as "not
         // configured" — misdirecting the operator to apconfig.xml for a load-order bug.
@@ -236,7 +260,7 @@ public final class EFormApCacheForPdfGenerationServlet extends HttpServlet {
         }
     }
 
-    private static String execute(EForm form, DatabaseAP ap) throws ApLookupException {
+    static String execute(EForm form, DatabaseAP ap) throws ApLookupException {
         ParameterizedSql query = form.parameterizeAllFields(ap.getApSQL());
         try {
             if (io.github.carlos_emr.carlos.prevention.PreventionReadSafetyService.readsPreventions(query.getSql())) {

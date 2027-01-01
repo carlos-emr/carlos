@@ -65,6 +65,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         "issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"
     };
     private CaseManagementEntryController action;
+    private CaseManagementIssueController issueAction;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
@@ -98,7 +99,8 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         ticklers = mock(TicklerManager.class);
         manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
-        action = newController(CaseManagementEntryController.class, manager, security, notes, issues, ticklers);
+        action = newController(CaseManagementEntryController.class, manager, security, notes, issues);
+        issueAction = newController(CaseManagementIssueController.class, manager, security, notes, issues, ticklers);
     }
 
     static Stream<Arguments> unsafeMethods() {
@@ -110,7 +112,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @MethodSource("unsafeMethods")
     void shouldRequirePostBeforeAnyNoteAccess_whenCalledDirectly(String operation, String verb) throws Exception {
         request.setMethod(verb);
-        assertThat(invoke(operation)).isEqualTo("none");
+        assertThat(invoke(operation)).isNull();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(manager, notes, ticklers, issues);
@@ -122,7 +124,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
         Object retained = new Object();
         request.getSession().setAttribute("caseManagementEntryForm101", retained);
-        assertThat(invoke(operation)).isEqualTo("none");
+        assertThat(invoke(operation)).isNull();
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getSession().getAttribute("caseManagementEntryForm101")).isSameAs(retained);
         assertThat(request.getAttribute("casemgmt_DemoNo")).isNull();
@@ -133,7 +135,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
     void shouldRefuseNoteWrite_whenTheCallerHasOnlyChartRead(String operation) throws Exception {
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "101")).thenReturn(false);
-        assertThat(invoke(operation)).isEqualTo("none");
+        assertThat(invoke(operation)).isNull();
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(manager, notes, ticklers, issues);
     }
@@ -142,7 +144,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
     void shouldRefuseNoteWrite_whenPatientAliasesConflict(String operation) throws Exception {
         request.setParameter("demographic_no", "202");
-        assertThat(invoke(operation)).isEqualTo("none");
+        assertThat(invoke(operation)).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(manager, notes, ticklers, issues);
     }
@@ -156,7 +158,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         Object retained = new Object();
         request.getSession().setAttribute(formKey, retained);
 
-        assertThat(invoke(operation)).isEqualTo("none");
+        assertThat(invoke(operation)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getSession().getAttribute(formKey)).isSameAs(retained);
@@ -182,7 +184,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         when(manager.hasAccessRight("note-read-only", "access", "4249", "101", "0")).thenReturn(true);
 
-        assertThat(invoke(operation)).isEqualTo("none");
+        assertThat(invoke(operation)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(ChartProgramContext.resolve(request)).isNull();
@@ -194,7 +196,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseTicklerSave_whenTheTicklerBelongsToAnotherPatient() {
         tickler(202);
-        assertThat(action.ticklerSaveNote(request, response)).isEqualTo("none");
+        ticklerController().ticklerSaveNote(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyOnlyProgramAuthorization("11");
         verifyNoInteractions(notes, issues);
@@ -208,7 +210,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         foreign.setDemographic_no("202");
         foreign.setHistory("Foreign private history");
         when(notes.getNote(77L)).thenReturn(foreign);
-        assertThat(action.ticklerSaveNote(request, response)).isEqualTo("none");
+        ticklerController().ticklerSaveNote(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyOnlyProgramAuthorization("11");
         verifyNoInteractions(issues);
@@ -223,7 +225,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         own.setDemographic_no("101");
         when(notes.getNote(77L)).thenReturn(own);
         createAndRegisterMock(CaseManagementNoteLinkDAO.class);
-        assertThat(action.ticklerSaveNote(request, response)).isEqualTo("none");
+        ticklerController().ticklerSaveNote(request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyOnlyProgramAuthorization("11");
         verifyNoInteractions(issues);
@@ -235,7 +237,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         tickler(101);
         stubTicklerNoteSave();
 
-        assertThat(action.ticklerSaveNote(request, response)).isNull();
+        ticklerController().ticklerSaveNote(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(manager).saveTicklerNote(saved.capture(), eq(17L));
@@ -264,7 +266,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(login, "4249", List.of(previous), "11")).thenReturn(List.of(previous));
         stubTicklerNoteSave();
 
-        assertThat(action.ticklerSaveNote(request, response)).isNull();
+        ticklerController().ticklerSaveNote(request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(manager).saveTicklerNote(any(CaseManagementNote.class), eq(17L));
         var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
@@ -294,7 +296,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(notes.getNote(77L)).thenReturn(previous);
         when(manager.filterNotes(login, "4249", List.of(previous), "11")).thenReturn(List.of(previous));
 
-        assertThat(action.ticklerSaveNote(request, response)).isEqualTo("none");
+        ticklerController().ticklerSaveNote(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         verify(manager, never()).saveNoteSimple(any());
         verifyNoInteractions(issues);
@@ -303,10 +305,14 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAbortBeforeCreatingPartialClinicalRows_whenTheRequiredTicklerIssueIsMissing() {
         tickler(101);
-        assertThat(action.ticklerSaveNote(request, response)).isEqualTo("none");
+        ticklerController().ticklerSaveNote(request, response);
         assertThat(response.getStatus()).isEqualTo(500);
         verifyOnlyProgramAuthorization("11");
         verifyNoInteractions(notes);
+    }
+
+    private CaseManagementIssueController ticklerController() {
+        return newController(CaseManagementIssueController.class, manager, security, notes, issues, ticklers);
     }
 
     private void stubTicklerNoteSave() {
@@ -356,7 +362,10 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
             case "ajaxsave" -> action.ajaxsave(request, response);
             case "save" -> action.save(request, response);
             case "saveAndExit" -> action.saveAndExit(request, response);
-            case "ticklerSaveNote" -> action.ticklerSaveNote(request, response);
+            case "ticklerSaveNote" -> {
+                issueAction.ticklerSaveNote(request, response);
+                yield null;
+            }
             default -> throw new IllegalArgumentException(operation);
         };
     }

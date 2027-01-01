@@ -166,7 +166,7 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
                     .as("the refusal endpoint for the original print actions").isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/form/createcustomedpdf")).isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/eform/createpdf"))
-                    .as("the independent eForm print endpoint").isEqualTo("pdfCreatorEform");
+                    .as("the independent eForm print endpoint").isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/form/createpdfs")).isEqualTo(PageDispatcherServlet.NAME);
         }
     }

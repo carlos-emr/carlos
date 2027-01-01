@@ -6,8 +6,9 @@ const path = require('node:path');
 const { NOTE_ADDRESSES, isLeavingBeacon, isNotePost, noteAddress, noteOperation } = require('./lib/chart-note-addresses');
 
 const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
-const controller = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/'
-  + 'CaseManagementEntryController.java'), 'utf8');
+const casemgmtWeb = path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web');
+const controller = ['CaseManagementEntryController.java', 'CaseManagementNoteLockController.java',
+  'CaseManagementIssueController.java'].map(name => fs.readFileSync(path.join(casemgmtWeb, name), 'utf8')).join('\n');
 
 test('the checks and the chart script send each request to the same address', () => {
   const listed = /const NOTE_ADDRESSES = Object\.freeze\((\{[^}]*\})\)/.exec(script)[1];

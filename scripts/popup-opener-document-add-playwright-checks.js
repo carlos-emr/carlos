@@ -54,12 +54,12 @@ async function workflow(s) {
   let popup;
   await s.step('Documents + opens an upload form with a live chart opener', async () => {
     popup = await s.popup(chart, chart.locator('a[onclick*="ViewDocumentReport?"][onclick*="mode=add"]').first(), 'document-add');
-    await popup.locator('form[action*="addEditDocument"]').waitFor();
+    await popup.locator('form[action*="addDocument"]').waitFor();
     h.assert(await openerState(popup) === 'live', 'The document upload lost its chart opener');
     h.assert(new URL(popup.url()).searchParams.get('parentAjaxId') === 'docs', 'The upload does not target the Documents module');
   });
   await s.step('Upload stores one PDF and refreshes Documents through the redirect without a chart reload', async () => {
-    const form = popup.locator('form[action*="addEditDocument"]').first();
+    const form = popup.locator('form[action*="addDocument"]').first();
     const types = await form.locator('select[name="docType"] option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
     h.assert(types.length > 0, 'The upload has no document type');
     await form.locator('select[name="docType"]').selectOption(types[0]);

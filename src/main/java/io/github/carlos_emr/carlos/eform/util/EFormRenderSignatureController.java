@@ -23,6 +23,9 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.NoHead;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
@@ -31,18 +34,17 @@ import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletOutputStream;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Loopback eForm PDF signature-image servlet mapped in {@code web.xml} to
+ * Loopback eForm PDF signature-image controller mapped to
  * {@code /EFormSignatureViewForPdfGenerationServlet}.
  *
  * <p>Streams PHI-bearing stored digital signature images exclusively over loopback under a live,
@@ -52,31 +54,46 @@ import org.apache.logging.log4j.Logger;
  *
  * @since 2026-12-19
  */
-public final class EFormRenderSignatureServlet extends HttpServlet {
+@Controller
+public final class EFormRenderSignatureController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger logger = MiscUtils.getLogger();
     private static final String SIGNATURE_ID_PARAM = "digitalSignatureId";
     private static final String SIGNATURE_ID_PREFIX = "digitalSignatureId=";
     private static final String LETTER_VAR_NAME = "Letter";
 
+    private final EFormValueDao eFormValueDao;
+    private final EFormDataDao eFormDataDao;
+    private final DigitalSignatureManager digitalSignatureManager;
+
     /**
-     * Constructs a new {@link EFormRenderSignatureServlet}.
+     * Constructs a new {@link EFormRenderSignatureController}.
+     *
+     * @param eFormValueDao EFormValueDao used to check whether the rendered form references the signature
+     * @param eFormDataDao EFormDataDao used to resolve the rendered form's owning patient
+     * @param digitalSignatureManager DigitalSignatureManager used to load signature metadata and image bytes
      */
-    public EFormRenderSignatureServlet() {
+    public EFormRenderSignatureController(
+            EFormValueDao eFormValueDao,
+            EFormDataDao eFormDataDao,
+            DigitalSignatureManager digitalSignatureManager) {
+        this.eFormValueDao = eFormValueDao;
+        this.eFormDataDao = eFormDataDao;
+        this.digitalSignatureManager = digitalSignatureManager;
     }
 
     /**
      * Streams a bound stored digital signature image to the loopback browser PDF renderer.
      *
-     * @param request  incoming HTTP request
-     * @param response outgoing HTTP response
-     * @throws ServletException never thrown on normal error paths
-     * @throws IOException      propagated on response stream I/O failure
+     * @param request HttpServletRequest incoming HTTP request
+     * @param response HttpServletResponse outgoing HTTP response
+     * @throws IOException propagated on response stream I/O failure
      */
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
+    @BarePage
+    @GetMapping("/EFormSignatureViewForPdfGenerationServlet")
+    @PublicPage
+    @NoHead
+    public void renderSignature(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
             // 1. Loopback IP-literal gate (403)
             if (!EFormRenderLoopbackSupport.isStrictLoopbackLiteral(request.getRemoteAddr())) {
@@ -104,7 +121,6 @@ public final class EFormRenderSignatureServlet extends HttpServlet {
             }
 
             // 4. Form reference pre-filter (403)
-            EFormValueDao eFormValueDao = SpringUtils.getBean(EFormValueDao.class);
             List<EFormValue> storedValues = eFormValueDao.findByFormDataId(grant.fdid());
             if (!formReferencesSignatureId(storedValues, rawSignatureId)) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
@@ -113,7 +129,6 @@ public final class EFormRenderSignatureServlet extends HttpServlet {
             }
 
             // 5. Authoritative module & patient binding (403 / 404)
-            EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
             EFormData eFormData = eFormDataDao.findByFormDataId(grant.fdid());
             if (eFormData == null) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
@@ -121,10 +136,8 @@ public final class EFormRenderSignatureServlet extends HttpServlet {
                 return;
             }
 
-            DigitalSignatureManager signatureManager =
-                    SpringUtils.getBean(DigitalSignatureManager.class);
             DigitalSignature metadata =
-                    signatureManager.getDigitalSignatureMetadata(digitalSignatureId);
+                    digitalSignatureManager.getDigitalSignatureMetadata(digitalSignatureId);
             if (metadata == null) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
                         response, HttpServletResponse.SC_NOT_FOUND, "Signature not found");
@@ -139,7 +152,7 @@ public final class EFormRenderSignatureServlet extends HttpServlet {
             }
 
             // 6. Full image retrieval & zero-byte invariant (404)
-            DigitalSignature signature = signatureManager.getDigitalSignature(digitalSignatureId);
+            DigitalSignature signature = digitalSignatureManager.getDigitalSignature(digitalSignatureId);
             if (signature == null) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
                         response, HttpServletResponse.SC_NOT_FOUND, "Signature not found");

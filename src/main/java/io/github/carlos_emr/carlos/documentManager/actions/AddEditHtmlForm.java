@@ -48,7 +48,7 @@ public class AddEditHtmlForm {
     private String source = "";
     private String sourceFacility = "";
     private String docPublic = "";
-    private String mode = "";
+    private String documentNo = "";
     private String observationDate = "";
     private String reviewerId = "";
     private String reviewDateTime = "";
@@ -151,12 +151,22 @@ public class AddEditHtmlForm {
         this.sourceFacility = sourceFacility;
     }
 
-    public String getMode() {
-        return mode;
+    /**
+     * Gets the document number targeted by an HTML document update.
+     *
+     * @return String the document number
+     */
+    public String getDocumentNo() {
+        return documentNo;
     }
 
-    public void setMode(String mode) {
-        this.mode = mode;
+    /**
+     * Sets the document number targeted by an HTML document update.
+     *
+     * @param documentNo String the document number
+     */
+    public void setDocumentNo(String documentNo) {
+        this.documentNo = documentNo;
     }
 
     public String getDocPublic() {

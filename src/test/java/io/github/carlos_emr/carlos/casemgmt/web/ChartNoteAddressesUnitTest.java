@@ -183,9 +183,17 @@ class ChartNoteAddressesUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager permissions = mock(SecurityInfoManager.class);
         when(permissions.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        return PageServletFixture.with(permissions, CaseManagementEntryController.class,
-                () -> newController(CaseManagementEntryController.class, manager, locks, notes, issues, permissions,
-                        mock(IssueDAO.class), mock(CaseManagementIssueListLoader.class)));
+        registerMock(CaseManagementManager.class, manager);
+        registerMock(CasemgmtNoteLockDao.class, locks);
+        registerMock(CaseManagementNoteDAO.class, notes);
+        registerMock(CaseManagementIssueDAO.class, issues);
+        registerMock(SecurityInfoManager.class, permissions);
+        registerMock(IssueDAO.class, mock(IssueDAO.class));
+        registerMock(CaseManagementIssueListLoader.class, mock(CaseManagementIssueListLoader.class));
+        return PageServletFixture.withRegisteredMocks(
+                CaseManagementEntryController.class,
+                CaseManagementNoteLockController.class,
+                CaseManagementIssueController.class);
     }
 
     private static MockHttpServletRequest request(PageServletFixture pages, String method, String address) {
@@ -195,14 +203,21 @@ class ChartNoteAddressesUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    /** The addresses of the controller with their HTTP methods. */
+    /** The addresses of the split note editor controllers with their HTTP methods. */
     private static Map<String, Set<RequestMethod>> handlers() {
         Map<String, Set<RequestMethod>> handlers = new TreeMap<>();
-        for (Method handler : CaseManagementEntryController.class.getDeclaredMethods()) {
-            RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class);
-            if (mapping == null) continue;
-            assertThat(mapping.params()).as(handler.getName()).containsExactly("!method");
-            for (String address : mapping.path()) handlers.put(address, new TreeSet<>(Arrays.asList(mapping.method())));
+        for (Class<?> controller : new Class<?>[]{
+                CaseManagementEntryController.class,
+                CaseManagementNoteLockController.class,
+                CaseManagementIssueController.class}) {
+            for (Method handler : controller.getDeclaredMethods()) {
+                RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class);
+                if (mapping == null) continue;
+                assertThat(mapping.params()).as(handler.getName()).containsExactly("!method");
+                for (String address : mapping.path()) {
+                    handlers.put(address, new TreeSet<>(Arrays.asList(mapping.method())));
+                }
+            }
         }
         return handlers;
     }

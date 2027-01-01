@@ -236,7 +236,7 @@ async function workflow(s) {
     const edited = `${marker} edited`;
     await editor.locator('input[name="docDesc"]').fill(edited);
     const [post] = await Promise.all([
-      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/addEditDocument') && r.request().method() === 'POST',
+      editor.waitForResponse(r => new URL(r.url()).pathname.endsWith('/documentManager/updateDocument') && r.request().method() === 'POST',
         { timeout: TIMEOUT }),
       editor.locator('input[name="Submit"]').click(),
     ]);

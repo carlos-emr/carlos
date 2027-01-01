@@ -4,7 +4,12 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.documentManager.ConfirmedTransaction;
+import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
+import io.github.carlos_emr.carlos.documentManager.service.DocumentMetadataService;
+import io.github.carlos_emr.carlos.documentManager.service.IncomingDocumentFilingService;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -31,7 +36,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Real production action and JPA row locks; only HTTP identity/access decisions are mocked. */
 @Tag("integration")
@@ -111,15 +115,33 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
+            ProviderInboxRoutingDao routingBean = withoutTheLockOfMariaDb(inbox);
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> {
                 Class<?> type = call.getArgument(0);
                 if (type == DocumentDao.class) return documentBean;
                 if (type == PatientLabRoutingDao.class) return patientBean;
-                if (type == ProviderInboxRoutingDao.class) return withoutTheLockOfMariaDb(inbox);
+                if (type == ProviderInboxRoutingDao.class) return routingBean;
                 if (type == SecurityInfoManager.class) return security;
                 return applicationContext.getBean(type);
             });
-            ManageDocumentController action = newController(ManageDocumentController.class);
+            DocumentMetadataService metadataService = new DocumentMetadataService(
+                    documentBean,
+                    links,
+                    routingBean,
+                    patientBean,
+                    applicationContext.getBean(DemographicDao.class),
+                    applicationContext.getBean(DemographicMergedDao.class),
+                    mock(DocumentAssignmentHistory.class),
+                    security,
+                    new ConfirmedTransaction(transactionManager));
+            ManageDocumentController action = new ManageDocumentController(
+                    documentBean,
+                    applicationContext.getBean(QueueDao.class),
+                    security,
+                    applicationContext.getBean(DemographicDao.class),
+                    applicationContext.getBean(ProgramManager2.class),
+                    metadataService,
+                    mock(IncomingDocumentFilingService.class));
             action.documentUpdateAjax(request, response);
             return response;
         }

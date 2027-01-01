@@ -131,7 +131,7 @@ const FAMILIES = [
       { status: 403, as: 'locked', path: 'documentManager/PatientName', query: { demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 403, as: 'clerk', path: 'documentManager/PatientName', query: { demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 404, path: 'documentManager/NoSuchDocumentAction', query: PATIENT },
-      { status: 405, path: 'documentManager/addEditDocument', query: { function: 'demographic', functionid: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 405, path: 'documentManager/addDocument', query: { function: 'demographic', functionid: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],
   },
   {

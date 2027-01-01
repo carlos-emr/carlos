@@ -24,6 +24,9 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.NoHead;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -32,9 +35,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
@@ -43,10 +43,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.Optional;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Loopback eForm PDF asset servlet mapped in {@code web.xml} to
- * {@code /EFormImageViewForPdfGenerationServlet}.
+ * Loopback eForm PDF asset controller mapped to {@code /EFormImageViewForPdfGenerationServlet}.
  *
  * <p>Enforces the strict gate order: loopback IP-literal check ({@code 403}) &rarr; non-forwarded
  * authentication presence ({@code 401}, without allocating a session) &rarr;
@@ -58,33 +59,39 @@ import org.apache.logging.log4j.Logger;
  *
  * @since 2026-12-19
  */
-public final class EFormRenderAssetServlet extends HttpServlet {
+@Controller
+public final class EFormRenderAssetController {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger logger = MiscUtils.getLogger();
     private static final String VACCINE_BRANDS_FILE = "vaccine-brands.json";
     private static final String SVG_CONTENT_TYPE = "image/svg+xml";
 
+    private final SecurityInfoManager securityInfoManager;
+
     /**
-     * Constructs a new {@link EFormRenderAssetServlet}.
+     * Constructs a new {@link EFormRenderAssetController}.
+     *
+     * @param securityInfoManager SecurityInfoManager used to authorize authenticated session asset requests
      */
-    public EFormRenderAssetServlet() {
+    public EFormRenderAssetController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**
      * Streams an authorized eForm template asset over loopback.
      *
-     * @param request  incoming HTTP request
-     * @param response outgoing HTTP response
-     * @throws ServletException propagated if raised by the container
-     * @throws IOException      propagated on response stream I/O failure
+     * @param request HttpServletRequest incoming HTTP request
+     * @param response HttpServletResponse outgoing HTTP response
+     * @throws IOException propagated on response stream I/O failure
      */
-    @Override
+    @BarePage
+    @GetMapping("/EFormImageViewForPdfGenerationServlet")
+    @PublicPage
+    @NoHead
     @SuppressFBWarnings(
             value = "PATH_TRAVERSAL_IN",
             justification = "Filename validated via PathValidationUtils.validatePathComponent and confined via EFormImageFolder.getImageFile before opening")
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
+    public void renderAsset(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
             // Step 1: Loopback IP-literal gate (403)
             if (!EFormRenderLoopbackSupport.isStrictLoopbackLiteral(request.getRemoteAddr())) {
@@ -159,7 +166,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
                 EFormLegacyLayout.transferAsset(stream, response.getOutputStream(), resolvedType.get(),
                         request.getParameter(EFormLegacyLayout.CSS_FLAG));
             }
-        } catch (ServletException | IOException e) {
+        } catch (IOException e) {
             throw e;
         } catch (IllegalArgumentException e) {
             logger.debug("eForm PDF asset request rejected: {}", LogSafe.exceptionTrace(e));
@@ -179,7 +186,8 @@ public final class EFormRenderAssetServlet extends HttpServlet {
     }
 
     /** Step 5 and 6 for a file in a folder of its own: exactly the named one, under the same rules. */
-    private static void serveFromSubfolder(String relativeName, HttpServletResponse response, String cssFlag) throws IOException {
+    private static void serveFromSubfolder(String relativeName, HttpServletResponse response, String cssFlag)
+            throws IOException {
         Optional<String> contentType = EFormAssetResolver.contentTypeInSubfolder(relativeName);
         if (contentType.isEmpty()) {
             EFormRenderLoopbackSupport.sendErrorQuietly(
@@ -215,12 +223,11 @@ public final class EFormRenderAssetServlet extends HttpServlet {
                 "inline; filename=\"" + sanitizeDispositionFilename(fileName) + "\"");
     }
 
-    private static boolean isAuthorizedForAsset(
+    private boolean isAuthorizedForAsset(
             LoggedInInfo loggedInInfo,
             EFormRenderTokenService.RenderGrant grant,
             String validatedFileName) {
         if (loggedInInfo != null) {
-            SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
             if (securityInfoManager.hasPrivilege(
                     loggedInInfo, "_eform", SecurityInfoManager.READ, null)) {
                 return true;

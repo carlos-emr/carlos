@@ -18,13 +18,11 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteExtDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
-import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -131,10 +129,10 @@ class ChartIssueIdentityJspIntegrationTest {
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, NOTE_ISSUES, ISSUE_SEARCH, NOTE_SEARCH)
-                .controller(CaseManagementEntryController.class, () -> newController(CaseManagementEntryController.class,
+                .controller(CaseManagementIssueController.class, () -> newController(CaseManagementIssueController.class,
                         mock(CaseManagementNoteDAO.class), PATIENT_ISSUES,
-                        mock(CaseManagementNoteExtDAO.class), mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
-                        mock(TicklerManager.class), security, CASES, mock(ClientImageManager.class)))
+                        mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
+                        mock(TicklerManager.class), security, CASES))
                 .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))

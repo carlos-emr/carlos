@@ -255,10 +255,10 @@ class CaseManagementEntryPatientIsolationUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(properties.getProperty("billregion", "")).thenReturn("ON");
-        CaseManagementEntryController action = newController(CaseManagementEntryController.class, demographics, appointments);
+        CaseManagementEntrySupport support = newController(CaseManagementEntrySupport.class, demographics, appointments);
         try (var configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            ReflectionTestUtils.invokeMethod(action, "prepareBillingUrl", request, "303");
+            ReflectionTestUtils.invokeMethod(support, "prepareBillingUrl", request, "303");
         }
         String url = (String) request.getAttribute("billing_url");
         assertThat(url).isNotNull();
