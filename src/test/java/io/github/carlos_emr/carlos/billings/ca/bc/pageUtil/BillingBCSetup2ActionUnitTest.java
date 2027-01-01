@@ -24,8 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.sql.Date;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -48,6 +47,8 @@ import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -83,6 +84,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<BillingGuidelines> guidelinesMock;
     private SecurityInfoManager security;
     private BillingmasterDAO reports;
+    private PropertyDao properties;
     private BillingBCSetup2Action opened;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -93,6 +95,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setLastName("FAKE-Canonical"); patient.setFirstName("Patient");
         when(patients.getDemographic(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(patient);
+        properties = createAndRegisterMock(PropertyDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -335,24 +338,70 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStageJustOneDraft_whenSaveAndBillForwardsOverlap() throws Exception {
-        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7");
-        var ready = new CyclicBarrier(2);
-        Callable<String> forward = () -> {
-            var post = new MockHttpServletRequest();
-            post.setSession(session);
-            ready.await(10, TimeUnit.SECONDS);
-            assertThat(BillingBCSetup2Action.openReportBill(post, token, 7, new BillingSessionBean())).isTrue();
-            return (String) post.getAttribute(BcBillStaging.KEY_ATTRIBUTE);
+        var opening = new CountDownLatch(1);
+        var replayReadGuard = new CountDownLatch(1);
+        var shared = new MockHttpSession() {
+            @Override
+            public Object getAttribute(String name) {
+                Object value = super.getAttribute(name);
+                if (opening.getCount() == 0 && FormSubmissionGuard.class.getName().equals(name)) {
+                    replayReadGuard.countDown();
+                }
+                return value;
+            }
         };
-        try (var pool = Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(forward);
-            var second = pool.submit(forward);
-            assertThat(first.get()).isNotNull().isEqualTo(second.get());
+        String token = FormSubmissionGuard.issue(shared, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7");
+        var first = new MockHttpServletRequest() {
+            @Override
+            public void setAttribute(String name, Object value) {
+                super.setAttribute(name, value);
+                if (BcBillStaging.KEY_ATTRIBUTE.equals(name)) {
+                    // The draft has a key, but the opening claim has not yet published it.
+                    opening.countDown();
+                    try {
+                        assertThat(replayReadGuard.await(10, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(interrupted);
+                    }
+                }
+            }
+        };
+        first.setSession(shared);
+        var repeat = new MockHttpServletRequest();
+        repeat.setSession(shared);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var opened = pool.submit(() -> BillingBCSetup2Action.openReportBill(first, token, 7, new BillingSessionBean()));
+            assertThat(opening.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(BillingBCSetup2Action.openReportBill(repeat, token, 7, new BillingSessionBean())).isTrue();
+            assertThat(opened.get()).isTrue();
+            assertThat(repeat.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNotNull()
+                    .isEqualTo(first.getAttribute(BcBillStaging.KEY_ATTRIBUTE));
         }
     }
 
     @Test
-    void shouldRejectInvalidPatientsBeforeOpeningAnyBill() throws Exception {
+    void shouldKeepTheFullPatientRange_whenTheProviderReloadOmitsTheHandoff() throws Exception {
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        openBill("2147483647", "0");
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getPatientNo()).isEqualTo("2147483647");
+        newRequest();
+        assertThat(openBill("000101", "0")).isNotBlank();
+    }
+
+    @Test
+    void shouldUseTheSelectedOrLoggedInProvider_whenNoDefaultIsConfigured() {
+        Property clinic = new Property();
+        clinic.setValue("clinicdefault");
+        when(properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, "111"))
+                .thenReturn(null, java.util.Collections.singletonList(null), List.of(clinic));
+        assertThat(BillingBCSetup2Action.defaultProvider(properties, "111", "")).isEqualTo("111");
+        assertThat(BillingBCSetup2Action.defaultProvider(properties, "222", "111")).isEqualTo("111");
+        assertThat(BillingBCSetup2Action.defaultProvider(properties, "111", null)).isEqualTo("111");
+    }
+
+    @Test
+    void shouldRejectInvalidPatients_beforeOpeningAnyBill() throws Exception {
         request.setParameter("demographic_no", "invalid");
         request.setParameter("appointment_no", "0");
         assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
@@ -369,14 +418,20 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7");
         forwardReport(token);
         request.setParameter("providerview", "111");
+        Property preferred = new Property();
+        preferred.setValue("222");
+        when(properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, "999998"))
+                .thenReturn(List.of(preferred));
         assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         String key = (String) request.getAttribute(BcBillStaging.KEY_ATTRIBUTE);
 
         forwardReport(token);
         request.setParameter("billKey", "unrelated");
+        preferred.setValue("333");
         assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isNotNull().isEqualTo(key);
         assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getProviderView()).isEqualTo("111");
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getBillingProvider()).isEqualTo("222");
         BcBillStaging.finish(request);
 
         forwardReport(token);
@@ -386,7 +441,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNeverSeedTheNextBillOrOpenAnotherFromAnInvalidHandoff() throws Exception {
+    void shouldReturnTheReport_whenTheDraftHasAdvancedOrTheHandoffIsInvalid() throws Exception {
         String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.WCB_BILL_OPEN, "7");
         forwardReport(token);
         assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);

@@ -203,7 +203,10 @@ public class BillingCreateBilling2Action extends ActionSupport {
         }
         // Store the updated bill again under its key (a mutated session value is not seen by a
         // container that persists or replicates sessions).
-        BcBillStaging.save(request, bean);
+        if (!BcBillStaging.saveEditor(request, bean)) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         if (codeWithoutPrice != null) {
             // Not a warning that ignoreWarn may override: the bill has no amount.
             addActionError(getText("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice", new String[]{codeWithoutPrice}));
@@ -373,7 +376,10 @@ public class BillingCreateBilling2Action extends ActionSupport {
             messages.add(TRAILING_BREAK.matcher(message).replaceFirst(""));
         }
         bean.holdRefusal(messages, wcbFormNeeds);
-        BcBillStaging.save(request, bean);
+        if (!BcBillStaging.saveCurrent(request, bean)) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         response.sendRedirect(billingRedirect());
         return NONE;
     }

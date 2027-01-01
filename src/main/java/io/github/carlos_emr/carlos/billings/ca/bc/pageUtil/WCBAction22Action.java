@@ -123,6 +123,9 @@ public class WCBAction22Action extends ActionSupport {
         var attempt = FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
                 FormSubmissionGuard.Scope.WCB_REPORT_ADD, demographic_no, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", patient)) {
+                throw new SecurityException("missing required sec object (_billing)");
+            }
             return replay(attempt.result(), patient);
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {

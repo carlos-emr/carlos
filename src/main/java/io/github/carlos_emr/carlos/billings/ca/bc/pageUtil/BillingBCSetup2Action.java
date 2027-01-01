@@ -37,6 +37,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -83,7 +85,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
     public static final String WCB_BILL_SEED = "wcbBillSeed";
 
     /** Server-issued token shared by all forwards of one Save and Bill. */
-    static final String WCB_HANDOFF = BillingBCSetup2Action.class.getName() + ".wcbHandoff";
+    public static final String WCB_HANDOFF = BillingBCSetup2Action.class.getName() + ".wcbHandoff";
 
     private BillingCreateBilling2Form form;
 
@@ -100,9 +102,9 @@ public final class BillingBCSetup2Action extends ActionSupport {
         if (request.getParameter("demographic_no") != null
                 && request.getParameter("appointment_no") != null) {
             String demoNo = request.getParameter("demographic_no");
-            boolean validPatient = request.getAttribute(WCB_HANDOFF) == null
-                    ? demoNo.matches("[0-9]{1,9}") && Integer.parseInt(demoNo) != 0
-                    : BillingCreateBilling2Action.positiveId(demoNo) > 0;
+            // Keep the legacy short padded numbers. WCB's in-place reloads carry no handoff attribute.
+            boolean validPatient = demoNo.matches("[0-9]{1,9}")
+                    ? Integer.parseInt(demoNo) != 0 : BillingCreateBilling2Action.positiveId(demoNo) > 0;
             if (!validPatient) {
                 _log.warn("Invalid demographic_no rejected");
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -168,6 +170,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
 
             if (request.getAttribute(WCB_HANDOFF) instanceof String token) {
                 int report = (Integer) request.getAttribute("WCBFormId");
+                bean.setBillingProvider(defaultProvider(SpringUtils.getBean(PropertyDao.class),
+                        loggedInInfo.getLoggedInProviderNo(), request.getParameter("xml_provider")));
                 if (!openReportBill(request, token, report, bean)) {
                     return WCBAction22Action.showSavedReport(request, response, Integer.parseInt(demoNo), report);
                 }
@@ -210,6 +214,17 @@ public final class BillingBCSetup2Action extends ActionSupport {
             showHeldRefusal(request, resumed);
         }
         return SUCCESS;
+    }
+
+    /** Resolve the physician before staging a WCB bill so a preference change cannot reroute a retry. */
+    public static String defaultProvider(PropertyDao properties, String loggedIn, String selected) {
+        String provider = selected == null || selected.isEmpty() ? loggedIn : selected;
+        List<Property> defaults = properties.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, provider);
+        if (defaults != null && !defaults.isEmpty() && defaults.getFirst() != null) {
+            String value = defaults.getFirst().getValue();
+            if (!"clinicdefault".equalsIgnoreCase(value)) return value;
+        }
+        return provider;
     }
 
     /** Only the first forward opens a bill. Never replace a closed, evicted or subsequently edited draft. */

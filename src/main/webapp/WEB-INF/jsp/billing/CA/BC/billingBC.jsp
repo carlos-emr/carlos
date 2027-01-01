@@ -65,6 +65,7 @@
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.PaymentType" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillStaging" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
@@ -140,30 +141,13 @@
      * "sign save and bill" will fetch the defaults for the logged in providers who wrote and signed the encounter note
      * If "xml_provider" is null then the logged in providers is used
      */
-    String targetProvider = loggedInInfo.getLoggedInProviderNo();
     String alternateProvider = request.getParameter("xml_provider");
-    if (alternateProvider != null && !alternateProvider.isEmpty()) {
-        targetProvider = alternateProvider;
-    }
-
-    /*
-     * find and default providers set for the current target providers in the
-     * billing preference settings.
-     * Target providers now becomes the providers set in the invoice settings.
-     */
-    List<Property> defaultBillingProviderPropertyList = propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_provider, targetProvider);
-    if (defaultBillingProviderPropertyList != null && !defaultBillingProviderPropertyList.isEmpty()) {
-        Property defaultBillingProvider = defaultBillingProviderPropertyList.get(0);
-        if (defaultBillingProvider != null && !"clinicdefault".equalsIgnoreCase(defaultBillingProvider.getValue())) {
-            targetProvider = defaultBillingProvider.getValue();
-        }
-    }
-
-    /* the value set preset in the session overrides the parameter value
-     * The target providers becomes "none". The remaining values are overridden by the
-     * session bean.
-     */
-    if (bean.getBillingProvider() == null) {
+    String targetProvider;
+    if (request.getAttribute(BillingBCSetup2Action.WCB_HANDOFF) != null) {
+        // The first Save and Bill forward resolved the physician before opening this draft.
+        targetProvider = bean.getBillingProvider();
+    } else if (bean.getBillingProvider() == null) {
+        targetProvider = BillingBCSetup2Action.defaultProvider(propertyDao, loggedInInfo.getLoggedInProviderNo(), alternateProvider);
         bean.setBillingProvider(targetProvider);
     } else {
         targetProvider = "none";
@@ -1562,6 +1546,7 @@
             <input autocomplete="false" name="hidden" type="text" style="display:none;">
             <input type="hidden" name="fromBilling" value="">
             <%-- This window's own bill (BcBillStaging); review and save read exactly this bill (issue #4673). --%>
+            <input type="hidden" name="billRevision" value="<carlos:encode value='<%= BcBillStaging.revision(request) %>' context="htmlAttribute"/>">
             <input type="hidden" name="billKey" value="<%= SafeEncode.forHtmlAttribute((String) request.getAttribute("billKey")) %>">
 
             <%

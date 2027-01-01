@@ -316,6 +316,41 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
     }
 
+    @Test
+    void shouldRefuseAStaleContinue_whenAnotherEditorAlreadyUpdatedTheBill() throws Exception {
+        openBillForPatient(patient("9000000001", ""));
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(request));
+        BillingSessionBean updated = BcBillStaging.resume(request);
+        updated.setBillingProvider("222");
+        BcBillStaging.save(request, updated);
+
+        assertThat(continueBill("WCB").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(BcBillStaging.resume(request).getBillingProvider()).isEqualTo("222");
+    }
+
+    @Test
+    void shouldPreserveAnotherEditorsChanges_whenTwoContinuesResumeTheSameRevision() throws Exception {
+        String key = openBillForPatient(patient("9000000001", ""));
+        var other = new MockHttpServletRequest();
+        other.setSession(request.getSession());
+        other.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean first = BcBillStaging.resume(request);
+        BillingSessionBean second = BcBillStaging.resume(other);
+        request.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(request));
+        other.setParameter(BcBillStaging.REVISION_PARAMETER, BcBillStaging.revision(other));
+        first.setBillingProvider("333");
+        assertThat(BcBillStaging.saveEditor(request, first)).isTrue();
+        assertThat(BcBillStaging.saveEditor(other, second)).isFalse();
+        BillingSessionBean advanced = BcBillStaging.resume(other);
+        assertThat(advanced.getBillingProvider()).isEqualTo("333");
+        advanced.setBillingProvider("444");
+        BcBillStaging.save(other, advanced);
+        assertThat(new BillingCreateBilling2Action().refuse(first, List.of())).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(BcBillStaging.resume(other).getBillingProvider()).isEqualTo("444");
+    }
+
     /** Stages a bill for the patient, as opening the bill form does, and names it in the request. */
     private String openBillForPatient(Demographic patient) {
         when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);

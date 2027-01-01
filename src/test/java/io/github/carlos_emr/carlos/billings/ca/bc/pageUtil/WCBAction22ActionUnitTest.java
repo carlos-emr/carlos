@@ -80,11 +80,13 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> servlet;
     private BillingmasterDAO billingmasterDao;
     private OriginalFormTable originals;
+    private SecurityInfoManager security;
 
     @BeforeEach
     void wire() {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
+        lenient().when(security.hasPrivilege(any(), eq("_billing"), eq("r"), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         lenient().doAnswer(call -> {
             WCB report = call.getArgument(0);
@@ -259,6 +261,17 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(postedForm().execute()).isEqualTo("submissionRefused");
         assertThat(request.getAttribute("WCBFormId")).isNull();
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
+    }
+
+    @Test
+    void shouldNotReadTheReport_whenPatientAccessWasRevokedBeforeReplay() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("saveandbill", "FAKE");
+        assertThat(postedForm().execute()).isEqualTo("newbill");
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq(42))).thenReturn(false);
+
+        assertThatThrownBy(postedForm()::execute).isInstanceOf(SecurityException.class);
+        verify(billingmasterDao, org.mockito.Mockito.never()).getWCBForm(any());
     }
 
     @Test
