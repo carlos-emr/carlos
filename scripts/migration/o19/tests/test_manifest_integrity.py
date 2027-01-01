@@ -1454,6 +1454,13 @@ class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
     def setUpClass(cls):
         cls.exprs = load_overrides().VALUE_EXPRS.get("Consent", {})
 
+    def test_literal_tables_keep_the_legacy_identifier_conversions(self):
+        overlay = load_overrides()
+        for table, columns in overlay.LEGACY_IDS.items():
+            with self.subTest(table=table):
+                expected = {col: overlay.integer_id(col) for col in columns}
+                self.assertEqual(overlay.VALUE_EXPRS[table], expected)
+
     def test_runtime_tables_and_consent_match_the_literal_overlay(self):
         expressions = static_value_expressions(self)
         tables = [key.value for key in expressions.keys]
