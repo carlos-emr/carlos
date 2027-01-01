@@ -41,6 +41,7 @@ import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -271,13 +272,17 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             data.when(() -> PreventionData.getExactPreventionData(user, type, UNREADABLE))
                     .thenReturn(new ArrayList<>(List.of(event("Unknown", "2"))));
             data.when(() -> PreventionData.getExactPreventionData(user, type, NO_HISTORY))
-                    .thenReturn(new ArrayList<>(List.of(event("2026-12-01", "2"))));
+                    .thenReturn(new ArrayList<>(List.of(event("2026-12-01", "2"),
+                            partialEvent("2027-01-01", "YYYY", "2"), partialEvent("2026-12-01", "YYYY-MM", "2"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2026-01-01", "YYYY", "2"))));
 
             var report = PreventionReportFactory.getPreventionReport(reportName)
                     .runReport(user, patients(), day("2026-11-01"));
             var excluded = row(rows(report), UNREADABLE);
             assertThat(excluded.state).isEqualTo("Ineligible");
             assertThat(excluded.nextSuggestedProcedure).isEqualTo("----");
+            assertThat(row(rows(report), UP_TO_DATE).state).isEqualTo("Ineligible");
             assertThat(row(rows(report), NO_HISTORY).state).isEqualTo("No Info");
         }
     }
@@ -302,7 +307,8 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             data.when(() -> PreventionData.getExactPreventionData(user, unknownType, UP_TO_DATE))
                     .thenReturn(new ArrayList<>(List.of(event("Unknown", "-1"))));
             data.when(() -> PreventionData.getExactPreventionData(user, unknownType, NO_HISTORY))
-                    .thenReturn(new ArrayList<>(List.of(event("2026-12-01", "-1"))));
+                    .thenReturn(new ArrayList<>(List.of(event("2026-12-01", "-1"),
+                            partialEvent("2027-01-01", "YYYY", "-1"), partialEvent("2026-12-01", "YYYY-MM", "-1"))));
 
             var report = PreventionReportFactory.getPreventionReport(reportName)
                     .runReport(user, patients(), day("2026-11-01"));
@@ -716,6 +722,11 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
                 assertThat(report.get("up2date")).isEqualTo(tied ? "1" : "0");
             }
         }
+    }
+
+    private static Map<String, Object> partialEvent(String date, String format, String outcome) throws Exception {
+        PreventionDateDTO info = PreventionDateDTO.from(day(date), format);
+        return Map.of("prevention_date", info.getOriginalValue(), "prevention_date_info", info, "refused", outcome);
     }
 
     private static Map<String, Object> event(String date, String outcome) {

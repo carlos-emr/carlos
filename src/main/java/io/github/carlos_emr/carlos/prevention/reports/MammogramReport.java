@@ -102,7 +102,7 @@ public class MammogramReport implements PreventionReport {
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(noFutureItems) || PreventionReportUtil.hasUndatedExclusion(prevs)) {
+            if (ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
@@ -254,6 +254,7 @@ public class MammogramReport implements PreventionReport {
         DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         for (int i = 0; i < list.size(); i++) {
             Map<String, Object> h = list.get(i);
+            if (!PreventionReportUtil.hasClinicalDay(h)) continue;
             String prevDateStr = (String) h.get("prevention_date");
             Date prevDate = null;
             try {

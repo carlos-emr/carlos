@@ -104,7 +104,7 @@ public class PapReport implements PreventionReport {
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
-            if (ineligible(noFutureItems) || PreventionReportUtil.hasUndatedExclusion(prevs)) {
+            if (ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
@@ -282,6 +282,7 @@ public class PapReport implements PreventionReport {
         DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         for (int i = 0; i < list.size(); i++) {
             Map<String, Object> h = list.get(i);
+            if (!PreventionReportUtil.hasClinicalDay(h)) continue;
             String prevDateStr = (String) h.get("prevention_date");
             Date prevDate = null;
             try {

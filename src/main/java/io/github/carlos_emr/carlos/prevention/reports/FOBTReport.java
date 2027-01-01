@@ -110,7 +110,7 @@ public class FOBTReport implements PreventionReport {
             prd.bonusStatus = "N";
             prd.billStatus = "N";
             Date prevDate = null;
-            if (ineligible(noFutureItems) || PreventionReportUtil.hasUndatedExclusion(prevs)
+            if (ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)
                     || colonoscopywith10(colonoscopys, asofDate)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
@@ -410,6 +410,7 @@ public class FOBTReport implements PreventionReport {
         DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
         for (int i = 0; i < list.size(); i++) {
             Map<String, Object> map = list.get(i);
+            if (!PreventionReportUtil.hasClinicalDay(map)) continue;
             String prevDateStr = (String) map.get("prevention_date");
             Date prevDate = null;
             try {

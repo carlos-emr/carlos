@@ -43,6 +43,7 @@ import java.util.stream.Stream;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -70,23 +71,34 @@ public final class PreventionReportUtil {
                 .filter(Objects::nonNull).max(String::compareTo).orElse("------");
     }
 
-    /** An undated screening exclusion still rules out recall. Dated exclusions use the report cutoff. */
-    static boolean hasUndatedExclusion(List<Map<String, Object>> history) {
-        return history.stream().anyMatch(event -> "2".equals(event.get("refused")) && !hasClinicalDay(event));
+    /** An undated exclusion blocks recall. A partial date blocks it only if its interval could have begun. */
+    static boolean hasUncertainExclusion(List<Map<String, Object>> history, Date asOf) {
+        String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        return history.stream().anyMatch(event -> "2".equals(event.get("refused"))
+                && !hasClinicalDay(event) && !startsAfter(event, through));
     }
 
-    private static boolean hasClinicalDay(Map<String, Object> event) {
-        // Native year-only and month-only dates, like "Unknown", lack a full ISO calendar day.
+    static boolean hasClinicalDay(Map<String, Object> event) {
+        if (event.get("prevention_date_info") instanceof PreventionDateDTO info) return info.isExact();
         return event.get("prevention_date") instanceof String date && date.length() >= 10;
+    }
+
+    private static boolean startsAfter(Map<String, Object> event, String through) {
+        if (event.get("prevention_date_info") instanceof PreventionDateDTO info) {
+            String start = info.getIntervalStart();
+            return start != null && start.compareTo(through) > 0;
+        }
+        // Older report rows expose only ISO text, possibly just the year or year and month.
+        if (!(event.get("prevention_date") instanceof String date) || date.isBlank()
+                || !Character.isDigit(date.charAt(0))) return false;
+        return date.substring(0, Math.min(date.length(), 10)).compareTo(through) > 0;
     }
 
     /** Include unknown native outcomes without dates. A dated future outcome belongs to a later report. */
     static PreventionReportDisplay unknownOutcome(Integer patient, Date asOf, Stream<Map<String, Object>> events) {
         String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
-        List<Map<String, Object>> history = events.filter(event -> {
-            if (!hasClinicalDay(event)) return "-1".equals(event.get("refused"));
-            return ((String) event.get("prevention_date")).substring(0, 10).compareTo(through) <= 0;
-        }).toList();
+        List<Map<String, Object>> history = events.filter(event -> !startsAfter(event, through))
+                .filter(event -> hasClinicalDay(event) || "-1".equals(event.get("refused"))).toList();
         if (history.stream().noneMatch(event -> "-1".equals(event.get("refused")))) return null;
         PreventionReportDisplay row = PreventionReportDisplay.unknownStatus(patient);
         row.lastDate = history.stream().filter(PreventionReportUtil::hasClinicalDay)
