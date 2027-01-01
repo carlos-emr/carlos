@@ -2630,7 +2630,11 @@
               "container": ""
             },
             {
-              "name": "shouldKeepNumericBoundsAndTimestampBindings_whenReadingMeasurements",
+              "name": "shouldKeepTimestampBindings_whenReadingMeasurements",
+              "container": ""
+            },
+            {
+              "name": "shouldPreserveTextAndRankWithinWindow_whenReportingOnMariaDb",
               "container": ""
             },
             {
@@ -9917,7 +9921,7 @@
         "BillingONCHeader1DaoIntegrationTest": 1,
         "LegacyLabUploadDaoIntegrationTest": 8,
         "LabRoutingLookupDaoIntegrationTest": 6,
-        "MeasurementPatientMatchMariaDbIntegrationTest": 10,
+        "MeasurementPatientMatchMariaDbIntegrationTest": 11,
         "BillingHistoryDaoIntegrationTest": 1,
         "LookupDaoIntegrationTest": 1,
         "AbstractDaoFindAllOrderingIntegrationTest": 6,

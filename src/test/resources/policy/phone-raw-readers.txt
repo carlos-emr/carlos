@@ -29,6 +29,7 @@
 release/demo.sql | write-only | Demo data: writes demographic phone/phone2 and professionalSpecialists phone/fax as typed
 src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java | object | Projected provider fax goes through FaxDestination before dispatch
 src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java | object | JPQL selects Demographic phone, phone2 for WCB/Teleplan
+src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java | entity | The scanner matches a comment about provider.comments. Timeline projections read only provider number and names. Full editor lookups use the mapped Provider entity.
 src/main/java/io/github/carlos_emr/carlos/commn/dao/Billing3rdPartyAddressDaoImpl.java | digits | Bound native digit prefixes on telephone and fax, stored sort order
 src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java | stored | Physical CDS prepared payload. The reader preserves table values for native re-emission
 src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPrintedFormReadDao.java | object | CdsExportConsultationLetterComposer formats current numbers for printed letters

@@ -5,8 +5,7 @@ version = 1
 # Repository settings, CI/tooling definitions, and AI instructions written for CARLOS in 2026.
 # This file records them so that .github/, which only the repository owner edits, does not have to
 # change, and JSON/checksum/lock files stay valid. src/, docs/, scripts/ and database/mysql/ have
-# their own REUSE.toml. Guides under .github/agents/ reuse text from 2025, before CARLOS.
-# Only the database guide has been reviewed here.
+# their own REUSE.toml. The agent guides reuse pre-fork material and are listed below.
 [[annotations]]
 path = [
   ".claude/hooks/test-sql-safety-fixtures.json",
@@ -31,6 +30,7 @@ path = [
   ".github/workflows/bdd-test-naming.yml",
   ".github/workflows/ci-validation.yml",
   ".github/workflows/db-schema-verify.yml",
+  ".github/workflows/dco-check.yml",
   ".github/workflows/i18n-validation-workflow.yml",
   ".github/workflows/jrxml-converter-tests.yml",
   ".github/workflows/opencode-notice.yml",
@@ -55,10 +55,35 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# GitHub's starter workflow is MIT-licensed. NOTICE.md preserves its full notice.
+# AGPL covers the CARLOS additions, including the concurrency rules shared with db-schema-verify.yml.
+[[annotations]]
+path = ".github/workflows/dependency-review.yml"
+SPDX-FileCopyrightText = [
+  "2020 GitHub",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "MIT AND AGPL-3.0-or-later"
+
 [[annotations]]
 path = "SECURITY.md"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# The synthetic chart-warming experiment from #7916 includes its recorded results.
+[[annotations]]
+path = [
+  "analysis/chart-warming/DESIGN.md",
+  "analysis/chart-warming/README.md",
+  "analysis/chart-warming/Replay.java",
+  "analysis/chart-warming/ReplayTest.java",
+  "analysis/chart-warming/fixture.sql",
+  "analysis/chart-warming/results.csv",
+  "analysis/chart-warming/run.sh",
+  "analysis/chart-warming/summarize.py",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # The repository owner maintains these CI files. Apply the later GPL version here
 # so that changing the licence leaves the workflow files and Maven settings intact.
@@ -181,7 +206,11 @@ path = [
   ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/performance.yml",
   ".github/ISSUE_TEMPLATE/regression.yml",
+  ".github/agents/carlos-backend.agent.md",
   ".github/agents/carlos-database.agent.md",
+  ".github/agents/carlos-frontend.agent.md",
+  ".github/agents/carlos-security.agent.md",
+  ".github/agents/carlos-testing.agent.md",
   ".github/copilot-instructions.md",
   ".github/workflows/dependency-submission.yml",
   ".github/workflows/maven-project.yml",

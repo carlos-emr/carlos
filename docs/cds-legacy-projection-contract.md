@@ -18,8 +18,8 @@ The finite core entry points covered are:
 | Consumer | Boundary |
 | --- | --- |
 | Full EChart PDF | 409 plain-text refusal before PDF/output stream creation |
-| Selected encounter PDF | 409 for requested clinical categories (the history categories whenever notes print) before PDF rendering; each printed section first needs the patient-scoped read its chart panel needs (403): medications `_rx`, labs `_lab`, preventions `_prevention`, allergies `_allergy` |
-| REST chart print (`/ws/rs/recordUX/{id}/print`) | Same categories and section-read rule as the selected encounter PDF; 403 or 409 before the PDF stream starts |
+| Selected encounter PDF | 409 for requested clinical categories (the history categories whenever notes print) before PDF rendering; each printed section first needs the patient-scoped read its chart panel needs (403): medications `_rx`, labs `_lab`, preventions `_prevention`, allergies `_allergy`, PDF documents `_edoc` (CDS category `Reports`), Ontario hospital reports `_hrm` (separate from CDS) |
+| REST chart print (`/ws/rs/recordUX/{id}/print`) | Same categories and section-read rule as the selected encounter PDF for shared sections. Documents and HRM are interactive only. 403 or 409 before the PDF stream starts |
 | REST prevention/immunization, including precision endpoints | 409 before native transfer conversion |
 | REST HL7 laboratory list | 409 before native transfer conversion |
 | REST allergy and medication list consumers | 409 at the category authorization boundary |

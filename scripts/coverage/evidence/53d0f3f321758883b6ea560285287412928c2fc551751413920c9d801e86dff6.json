@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "15a2d94aae87349f7363e3e12cdb51b67dbe996c",
+  "comparisonSha256": "8741d15abb98697656bac97910f53e781db545b10455d3027e629e6aa4980b6e",
+  "baselineCommit": "421a0f6fecf015e069fab7501001adaefb5d0407",
+  "baselineSourceTree": "15a2d94aae87349f7363e3e12cdb51b67dbe996c",
+  "baselineReportSha256": "ff0ba14fbb03f90ee1b43449d6507ff0693679f78f543c3e75869e518544aaab",
+  "baselineLane": "Focused Java 25 billing and decision support tests (125 passed, 0 skipped). BillingGuidelinesUnitTest, BillingBCSetup2ActionUnitTest, BillingCreateBilling2ActionUnitTest, BillingOnFormViewModelAssemblerUnitTest, CDMReminderHlpUnitTest, CDMReminderHlpIntegrationTest, DSGuidelineFactoryParameterUnitTest, DSGuidelineFactoryXmlOrderUnitTest.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/decisionSupport/BillingGuidelines.java": {
+      "executableLines": 78,
+      "lines": 25.641025641025642,
+      "instructions": 30.625,
+      "branches": 28.571428571428573,
+      "sourceBlob": "8945f0d188cbc95223f37f4db715c34908ed5d0c"
+    }
+  }
+}

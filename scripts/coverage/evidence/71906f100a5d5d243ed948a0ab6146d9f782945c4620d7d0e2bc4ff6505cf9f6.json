@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "cbf1f43f60dd627c2458a65be49725975e255890",
+  "comparisonSha256": "1634a25db51d3cd7871e18135bf09ea5676ffa07ce83c72baa9a09f58a7cc349",
+  "baselineCommit": "69eb22efc8c2b955e7e76bdf2f43436c637f8fe8",
+  "baselineSourceTree": "cbf1f43f60dd627c2458a65be49725975e255890",
+  "baselineReportSha256": "40154510ecb829693093d21ec29a2830f4e0f01c5a727783b2e037f8cc45f486",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16, Tests run: 127, Failures: 0, Errors: 0, Skipped: 0. Focused H2 and unit tests for #7758: TimelineNoteDaoIntegrationTest,DefaultNoteServiceTimelineUnitTest,CaseManagementManagerEditorsBatchUnitTest,CaseManagementLegacyNoteAuthorUnitTest,CaseManagementNoteDaoIntegrationTest. Retain higher existing floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAO.java": {
+      "executableLines": 8,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "275109ff3185e3c61b1525618af4d302a9740783"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 421,
+      "lines": 67.2209026128266,
+      "instructions": 66.34865568083261,
+      "branches": 62.903225806451616,
+      "sourceBlob": "719c43fb33a198627cc34f43de5e1ff25cfc653a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/impl/DefaultNoteService.java": {
+      "executableLines": 382,
+      "lines": 89.00523560209425,
+      "instructions": 91.63498098859316,
+      "branches": 77.734375,
+      "sourceBlob": "2d3cef2e4c90556316bee3c28f65123709b06e41"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayLocal.java": {
+      "executableLines": 110,
+      "lines": 53.63636363636363,
+      "instructions": 50.30549898167006,
+      "branches": 50.0,
+      "sourceBlob": "f3450121ee8c44c3836c214b58b4fc7c4f3e2b69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Provider.java": {
+      "executableLines": 165,
+      "lines": 57.57575757575758,
+      "instructions": 44.776119402985074,
+      "branches": 30.555555555555557,
+      "sourceBlob": "6a8860e6b95f55d9f3966291a0f90e4ce89f0042"
+    }
+  }
+}

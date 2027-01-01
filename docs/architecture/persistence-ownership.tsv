@@ -368,6 +368,7 @@ labpatientphysicianinfo	LabPatientPhysicianInfo	5		-
 labreportinformation	LabReportInformation	2		-
 labrequestreportlink	LabRequestReportLink	2		-
 labtestresults	LabTestResults	0		-
+legacyidentifierreview		0		-
 log	OscarLog	14		-
 log_letters	LogLetters	0		-
 log_teleplantx	LogTeleplanTx	3		-

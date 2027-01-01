@@ -70,6 +70,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "clinical_program_referral",
             "forminvoice",
             "labmeasurementfilingqueue",
+            "legacyidentifierreview",
             "mobile_authorization",
             "mobile_client",
             "mobile_device",

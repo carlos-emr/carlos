@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
+import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintRecords;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
@@ -4526,11 +4527,27 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         boolean printPreventions = request.getParameter("printPreventions") != null && request.getParameter("printPreventions").equalsIgnoreCase("true");
         boolean printAllergies = request.getParameter("printAllergies") != null && request.getParameter("printAllergies").equalsIgnoreCase("true");
 
+        ChartPrintRecords records = new ChartPrintRecords(Boolean.parseBoolean(request.getParameter("printDocuments")),
+                Boolean.parseBoolean(request.getParameter("printHRM")));
+        if (records.requested() && (!printAllNotes || (pType != null && !pType.isEmpty()
+                && !"all".equals(pType) && !"dates".equals(pType)))) {
+            sendPrintError(HttpServletResponse.SC_BAD_REQUEST, "Records require all notes or a date range");
+            return NONE;
+        }
+
         // Each printed section's own read boundary comes before anything that reads that section, the CDS
         // check included: its answer would otherwise tell a reader without it that imported data exists.
         String unreadableSection = CaseManagementPrint.unreadablePrintedSection(
                 object -> securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, patient),
-                printRx, printLabs, printPreventions, printAllergies);
+                printRx, printLabs, printPreventions, printAllergies, records);
+        if (unreadableSection == null && records.documents()
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, null)) {
+            unreadableSection = "_edoc";
+        }
+        if (unreadableSection == null && records.hrm() && (!CarlosProperties.getInstance().isOntarioBillingRegion()
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null))) {
+            unreadableSection = "_hrm";
+        }
         if (unreadableSection != null) {
             sendPrintError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (" + unreadableSection + ")");
             return NONE;
@@ -4538,6 +4555,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         java.util.Set<String> projectedCategories = CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,
                 printCPP, printRx, printLabs, printPreventions, printAllergies);
+        // CDS Reports project to stored documents. HRM is a separate source.
+        if (records.documents()) projectedCategories.add("Reports");
         if (!projectedCategories.isEmpty()) {
             try {
                 SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)
@@ -4552,7 +4571,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             }
         }
 
-        CaseManagementPrint cmp = new CaseManagementPrint();
+        CaseManagementPrint cmp = new CaseManagementPrint(records);
         try {
             cmp.doPrint(loggedInInfo, demographicNo, printAllNotes, noteIds, printCPP, printRx, printLabs, printPreventions, printAllergies, "dates".equals(pType), cStartDate, cEndDate, request,
                     auditedChartPrintOutput(loggedInInfo, patient, response.getOutputStream()));
@@ -4562,7 +4581,19 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             // Replace an uncommitted PDF with the container error page. A merge that has already
             // committed bytes can only be logged; an error page would corrupt the partial PDF.
             logger.error("Encounter chart print failed ({})", e.getClass().getSimpleName());
-            sendPrintError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the chart print");
+            if (records.requested() && !response.isCommitted()) {
+                // A container error page can hide the reason. Write directly to the popup, without
+                // disclosing an item name, identifier, count, path, or any partial chart bytes.
+                response.resetBuffer();
+                response.setHeader("Content-Disposition", null);
+                response.setHeader("Cache-Control", "no-store");
+                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                response.setContentType("text/plain;charset=UTF-8");
+                String message = LocaleUtils.getMessage(request, "encounter.print.recordsFailed");
+                response.getOutputStream().write(message.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } else {
+                sendPrintError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the chart print");
+            }
         }
 
         return null;
