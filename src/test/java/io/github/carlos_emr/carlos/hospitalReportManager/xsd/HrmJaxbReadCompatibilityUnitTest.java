@@ -188,7 +188,9 @@ class HrmJaxbReadCompatibilityUnitTest {
     @Test
     @DisplayName("should preserve name codes and collapse XML whitespace across SAX callbacks")
     void shouldReadTheSameCodes_whenTokensSpanTextAndCdata() throws Exception {
-        String xml = replaceOnce(Files.readString(SPEC_REPORT), "namePurpose=\"HC\"", "namePurpose=\" HC \"");
+        String xml = replaceOnce(Files.readString(SPEC_REPORT), "namePurpose=\"HC\"", "namePurpose=\"&#x9; HC &#xD;\"");
+        xml = replaceOnce(xml, "<PhoneNumber phoneNumberType=\"R\"><cdsd:phoneNumber>555-0100",
+                "<PhoneNumber phoneNumberType=\"&#xA; R &#x9;\"><cdsd:phoneNumber>555-0100");
         xml = replaceOnce(xml, "<cdsd:PartQualifier>BR</cdsd:PartQualifier>",
                 "<cdsd:PartQualifier> B<![CDATA[R]]> </cdsd:PartQualifier>");
         xml = replaceOnce(xml, "<Class>Diagnostic Imaging Report</Class>",
@@ -197,6 +199,17 @@ class HrmJaxbReadCompatibilityUnitTest {
         Read expected = reads.get(SPEC_REPORT_NAME).withSchema();
         assertThat(readWithSchema(bytes)).isEqualTo(expected);
         assertThat(readWithoutSchema(JAXBContext.newInstance(OmdCds.class), bytes)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("should preserve non-XML spaces that make a code invalid")
+    void shouldRejectNonXmlSpaces_whenValidatingTokenElementsAndAttributes() throws Exception {
+        String spec = Files.readString(SPEC_REPORT);
+        String element = replaceOnce(spec, "<Gender>F</Gender>", "<Gender>&#x2003;F</Gender>");
+        String attribute = replaceOnce(spec, "namePurpose=\"HC\"", "namePurpose=\"HC&#xA0;\"");
+
+        assertThat(readWithSchema(element.getBytes(UTF_8)).succeeded()).isFalse();
+        assertThat(readWithSchema(attribute.getBytes(UTF_8)).succeeded()).isFalse();
     }
 
     @Test
