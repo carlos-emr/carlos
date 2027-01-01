@@ -51,6 +51,7 @@
 <%@page import="java.util.*, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.WCB" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewWcbForms2Action" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -60,7 +61,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    String demographicNo = request.getParameter("demographicNo");
+    String demographicNo = (String) request.getAttribute(ViewWcbForms2Action.PATIENT_ATTRIBUTE);
     String wcbid = request.getParameter("wcbid");
     String billingcode = request.getParameter("billingcode");
 

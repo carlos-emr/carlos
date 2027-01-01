@@ -51,8 +51,10 @@ class WcbFormsJspIntegrationTest {
     }
 
     private static Document formsOf(String demographicNo, String language) throws Exception {
-        return server.request(PAGE).parameter("demographicNo", demographicNo).header("Accept-Language", language)
+        return server.request(PAGE).parameter("demographicNo", "999").header("Accept-Language", language)
                 .render(request -> {
+                    // The list and links must use the checked identity even if the raw parameter differs.
+                    request.setAttribute(ViewWcbForms2Action.PATIENT_ATTRIBUTE, demographicNo);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", "999998");
                 }).assertOk().document();
@@ -74,6 +76,8 @@ class WcbFormsJspIntegrationTest {
         Document page = formsOf("102", "en");
 
         assertThat(page.select("input[name=WCBid]").eachAttr("value")).containsExactly("7");
+        assertThat(page.select("a[onclick*=viewformwcb]")).hasSize(2).allSatisfy(link ->
+                assertThat(link.attr("onclick")).contains("demographic_no=102&").doesNotContain("demographic_no=999"));
         assertThat(page.text()).contains("FAKE-sprain").doesNotContain(NONE_YET);
     }
 }

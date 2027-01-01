@@ -13,9 +13,11 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -23,7 +25,7 @@ import org.apache.struts2.ServletActionContext;
 
 /**
  * View gate for {@code billing/CA/BC/wcbForms.jsp}. Enforces
- * {@code _billing} {@code r} privilege before forwarding to the
+ * billing read privilege and patient record access before forwarding to the
  * JSP at its {@code /WEB-INF/jsp/} location. Created as part of the BC
  * billing migration to gate direct-access paths behind Struts2 actions.
  * Returns 404 on non-BC deployments before the view queries the BC-only {@code wcb} table.
@@ -32,7 +34,9 @@ import org.apache.struts2.ServletActionContext;
  */
 public final class ViewWcbForms2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    public static final String PATIENT_ATTRIBUTE = "wcbPatientNo";
+
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
@@ -56,6 +60,19 @@ public final class ViewWcbForms2Action extends ActionSupport {
             return NONE;
         }
 
+        // The list displays the patient's diagnoses and fee codes before a report is opened.
+        String[] ids = request.getParameterValues("demographicNo");
+        String raw = ids != null && ids.length == 1 ? ids[0] : null;
+        // BC billing also accepts short, zero-padded legacy numbers when opening a bill.
+        int patient = raw != null && raw.matches("[0-9]{1,9}")
+                ? Integer.parseInt(raw) : BillingCreateBilling2Action.positiveId(raw);
+        if (patient <= 0) {
+            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        String patientNo = Integer.toString(patient);
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, patientNo, "_billing", "r");
+        request.setAttribute(PATIENT_ATTRIBUTE, patientNo);
         return SUCCESS;
     }
 }
