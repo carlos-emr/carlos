@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -170,12 +172,23 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectNonCanonicalPatient_onReplay() throws Exception {
+    void shouldPreserveAccessDenial_whenCheckingTheOriginalTable() throws Exception {
+        request.setMethod("POST");
+        doThrow(new SecurityException()).when(originals).requireWritable("wcb");
+
+        assertThatThrownBy(postedForm()::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(billingmasterDao);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {" 42 ", "042"})
+    void shouldRejectNonCanonicalPatient_onReplay(String patient) throws Exception {
         request.setMethod("POST");
         request.setParameter("saveAndClose", "FAKE");
         assertThat(postedForm().execute()).isEqualTo("saveAndClose");
         WCBAction22Action repeat = postedForm();
-        repeat.setDemographic_no(" 42 ");
+        repeat.setDemographic_no(patient);
         assertThat(repeat.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(billingmasterDao).save(any(WCB.class), any(FormSubmissionGuard.Claim.class));
