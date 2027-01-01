@@ -65,6 +65,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -137,9 +138,7 @@ public class WCBAction22Action extends ActionSupport {
         var attempt = FormSubmissionGuard.attempt(request.getSession(), request.getParameter(FormSubmissionGuard.PARAMETER),
                 FormSubmissionGuard.Scope.WCB_REPORT_ADD, patients[0], FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", patient)) {
-                throw new SecurityException("missing required sec object (_billing)");
-            }
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patients[0], "_billing", "r");
             return replay(attempt.result(), patient);
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
@@ -150,9 +149,7 @@ public class WCBAction22Action extends ActionSupport {
         final Operation operation;
         final String handoff;
         try (var claim = attempt.claim()) {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", patient)) {
-                throw new SecurityException("missing required sec object (_billing)");
-            }
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patients[0], "_billing", "w");
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
             operation = operation();

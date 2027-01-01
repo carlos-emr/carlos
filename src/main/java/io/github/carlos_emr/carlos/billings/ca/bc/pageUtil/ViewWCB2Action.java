@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -93,9 +94,7 @@ public class ViewWCB2Action extends ActionSupport {
             LegacyFormRefusal.reject(request, response, failed);
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", patient)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, "_billing", "r");
         // formwcb.jsp reads its fields from this bean (request attribute "WCBForm"); nothing set it since the
         // page left Struts 1, so every open of the page failed on a null bean (#4864).
         WCBForm form = new WCBForm();

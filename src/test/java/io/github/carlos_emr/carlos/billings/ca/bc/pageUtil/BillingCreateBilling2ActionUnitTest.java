@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -98,6 +99,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private BillingmasterDAO billingmasterDao;
+    private DemographicManager stagedPatients;
 
 
     @BeforeEach
@@ -113,6 +115,17 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (servletActionContextMock != null) servletActionContextMock.close();
+    }
+
+    @Test
+    void shouldNotLoadPatientOrReport_whenChartLocksBeforeContinue() {
+        openBillForPatient(patient("9000000001", ""));
+        request.setParameter("WCBid", "7");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(continueBill("WCB")::execute)
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        verifyNoInteractions(stagedPatients, billingmasterDao);
     }
 
     @Test
@@ -320,7 +333,7 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     void shouldNotReadTheReport_whenContinueNoLongerHasPatientAccess() {
         openBillForPatient(patient("9000000001", ""));
         request.setParameter("WCBid", "2147483647");
-        when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("r"), eq(101))).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("r"), eq("101"))).thenReturn(false);
         org.assertj.core.api.Assertions.assertThatThrownBy(continueBill("WCB")::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(billingmasterDao);
     }
@@ -387,19 +400,21 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
     /** Stages a bill for the patient, as opening the bill form does, and names it in the request. */
     private String openBillForPatient(Demographic patient) {
         when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
-        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("r"), eq(101))).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(any(), eq("_billing"), eq("r"), eq("101"))).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(true);
         createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(DxresearchDAO.class);
         createAndRegisterMock(DiagnosticCodeDao.class);
         createAndRegisterMock(BillingCdmServiceCodesDao.class);
         createAndRegisterMock(BillingPaymentTypeDao.class);
         createAndRegisterMock(ProviderDao.class);
-        DemographicManager patients = createAndRegisterMock(DemographicManager.class);
-        when(patients.getDemographic(any(), eq("101"))).thenReturn(patient);
-        when(patients.getDemographic(any(), eq(101))).thenReturn(patient);
+        stagedPatients = createAndRegisterMock(DemographicManager.class);
+        when(stagedPatients.getDemographic(any(), eq("101"))).thenReturn(patient);
+        when(stagedPatients.getDemographic(any(), eq(101))).thenReturn(patient);
         request.setContextPath("/carlos");
         request.setSession(new MockHttpSession());
         BillingSessionBean bill = new BillingSessionBean();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), mock(LoggedInInfo.class));
         bill.setPatientNo("101");
         String key = BcBillStaging.open(request, bill);
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);

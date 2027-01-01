@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.PaymentType;
@@ -119,11 +120,12 @@ public class BillingCreateBilling2Action extends ActionSupport {
             BillingSaveBilling2Action.rejectExpiredBillingSession(request, response);
             return NONE;
         }
-        Demographic demo = new DemographicData().getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
-        if (request.getParameter("WCBid") != null
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demo.getDemographicNo().intValue())) {
-            throw new SecurityException("missing required sec object (_billing)");
+        if (request.getParameter("WCBid") != null) {
+            // The bill may have been opened with a zero-padded legacy patient number.
+            String patient = Integer.toString(Integer.parseInt(bean.getPatientNo()));
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_billing", "r");
         }
+        Demographic demo = new DemographicData().getDemographic(loggedInInfo, bean.getPatientNo());
         this.patientDX = vldt.getPatientDxCodes(demo.getDemographicNo().toString());
         ArrayList<BillingItem> billItem;
         String codeWithoutPrice = null;

@@ -126,6 +126,16 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotOpenSavedReport_whenPatientRecordIsLocked() {
+        openFromReport("00101", "7");
+        when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
+
+        assertThatThrownBy(opened::execute).isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        verifyNoInteractions(reports);
+        assertThat(request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED)).isNull();
+    }
+
+    @Test
     void shouldRejectZeroPatient_beforeResolvingPatientOrStagingBill() throws Exception {
         request.setParameter("demographic_no", "0");
         request.setParameter("appointment_no", "1");
@@ -308,7 +318,7 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReadNoReport_withoutTheRightForThisPatient() {
         openFromReport("101", "7");
-        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq(101))).thenReturn(false);
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), eq("101"))).thenReturn(false);
 
         assertThatThrownBy(opened::execute).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(reports);
@@ -325,7 +335,8 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         saved.setW_servicedate(Date.valueOf("2026-12-21"));
         reports = createAndRegisterMock(BillingmasterDAO.class);
         when(reports.getWCBForm("7")).thenReturn(saved);
-        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), anyInt())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         request.setParameter("demographic_no", demographicNo);
         request.setParameter("appointment_no", "0");
         request.setParameter("newWCBClaim", "1");

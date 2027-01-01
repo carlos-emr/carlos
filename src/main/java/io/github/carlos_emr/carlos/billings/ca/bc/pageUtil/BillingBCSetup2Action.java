@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -281,9 +282,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
 
     /** The saved report of this patient; null when there is none with this number, which does not say whether another patient has it. */
     private WCB savedReport(LoggedInInfo loggedInInfo, String number, int demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, Integer.toString(demographicNo), "_billing", "r");
         return BillingCreateBilling2Action.patientsWcbForm(SpringUtils.getBean(BillingmasterDAO.class), number, demographicNo);
     }
 
