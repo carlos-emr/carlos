@@ -1796,7 +1796,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
-        "TeleplanExportMariaDbIntegrationTest": 36,
+        "TeleplanExportMariaDbIntegrationTest": 37,
         "CdsExportDataSummaryMariaDbIntegrationTest": 8
       },
       "requireCoverage": true,
@@ -3555,6 +3555,10 @@
             },
             {
               "name": "shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage",
+              "container": ""
+            },
+            {
+              "name": "shouldHandOffOnePersistedReport_whenSaveAndBillIsRepeated",
               "container": ""
             },
             {
@@ -10123,7 +10127,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "TeleplanExportMariaDbIntegrationTest": 51,
+        "TeleplanExportMariaDbIntegrationTest": 52,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
