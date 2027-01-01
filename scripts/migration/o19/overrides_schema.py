@@ -1062,7 +1062,14 @@ PRESERVE_EXPRESSION_INPUTS = {
 }
 
 VALUE_EXPRS = {
-    **{table: {col: integer_id(col) for col in columns} for table, columns in LEGACY_IDS.items()},
+    # carlos-ctl checks Consent without executing this module. Keep every
+    # table name literal and every table's expressions in a dictionary.
+    "HRMDocumentToDemographic": {
+        "demographicNo": integer_id("demographicNo"),
+        "hrmDocumentId": integer_id("hrmDocumentId"),
+    },
+    "HRMDocumentToProvider": {"hrmDocumentId": integer_id("hrmDocumentId")},
+    "FaxClientLog": {"faxId": integer_id("faxId"), "requestId": integer_id("requestId")},
     # Never deliver a source referral's documents with a new Ocean referral.
     "erefer_attachment": {"archived": "1"},
     # OSCAR persisted Error + bundleId after HTTP 201, then recorded the
