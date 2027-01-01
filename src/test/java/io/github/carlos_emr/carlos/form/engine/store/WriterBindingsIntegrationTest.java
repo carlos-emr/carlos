@@ -100,6 +100,14 @@ class WriterBindingsIntegrationTest {
         assertThat(plan.numbering()).isEqualTo(mapping.id());
         // A second server sees the same database but has no CURRENT file or packages.
         var originals = originalWriter();
+        var lookup = new TransactionTemplate(database.manager);
+        lookup.setReadOnly(true);
+        lookup.executeWithoutResult(_ -> {
+            var records = database.directory();
+            assertThat(records.siteSources()).contains("fakeShapes");
+            assertThat(records.confirmedAbsent(records.source("fakeShapes").orElseThrow())).isEqualTo(!exists);
+            assertThat(records.isWrittenByEngine("formFakeShapes")).isFalse();
+        });
         originals.requireWritable("formFakeShapes");
         var answers = new Answers(Map.of("outline", Answer.of("false"), "remark", Answer.of("")), Map.of());
         var first = database.save(database.generic, plan, StoreDatabase.revision(null, answers, Map.of(), NOW));
