@@ -407,11 +407,12 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         assertThat(review.bonusStatus).isEqualTo("N");
     }
 
-    @Test
-    void shouldKeepPapRefusals_whenHpvHistoryIsAlsoPresent() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void shouldKeepPapRefusals_whenHpvHistoryIsAlsoPresent(String hpvOutcome) throws Exception {
         try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
             data.when(() -> PreventionData.getExactPreventionData(eq(user), eq("HPV-CERVIX"), any(Integer.class)))
-                    .thenAnswer(read -> new ArrayList<>(List.of(event("2026-10-01", "0"))));
+                    .thenAnswer(read -> new ArrayList<>(List.of(event("2026-10-01", hpvOutcome))));
             data.when(() -> PreventionData.getExactPreventionData(user, "PAP", UP_TO_DATE))
                     .thenReturn(new ArrayList<>(List.of(partialEvent("2025-01-01", "YYYY", "1"))));
             data.when(() -> PreventionData.getExactPreventionData(user, "PAP", UNREADABLE))
@@ -422,6 +423,35 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             Hashtable<String, Object> report = new PapReport().runReport(user, patients(), day("2026-11-01"));
             assertThat(rows(report)).hasSize(3).allSatisfy(row -> {
                 assertThat(row.state).isEqualTo("Refused");
+                assertThat(row.lastDate).isNotEqualTo("2026-10-01");
+                assertThat(row.nextSuggestedProcedure).isEqualTo("----");
+                assertThat(row.billStatus).isEqualTo("N");
+            });
+        }
+    }
+
+    @Test
+    void shouldKeepPapAndHpvOutcomesSeparate_whenBothHistoriesArePresent() throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), eq("HPV-CERVIX"), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<>(List.of(event("2026-10-01", "-1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "PAP", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-02-01", "-1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "PAP", NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-01-01", "0"), event("2026-05-01", "1"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "PAP", UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-01-01", "1"), event("2026-05-01", "0"))));
+
+            Hashtable<String, Object> report = new PapReport().runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry("up2date", "0");
+            assertThat(row(rows(report), UNREADABLE).lastDate).isEqualTo("2026-02-01");
+            assertThat(row(rows(report), NO_HISTORY).state).isEqualTo("Refused");
+            assertThat(row(rows(report), NO_HISTORY).lastDate).isEqualTo("2026-01-01");
+            assertThat(row(rows(report), UP_TO_DATE).state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+            assertThat(row(rows(report), UP_TO_DATE).lastDate).isEqualTo("2026-10-01");
+            assertThat(rows(report)).hasSize(3).allSatisfy(row -> {
+                assertThat(row.billStatus).isEqualTo("N");
+                assertThat(row.bonusStatus).isEqualTo("N");
                 assertThat(row.nextSuggestedProcedure).isEqualTo("----");
             });
         }
@@ -548,6 +578,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0} with missing {1} status")
     @CsvSource({
         "PAP,PAP",
+        "PAP,HPV-CERVIX",
         "Mammogram,MAM",
         "FOBT,FOBT",
         "FOBT,COLONOSCOPY",

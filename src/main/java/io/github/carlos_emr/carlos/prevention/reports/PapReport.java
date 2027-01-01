@@ -34,7 +34,6 @@ package io.github.carlos_emr.carlos.prevention.reports;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.stream.Stream;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
@@ -91,14 +90,14 @@ public class PapReport implements PreventionReport {
                 continue;
             }
 
-            PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
-                    Stream.concat(prevs.stream(), hpv.stream()));
-            if (unknown != null) {
-                returnReport.add(unknown);
+            PreventionReportDisplay unknownPap = PreventionReportUtil.unknownOutcome(demo, asofDate, prevs.stream());
+            if (unknownPap != null) {
+                returnReport.add(unknownPap);
                 continue;
             }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
-            hpv = removeFutureItems(hpv, asofDate);
+            boolean refused = !noFutureItems.isEmpty() && "1".equals(noFutureItems.getLast().get("refused"));
+            PreventionReportDisplay unknownHpv = PreventionReportUtil.unknownOutcome(demo, asofDate, hpv.stream());
             PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
@@ -115,6 +114,10 @@ public class PapReport implements PreventionReport {
                 // A refusal or partial procedure already has a no-recall disposition.
                 returnReport.add(uncertain);
                 continue;
+            } else if (unknownHpv != null && !refused) {
+                // An unresolved HPV result cannot replace a PAP refusal or supply its procedure date.
+                returnReport.add(unknownHpv);
+                continue;
             } else if (noFutureItems.size() == 0) {// no info
                 prd.rank = 1;
                 prd.lastDate = "------";
@@ -124,7 +127,6 @@ public class PapReport implements PreventionReport {
             } else {
                 DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
                 Map<String, Object> procedure = noFutureItems.getLast();
-                boolean refused = "1".equals(procedure.get("refused"));
                 boolean dateIsRefused = refused;
 
                 // After a refusal, keep the result tied to the same prior procedure as the date.
@@ -167,7 +169,8 @@ public class PapReport implements PreventionReport {
                 bonusEl.add(Calendar.MONTH, -42);
                 Date bonusStartDate = bonusEl.getTime();
 
-                if (prevDate != null && !dateIsRefused && bonusStartDate.before(prevDate) && !asofDate.before(prevDate)) {
+                if (unknownHpv == null && prevDate != null && !dateIsRefused
+                        && bonusStartDate.before(prevDate) && !asofDate.before(prevDate)) {
                     prd.bonusStatus = "Y";
                     prd.billStatus = "Y";
                     done++;
@@ -212,7 +215,7 @@ public class PapReport implements PreventionReport {
             // Surface newer HPV history for review without assuming a result, a screening
             // interval or bonus eligibility. Those decisions await clinical sign-off (#7517).
             if (prd.rank != 5 && !"Refused".equals(prd.state)) {
-                showLatestHpv(prd, noFutureItems, hpv);
+                showLatestHpv(prd, noFutureItems, removeFutureItems(hpv, asofDate));
             }
             letterProcessing(prd, "PAPF", asofDate);
             returnReport.add(prd);
