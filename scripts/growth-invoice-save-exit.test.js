@@ -4,20 +4,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { parseFragment } = require('parse5');
 
-function scripts(node) {
-  if (node.tagName === 'script') {
-    return [node.childNodes.map(child => child.value).join('')];
-  }
-  return (node.childNodes || []).flatMap(scripts);
+// These three JSPs keep the save handlers and validation helpers together in one inline script.
+function handlerScript(markup, jsp) {
+  const handler = markup.indexOf('function onSaveExit(');
+  const tag = markup.lastIndexOf('<script', handler);
+  const start = markup.indexOf('>', tag);
+  const end = markup.indexOf('</script>', handler);
+  assert.ok(tag >= 0 && start > tag && handler > start && end > handler, `Missing save script in ${jsp}`);
+  return markup.slice(start + 1, end);
 }
 
 function editor(jsp, ...answers) {
   const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form', jsp), 'utf8');
-  const handlers = scripts(parseFragment(markup)).find(script => script.includes('function onSaveExit('));
-  assert.ok(handlers, `Missing save handlers in ${jsp}`);
-  const source = handlers
+  const source = handlerScript(markup, jsp)
     .replace(/<%=.*?%>/g, value => value.includes('project_home') ? 'carlos' : '/carlos')
     .replace(/<(?:fmt:message|carlos:encode)\b[^>]*\/>/g, 'Localized message');
   const form = { submit: { value: 'exit' }, elements: [], target: '_blank', action: '/print' };
