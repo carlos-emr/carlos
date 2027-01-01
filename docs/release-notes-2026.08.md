@@ -9,6 +9,29 @@
 - Historical HSFO visit imports can store A1C percentages of 1 or more. If an older import stored
   0.999, compare it with the source record. The upgrade cannot recover a value that was clipped.
 
+### Including records in an eChart print
+
+In the open chart, choose **Print** and select **All** or a date range. Check
+**Documents (PDF)**, **Hospital Report Manager (HRM)** in Ontario, or both.
+Each option applies to one print. Selecting individual notes clears both options.
+With neither checked, the print is unchanged.
+
+- Active patient PDFs follow the existing chart pages. CARLOS uses the document
+  observation date (`observationdate`) and recognizes a PDF by its media type or
+  filename extension. The same document number appears once.
+- HRM follows Documents. CARLOS uses the time it received the report (`timeReceived`).
+  Among versions received during the selected days, the newest accessible version
+  wins using the HRM viewer’s message date, process date and document number rules.
+  A later correction outside the range will not appear in this historical print.
+- Both sections run oldest first, with document number ascending for ties.
+  A range includes both dates in the server’s time zone. Undated records appear
+  last and only with **All**.
+
+The chart checks each section’s read permission (`_edoc` or `_hrm`) and leaves
+inaccessible items out. If an eligible file is missing, unreadable or cannot be
+printed, or a cancellation is ambiguous, the print window shows an error and
+CARLOS sends no partial PDF. Check the records in their chart panels before retrying.
+
 ## Beta 12
 
 CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files
