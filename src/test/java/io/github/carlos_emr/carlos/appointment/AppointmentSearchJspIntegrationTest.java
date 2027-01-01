@@ -116,10 +116,19 @@ class AppointmentSearchJspIntegrationTest {
 
         Document page = server.press(form.selectFirst("button[type=submit]")).render(request -> { }).assertOk().document();
 
-        assertThat(page.select("tr[onclick]").eachText())
+        assertThat(page.select("script[src*='/js/appointment/appointmentsearch.js'][integrity][defer]")).hasSize(1);
+        assertThat(page.selectFirst("table[data-add-url]").attr("data-add-url"))
+                .isEqualTo("/carlos/appointment/addappointment");
+        assertThat(page.select("tr[data-on-click='appointmentsearch.selectSlot']").eachText())
                 .containsExactly(DAY + " 09:00 FAKE-O'Doc<b>, Dana", DAY + " 09:15 FAKE-O'Doc<b>, Dana");
-        assertThat(page.selectFirst("tr[onclick]").attr("onclick")).isEqualTo("selectSlot('101','%1$tY','%1$tm','%1$td','09:00','09:29','30');"
-                .formatted(DAY));
+        var firstSlot = page.selectFirst("tr[data-on-click='appointmentsearch.selectSlot']");
+        assertThat(firstSlot.attr("data-provider-no")).isEqualTo("101");
+        assertThat(firstSlot.attr("data-year")).isEqualTo("%1$tY".formatted(DAY));
+        assertThat(firstSlot.attr("data-month")).isEqualTo("%1$tm".formatted(DAY));
+        assertThat(firstSlot.attr("data-day")).isEqualTo("%1$td".formatted(DAY));
+        assertThat(firstSlot.attr("data-start-time")).isEqualTo("09:00");
+        assertThat(firstSlot.attr("data-end-time")).isEqualTo("09:29");
+        assertThat(firstSlot.attr("data-duration")).isEqualTo("30");
         assertThat(page.select("#dayOfWeek option[selected]").attr("value")).isEqualTo(String.valueOf(DAY.getDayOfWeek().getValue() % 7 + 1));
         assertThat(page.select("#numberOfResults option[selected]").attr("value")).isEqualTo("2");
     }

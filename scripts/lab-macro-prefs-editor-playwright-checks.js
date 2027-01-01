@@ -156,7 +156,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.raw, async () => {
-    await editor.locator('a[onclick*="toggleMe"]').click();
+    await editor.locator('button[data-on-click="provider.toggleLabMacroRaw"]').click();
     await editor.locator('#macroJSON').waitFor({ state: 'visible' });
     await editor.locator('#macroJSON').fill(typed);
     await save(rawSaveButton());
@@ -166,7 +166,7 @@ async function workflow(s) {
     h.assert(macros.length === 1 && macros[0].name === `${marker} typed` && macros[0].comment === 'FAKE typed macro',
       `After the typed save the editor lists ${JSON.stringify(macros)}`);
 
-    await editor.locator('a[onclick*="toggleMe"]').click();
+    await editor.locator('button[data-on-click="provider.toggleLabMacroRaw"]').click();
     await editor.locator('#macroJSON').fill(broken);
     await save(rawSaveButton());
     h.assert(await editor.locator('.alert-danger').count() === 1 && await editor.locator('.alert-success').count() === 0,

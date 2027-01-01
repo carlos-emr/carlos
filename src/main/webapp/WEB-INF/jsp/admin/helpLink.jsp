@@ -35,14 +35,27 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<fmt:message key="admin.resourcebaseurl.headingWebsite" var="headingWebsiteLabel"/>
+<fmt:message key="admin.resourcebaseurl.headingDetails" var="headingDetailsLabel"/>
+<fmt:message key="admin.resourcebaseurl.formBaseUrlExample" var="baseUrlExample"/>
+<fmt:message key="admin.resourcebaseurl.btnSave" var="btnSaveLabel"/>
+<fmt:message key="admin.resourcebaseurl.msgWarning" var="msgWarning"/>
+<fmt:message key="admin.resourcebaseurl.msgGood" var="msgGood"/>
+<fmt:message key="admin.resourcebaseurl.msgCharacterLimit" var="msgCharacterLimit"/>
+<fmt:message key="admin.resourcebaseurl.msgCharacterCount" var="msgCharacterCount"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.resourcebaseurl.title"/></title>
-    <link href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="${ctx}/library/toastui/toastui-editor.min.css" rel="stylesheet">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/toastui/toastui-editor.min.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/dompurify/purify.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/library/toastui/toastui-editor-all.min.js" defer="defer"/>
+    <carlos:script src="/js/admin/helpLink.js" defer="defer"/>
     <style>
         .info {
             background-color: #d9edf7;
@@ -57,7 +70,12 @@
 </head>
 <body>
 
-<div class="container-fluid">
+<div class="container-fluid" data-start="admin.helpLink"
+     data-details="${carlos:forHtmlAttribute(details)}"
+     data-msg-warning="${carlos:forHtmlAttribute(msgWarning)}"
+     data-msg-good="${carlos:forHtmlAttribute(msgGood)}"
+     data-msg-character-limit="${carlos:forHtmlAttribute(msgCharacterLimit)}"
+     data-msg-character-count="${carlos:forHtmlAttribute(msgCharacterCount)}">
 
     <h3><fmt:message key="admin.admin.btnBaseURLSetting"/></h3>
 
@@ -79,18 +97,19 @@
 
     <div class="row card card-body bg-body-tertiary" id="websiteDiv">
         <div class="col-md-1">
-            <input type="radio" name="helpOption" class="helpOption" value="website" <c:if test="${details eq null}">checked</c:if>
-                   aria-label="<fmt:message key="admin.resourcebaseurl.headingWebsite"/>">
+            <input type="radio" name="helpOption" class="helpOption" value="website" data-on-change="admin.helpLink.choice"
+                   <c:if test="${details eq null}">checked</c:if>
+                   aria-label="${carlos:forHtmlAttribute(headingWebsiteLabel)}">
         </div>
 
         <div class="col-md-8">
-            <form method="post" id="websiteForm" action="${ctx}/admin/ResourceBaseUrlWebsiteSave" class="d-flex flex-wrap align-items-center gap-2">
+            <form method="post" id="websiteForm" action="${pageContext.request.contextPath}/admin/ResourceBaseUrlWebsiteSave" class="d-flex flex-wrap align-items-center gap-2">
                 <h4><fmt:message key="admin.resourcebaseurl.headingWebsite"/></h4>
                 <input type="text" name="resource_baseurl" style="width:100%;margin-bottom:10px"
-                       placeholder="<fmt:message key="admin.resourcebaseurl.formBaseUrlExample"/>"
+                       placeholder="${carlos:forHtmlAttribute(baseUrlExample)}"
                        value="${carlos:forHtmlAttribute(website)}">
                 <div class="col-md-8">
-                    <input type="submit" class="btn float-end" id="websiteSave" value="<fmt:message key="admin.resourcebaseurl.btnSave"/>">
+                    <input type="submit" class="btn float-end" id="websiteSave" value="${carlos:forHtmlAttribute(btnSaveLabel)}">
                 </div>
             </form>
         </div>
@@ -100,12 +119,13 @@
 
     <div class="row card card-body bg-body-tertiary" id="detailsDiv">
         <div class="col-md-1">
-            <input type="radio" name="helpOption" class="helpOption" value="details" <c:if test="${details ne null}">checked</c:if>
-                   aria-label="<fmt:message key="admin.resourcebaseurl.headingDetails"/>">
+            <input type="radio" name="helpOption" class="helpOption" value="details" data-on-change="admin.helpLink.choice"
+                   <c:if test="${details ne null}">checked</c:if>
+                   aria-label="${carlos:forHtmlAttribute(headingDetailsLabel)}">
         </div>
 
         <div class="col-md-8">
-            <form method="post" id="detailsForm" action="${ctx}/admin/ResourceBaseUrlDetailsSave">
+            <form method="post" id="detailsForm" action="${pageContext.request.contextPath}/admin/ResourceBaseUrlDetailsSave">
                 <h4><fmt:message key="admin.resourcebaseurl.headingDetails"/></h4>
                 <input type="hidden" name="resource_helpHtml" id="resource_helpHtml_hidden"/>
                 <div id="resource_helpHtml_editor" style="width:100%;min-height:160px"></div>
@@ -113,7 +133,7 @@
                     <div class="col-md-6" id="chars">
                         <div class='alert alert-plain'><fmt:message key="admin.resourcebaseurl.msgCharacterLimit"/></div>
                     </div>
-                    <input type="submit" class="btn float-end" id="detailsSave" value="<fmt:message key="admin.resourcebaseurl.btnSave"/>">
+                    <input type="submit" class="btn float-end" id="detailsSave" value="${carlos:forHtmlAttribute(btnSaveLabel)}">
                 </div>
             </form>
         </div>
@@ -121,59 +141,5 @@
 
 </div>
 
-<script src="${ctx}/library/jquery/jquery-3.7.1.min.js"></script>
-<script src="${ctx}/library/dompurify/purify.min.js"></script>
-<carlos:script src="/js/carlosPage.js"/>
-<script src="${ctx}/library/toastui/toastui-editor-all.min.js"></script>
-
-<script>
-    var Editor = toastui.Editor;
-    var editor = new Editor({
-        el: document.querySelector('#resource_helpHtml_editor'),
-        height: '200px',
-        initialEditType: 'wysiwyg',
-        usageStatistics: false,
-        initialValue: '',
-        hideModeSwitch: true,
-        toolbarItems: [['bold', 'italic', 'strike'], ['ul', 'ol'], ['link']],
-        customHTMLSanitizer: function(html) {
-            return carlosPage.clean(html);
-        }
-    });
-    <c:if test="${not empty details}">
-    editor.setHTML('<carlos:encode value="${details}" context="javaScriptBlock"/>');
-    </c:if>
-
-    document.getElementById('detailsForm').addEventListener('submit', function() {
-        document.getElementById('resource_helpHtml_hidden').value = editor.getHTML();
-    });
-
-    editor.on('change', function() {
-        var html = editor.getHTML();
-        var c = html.length;
-        if (c > 2000) {
-            $("#chars").html("<div class='alert'><strong><fmt:message key='admin.resourcebaseurl.msgWarning'/></strong> <fmt:message key='admin.resourcebaseurl.msgCharacterLimit'/>. <fmt:message key='admin.resourcebaseurl.msgCharacterCount'/> = " + c + "</div>");
-            $("#detailsSave").prop("disabled", true);
-        } else {
-            $("#chars").html("<div class='alert alert-success'><strong><fmt:message key='admin.resourcebaseurl.msgGood'/></strong> <fmt:message key='admin.resourcebaseurl.msgCharacterLimit'/>. <fmt:message key='admin.resourcebaseurl.msgCharacterCount'/> = " + c + "</div>");
-            $("#detailsSave").prop("disabled", false);
-        }
-    });
-
-    $(".helpOption").click(showChoice);
-    showChoice();
-
-    function showChoice() {
-        var website = $(".helpOption:checked").val() === "website";
-        $("#websiteForm :input").prop("disabled", !website);
-        $("#detailsSave").prop("disabled", website);
-
-        $("#websiteDiv").toggleClass("info", website);
-        $("#detailsDiv").toggleClass("info", !website);
-
-        $("#websiteSave").toggleClass("btn-primary", website);
-        $("#detailsSave").toggleClass("btn-primary", !website);
-    }
-</script>
 </body>
 </html>

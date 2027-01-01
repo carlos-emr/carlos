@@ -48,9 +48,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp
 4	1	src/main/webapp/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp
-2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentstatusedit.jsp
-7	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentstatussetting.jsp
-4	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentviewrecordcard.jsp
 26	2	src/main/webapp/WEB-INF/jsp/appointment/editappointment.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/DxReference.jsp
 2	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp
@@ -469,8 +466,6 @@
 11	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp
 2	1	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp
-2	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp
-10	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 8	0	src/main/webapp/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp
 8	0	src/main/webapp/WEB-INF/jsp/pregnancy/form.jsp
 2	0	src/main/webapp/WEB-INF/jsp/pregnancy/list.jsp
@@ -498,8 +493,6 @@
 0	1	src/main/webapp/WEB-INF/jsp/provider/providerupdatepassword.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp
 3	0	src/main/webapp/WEB-INF/jsp/provider/schedulePage.js.jsp
-22	0	src/main/webapp/WEB-INF/jsp/provider/setLabMacroPrefs.jsp
-5	0	src/main/webapp/WEB-INF/jsp/provider/tabAlertsRefresh.jsp
 78	0	src/main/webapp/WEB-INF/jsp/report/ClinicalReports.jsp
 4	0	src/main/webapp/WEB-INF/jsp/report/GenerateLetters.jsp
 2	0	src/main/webapp/WEB-INF/jsp/report/reportFilter.jsp
@@ -561,7 +554,6 @@
 16	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerMain.jsp
 3	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerStaleSelection.jspf
 4	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerSuggestedText.jsp
-1	0	src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
 13	0	src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf
 8	0	src/main/webapp/js/checkPassword.js.jsp

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -27,6 +28,7 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
     private final UploadController controller = new UploadController(factory);
     private final EDTDelegate service = mock(EDTDelegate.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private final ExtendedModelMap model = new ExtendedModelMap();
     private final PageMessages messages = PageRequests.messages();
 
     @BeforeEach
@@ -44,16 +46,17 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldTakeTheTickedFilesOffTheList() {
         request.setParameter("resourceId", "0", "2", "2", "9");
 
-        assertThat(controller.removeSelected(request)).isEqualTo("mcedt/uploads");
+        assertThat(controller.removeSelected(request, model)).isEqualTo("mcedt/uploads");
 
         assertThat(waiting()).containsExactly("FAKE second");
+        assertThat(((McedtUploadsViewModel) model.get("page")).uploads()).hasSize(1);
     }
 
     @Test
     void shouldAskForANewListOfTheMinistry_afterTheFilesWereSent() throws Exception {
         when(service.upload(any())).thenReturn(new ResourceResult());
 
-        assertThat(controller.send(request, messages)).isEqualTo("forward:/mcedt/mcedt");
+        assertThat(controller.send(request, messages, model)).isEqualTo("forward:/mcedt/mcedt");
 
         assertThat(waiting()).isEmpty();
         assertThat(ActionUtils.getDetails(request)).isNull();
@@ -63,9 +66,10 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepTheFiles_whenTheyCannotBeSent() throws Exception {
         when(service.upload(any())).thenThrow(new McedtNoticeException("FAKE reason"));
 
-        assertThat(controller.send(request, messages)).isEqualTo("mcedt/uploads");
+        assertThat(controller.send(request, messages, model)).isEqualTo("mcedt/uploads");
 
         assertThat(waiting()).hasSize(3);
+        assertThat(((McedtUploadsViewModel) model.get("page")).uploads()).hasSize(3);
         assertThat(messages.errors()).singleElement().asString().contains("FAKE reason");
     }
 

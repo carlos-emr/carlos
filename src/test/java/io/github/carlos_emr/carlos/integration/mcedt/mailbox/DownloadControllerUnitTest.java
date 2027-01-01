@@ -82,7 +82,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepTheListForTheNextRequest_whenTheSessionIsPassivated() throws Exception {
         when(service.list(null, ResourceStatus.DOWNLOADABLE, BigInteger.ONE)).thenReturn(reply(3, file(), new DetailData()));
 
-        MailboxPage listed = open(1);
+        MailboxViewModel.DownloadSection listed = open(1);
 
         assertThat(listed.pages()).isEqualTo(3);
         assertThat(listed.files()).hasSize(2).first().satisfies(file -> {
@@ -97,7 +97,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
         restored.deserializeState(SerializationUtils.roundtrip(((MockHttpSession) request.getSession()).serializeState()));
         request.setSession(restored);
         new DownloadController(factory).download(request, BILLING_NUMBER, model, messages);
-        assertThat(model.get("downloadPage")).isEqualTo(listed);
+        assertThat(((MailboxViewModel) model.get("page")).download()).isEqualTo(listed);
     }
 
     @ParameterizedTest
@@ -120,7 +120,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
             default -> listing.thenReturn(null);
         }
 
-        MailboxPage listed = open(1);
+        MailboxViewModel.DownloadSection listed = open(1);
 
         assertThat(listed.files()).isEmpty();
         assertThat(listed.pages()).isZero();
@@ -202,11 +202,12 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
         verify(service, never()).download(anyList());
     }
 
-    private MailboxPage open(int page) {
+    private MailboxViewModel.DownloadSection open(int page) {
         assertThat(new DownloadController(factory).list(request, BILLING_NUMBER, page, model, messages))
                 .isEqualTo("mcedt/mailbox/index");
-        assertThat(model).containsEntry("tab", "download");
-        return (MailboxPage) model.get("downloadPage");
+        var view = (MailboxViewModel) model.get("page");
+        assertThat(view.tab()).isEqualTo("download");
+        return view.download();
     }
 
     private void download() {

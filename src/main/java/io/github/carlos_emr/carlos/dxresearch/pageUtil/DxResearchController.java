@@ -34,17 +34,14 @@ import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService;
 import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService;
-import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.validation.Valid;
 
@@ -69,13 +66,16 @@ public class DxResearchController {
     private final DxRegistryService registry;
     private final DxQuickListService quickListService;
     private final QuickListDao quickListDao;
+    private final DxResearchViewModelAssembler viewModelAssembler;
 
     public DxResearchController(SecurityInfoManager securityInfoManager, DxRegistryService registry,
-            DxQuickListService quickListService, QuickListDao quickListDao) {
+            DxQuickListService quickListService, QuickListDao quickListDao,
+            DxResearchViewModelAssembler viewModelAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.registry = registry;
         this.quickListService = quickListService;
         this.quickListDao = quickListDao;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     /**
@@ -85,24 +85,18 @@ public class DxResearchController {
     @GetOrPostMapping({"/oscarResearch/oscarDxResearch/setupDxResearch", "/oscarResearch/dxresearch/setupDxResearch"})
     @RequiresPrivilege("_dxresearch")
     public String show(@RequestParam Integer demographicNo, @RequestParam(required = false) String providerNo,
-            @RequestParam(required = false) String quickList, LoggedInInfo user, Model model) {
+            @RequestParam(required = false) String quickList, LoggedInInfo user, Locale locale, Model model) {
         int patient = recordNumber(demographicNo);
         requireRegistry(user, patient, SecurityInfoManager.READ);
         String provider = provider(providerNo, user);
         if (StringUtils.isNotEmpty(quickList) && !quickListDao.findDistinct().contains(quickList)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        dxQuickListBeanHandler quickLists = new dxQuickListBeanHandler(provider);
-        String offered = StringUtils.defaultString(StringUtils.defaultIfEmpty(quickList, quickLists.getLastUsedQuickList()));
-        if (!offered.isEmpty()) {
-            quickListService.noteUse(provider, offered);
+        DxResearchViewModel page = viewModelAssembler.assemble(user, patient, provider, quickList, locale);
+        if (!page.selectedQuickList().isEmpty()) {
+            quickListService.noteUse(provider, page.selectedQuickList());
         }
-        model.addAttribute("demographicNo", patient);
-        model.addAttribute("providerNo", provider);
-        model.addAttribute("allDiagnostics", new dxResearchBeanHandler(String.valueOf(patient)));
-        model.addAttribute("codingSystem", new dxResearchCodingSystem());
-        model.addAttribute("allQuickLists", quickLists);
-        model.addAttribute("allQuickListItems", new dxQuickListItemsHandler(offered));
+        model.addAttribute("page", page);
         return "oscarResearch/oscarDxResearch/dxResearch";
     }
 

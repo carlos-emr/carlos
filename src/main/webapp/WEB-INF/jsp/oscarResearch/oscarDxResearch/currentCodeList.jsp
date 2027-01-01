@@ -26,63 +26,14 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_dxresearch" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_dxresearch");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.dxresearch.bean.*" %>
-<%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean" %>
-<%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler" %>
-<ul
-        <%
-            String demoNO = request.getParameter("demographicNo");
-            String maxlen = request.getParameter("maxlen");
-            int len = -1;
-
-            try {
-                len = Integer.parseInt(maxlen);
-            } catch (Exception e) {
-            }
-
-            dxResearchBeanHandler dxResearchBeanHand = new dxResearchBeanHandler(demoNO);
-            Vector patientDx = dxResearchBeanHand.getDxResearchBeanVector();
-
-            ArrayList<dxResearchBean> patientDxA = new ArrayList<dxResearchBean>();
-            for (int i = 0; i < patientDx.size(); i++) {
-                dxResearchBean code = (dxResearchBean) patientDx.get(i);
-                //sort the list by descriptions
-                int j = 0;
-                for (j = 0; j < patientDxA.size(); j++) {
-                    if (patientDxA.get(j).getDescription().compareToIgnoreCase(code.getDescription()) >= 0) {
-                        patientDxA.add(j, code);
-                        break;
-                    }
-                }
-                if (j == patientDxA.size()) patientDxA.add(code);
-            }
-            for (int i = 0; i < patientDxA.size(); i++) {
-                String desc = patientDxA.get(i).getDescription();
-                if (len != -1) {
-                    desc = org.apache.commons.lang3.StringUtils.abbreviate(desc, len);
-                }
-        %>>
-    <li>- <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(desc)%>
-    </li<%
-   }%>
-    >
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<ul>
+    <c:forEach var="description" items="${page.descriptions}">
+        <li>- <carlos:encode value="${description}"/></li>
+    </c:forEach>
 </ul>

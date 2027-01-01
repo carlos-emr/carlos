@@ -66,11 +66,13 @@ class ResourceControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNotAskTheMinistryAgain_whenThePageIsOpenedAgain() throws Exception {
-        Object list = model.get("detail");
+        Object cached = request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
+        Object list = model.get("page");
 
         controller.show(request, FILTER, model, messages);
 
-        assertThat(model.get("detail")).isSameAs(list);
+        assertThat(request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST)).isSameAs(cached);
+        assertThat(model.get("page")).isEqualTo(list);
         verify(service, never()).list(any(), any(), any());
         verify(service, never()).getTypeList();
     }
@@ -79,7 +81,7 @@ class ResourceControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowTheSameList_afterTheSessionWasPassivated() throws Exception {
         when(service.list(any(), any(), any())).thenReturn(listOfOneFile());
         controller.reload(request, FILTER, model, messages);
-        Object list = model.get("detail");
+        Object list = model.get("page");
         var session = request.getSession();
         Object kept = session.getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
 
@@ -87,19 +89,21 @@ class ResourceControllerUnitTest extends CarlosUnitTestBase {
         clearInvocations(service);
         controller.show(request, FILTER, model, messages);
 
-        assertThat(model.get("detail")).isEqualTo(list).isNotSameAs(list);
+        assertThat(model.get("page")).isEqualTo(list).isNotSameAs(list);
         verify(service, never()).list(any(), any(), any());
     }
 
     @Test
     void shouldShowAFreshList_whenFilesWereDeleted() throws Exception {
-        Object before = model.get("detail");
+        Object before = request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
         when(service.delete(List.of(FILE_ID))).thenReturn(answer());
 
         assertThat(controller.delete(request, FILTER, model, messages)).isEqualTo("mcedt/index");
 
         assertThat(messages.notes()).singleElement().asString().contains("4294967306", "IEDTS0001");
-        assertThat(model.get("detail")).isNotNull().isNotSameAs(before);
+        assertThat(request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST))
+                .isNotNull().isNotSameAs(before);
+        assertThat(model.get("page")).isInstanceOf(McedtIndexViewModel.class);
     }
 
     @Test
@@ -110,7 +114,7 @@ class ResourceControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(messages.errors()).singleElement().asString().contains("FAKE reason");
         assertThat(messages.notes()).isEmpty();
-        assertThat(model.get("detail")).isNotNull();
+        assertThat(model.get("page")).isInstanceOf(McedtIndexViewModel.class);
     }
 
     @Test
@@ -137,7 +141,7 @@ class ResourceControllerUnitTest extends CarlosUnitTestBase {
         assertThat(messages.errors()).singleElement().asString().contains("4294967306", "FAKE description");
         assertThat(response.getHeaderNames()).isEmpty();
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(model.get("detail")).isNotNull();
+        assertThat(model.get("page")).isInstanceOf(McedtIndexViewModel.class);
     }
 
     private static Detail listOfOneFile() throws Exception {

@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FileUtils;
@@ -82,9 +83,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class AppointmentCardController {
 
     private final OscarAppointmentDao appointments;
+    private final AppointmentCardViewModelAssembler cardAssembler;
 
-    public AppointmentCardController(OscarAppointmentDao appointments) {
+    public AppointmentCardController(OscarAppointmentDao appointments, AppointmentCardViewModelAssembler cardAssembler) {
         this.appointments = appointments;
+        this.cardAssembler = cardAssembler;
     }
 
     @GetMapping("/appointment/appointmentviewrecordcard")
@@ -94,7 +97,7 @@ public class AppointmentCardController {
         if (appointment == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "appointment not found");
         }
-        model.addAttribute("appointment", appointment);
+        model.addAttribute("page", cardAssembler.assemble(appointment));
         return "appointment/appointmentviewrecordcard";
     }
 
@@ -124,7 +127,9 @@ public class AppointmentCardController {
     /** The page holds the receipt in a frame, and names the printer that the user has chosen for it. */
     @GetMapping("/appointment/printappointment")
     @RequiresPrivilege("_appointment")
-    public String showReceipt() {
+    public String showReceipt(@RequestParam(name = "appointment_no", required = false) String appointmentNo,
+                              LoggedInInfo user, Model model) {
+        model.addAttribute("page", cardAssembler.assembleReceipt(user.getLoggedInProviderNo(), appointmentNo));
         return "appointment/printappointment";
     }
 

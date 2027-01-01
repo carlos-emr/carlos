@@ -91,7 +91,7 @@ public class WaitingListViewModelAssembler {
         return new WaitingListViewModel(listId, list == null ? null : list.getName(),
                 lists.findCurrentByGroup(group).stream().map(each -> new ListName(each.getId(), each.getName())).toList(),
                 listId > 0 ? rows(user, listId) : List.of(), providers(user, group), LocalDate.now().toString(),
-                OscarRoleObjectPrivilege.hasExactActiveRole(rights, user, "admin"), refused);
+                OscarRoleObjectPrivilege.hasExactActiveRole(rights, user, "admin"), refused, WaitingList.NOTE_MAX_LENGTH);
     }
 
     private List<Row> rows(LoggedInInfo user, int listId) {

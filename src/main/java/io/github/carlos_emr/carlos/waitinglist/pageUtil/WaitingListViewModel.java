@@ -39,12 +39,13 @@ import java.util.List;
  * @param rows         the patients on the list whom the user may see, in their order
  * @param providers    whom an appointment can be made with
  * @param today        as {@code yyyy-mm-dd}
- * @param mayEditNames whether the user gets the link to the names of the lists
- * @param refused      the change that was not stored, or {@code null}
+ * @param mayEditNames  whether the user gets the link to the names of the lists
+ * @param refused       the change that was not stored, or {@code null}
+ * @param noteMaxLength maximum waiting-list note length in Unicode code points
  * @since 2026-12-31
  */
 public record WaitingListViewModel(int listId, String listName, List<ListName> lists, List<Row> rows,
-        List<Provider> providers, String today, boolean mayEditNames, Refused refused) {
+        List<Provider> providers, String today, boolean mayEditNames, Refused refused, int noteMaxLength) {
 
     public WaitingListViewModel {
         lists = List.copyOf(lists);

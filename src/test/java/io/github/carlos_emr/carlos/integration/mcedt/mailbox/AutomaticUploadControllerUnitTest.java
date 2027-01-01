@@ -35,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -236,7 +237,7 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
         submit();
         verify(service).submit(anyList());
 
-        controller.show(request, PageRequests.messages());
+        controller.show(request, new ExtendedModelMap(), PageRequests.messages());
 
         verify(service, times(1)).upload(anyList());
         assertThat(states()).containsExactly(State.SUBMITTED, State.WAITING);
@@ -266,8 +267,10 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowAnEmptyPage_whenNoUploadWasStarted() throws Exception {
-        assertThat(controller.uploadNext(request, PageRequests.messages())).isEqualTo("mcedt/mailbox/autoUpload");
-        assertThat(controller.submitUploaded(request, PageRequests.messages())).isEqualTo("mcedt/mailbox/autoUpload");
+        assertThat(controller.uploadNext(request, new ExtendedModelMap(), PageRequests.messages()))
+                .isEqualTo("mcedt/mailbox/autoUpload");
+        assertThat(controller.submitUploaded(request, new ExtendedModelMap(), PageRequests.messages()))
+                .isEqualTo("mcedt/mailbox/autoUpload");
 
         verify(service, never()).upload(anyList());
         verify(service, never()).submit(anyList());
@@ -280,18 +283,20 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
 
     private void start() {
         messages = PageRequests.messages();
-        assertThat(controller.start(request, messages)).isEqualTo("mcedt/mailbox/autoUpload");
+        var model = new ExtendedModelMap();
+        assertThat(controller.start(request, model, messages)).isEqualTo("mcedt/mailbox/autoUpload");
+        assertThat(model.get("page")).isInstanceOf(AutomaticUploadViewModel.class);
     }
 
     private List<State> upload() {
         messages = PageRequests.messages();
-        controller.uploadNext(request, messages);
+        controller.uploadNext(request, new ExtendedModelMap(), messages);
         return states();
     }
 
     private List<State> submit() {
         messages = PageRequests.messages();
-        controller.submitUploaded(request, messages);
+        controller.submitUploaded(request, new ExtendedModelMap(), messages);
         return states();
     }
 

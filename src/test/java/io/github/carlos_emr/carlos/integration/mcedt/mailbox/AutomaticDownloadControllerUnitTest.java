@@ -45,6 +45,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 
 /**
  * Drives the automatic MCEDT download the way its page does: open it, then ask for one file after the other until
@@ -303,18 +305,21 @@ class AutomaticDownloadControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private interface Handler {
-        String answer(AutomaticDownloadController controller, HttpServletRequest request, PageMessages messages);
+        String answer(AutomaticDownloadController controller, HttpServletRequest request, Model model,
+                PageMessages messages);
     }
 
     private Page ask(Handler handler) throws Exception {
         var request = new MockHttpServletRequest();
         request.setSession(session);
+        var model = new ExtendedModelMap();
         var factory = mock(DelegateFactory.class);
         when(factory.getEDTDelegateInstance(anyString()))
                 .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
         PageMessages messages = PageRequests.messages();
-        assertThat(handler.answer(new AutomaticDownloadController(factory), request, messages))
+        assertThat(handler.answer(new AutomaticDownloadController(factory), request, model, messages))
                 .isEqualTo("mcedt/mailbox/autoDownload");
+        assertThat(model.get("page")).isInstanceOf(AutomaticDownloadViewModel.class);
         var download = (AutomaticDownload) session.getAttribute("mcedtAutomaticDownload");
         return new Page(messages.errors(), messages.notes(),
                 download == null || download.getCurrent() == null ? null : download.getCurrent().id(),

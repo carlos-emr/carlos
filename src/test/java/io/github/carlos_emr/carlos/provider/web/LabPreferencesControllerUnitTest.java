@@ -62,8 +62,8 @@ class LabPreferencesControllerUnitTest {
         audit = mockStatic(LogAction.class);
         pages = PageServletFixture.with(rights, LabPreferencesController.class, () -> new LabPreferencesController(
                 stored.dao, new ProviderSettingsPersister(stored.dao), providerManager,
-                 new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights),
-                rights));
+                new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights),
+                rights, new LabMacroPrefsViewModelAssembler(providers, stored.dao)));
     }
 
     @AfterEach

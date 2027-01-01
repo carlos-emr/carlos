@@ -126,14 +126,17 @@ public class LabPreferencesController {
     private final ProviderManager2 providerManager;
     private final SelectableProviderLoader colleagues;
     private final SecurityInfoManager securityInfoManager;
+    private final LabMacroPrefsViewModelAssembler labMacroPrefs;
 
     public LabPreferencesController(UserPropertyDAO properties, ProviderSettingsPersister settings,
-            ProviderManager2 providerManager, SelectableProviderLoader colleagues, SecurityInfoManager securityInfoManager) {
+            ProviderManager2 providerManager, SelectableProviderLoader colleagues,
+            SecurityInfoManager securityInfoManager, LabMacroPrefsViewModelAssembler labMacroPrefs) {
         this.properties = properties;
         this.settings = settings;
         this.providerManager = providerManager;
         this.colleagues = colleagues;
         this.securityInfoManager = securityInfoManager;
+        this.labMacroPrefs = labMacroPrefs;
     }
 
     @GetMapping("/viewLabRecallPreferences")
@@ -180,8 +183,9 @@ public class LabPreferencesController {
 
     @GetMapping("/viewLabMacroPreferences")
     @RequiresPrivilege("_pref")
-    public String showMacros(LoggedInInfo user) {
+    public String showMacros(LoggedInInfo user, Model model) {
         requireLabRight(user, SecurityInfoManager.READ);
+        model.addAttribute("page", labMacroPrefs.assemble(user.getLoggedInProviderNo(), null, null, null, null));
         return "provider/setLabMacroPrefs";
     }
 
@@ -191,19 +195,33 @@ public class LabPreferencesController {
             LoggedInInfo user, Model model) {
         requireLabRight(user, SecurityInfoManager.WRITE);
         int length = macros.codePointCount(0, macros.length());
+        String status;
+        String submittedJson = null;
+        Integer labMacroLength = null;
+        Integer labMacroMaxLength = null;
         if (!isJson(macros)) {
-            model.addAttribute("status", "error");
-            model.addAttribute("submittedJSON", macros);
+            status = "error";
+            submittedJson = macros;
         } else if (length > MACROS_LENGTH) {
-            model.addAttribute("status", "tooLong");
-            model.addAttribute("submittedJSON", macros);
-            model.addAttribute("labMacroLength", length);
-            model.addAttribute("labMacroMaxLength", MACROS_LENGTH);
+            status = "tooLong";
+            submittedJson = macros;
+            labMacroLength = length;
+            labMacroMaxLength = MACROS_LENGTH;
         } else {
             settings.save(user.getLoggedInProviderNo(), UserProperty.LAB_MACRO_JSON, macros);
             LogAction.addLog(user, "LabMacroPreferences", UserProperty.LAB_MACRO_JSON, "", null, "updated");
-            model.addAttribute("status", "success");
+            status = "success";
         }
+        model.addAttribute("status", status);
+        if (submittedJson != null) {
+            model.addAttribute("submittedJSON", submittedJson);
+        }
+        if (labMacroLength != null) {
+            model.addAttribute("labMacroLength", labMacroLength);
+            model.addAttribute("labMacroMaxLength", labMacroMaxLength);
+        }
+        model.addAttribute("page", labMacroPrefs.assemble(user.getLoggedInProviderNo(), status, submittedJson,
+                labMacroLength, labMacroMaxLength));
         return "provider/setLabMacroPrefs";
     }
 

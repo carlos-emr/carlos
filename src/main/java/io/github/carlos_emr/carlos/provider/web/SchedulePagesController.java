@@ -16,6 +16,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
@@ -47,9 +48,11 @@ public class SchedulePagesController {
             "oscar_scratch", "_appointment");
 
     private final SecurityInfoManager rights;
+    private final TabAlertsRefreshViewModelAssembler tabAlerts;
 
-    public SchedulePagesController(SecurityInfoManager rights) {
+    public SchedulePagesController(SecurityInfoManager rights, TabAlertsRefreshViewModelAssembler tabAlerts) {
         this.rights = rights;
+        this.tabAlerts = tabAlerts;
     }
 
     @GetMapping("/provider/ViewAppointmentAdminDay")
@@ -86,7 +89,7 @@ public class SchedulePagesController {
 
     /** The number of new items on one tab. The schedule asks for it again and again. */
     @GetMapping("/provider/ViewTabAlertsRefresh")
-    public String countNewItems(@RequestParam("id") String tab, LoggedInInfo user) {
+    public String countNewItems(@RequestParam("id") String tab, LoggedInInfo user, Model model) {
         String right = RIGHTS_OF_TABS.get(tab);
         if (right == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -94,6 +97,7 @@ public class SchedulePagesController {
         if (!rights.hasPrivilege(user, right, SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (" + right + ")");
         }
+        model.addAttribute("page", tabAlerts.assemble(tab, user));
         return "provider/tabAlertsRefresh";
     }
 }

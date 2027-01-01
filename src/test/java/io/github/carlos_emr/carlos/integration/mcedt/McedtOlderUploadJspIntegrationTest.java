@@ -146,7 +146,8 @@ class McedtOlderUploadJspIntegrationTest {
     void shouldShowTheOutboxWithoutPosting_whenCancelled() throws Exception {
         var cancel = addForm().expectFirst("button[type=button]");
         assertThat(cancel.text()).isEqualTo("Cancel");
-        assertThat(cancel.attr("onclick")).isEqualTo("window.location.href = '" + CONTEXT_PATH + OUTBOX + "';");
+        assertThat(cancel.attr("data-on-click")).isEqualTo("mcedt.addUpload.cancel");
+        assertThat(cancel.attr("data-href")).isEqualTo(CONTEXT_PATH + OUTBOX);
         assertThat(outbox).isEmptyDirectory();
 
         Document result = render(server.open(OFFLINE + OUTBOX));

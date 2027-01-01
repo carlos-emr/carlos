@@ -26,53 +26,32 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/ON/billingCodeConfirm.js" defer="defer"/>
     <title>Billing Summary</title>
-    <script LANGUAGE="JavaScript">
-        <!--
-        function CodeAttach(File0, File1, File2) {
-            <c:choose>
-                <c:when test="${not empty codeSelection.nameFSafe}">
-            // The assembler allows only legacy identifier paths or the exact
-            // indexed service-code field syntax used by the billing forms.
-            self.opener.${codeSelection.nameFSafe} = File0;
-                </c:when>
-                <c:otherwise>
-            self.opener.document.serviceform.xml_other1.value = File0;
-            self.opener.document.serviceform.xml_other2.value = File1;
-            self.opener.document.serviceform.xml_other3.value = File2;
-                </c:otherwise>
-            </c:choose>
-            self.close();
-        }
-
-        -->
-    </script>
-
 </head>
 <body>
 <c:choose>
     <c:when test="${empty codeSelection.first}">
 <p>No input selected</p>
-<input type="button" name="back" value="back"
-       onClick="javascript:history.go(-1);return false;">
+<input type="button" name="back" value="back" data-on-click="go-back">
     </c:when>
     <c:otherwise>
-<script LANGUAGE="JavaScript">
-    <!--
-    CodeAttach('<carlos:encode value="${codeSelection.first}" context="javaScriptBlock"/>', '<carlos:encode value="${codeSelection.second}" context="javaScriptBlock"/>', '<carlos:encode value="${codeSelection.third}" context="javaScriptBlock"/>');
-    -->
-
-</script>
+<div data-start="billing.codeConfirm"
+     data-first="${carlos:forHtmlAttribute(codeSelection.first)}"
+     data-second="${carlos:forHtmlAttribute(codeSelection.second)}"
+     data-third="${carlos:forHtmlAttribute(codeSelection.third)}"
+     data-target="${carlos:forHtmlAttribute(codeSelection.nameFSafe)}"></div>
     </c:otherwise>
 </c:choose>
 

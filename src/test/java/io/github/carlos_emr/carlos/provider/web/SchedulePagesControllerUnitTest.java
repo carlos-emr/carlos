@@ -57,8 +57,9 @@ class SchedulePagesControllerUnitTest {
     private static final String TAB = "/provider/ViewTabAlertsRefresh";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final TabAlertsRefreshViewModelAssembler tabAlerts = mock(TabAlertsRefreshViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, SchedulePagesController.class,
-            () -> new SchedulePagesController(rights));
+            () -> new SchedulePagesController(rights, tabAlerts));
 
     @AfterEach
     void tearDown() {
@@ -115,7 +116,14 @@ class SchedulePagesControllerUnitTest {
         assertThat(ask(tab).getStatus()).isEqualTo(403);
 
         allow(right);
-        assertThat(ask(tab).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/tabAlertsRefresh.jsp");
+        TabAlertsRefreshViewModel model = new TabAlertsRefreshViewModel(tab, 2, 1, false);
+        when(tabAlerts.assemble(eq(tab), any())).thenReturn(model);
+        MockHttpServletRequest request = pages.signedIn("GET", TAB);
+        request.setParameter("id", tab);
+        MockHttpServletResponse response = pages.send(request);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/tabAlertsRefresh.jsp");
+        assertThat(request.getAttribute("page")).isSameAs(model);
+        verify(tabAlerts).assemble(eq(tab), any());
     }
 
     @Test
@@ -134,6 +142,7 @@ class SchedulePagesControllerUnitTest {
         assertThat(ask(tab).getStatus()).isEqualTo(400);
 
         verify(rights, never()).hasPrivilege(any(), eq("_msg"), anyString(), isNull());
+        verify(tabAlerts, never()).assemble(any(), any());
     }
 
     @Test

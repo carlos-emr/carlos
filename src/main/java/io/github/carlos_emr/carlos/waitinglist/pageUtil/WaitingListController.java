@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
@@ -147,7 +148,12 @@ public class WaitingListController {
     @GetMapping("/waitinglist/SetupDisplayPatientWaitingList")
     @RequiresPrivilege("_demographic")
     public String showListsOfPatient(@RequestParam("demographic_no") int demographicNo, LoggedInInfo user, Model model) {
-        Demographic patient = demographicNo > 0 ? patients.getDemographic(user, demographicNo) : null;
+        Demographic patient;
+        try {
+            patient = demographicNo > 0 ? patients.getDemographic(user, demographicNo) : null;
+        } catch (PatientDirectiveException refused) {
+            throw new SecurityException("missing required sec object (_demographic)", refused);
+        }
         if (patient == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }

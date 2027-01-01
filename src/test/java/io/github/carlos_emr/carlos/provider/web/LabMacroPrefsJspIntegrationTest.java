@@ -75,14 +75,15 @@ class LabMacroPrefsJspIntegrationTest {
     }
 
     private static Document render(String language, String status, String submitted) throws Exception {
+        ProviderDao providers = mock(ProviderDao.class);
+        when(providers.getActiveProviders()).thenReturn(List.of());
+        LabMacroPrefsViewModelAssembler assembler = new LabMacroPrefsViewModelAssembler(providers, PROPERTIES);
+        Integer length = status != null ? 4120 : null;
+        Integer maxLength = status != null ? 4000 : null;
+        LabMacroPrefsViewModel pageModel = assembler.assemble("999998", status, submitted, length, maxLength);
         return server.request(PAGE).header("Accept-Language", language).render(request -> {
             request.getSession().setAttribute("user", "999998");
-            if (status != null) {
-                request.setAttribute("status", status);
-                request.setAttribute("submittedJSON", submitted);
-                request.setAttribute("labMacroLength", 4120);
-                request.setAttribute("labMacroMaxLength", 4000);
-            }
+            request.setAttribute("page", pageModel);
         }).assertOk().document();
     }
 

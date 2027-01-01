@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
@@ -42,7 +43,8 @@ public class MailboxController {
 
     @GetMapping(value = "/mcedt/kaimcedt", params = "!method")
     @RequiresPrivilege("_admin.billing")
-    public String show() {
+    public String show(Model model) {
+        model.addAttribute("page", MailboxViewModel.menu());
         return "mcedt/mailbox/index";
     }
 }

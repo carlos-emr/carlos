@@ -55,7 +55,7 @@ class PasswordControllerUnitTest extends CarlosUnitTestBase {
             verify(factory).refreshDelegates();
         }
         assertThat(messages.errors()).isEmpty();
-        assertThat(model).containsEntry("passwordChanged", true);
+        assertThat(((PasswordViewModel) model.get("page")).passwordChanged()).isTrue();
     }
 
     @ParameterizedTest
@@ -69,7 +69,7 @@ class PasswordControllerUnitTest extends CarlosUnitTestBase {
 
         verifyNoInteractions(properties);
         assertThat(messages.errors()).containsExactly(reason);
-        assertThat(model).doesNotContainKey("passwordChanged");
+        assertThat(((PasswordViewModel) model.get("page")).passwordChanged()).isFalse();
     }
 
     private void change(String password, String confirmation) throws Exception {

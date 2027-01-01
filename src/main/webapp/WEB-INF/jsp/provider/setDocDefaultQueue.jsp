@@ -34,15 +34,15 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
 "http://www.w3.org/TR/html4/loose.dtd">
 <html>
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
         <title><fmt:message key="provider.setDefaultDocumentQueue.title"/></title>
-        <link rel="stylesheet" type="text/css"
-              href="${pageContext.request.contextPath}/encounter/encounterStyles.css">
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">

@@ -47,20 +47,24 @@ class AppointmentCardJspRegressionTest {
     @Test
     @DisplayName("should print the card lines Preferences saves")
     void shouldResolveTheCardLines_throughAppointmentCardContact() throws IOException {
+        String assembler = Files.readString(projectRoot().resolve(
+                "src/main/java/io/github/carlos_emr/carlos/appointment/web/AppointmentCardViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         String card = read("WEB-INF/jsp/appointment/appointmentviewrecordcard.jsp");
 
-        assertThat(card).contains("AppointmentCardContact.resolve(");
+        assertThat(assembler).contains("AppointmentCardContact.resolve(");
         // The card used to read only these keys, which nothing has written since June 2025.
+        assertThat(assembler).doesNotContain("\"APPT_CARD_");
         assertThat(card).doesNotContain("\"APPT_CARD_");
-        // The resolved lines are the ones printed, not the defaults computed before them.
+        // The resolved lines are the ones placed on the view model, not the defaults computed before them.
+        assertThat(assembler)
+                .contains("String firstLine = card.name();")
+                .contains("String phone = card.phone();")
+                .contains("String fax = card.fax();");
         assertThat(card)
-                .contains("firstLine = card.name();")
-                .contains("phone = card.phone();")
-                .contains("fax = card.fax();");
-        assertThat(card.substring(card.indexOf("fax = card.fax();")))
-                .contains("<carlos:encode value='<%= firstLine %>' context=\"html\"/>")
-                .contains("<carlos:encode value='<%= phone %>' context=\"html\"/>")
-                .contains("Fax <carlos:encode value='<%= fax %>' context=\"html\"/>");
+                .contains("<carlos:encode value=\"${page.firstLine}\"/>")
+                .contains("<carlos:encode value=\"${page.phone}\"/>")
+                .contains("Fax <carlos:encode value=\"${page.fax}\"/>");
     }
 
     @Test

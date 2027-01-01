@@ -27,10 +27,13 @@
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<c:if test="${not empty emailStatusResults}">
+<carlos:script src="/js/admin/emailStatusResults.js" defer="defer"/>
+</c:if>
 <c:forEach items="${ emailStatusResults }" var="emailStatusResult" varStatus="loop">
 <!-- Email Card -->
 <div class="card email-status-card mt-1">
-    <div class="card-body vertical-status-divider vertical-status-divider-${fn:toLowerCase(emailStatusResult.status)}" id="cardBody${emailStatusResult.logId}">
+    <div class="card-body vertical-status-divider vertical-status-divider-${carlos:forHtmlAttribute(fn:toLowerCase(emailStatusResult.status))}" id="cardBody${carlos:forHtmlAttribute(emailStatusResult.logId)}">
         <table class="email-info-table table table-borderless">
             <tr>
                 <th>Subject</th>
@@ -62,7 +65,7 @@
         <table class="table table-borderless">
             <tr>
                 <td class="status-and-date">
-                    <div class="status-tag status-tag-${fn:toLowerCase(emailStatusResult.status)}" id="emailStatus${emailStatusResult.logId}" 
+                    <div class="status-tag status-tag-${carlos:forHtmlAttribute(fn:toLowerCase(emailStatusResult.status))}" id="emailStatus${carlos:forHtmlAttribute(emailStatusResult.logId)}" 
                         ${ empty emailStatusResult.errorMessage ? '' : "data-bs-toggle='popover'" } data-bs-trigger='hover click' data-bs-content="${carlos:forHtmlAttribute(emailStatusResult.errorMessage)}">
                         <fmt:message key="admin.manageEmails.status.${emailStatusResult.status}"/>
                     </div>
@@ -75,13 +78,13 @@
                 </td>
                 <td class="action-menu">
                     <c:if test="${emailStatusResult.status eq 'FAILED' or (emailStatusResult.status eq 'UNCONFIRMED' and not emailStatusResult.stillSending)}">
-                        <button type="button" class="btn btn-outline-secondary btnResolve" id="btnResolve${emailStatusResult.logId}" onclick="resolve('${emailStatusResult.logId}')"><i class="fa-solid fa-circle-check"></i> Resolve</button>
+                        <button type="button" class="btn btn-outline-secondary btnResolve" id="btnResolve${carlos:forHtmlAttribute(emailStatusResult.logId)}" data-email-log-id="${carlos:forHtmlAttribute(emailStatusResult.logId)}"><i class="fa-solid fa-circle-check"></i> Resolve</button>
                     </c:if>
                     <c:if test="${not emailStatusResult.stillSending}">
-                        <button type="button" class="btn btn-success btnResend" id="btnResend${emailStatusResult.logId}" onclick="resend('${emailStatusResult.logId}')"><i class="fa-solid fa-envelope"></i> Copy and Open as New Email to Patient</button>
+                        <button type="button" class="btn btn-success btnResend" id="btnResend${carlos:forHtmlAttribute(emailStatusResult.logId)}" data-email-log-id="${carlos:forHtmlAttribute(emailStatusResult.logId)}"><i class="fa-solid fa-envelope"></i> Copy and Open as New Email to Patient</button>
                     </c:if>
                     <c:if test="${emailStatusResult.status eq 'UNCONFIRMED'}">
-                        <p class="mb-0 text-muted" id="deliveryNote${emailStatusResult.logId}"><fmt:message key="admin.manageEmails.deliveryUnconfirmed"/>
+                        <p class="mb-0 text-muted" id="deliveryNote${carlos:forHtmlAttribute(emailStatusResult.logId)}"><fmt:message key="admin.manageEmails.deliveryUnconfirmed"/>
                             <c:if test="${emailStatusResult.stillSending}"><fmt:message key="admin.manageEmails.waitForOutcome"/></c:if></p>
                     </c:if>
                 </td>

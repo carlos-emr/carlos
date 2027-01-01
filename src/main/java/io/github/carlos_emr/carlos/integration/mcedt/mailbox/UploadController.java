@@ -184,8 +184,7 @@ public class UploadController {
     }
 
     private static String tab(Model model) {
-        model.addAttribute("tab", "upload");
-        model.addAttribute("files", ActionUtils.getUploadList());
+        model.addAttribute("page", MailboxViewModel.upload(ActionUtils.getUploadList()));
         return "mcedt/mailbox/index";
     }
 }

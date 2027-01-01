@@ -235,7 +235,7 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         }
         assertThat(rows.getValue()).containsExactly(new AppointmentGroupRow(true, "101", 77, "5000"));
         assertThat(result.select("h1")).hasSize(1);
-        assertThat(result.select("script").html()).doesNotContain("self.close()");
+        assertThat(result.select("script[src*='/js/appointment/refreshScheduleAndClose.js']")).isEmpty();
     }
 
     private static void everyActionOfTheGroupAnswers(boolean stored) {
@@ -255,12 +255,12 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         everyActionOfTheGroupAnswers(true);
         Document saved = press(open(GROUP, appointment), "appointmentgrouprecords" + button);
         assertThat(saved.select("h1").eachText()).containsExactly(success);
-        assertThat(saved.select("script").html()).contains("self.opener.refresh();").contains("self.close();");
+        assertThat(saved.select("script[src*='/js/appointment/refreshScheduleAndClose.js'][integrity][defer]")).hasSize(1);
 
         everyActionOfTheGroupAnswers(false);
         Document unchanged = press(open(GROUP, appointment), "appointmentgrouprecords" + button);
         assertThat(unchanged.select("h1").eachText()).containsExactly(failure);
-        assertThat(unchanged.select("script").html()).doesNotContain("self.close();");
+        assertThat(unchanged.select("script[src*='/js/appointment/refreshScheduleAndClose.js']")).isEmpty();
     }
 
     @Test

@@ -278,12 +278,12 @@ async function workflow(s) {
   await s.step('Report ▸ Waiting List lists the patient with the current note on the chosen list', async () => {
     const { report, manager } = await openWaitingListManager(s);
     await manager.locator('#selectedWL').selectOption(listId);
-    await ui.clickAndAwaitReload(manager, manager.locator('input[type="button"][onclick*="goToPage"]'),
+    await ui.clickAndAwaitReload(manager, manager.locator('input[type="button"][data-on-click="waitinglist.goToList"]'),
       { timeout: 20000, label: 'Generate Report' });
     await manager.waitForURL(url => url.searchParams.get('waitingListId') === listId, { timeout: 20000 });
     await h.assertNotErrorPage(manager, 'the waiting-list report');
     // The patient's name is the row's Master Record control (a button since #5477, formerly an anchor).
-    h.assert(await manager.locator('[onclick*="popupDemographicPage("]', { hasText: marker }).count() === 1,
+    h.assert(await manager.locator('[data-on-click="waitinglist.openDemographic"]', { hasText: marker }).count() === 1,
       'The waiting-list report does not list the patient once');
     const notes = await manager.locator('textarea[name$="].note"]').evaluateAll(areas => areas.map(area => area.value));
     h.assert(JSON.stringify(notes) === JSON.stringify([secondNote]), 'The waiting-list report does not show the current note');

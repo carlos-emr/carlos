@@ -56,23 +56,48 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="admin.securityupdate.msgMaximumCharacters" var="waitingListNoteLimitMessage"/>
 <fmt:message key="oscarwaitinglist.displayWaitingList.confirmOtherRows" var="waitingListOtherRowsMessage"/>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
-<link rel="stylesheet" type="text/css"
-      href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-<html>
+<fmt:message key="oscarwaitinglist.displayPatientWaitingList.confirmRemove" var="waitingListConfirmRemoveMessage"/>
+<fmt:message key="provider.appointmentProviderAdminDay.apptProvider" var="apptProviderWindowName"/>
+<fmt:message key="oscarwaitinglist.displayWaitingList.generateReport" var="generateReportLabel"/>
+<fmt:message key="oscarwaitinglist.displayWaitingList.update" var="updateRowLabel"/>
+<fmt:message key="global.btnClose" var="closeWindowLabel"/>
+<fmt:message key="global.javascript.calendar" var="calendarLanguage"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <c:choose>
+            <c:when test="${calendarLanguage eq 'calendar-es.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-es.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLanguage eq 'calendar-fr.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-fr.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLanguage eq 'calendar-pl.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pl.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLanguage eq 'calendar-pt.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pt.js" defer="defer"/>
+            </c:when>
+            <c:otherwise>
+                <carlos:script src="/share/calendar/lang/calendar-en.js" defer="defer"/>
+            </c:otherwise>
+        </c:choose>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/waitinglist/displayWaitingList.js" defer="defer"/>
         <title><fmt:message key='oscarwaitinglist.displayWaitingList.title'/></title>
-
-        <!-- calendar stylesheet -->
-        <link rel="stylesheet" type="text/css" media="all"
-              href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1">
-
         <style>
             .master-record-button {
                 background: none;
@@ -85,23 +110,23 @@
                 text-decoration: underline;
             }
         </style>
-
-        <!-- main calendar program -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-
-        <!-- language for the calendar -->
-        <script type="text/javascript"
-                src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
-
-        <!-- the following script defines the Calendar.setup helper function, which makes
-               adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-
     </head>
-    <body class="BodyStyle" vlink="#0000FF"
-          onload='window.resizeTo(900,400)'>
+    <body class="BodyStyle" vlink="#0000FF">
     <!--  -->
-    <form action="${pageContext.request.contextPath}/waitinglist/WaitingListEntryUpdate" method="post">
+    <form action="${pageContext.request.contextPath}/waitinglist/WaitingListEntryUpdate" method="post"
+          data-start="waitinglist.display"
+          data-setup-url="${pageContext.request.contextPath}/waitinglist/SetupDisplayWaitingList"
+          data-edit-name-url="${pageContext.request.contextPath}/waitinglist/WLEditWaitingListNameAction"
+          data-update-url="${pageContext.request.contextPath}/waitinglist/WaitingListEntryUpdate"
+          data-remove-url="${pageContext.request.contextPath}/waitinglist/RemoveFromWaitingList"
+          data-flip-view-url="${pageContext.request.contextPath}/schedule/FlipView"
+          data-original-page="${pageContext.request.contextPath}/waitinglist/SetupDisplayWaitingList"
+          data-appt-window-name="${carlos:forHtmlAttribute(apptProviderWindowName)}"
+          data-confirm-remove="${carlos:forHtmlAttribute(waitingListConfirmRemoveMessage)}"
+          data-other-rows-message="${carlos:forHtmlAttribute(waitingListOtherRowsMessage)}"
+          data-note-max="${carlos:forHtmlAttribute(page.noteMaxLength)}"
+          data-note-limit-message="${carlos:forHtmlAttribute(waitingListNoteLimitMessage)}"
+          data-row-count="${fn:length(page.rows)}">
         <%-- #6141: a note longer than the column holds is refused, and so is a date that cannot be read;
              nothing on the list changes. --%>
         <c:if test="${not empty page.refused.problems}">
@@ -129,7 +154,7 @@
         <input type="hidden" name="onListSinceSelected" value=""/>
 
 
-        <input type="hidden" name="waitingListId" value="${page.listId}"/>
+        <input type="hidden" name="waitingListId" value="${carlos:forHtmlAttribute(page.listId)}"/>
 
 
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
@@ -145,13 +170,13 @@
                                 <select name="selectedWL" id="selectedWL">
                                 <option value=""></option>
                                 <c:forEach var="list" items="${page.lists}">
-                                <option value="${list.id}"<c:if test="${list.id == page.listId}"> selected="selected"</c:if>><carlos:encode value="${list.name}"/>
+                                <option value="${carlos:forHtmlAttribute(list.id)}"<c:if test="${list.id == page.listId}"> selected="selected"</c:if>><carlos:encode value="${list.name}"/>
                                 </option>
                                 </c:forEach>
-                                </select> <INPUT type="button" onClick="goToPage()" value="<fmt:message key='oscarwaitinglist.displayWaitingList.generateReport'/>">
+                                </select> <input type="button" data-on-click="waitinglist.goToList" value="${carlos:forHtmlAttribute(generateReportLabel)}">
                                 <c:if test="${page.mayEditNames}">
-                                <a href="#" onclick="popupEditWlNamePage();"
-      style="color: #000000; text-decoration: none;"><fmt:message key='oscarwaitinglist.displayWaitingList.createList'/></a>
+                                <a href="#" data-on-click="waitinglist.editNames"
+                                   style="color: #000000; text-decoration: none;"><fmt:message key='oscarwaitinglist.displayWaitingList.createList'/></a>
                                 </c:if>
                             </td>
                         </tr>
@@ -182,7 +207,7 @@
                                         <%-- The row's fields are named waitingListBean[i].x: setParameters() reads the
                                              index out of the name and the update posts them under those names, which
                                              is the shape WaitingListEntryUpdate requires. --%>
-                                        <input type="hidden" name="waitingListBean[${ctr.index}].demographicNo" value="${waitingListBean.patient}"/>
+                                        <input type="hidden" name="waitingListBean[${ctr.index}].demographicNo" value="${carlos:forHtmlAttribute(waitingListBean.patient)}"/>
 
                                         <c:set var="styleClass" value="${(ctr.index % 2 == 0) ? 'data5' : 'data2'}"/>
 
@@ -191,14 +216,18 @@
                                     </tr>
                                     <tr>
                                         <td class="${styleClass}">
-                                            ${waitingListBean.position}
+                                            <carlos:encode value="${waitingListBean.position}"/>
                                         </td>
                                         <td class="${styleClass}">
-                                            <button type="button" class="master-record-button" onclick="popupDemographicPage('<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=${waitingListBean.patient}'); return false;">
+                                            <button type="button" class="master-record-button"
+                                                    data-on-click="waitinglist.openDemographic"
+                                                    data-demographic-url="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(waitingListBean.patient)}">
                                                 ${carlos:forHtml(waitingListBean.patientName)}
                                             </button>
-                                            <input type="button" value="<fmt:message key='oscarwaitinglist.displayWaitingList.update'/>" name="update_${ctr.index}" style="font-size: 7pt;"
-                                                   onClick="updateWaitingList('${page.listId}', ${ctr.index});"/>
+                                            <input type="button" value="${carlos:forHtmlAttribute(updateRowLabel)}" name="update_${ctr.index}" style="font-size: 7pt;"
+                                                   data-on-click="waitinglist.updateRow"
+                                                   data-list-id="${carlos:forHtmlAttribute(page.listId)}"
+                                                   data-row-index="${ctr.index}"/>
                                         </td>
                                         <td class="${styleClass}">
                                             <fmt:message key="oscarwaitinglist.displayWaitingList.note" var="waitingListNoteLabel"/>
@@ -222,17 +251,10 @@ ${noteRefusedHere ? carlos:forHtmlContent(page.refused.note) : carlos:forHtmlCon
                                         <td class="${styleClass}">
                                             <fmt:message key="oscarwaitinglist.displayWaitingList.dateOfRequest" var="waitingListDateLabel"/>
                                             <input type="text" name="waitingListBean[${ctr.index}].onListSince" value="${carlos:forHtmlAttribute(noteRefusedHere ? page.refused.since : waitingListBean.since)}" id="waitingListOnListSince_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListDateLabel)}"<c:if test="${noteRefusedHere and page.refused.dateRefused}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3"/>
-                                            <img src="<%= request.getContextPath() %>/images/cal.gif" id="referral_date_cal_${ctr.index}">
-                                            <script type="text/javascript">
-                                                Calendar.setup({
-                                                    inputField: "waitingListOnListSince_${ctr.index}",
-                                                    ifFormat: "%Y-%m-%d",
-                                                    showsTime: false,
-                                                    button: "referral_date_cal_${ctr.index}",
-                                                    singleClick: true,
-                                                    step: 1
-                                                });
-                                            </script>
+                                            <img src="${pageContext.request.contextPath}/images/cal.gif" id="referral_date_cal_${ctr.index}" alt=""
+                                                 data-start="waitinglist.calendar"
+                                                 data-input-field="waitingListOnListSince_${ctr.index}"
+                                                 data-button-id="referral_date_cal_${ctr.index}">
                                         </td>
                                         <td class="${styleClass}">
                                             <select name="selectedProvider" class="data3">
@@ -242,12 +264,17 @@ ${noteRefusedHere ? carlos:forHtmlContent(page.refused.note) : carlos:forHtmlCon
                                                     </option>
                                                 </c:forEach>
                                             </select>
-                                            <a href="#" onClick="popupPage(${ctr.index}, '${waitingListBean.patient}', '${page.today}', 400, 780, '<%= request.getContextPath() %>/schedule/FlipView?originalpage=<%= request.getContextPath() %>/waitinglist/SetupDisplayWaitingList'); return false;">
+                                            <a href="#" data-on-click="waitinglist.makeAppointment"
+                                               data-row-index="${ctr.index}"
+                                               data-patient="${carlos:forHtmlAttribute(waitingListBean.patient)}"
+                                               data-today="${carlos:forHtmlAttribute(page.today)}">
                                                 <fmt:message key='oscarwaitinglist.displayWaitingList.makeAppointment'/>
                                             </a>
                                         </td>
                                         <td class="${styleClass}">
-                                            <a href="#" onClick="removePatient('${waitingListBean.patient}', '${page.listId}');"><fmt:message key='oscarwaitinglist.displayWaitingList.remove'/></a>
+                                            <a href="#" data-on-click="waitinglist.removePatient"
+                                               data-patient="${carlos:forHtmlAttribute(waitingListBean.patient)}"
+                                               data-list-id="${carlos:forHtmlAttribute(page.listId)}"><fmt:message key='oscarwaitinglist.displayWaitingList.remove'/></a>
                                         </td>
                                     </tr>
                                     </c:forEach>
@@ -258,8 +285,8 @@ ${noteRefusedHere ? carlos:forHtmlContent(page.refused.note) : carlos:forHtmlCon
                         <tr>
 
                             <td><input type="button" name="closeWindow"
-                                       value="<fmt:message key='global.btnClose'/>"
-                                       style="font-size: 8pt;" onClick="window.close()"></td>
+                                       value="${carlos:forHtmlAttribute(closeWindowLabel)}"
+                                       style="font-size: 8pt;" data-on-click="close-window"></td>
                         </tr>
                     </table>
                 </td>
@@ -273,172 +300,5 @@ ${noteRefusedHere ? carlos:forHtmlContent(page.refused.note) : carlos:forHtmlCon
         </tr>
         </table>
     </form>
-    <script type="text/javascript">
-        function goToPage() {
-            var waitingListId =
-                document.forms[0].selectedWL.options[document.forms[0].selectedWL.selectedIndex].value;
-            document.forms[0].waitingListId.value = waitingListId;
-            window.location = "<%=request.getContextPath()%>/waitinglist/SetupDisplayWaitingList?waitingListId=" +
-                encodeURIComponent(waitingListId); // codeql[js/xss-through-dom] -- assigns a navigation URL; it does not reinterpret text as HTML.
-        }
-
-        function popupEditWlNamePage() {
-            var waitingListId =
-                document.forms[0].selectedWL.options[document.forms[0].selectedWL.selectedIndex].value;
-            document.forms[0].waitingListId.value = waitingListId;
-
-            var redirectPage = "<%=request.getContextPath()%>/waitinglist/WLEditWaitingListNameAction?waitingListId=" +
-                encodeURIComponent(waitingListId);
-            popupDemographicPage(redirectPage);
-        }
-
-        function popupDemographicPage(varpage) { //open a new popup window
-            var page = "" + varpage;
-            var windowprops = "height=660,width=1000,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
-            var popup = window.open(page, "studydemo", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-            }
-        }
-
-        function setParameters(thisObj) {
-
-            var thisObjName = thisObj.name;
-            var indexNum1 = thisObjName.indexOf("[");
-            var indexNum2 = thisObjName.indexOf("]");
-
-            var wlCount = 0;
-            if (indexNum1 > 0) {
-                wlCount = thisObjName.substring(indexNum1 + 1, indexNum2);
-            }
-            //alert("setParameters(): wlCount = " + wlCount);
-            document.forms[0].demographicNumSelected.value = "waitingListBean[" + wlCount + "].demographicNo";
-            document.forms[0].wlNoteSelected.value = "waitingListBean[" + wlCount + "].note";
-            document.forms[0].onListSinceSelected.value = "waitingListBean[" + wlCount + "].onListSince";
-            //alert("setParameters(): wlNoteSelected = " + document.forms[0].wlNoteSelected.value);
-            //alert("setParameters(): onListSinceSelected = " + document.forms[0].onListSinceSelected.value);
-        }
-
-        function popupPage(ctr, demographicNo, startDate, vheight, vwidth, varpage) {
-            var nbPatients = ${page.rows.size()};
-            if (nbPatients > 1) {
-                var selected = document.forms[0].selectedProvider[ctr].options[document.forms[0].selectedProvider[ctr].selectedIndex].value;
-            } else {
-                var selected = document.forms[0].selectedProvider.options[document.forms[0].selectedProvider.selectedIndex].value;
-            }
-            var page = varpage
-                + '&provider_no=' + encodeURIComponent(selected)
-                + '&startDate=' + encodeURIComponent(startDate)
-                + '&demographic_no=' + encodeURIComponent(demographicNo);
-            var windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
-            var popup = window.open(page, "<fmt:message key='provider.appointmentProviderAdminDay.apptProvider'/>", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-
-        // #6141: the note boxes keep the waiting-list note's limit, counted as the server counts it:
-        // Unicode code points, each line break as the CR LF the browser submits (as the Master
-        // Record note does). The row's update button submits by script, which skips the browser's
-        // own check, so updateWaitingList() checks the row's note itself.
-        var WAITING_LIST_NOTE_MAX = <%= io.github.carlos_emr.carlos.commn.model.WaitingList.NOTE_MAX_LENGTH %>;
-        var WAITING_LIST_NOTE_MESSAGE = '${carlos:forJavaScript(waitingListNoteLimitMessage)}'.replace('{0}', WAITING_LIST_NOTE_MAX);
-
-        function waitingListNoteFits(field) {
-            var submitted = (field.value || '').replace(/\r?\n/g, '\r\n');
-            var fits = Array.from(submitted).length <= WAITING_LIST_NOTE_MAX;
-            field.setCustomValidity(fits ? '' : WAITING_LIST_NOTE_MESSAGE);
-            return fits;
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            var notes = document.querySelectorAll('textarea[id^="waitingListNote_"]');
-            for (var i = 0; i < notes.length; i++) {
-                // HTML counts UTF-16 units; this allows any note the code-point check accepts.
-                notes[i].setAttribute('maxlength', WAITING_LIST_NOTE_MAX * 2);
-                notes[i].setAttribute('data-max-codepoints', WAITING_LIST_NOTE_MAX);
-                notes[i].addEventListener('input', function (event) { waitingListNoteFits(event.target); });
-            }
-        });
-
-        // Whether the row of this note box holds a change the list does not have yet. A refused note (#6139)
-        // is one, although the page shows it as the box's own value.
-        function waitingListRowChanged(note) {
-            var date = document.getElementById(note.id.replace('waitingListNote_', 'waitingListOnListSince_'));
-            return note.value !== note.defaultValue || date.value !== date.defaultValue
-                || note.getAttribute('aria-invalid') === 'true';
-        }
-
-        // Saves the row whose button was pressed, and only that row: the page then reloads with the saved
-        // list. For an unchanged row no row is named, which only puts the list in order; naming it would
-        // add an entry to its history.
-        function updateWaitingList(waitingListId, ctr) {
-            var selectedNote = document.getElementById('waitingListNote_' + ctr);
-            var changed = waitingListRowChanged(selectedNote);
-            if (changed && !waitingListNoteFits(selectedNote)) {
-                selectedNote.reportValidity();
-                return;
-            }
-            var notes = document.querySelectorAll('textarea[id^="waitingListNote_"]');
-            var otherChanged = Array.from(notes).some(function (note) {
-                return note !== selectedNote && waitingListRowChanged(note);
-            });
-            if (otherChanged && !confirm('${carlos:forJavaScript(waitingListOtherRowsMessage)}')) {
-                return;
-            }
-            document.forms[0].demographicNumSelected.value = '';
-            document.forms[0].wlNoteSelected.value = '';
-            document.forms[0].onListSinceSelected.value = '';
-            if (changed) {
-                setParameters(selectedNote);
-            }
-            document.forms[0].waitingListId.value = waitingListId;
-            document.forms[0].action = "<%=request.getContextPath()%>/waitinglist/WaitingListEntryUpdate#anchor_" + ctr;
-            document.forms[0].submit();
-        }
-
-        function appendCsrfToken(form) {
-            var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-            if (csrfEl) {
-                var csrfInput = document.createElement('input');
-                csrfInput.type = 'hidden';
-                csrfInput.name = 'CSRF-TOKEN';
-                csrfInput.value = csrfEl.value;
-                form.appendChild(csrfInput);
-            } else {
-                console.warn('CSRF token not found on page; form submission may be rejected by server.');
-            }
-        }
-
-        function removePatient(demographicNo, waitingList) {
-            var agree = confirm("<fmt:message key='oscarwaitinglist.displayPatientWaitingList.confirmRemove'/>");
-            if (agree) {
-                var form = document.createElement('form');
-                form.method = 'post';
-                form.action = '<%= request.getContextPath() %>/waitinglist/RemoveFromWaitingList';
-                form.target = 'removeWaitingList';
-                var fields = {listId: waitingList, demographicNo: demographicNo};
-                for (var key in fields) {
-                    var input = document.createElement('input');
-                    input.type = 'hidden';
-                    input.name = key;
-                    input.value = fields[key];
-                    form.appendChild(input);
-                }
-                appendCsrfToken(form);
-                document.body.appendChild(form);
-                window.open('', 'removeWaitingList', 'height=50,width=50,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0');
-                form.submit();
-                document.body.removeChild(form);
-            } else {
-                return false;
-            }
-        }
-    </script>
     </body>
 </html>

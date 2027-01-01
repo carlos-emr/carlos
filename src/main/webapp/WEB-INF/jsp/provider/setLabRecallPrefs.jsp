@@ -40,6 +40,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="provider.setLabRecallPrefs.confirmDelete" var="confirmDelete"/>
+<carlos:scriptPolicy/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
@@ -50,6 +51,8 @@
 	
     <title><fmt:message key="provider.btnLabRecallSettings"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/provider/setLabRecallPrefs.js" defer="defer"/>
 
     <%--    The global-head.jspf fragment provides:
         - Viewport meta tag for responsive design
@@ -93,13 +96,13 @@
             <carlos:messages value="${actionErrors}" cssClass="list-unstyled mb-0"/>
             <carlos:messages value="${actionMessages}" cssClass="list-unstyled mb-0"/>
             <button type="button" class="btn-close"
-                    onclick="this.closest('.alert').style.display='none'"
+                    data-on-click="provider.dismissLabRecallAlert"
                     aria-label="<fmt:message key="global.btnClose"/>"></button>
         </div>
     </c:if>
     <c:choose>
         <c:when test="${empty actionMessages}">
-			<form action="${pageContext.request.contextPath}/saveLabRecallPreferences" method="post">
+			<form action="${pageContext.request.contextPath}/saveLabRecallPreferences" method="post" data-start="provider.labRecallPrefs">
     <!-- ============================================================
          MAIN CONTENT WRAPPER — light background card to separate
          page content from the body background.
@@ -131,7 +134,7 @@
 							title="<fmt:message key="provider.setLabRecallPrefs.required"/>">
                             <fmt:message key="provider.setLabRecallPrefs.delegate"/><span style="color:red;">*</span>
                         </label>
-                        <select name="labRecallDelegate.value" id="labRecallDelegate.value" onchange="delegateCheck();" title="<fmt:message key="admin.jobs.choose"/>"
+                        <select name="labRecallDelegate.value" id="labRecallDelegate.value" data-on-change="provider.labRecallDelegateChanged" title="<fmt:message key="admin.jobs.choose"/>"
 						class="form-select form-select-sm">
                             <option value=""><fmt:message key="admin.jobs.choose"/></option>
                             <c:forEach var="colleague" items="${colleagues}">
@@ -180,7 +183,8 @@
                         <c:if test="${not empty delegate}">
                             <input type="submit" name="delete" class="btn btn-danger btn-sm" value="<fmt:message key="provider.setLabRecallPrefs.delete"/>"
                                    formaction="${pageContext.request.contextPath}/deleteLabRecallPreferences"
-                                   onclick="return confirm('${carlos:forJavaScriptAttribute(confirmDelete)}');">
+                                   data-on-click="provider.confirmDeleteLabRecall"
+                                   data-confirm="${carlos:forHtmlAttribute(confirmDelete)}">
                         </c:if>
                     </div>
 
@@ -192,22 +196,11 @@
 			</form>
         </c:when>
         <c:otherwise>
-            <input type="button" class="btn btn-primary btn-sm" value="<fmt:message key="global.btnClose"/>" onclick="window.close();"/>
+            <input type="button" class="btn btn-primary btn-sm" value="<fmt:message key="global.btnClose"/>" data-on-click="close-window"/>
         </c:otherwise>
     </c:choose>
 
 </div><!-- end .container -->
-
-    <c:if test="${empty actionMessages}">
-    <script>
-        function delegateCheck() {
-            const form = document.forms[0];
-            form['btnApply'].disabled = form['labRecallDelegate.value'].value === '';
-        }
-
-        delegateCheck();
-    </script>
-    </c:if>
 
 </body>
 </html>

@@ -105,7 +105,8 @@ public class UpdateController {
     }
 
     @GetMapping("/mcedt/openUpdateUpload")
-    public String showUploadForm() {
+    public String showUploadForm(@RequestParam(required = false) String resourceId, Model model) {
+        model.addAttribute("page", new McedtUpdateUploadViewModel(resourceId));
         return "mcedt/updateUpload";
     }
 
@@ -143,7 +144,7 @@ public class UpdateController {
     }
 
     private static String list(HttpSession session, Model model) {
-        model.addAttribute("waitingIds", waitingIds(session));
+        model.addAttribute("page", McedtUpdateViewModel.of(listed(session), waitingIds(session)));
         return "mcedt/update";
     }
 

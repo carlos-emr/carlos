@@ -54,7 +54,9 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
     <fmt:message key="appointment.appointmentTypeList.msgAppointmentType" var="msgAppointmentType"/>
@@ -65,6 +67,8 @@
     <title>
         <fmt:message key="appointment.appointmentTypeList.title"/>
     </title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/appointment/appointmentTypeList.js" defer="defer"/>
     <style>
         .inline-action { display: inline; }
         .link-button { background: none; border: 0; color: #0000EE; cursor: pointer; padding: 0; text-decoration: underline; }
@@ -234,7 +238,7 @@
                             ${carlos:forHtmlContent(type.name)}
                         </td>
                         <th>
-                            ${type.duration} <fmt:message key="appointment.appointmentTypeList.msgMinutesAbbrev"/>
+                            <carlos:encode value="${type.duration}"/> <fmt:message key="appointment.appointmentTypeList.msgMinutesAbbrev"/>
                         </th>
                         <th>
                             ${carlos:forHtmlContent(type.reason)}
@@ -249,10 +253,11 @@
                             ${carlos:forHtmlContent(type.resources)}
                         </th>
                         <th nowrap>
-                            <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/appointmentTypeEdit?no=${type.id}"><fmt:message key="global.btnEdit"/></a>
+                            <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/appointmentTypeEdit?no=${carlos:forUriComponent(type.id)}"><fmt:message key="global.btnEdit"/></a>
                             &nbsp;&nbsp;
-                            <form class="inline-action delete-appointment-type" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/appointmentTypeDelete" method="post">
-                                <input type="hidden" name="no" value="${type.id}"/>
+                            <form class="inline-action delete-appointment-type" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/appointmentTypeDelete" method="post"
+                                  data-on-submit="appointmentTypeList.confirmDelete" data-confirm-text="${carlos:forHtmlAttribute(msgDeleteConfirm)}">
+                                <input type="hidden" name="no" value="${carlos:forHtmlAttribute(type.id)}"/>
                                 <button class="link-button" type="submit"><fmt:message key="global.btnDelete"/></button>
                             </form>
                         </th>
@@ -263,14 +268,4 @@
     </tr>
 </table>
 </body>
-<script type="text/javascript">
-    const i18nDeleteConfirm = "${carlos:forJavaScript(msgDeleteConfirm)}";
-    document.querySelectorAll('.delete-appointment-type').forEach(function (form) {
-        form.addEventListener('submit', function (event) {
-            if (!window.confirm(i18nDeleteConfirm)) {
-                event.preventDefault();
-            }
-        });
-    });
-</script>
 </html>

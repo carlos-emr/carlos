@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUpload.Sta
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -65,27 +66,27 @@ public class AutomaticUploadController {
     }
 
     @PostMapping(value = "/mcedt/autoUpload", params = "!method")
-    public String start(HttpServletRequest request, PageMessages messages) {
+    public String start(HttpServletRequest request, Model model, PageMessages messages) {
         boolean complete = ActionUtils.stageGeneratedClaimFiles();
         AutomaticUpload upload = new AutomaticUpload(ActionUtils.getUploadList(), complete);
         request.getSession().setAttribute(SESSION_KEY, upload);
-        return page(upload, messages);
+        return page(upload, model, messages);
     }
 
     @GetMapping("/mcedt/openAutoUpload")
-    public String show(HttpServletRequest request, PageMessages messages) {
-        return page(shown(request), messages);
+    public String show(HttpServletRequest request, Model model, PageMessages messages) {
+        return page(shown(request), model, messages);
     }
 
     @PostMapping("/mcedt/autoUploadToMcedt")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    public String uploadNext(HttpServletRequest request, PageMessages messages) {
+    public String uploadNext(HttpServletRequest request, Model model, PageMessages messages) {
         AutomaticUpload upload = shown(request);
         // A page that is reloaded while its step runs asks for the step again, and a file must not be sent twice.
         synchronized (upload) {
             upload.due(State.WAITING).ifPresent(file -> uploadFile(file, upload, messages));
         }
-        return page(upload, messages);
+        return page(upload, model, messages);
     }
 
     private void uploadFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
@@ -99,12 +100,12 @@ public class AutomaticUploadController {
 
     @PostMapping("/mcedt/autoUploadSubmitToMcedt")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    public String submitUploaded(HttpServletRequest request, PageMessages messages) {
+    public String submitUploaded(HttpServletRequest request, Model model, PageMessages messages) {
         AutomaticUpload upload = shown(request);
         synchronized (upload) {
             upload.due(State.UPLOADED).ifPresent(file -> submitFile(file, upload, messages));
         }
-        return page(upload, messages);
+        return page(upload, model, messages);
     }
 
     private void submitFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
@@ -126,10 +127,11 @@ public class AutomaticUploadController {
     }
 
     /** The warning comes with every page, because each page but the last is replaced at once. */
-    private static String page(AutomaticUpload upload, PageMessages messages) {
+    private static String page(AutomaticUpload upload, Model model, PageMessages messages) {
         if (!upload.isComplete()) {
             messages.addError("uploadAction.stage.failure");
         }
+        model.addAttribute("page", AutomaticUploadViewModel.of(upload));
         return "mcedt/mailbox/autoUpload";
     }
 

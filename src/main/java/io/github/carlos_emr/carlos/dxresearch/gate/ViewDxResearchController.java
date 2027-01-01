@@ -50,17 +50,21 @@ public final class ViewDxResearchController {
 
     private final SecurityInfoManager securityInfoManager;
     private final QuickCodeListViewModelAssembler quickCodeLists;
+    private final CurrentCodeListViewModelAssembler currentCodeLists;
 
     /**
      * Creates the dxresearch read-only view gate controller.
      *
      * @param securityInfoManager SecurityInfoManager used to enforce patient-level {@code _dxresearch r} access
      * @param quickCodeLists      QuickCodeListViewModelAssembler used to populate {@code quickCodeList.jsp}
+     * @param currentCodeLists    CurrentCodeListViewModelAssembler used to populate {@code currentCodeList.jsp}
      */
     public ViewDxResearchController(SecurityInfoManager securityInfoManager,
-                                    QuickCodeListViewModelAssembler quickCodeLists) {
+                                    QuickCodeListViewModelAssembler quickCodeLists,
+                                    CurrentCodeListViewModelAssembler currentCodeLists) {
         this.securityInfoManager = securityInfoManager;
         this.quickCodeLists = quickCodeLists;
+        this.currentCodeLists = currentCodeLists;
     }
 
     /**
@@ -90,11 +94,17 @@ public final class ViewDxResearchController {
      *
      * @param request HttpServletRequest current servlet request
      * @param response HttpServletResponse current servlet response, declared so a {@code null} return marks the response handled
+     * @param model Model Spring MVC model populated with {@code page} for {@code currentCodeList.jsp}
      * @return String logical view name for {@code currentCodeList.jsp}, or {@code null} when {@code demographicNo} is missing or blank
      */
     @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewCurrentCodeList")
-    public String viewCurrentCodeList(HttpServletRequest request, HttpServletResponse response) {
-        return showCodeList(request, "oscarResearch/oscarDxResearch/currentCodeList");
+    public String viewCurrentCodeList(HttpServletRequest request, HttpServletResponse response, Model model) {
+        String view = showCodeList(request, "oscarResearch/oscarDxResearch/currentCodeList");
+        if (view != null) {
+            model.addAttribute("page", currentCodeLists.assemble(
+                    request.getParameter("demographicNo"), request.getParameter("maxlen")));
+        }
+        return view;
     }
 
     /**

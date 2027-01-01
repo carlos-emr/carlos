@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.util.List;
@@ -192,19 +193,24 @@ class WaitingListPagesJspIntegrationTest {
                 .containsExactly("FAKE-Ann, Ann", "FAKE-Zoe, Zoe");
         assertThat(page.select("[role=alert], [aria-invalid]")).isEmpty();
         assertThat(page.html()).doesNotContain("FAKE-Locked", "103");
-        assertThat(page.select("a[onclick^=popupEditWlNamePage]")).as("only an administrator edits the names").isEmpty();
+        assertThat(page.select("a[data-on-click=waitinglist.editNames]")).as("only an administrator edits the names").isEmpty();
     }
 
     /** The script reads the number of a row out of the name of a field and sends the names back. */
     @Test
     void shouldNameTheFieldsByRow_andCheckTheNoteBeforeItIsSent() throws Exception {
         Document page = listPage();
-        String script = String.join("\n", page.select("script").stream().map(Element::data).toList());
+        Element form = page.selectFirst("form");
+        String script = Files.readString(Path.of("src/main/webapp/js/waitinglist/displayWaitingList.js"));
 
         assertThat(page.select("textarea").eachAttr("name")).containsExactly("waitingListBean[0].note", "waitingListBean[1].note");
         assertThat(page.select("[name=note], [name=onListSince], [indexed]")).isEmpty();
-        assertThat(script).contains("var wlCount = 0;", "var WAITING_LIST_NOTE_MAX = 255;",
-                "WAITING_LIST_NOTE_MESSAGE = 'Maximum\\x20\\x7b0}\\x20characters.'.replace('{0}', WAITING_LIST_NOTE_MAX)", "replace(/\\r?\\n/g, '\\r\\n')", "Array.from(submitted).length <= WAITING_LIST_NOTE_MAX")
+        assertThat(form.attr("data-note-max")).isEqualTo("255");
+        assertThat(form.attr("data-note-limit-message")).isEqualTo("Maximum {0} characters.");
+        assertThat(page.select("script[src*=displayWaitingList.js][integrity^=sha384-]")).hasSize(1);
+        assertThat(page.select("script:not([src])")).isEmpty();
+        assertThat(script).contains("var wlCount = 0;", "noteMaxLength = Number(form.dataset.noteMax || '255');",
+                "replace(/\\r?\\n/g, '\\r\\n')", "Array.from(submitted).length <= noteMaxLength")
                 .doesNotContain("wlcount");
         String update = script.substring(script.indexOf("function updateWaitingList("));
         assertThat(update.indexOf("waitingListNoteFits(selectedNote)")).isPositive()
@@ -218,7 +224,7 @@ class WaitingListPagesJspIntegrationTest {
         admin.setActiveyn(1);
         when(RIGHTS.getRoles(any())).thenReturn(List.of(admin));
 
-        assertThat(listPage().select("a[onclick^=popupEditWlNamePage]")).hasSize(1);
+        assertThat(listPage().select("a[data-on-click=waitinglist.editNames]")).hasSize(1);
     }
 
     @Test
@@ -303,8 +309,22 @@ class WaitingListPagesJspIntegrationTest {
 
         assertThat(page.select(".TopStatusBar").text()).startsWith("FAKE-<Doe>, Pat F");
         assertThat(page.select("tr.data td").eachText()).startsWith("FAKE <Physio>", "1", "FAKE saved </textarea> 101", "2026-01-05");
-        assertThat(page.select("tr.data a").attr("onclick")).contains("removePatient('101', '7')");
+        Element removeLink = page.selectFirst("tr.data a");
+        assertThat(removeLink.attr("data-on-click")).isEqualTo("waitinglist.removePatient");
+        assertThat(removeLink.attr("data-patient")).isEqualTo("101");
+        assertThat(removeLink.attr("data-list-id")).isEqualTo("7");
         assertThat(page.select("input[name=CSRF-TOKEN]")).hasSize(1);
+    }
+
+    @Test
+    void shouldAnswer403_whenPatientWaitingListIsClosed() throws Exception {
+        when(PATIENTS.getDemographic(any(), eq(Integer.valueOf(103))))
+                .thenThrow(new SecurityException("missing required sec object (_demographic)"));
+
+        JspRenderServer.RenderedPage answer = draw(server.open("/waitinglist/SetupDisplayPatientWaitingList")
+                .parameter("demographic_no", "103"));
+
+        assertThat(answer.status()).isEqualTo(403);
     }
 
     @ParameterizedTest

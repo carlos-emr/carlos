@@ -26,25 +26,26 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
-Liberated by Dennis Warren @ Colcamex 
+Liberated by Dennis Warren @ Colcamex
 Created by RJ
-Required Parameters to plug-in: 
+Required Parameters to plug-in:
 
 	disabled : returns true or false.
 	quickList : default quick list name by parameter
 
+Works both inside finished dxResearch.jsp (using the page view model) and
+inside unfinished host pages (falling back to allQuickLists/allQuickListItems
+and plain DOM listeners in /js/dxresearch/dxQuickList.js).
  --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <table id="dxCodeQuicklist">
     <tr>
         <td class="heading">
@@ -54,7 +55,7 @@ Required Parameters to plug-in:
                     <small class="float-end">
                         <button type="button" class="btn btn-link p-0 align-baseline" id="dxQuickListOpen"
                                 aria-haspopup="dialog" aria-controls="dxQuickListDialog"
-                                data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarResearch/oscarDxResearch/ViewDxResearchCustomization">
+                                data-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/ViewDxResearchCustomization">
                             <fmt:message key="global.btnAdd"/>/<fmt:message key="global.btnEdit"/>
                         </button>
                     </small>
@@ -64,28 +65,66 @@ Required Parameters to plug-in:
     </tr>
     <tr>
         <td class="quickList">
-            <select class="form-select" style="overflow:auto" name="quickList"
-                         onchange="javascript:changeList(this,'${carlos:forJavaScriptAttribute(demographicNo)}','${carlos:forJavaScriptAttribute(providerNo)}');">
-                <c:forEach var="quickLists" items="${allQuickLists.dxQuickListBeanVector}">
-                    <option value="${carlos:forHtmlAttribute(quickLists.quickListName)}" ${ (not empty param.quickList and quickLists.quickListName eq param.quickList) or (empty param.quickList and quickLists.lastUsed eq 'Selected') ? 'selected' : '' } >
-                        ${carlos:forHtml(quickLists.quickListName)}
-                    </option>
-                </c:forEach>
-            </select>
-            <ul class="list-group">
-                <c:forEach var="item" items="${allQuickListItems.dxQuickListItemsVector}">
-                    <li class="list-group-item">
-  					<span class="float-end">
- 						<a href="#" title="${ item.dxSearchCode }"
-                                   onclick="javascript:submitform( '${ item.dxSearchCode }', '${ item.type }' )">
-                            add
-                        </a>
-					</span>
-                        ${carlos:forHtml(item.type)}:
-                        ${carlos:forHtml(item.description)}
-                    </li>
-                </c:forEach>
-            </ul>
+            <c:choose>
+                <c:when test="${page != null and page.quickLists != null}">
+                    <select class="form-select" style="overflow:auto" name="quickList"
+                            data-dx-quicklist-select="true"
+                            data-setup-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/setupDxResearch"
+                            data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo)}"
+                            data-provider-no="${carlos:forHtmlAttribute(page.providerNo)}">
+                        <c:forEach var="quickListOption" items="${page.quickLists}">
+                            <option value="${carlos:forHtmlAttribute(quickListOption.name)}" ${quickListOption.selected ? 'selected' : ''}>
+                                <carlos:encode value="${quickListOption.name}"/>
+                            </option>
+                        </c:forEach>
+                    </select>
+                    <ul class="list-group">
+                        <c:forEach var="item" items="${page.quickListItems}">
+                            <li class="list-group-item">
+                                <span class="float-end">
+                                    <a href="#" title="${carlos:forHtmlAttribute(item.dxSearchCode)}"
+                                       data-dx-quicklist-add="true"
+                                       data-code="${carlos:forHtmlAttribute(item.dxSearchCode)}"
+                                       data-type="${carlos:forHtmlAttribute(item.type)}">
+                                        add
+                                    </a>
+                                </span>
+                                <carlos:encode value="${item.type}"/>:
+                                <carlos:encode value="${item.description}"/>
+                            </li>
+                        </c:forEach>
+                    </ul>
+                </c:when>
+                <c:otherwise>
+                    <select class="form-select" style="overflow:auto" name="quickList"
+                            data-dx-quicklist-select="true"
+                            data-setup-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/setupDxResearch"
+                            data-demographic-no="${carlos:forHtmlAttribute(not empty param.demographicNo ? param.demographicNo : demographicNo)}"
+                            data-provider-no="${carlos:forHtmlAttribute(not empty param.providerNo ? param.providerNo : providerNo)}">
+                        <c:forEach var="quickLists" items="${allQuickLists.dxQuickListBeanVector}">
+                            <option value="${carlos:forHtmlAttribute(quickLists.quickListName)}" ${(not empty param.quickList and quickLists.quickListName eq param.quickList) or (empty param.quickList and quickLists.lastUsed eq 'Selected') ? 'selected' : ''}>
+                                <carlos:encode value="${quickLists.quickListName}"/>
+                            </option>
+                        </c:forEach>
+                    </select>
+                    <ul class="list-group">
+                        <c:forEach var="item" items="${allQuickListItems.dxQuickListItemsVector}">
+                            <li class="list-group-item">
+                                <span class="float-end">
+                                    <a href="#" title="${carlos:forHtmlAttribute(item.dxSearchCode)}"
+                                       data-dx-quicklist-add="true"
+                                       data-code="${carlos:forHtmlAttribute(item.dxSearchCode)}"
+                                       data-type="${carlos:forHtmlAttribute(item.type)}">
+                                        add
+                                    </a>
+                                </span>
+                                <carlos:encode value="${item.type}"/>:
+                                <carlos:encode value="${item.description}"/>
+                            </li>
+                        </c:forEach>
+                    </ul>
+                </c:otherwise>
+            </c:choose>
         </td>
     </tr>
 </table>
@@ -101,50 +140,4 @@ Required Parameters to plug-in:
     </div>
 </dialog>
 
-<script type="text/javascript">
-    (function () {
-        const trigger = document.getElementById('dxQuickListOpen');
-        const dialog = document.getElementById('dxQuickListDialog');
-        const frame = dialog.querySelector('iframe');
-
-        // Key events inside the menu do not bubble to the parent dialog.
-        function handleMenuKey(event) {
-            if (event.key === 'Escape' && !event.defaultPrevented && dialog.open) {
-                event.preventDefault();
-                dialog.close();
-            }
-        }
-
-        frame.addEventListener('load', function () {
-            if (frame.contentDocument) {
-                frame.contentDocument.addEventListener('keydown', handleMenuKey);
-            }
-        });
-        trigger.addEventListener('click', function () {
-            if (typeof dialog.showModal !== 'function') {
-                window.open(trigger.dataset.url, '_blank', 'noopener');
-                return;
-            }
-            // Load the permission-checked standalone page only when requested.
-            if (!frame.hasAttribute('src')) {
-                frame.src = trigger.dataset.url;
-            }
-            dialog.showModal();
-        });
-        dialog.querySelector('button').addEventListener('click', function () {
-            dialog.close();
-        });
-        dialog.addEventListener('close', function () {
-            trigger.focus();
-        });
-    })();
-
-    function changeList(quickList, demographicNo, providerNo) {
-        location.href = 'setupDxResearch?demographicNo='
-            + encodeURIComponent(demographicNo)
-            + '&quickList='
-            + encodeURIComponent(quickList.value)
-            + '&providerNo='
-            + encodeURIComponent(providerNo);
-    }
-</script>
+<carlos:script src="/js/dxresearch/dxQuickList.js" defer="defer"/>

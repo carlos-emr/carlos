@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -137,6 +138,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
                 ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'");
         response.setContentType("text/html;charset=UTF-8");
+        request.setAttribute("smartLocale", LocaleUtils.resolveBundleLocale(request));
 
         String correlationId = RequestNumber.current();
         response.setHeader("X-Correlation-ID", correlationId);

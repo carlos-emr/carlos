@@ -61,7 +61,8 @@ class LabPreferencesJspIntegrationTest {
         when(filing.isHl7OfferFileForOthers(any(), eq(StoredPreferences.PROVIDER))).thenReturn(true);
         LabPreferencesController windows = new LabPreferencesController(STORED.dao,
                 new ProviderSettingsPersister(STORED.dao), filing,
-                new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights), rights);
+                new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights), rights,
+                new LabMacroPrefsViewModelAssembler(providers, STORED.dao));
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/provider/setLabRecallPrefs.jsp", "/WEB-INF/jsp/provider/setLabMacroPrefs.jsp",
                         "/WEB-INF/jsp/provider/setHl7LabResultPrefs.jsp")

@@ -148,21 +148,28 @@ class BillingOnCodeListPagesJspIntegrationTest {
     @Test
     @DisplayName("should write the ticked service codes into the three fields of a new bill")
     void shouldFillTheThreeFields_ofANewBill() throws Exception {
-        String page = confirm(SERVICE_CODES, "", "A001A", "A007A");
+        Document page = org.jsoup.Jsoup.parse(confirm(SERVICE_CODES, "", "A001A", "A007A"));
+        Element attach = page.expectFirst("[data-start=billing.codeConfirm]");
 
-        assertThat(page).contains("self.opener.document.serviceform.xml_other1.value = File0;",
-                "CodeAttach('A001A', 'A007A', '');");
+        assertThat(attach.attr("data-first")).isEqualTo("A001A");
+        assertThat(attach.attr("data-second")).isEqualTo("A007A");
+        assertThat(attach.attr("data-third")).isEmpty();
+        assertThat(attach.attr("data-target")).isEmpty();
+        assertThat(page.select("script[src*=billingCodeConfirm.js][integrity^=sha384-]")).hasSize(1);
     }
 
     @Test
     @DisplayName("should write the first ticked service code into the field that the opening page has named")
     void shouldFillTheNamedField_whenTheOpeningPageNamesOne() throws Exception {
         String field = "document.forms[1].elements['servicecode0'].value";
+        Document page = org.jsoup.Jsoup.parse(confirm(SERVICE_CODES, field, "A007A"));
+        Element attach = page.expectFirst("[data-start=billing.codeConfirm]");
 
-        String page = confirm(SERVICE_CODES, field, "A007A");
-
-        assertThat(page).contains("self.opener." + field + " = File0;", "CodeAttach('A007A', '', '');")
-                .doesNotContain("xml_other1");
+        assertThat(attach.attr("data-first")).isEqualTo("A007A");
+        assertThat(attach.attr("data-second")).isEmpty();
+        assertThat(attach.attr("data-third")).isEmpty();
+        assertThat(attach.attr("data-target")).isEqualTo(field);
+        assertThat(page.html()).doesNotContain("xml_other1");
     }
 
     @Test
@@ -175,7 +182,8 @@ class BillingOnCodeListPagesJspIntegrationTest {
     @ValueSource(strings = {SERVICE_CODES, RESEARCH_CODES})
     @DisplayName("should say so when no code is ticked")
     void shouldSayThatNothingIsSelected_withoutATick(String list) throws Exception {
-        assertThat(confirm(list, "")).contains("No input selected").doesNotContain("CodeAttach('");
+        assertThat(confirm(list, "")).contains("No input selected")
+                .doesNotContain("CodeAttach('", "data-start=\"billing.codeConfirm\"");
     }
 
     @ParameterizedTest

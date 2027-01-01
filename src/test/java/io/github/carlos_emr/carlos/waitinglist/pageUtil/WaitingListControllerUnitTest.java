@@ -23,6 +23,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
@@ -338,7 +339,8 @@ class WaitingListControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private static WaitingListViewModel emptyPage() {
-        return new WaitingListViewModel(7, "FAKE list", List.of(), List.of(), List.of(), "2026-06-01", false, null);
+        return new WaitingListViewModel(7, "FAKE list", List.of(), List.of(), List.of(), "2026-06-01", false, null,
+                WaitingList.NOTE_MAX_LENGTH);
     }
 
     private Refused refused() {
@@ -397,6 +399,26 @@ class WaitingListControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "-1", "404"})
     void shouldAnswer404_whenThePatientDoesNotExist(String number) throws Exception {
         assertThat(pages.send(request("GET", OF_PATIENT, "demographic_no", number)).getStatus()).isEqualTo(404);
+
+        verifyNoInteractions(entries);
+    }
+
+    @Test
+    void shouldAnswer403_whenPatientWaitingListIsClosedByPrivilege() throws Exception {
+        when(patients.getDemographic(any(), eq(Integer.valueOf(42))))
+                .thenThrow(new SecurityException("missing required sec object (_demographic)"));
+
+        assertThat(pages.send(request("GET", OF_PATIENT, "demographic_no", "42")).getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(entries);
+    }
+
+    @Test
+    void shouldAnswer403_whenPatientWaitingListIsClosedByDirective() throws Exception {
+        when(patients.getDemographic(any(), eq(Integer.valueOf(42))))
+                .thenThrow(new PatientDirectiveException("directive refused"));
+
+        assertThat(pages.send(request("GET", OF_PATIENT, "demographic_no", "42")).getStatus()).isEqualTo(403);
 
         verifyNoInteractions(entries);
     }

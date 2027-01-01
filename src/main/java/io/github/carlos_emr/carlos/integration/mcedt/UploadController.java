@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -67,14 +68,15 @@ public class UploadController {
     }
 
     @GetMapping(value = "/mcedt/uploads", params = "!method")
-    public String show() {
+    public String show(HttpServletRequest request, Model model) {
+        model.addAttribute("page", McedtUploadsViewModel.of(getUploadList(request.getSession())));
         return PAGE;
     }
 
     /** Takes the ticked files off the list. The page names them by their positions in it. */
     @PostMapping("/mcedt/uploadsRemoveSelected")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    public String removeSelected(HttpServletRequest request) {
+    public String removeSelected(HttpServletRequest request, Model model) {
         List<BigInteger> ticked = getResourceIds(request);
         List<UploadData> uploads = getUploadList(request.getSession());
         for (int position = uploads.size() - 1; position >= 0; position--) {
@@ -82,18 +84,21 @@ public class UploadController {
                 uploads.remove(position);
             }
         }
+        model.addAttribute("page", McedtUploadsViewModel.of(uploads));
         return PAGE;
     }
 
     @PostMapping("/mcedt/uploadsSendToMcedt")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    public String send(HttpServletRequest request, PageMessages messages) {
+    public String send(HttpServletRequest request, PageMessages messages, Model model) {
         HttpSession session = request.getSession();
+        List<UploadData> uploads = getUploadList(session);
         try {
-            ResourceResult result = delegateFactory.getEDTDelegateInstance().upload(getUploadList(session));
+            ResourceResult result = delegateFactory.getEDTDelegateInstance().upload(uploads);
             messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "resourceAction.submit.failure", e);
+            model.addAttribute("page", McedtUploadsViewModel.of(uploads));
             return PAGE;
         }
         clear(session);

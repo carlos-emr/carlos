@@ -53,18 +53,19 @@ class WaitingListMasterRecordLinkEncodingUnitTest {
             Path.of("src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp");
     private static final Path DEPENDENCY_LOCK = Path.of("dependencies-lock.json");
 
-    /** The EL that fills {@code demographic_no=} in the patient-name link's onclick. */
+    /** The EL that fills {@code demographic_no=} in the patient-name button's data attribute. */
     private static final Pattern LINK_EXPRESSION = Pattern.compile(
-            "popupDemographicPage\\('<%= request\\.getContextPath\\(\\) %>/demographic/DemographicEdit"
-                    + "\\?demographic_no=(\\$\\{[^}]*\\})'\\); return false;");
+            "data-demographic-url=\"\\$\\{pageContext\\.request\\.contextPath\\}/demographic/DemographicEdit"
+                    + "\\?demographic_no=\\$\\{carlos:forUriComponent\\(([^)]*)\\)\\}\"");
 
     @Test
     void shouldCarryTheNumberOfThePatient_whichIsANumberByItsType() throws Exception {
         String jsp = Files.readString(DISPLAY_WAITING_LIST_JSP, StandardCharsets.UTF_8);
         Matcher link = LINK_EXPRESSION.matcher(jsp);
 
-        assertThat(link.results().map(found -> found.group(1))).containsExactly("${waitingListBean.patient}");
-        assertThat(jsp).contains("var=\"waitingListBean\" items=\"${page.rows}\"");
+        assertThat(link.results().map(found -> found.group(1))).containsExactly("waitingListBean.patient");
+        assertThat(jsp).contains("var=\"waitingListBean\" items=\"${page.rows}\"")
+                .doesNotContainPattern("(?i)\\bonclick\\s*=");
         assertThat(WaitingListViewModel.Row.class.getMethod("patient").getReturnType()).isEqualTo(int.class);
     }
 

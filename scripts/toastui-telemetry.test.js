@@ -29,13 +29,18 @@ const vm = require('node:vm');
 
 // Execute the actual JSP constructor calls. The live browser regression separately
 // uses the bundled Toast UI implementation and intercepts every off-host request.
-for (const [page, mount] of [
-  ['admin/helpLink.jsp', 'resource_helpHtml_editor'],
-  ['messenger/CreateMessage.jsp', 'messagediv'],
-  ['messenger/ViewMessage.jsp', 'viewer'],
+for (const [sourceFile, mount, linkedFromJsp] of [
+  ['src/main/webapp/js/admin/helpLink.js', 'resource_helpHtml_editor', 'src/main/webapp/WEB-INF/jsp/admin/helpLink.jsp'],
+  ['src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp', 'messagediv', null],
+  ['src/main/webapp/WEB-INF/jsp/messenger/ViewMessage.jsp', 'viewer', null],
 ]) {
-  test(`${page} disables editor telemetry and retains HTML sanitization`, () => {
-    const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', page), 'utf8');
+  test(`${sourceFile} disables editor telemetry and retains HTML sanitization`, () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', sourceFile), 'utf8');
+    if (linkedFromJsp) {
+      const jsp = fs.readFileSync(path.join(__dirname, '..', linkedFromJsp), 'utf8');
+      assert.match(jsp, /<carlos:script\s+src="\/js\/admin\/helpLink\.js"/);
+      assert.doesNotMatch(jsp, /new\s+Editor\s*\(/);
+    }
     const constructors = [...source.matchAll(/new (?:Editor|toastui\.Editor\.factory)\(\{[\s\S]*?\n\s*\}\);/g)];
     assert.equal(constructors.length, 1, 'Expected the page editor initialization');
     const options = [];

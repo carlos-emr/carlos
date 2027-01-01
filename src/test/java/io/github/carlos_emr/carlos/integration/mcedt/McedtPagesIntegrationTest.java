@@ -66,9 +66,9 @@ class McedtPagesIntegrationTest {
         type.setDescriptionEn("Claims");
         var types = new TypeListResult();
         types.getData().add(type);
+        var model = McedtIndexViewModel.of(ResourcePage.of(files(57)), types, ResourceStatus.values(), null);
 
-        Document page = page("index.jsp", Map.of("detail", ResourcePage.of(files(57)), "resourceStatusValues", ResourceStatus.values()),
-                Map.of("mcedtTypeList", types));
+        Document page = page("index.jsp", Map.of("page", model), Map.of());
 
         assertThat(page.select(".alert-danger").eachText()).containsExactly(REASON);
         assertThat(page.select("input[name=resourceId]").eachAttr("value")).containsExactly("57");
@@ -85,8 +85,8 @@ class McedtPagesIntegrationTest {
 
     @Test
     void shouldOfferANewContentOnlyForFilesWithoutOne_onTheUpdatePage() throws Exception {
-        Document page = page("update.jsp", Map.of("waitingIds", Set.of(BigInteger.valueOf(42))),
-                Map.of("mcedtUploadDetails", files(42, 43)));
+        var model = McedtUpdateViewModel.of(files(42, 43).getData(), Set.of(BigInteger.valueOf(42)));
+        Document page = page("update.jsp", Map.of("page", model), Map.of());
 
         assertThat(page.select("tr:contains(42) button[disabled]")).hasSize(1);
         assertThat(page.select("tr:contains(43) a").eachAttr("href"))
@@ -96,7 +96,8 @@ class McedtPagesIntegrationTest {
 
     @Test
     void shouldSendTheContentWithTheNumberOfItsFile_onTheUploadForm() throws Exception {
-        Document page = server.request(PAGES + "updateUpload.jsp").parameter("resourceId", "42").render(_ -> { })
+        Document page = server.request(PAGES + "updateUpload.jsp")
+                .render(request -> request.setAttribute("page", new McedtUpdateUploadViewModel("42")))
                 .assertOk().document();
 
         PageLinks.assertAnswered(page);
@@ -107,11 +108,12 @@ class McedtPagesIntegrationTest {
 
     @Test
     void shouldListTheFilesByTheirPosition_onTheUploadPage() throws Exception {
-        assertThat(page("uploads.jsp", Map.of(), Map.of()).select("table")).isEmpty();
+        assertThat(page("uploads.jsp", Map.of("page", McedtUploadsViewModel.of(List.of())), Map.of()).select("table"))
+                .isEmpty();
         var file = new UploadData();
         file.setDescription("FAKE <claims>");
 
-        Document page = page("uploads.jsp", Map.of(), Map.of("mcedtUploads", List.of(file, file)));
+        Document page = page("uploads.jsp", Map.of("page", McedtUploadsViewModel.of(List.of(file, file))), Map.of());
 
         assertThat(page.select("input[name=resourceId]").eachAttr("value")).containsExactly("0", "1");
         assertThat(page.select("tbody").text()).contains("FAKE <claims>");
@@ -120,7 +122,8 @@ class McedtPagesIntegrationTest {
 
     @Test
     void shouldShowEveryFile_onTheDetailsPage() throws Exception {
-        assertThat(page("info.jsp", Map.of("detail", files(42, 43)), Map.of()).text()).contains("ID 42", "ID 43");
+        assertThat(page("info.jsp", Map.of("page", McedtInfoViewModel.of(files(42, 43))), Map.of()).text())
+                .contains("ID 42", "ID 43");
     }
 
     private static Detail files(long... ids) throws Exception {

@@ -49,7 +49,7 @@ async function workflow(s) {
     const failuresBefore = s.recorder.requestFailures.length;
     const closed = registry.waitForEvent('close', { timeout: TIMEOUT }).then(() => true, () => false);
     const reloaded = chart.waitForEvent('load', { timeout: TIMEOUT }).then(() => true, () => false);
-    await registry.locator(`input[type="button"][onclick="handleBackNavigation();"]`).click({ noWaitAfter: true }).catch(error => {
+    await registry.locator(`input[type="button"][data-on-click="dx-research.back"]`).click({ noWaitAfter: true }).catch(error => {
       // Chromium can report the handler's window.close() before acknowledging
       // the click. The close event and chart reload are still required below.
       if (!registry.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;

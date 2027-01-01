@@ -1,6 +1,7 @@
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    SPDX-License-Identifier: GPL-3.0-or-later
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
@@ -28,6 +29,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-<script src="<%= request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-<link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+<carlos:script src="/library/jquery/jquery-compat.js"/>
+<carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>

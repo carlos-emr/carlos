@@ -31,12 +31,14 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 import java.math.BigInteger;
 import java.util.List;
 
+import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
-import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.ResponseResult;
+import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.ResourceFilterForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -77,7 +79,7 @@ public class SentFilesController {
     public String list(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
             PageMessages messages) {
         ResourceFilterForm shown = MailboxPage.shown(request, SHOWN_PAGE).filter();
-        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter.chosenFrom(shown), messages, delegateFactory));
+        return tab(request, model, MailboxPage.load(request, SHOWN_PAGE, filter.chosenFrom(shown), messages, delegateFactory), null);
     }
 
     /** Shows the list again, with a dialog that has the details of one file. */
@@ -85,12 +87,13 @@ public class SentFilesController {
     public String showDetails(HttpServletRequest request, @RequestParam(required = false) String serviceId,
             Model model, PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
+        Detail detail = null;
         try {
-            model.addAttribute("detail", delegateFactory.getEDTDelegateInstance(serviceId).info(ids));
+            detail = delegateFactory.getEDTDelegateInstance(serviceId).info(ids);
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "updateAction.unspecified.errorLoading", e);
         }
-        return tab(model, MailboxPage.shown(request, SHOWN_PAGE));
+        return tab(request, model, MailboxPage.shown(request, SHOWN_PAGE), detail);
     }
 
     @PostMapping("/mcedt/sentDelete")
@@ -106,7 +109,7 @@ public class SentFilesController {
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "resourceAction.delete.fault", e);
         }
-        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter, messages, delegateFactory));
+        return tab(request, model, MailboxPage.load(request, SHOWN_PAGE, filter, messages, delegateFactory), null);
     }
 
     /** Hands in a file that was only uploaded. */
@@ -128,13 +131,12 @@ public class SentFilesController {
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "uploadAction.submit.failure", e);
         }
-        return tab(model, MailboxPage.load(request, SHOWN_PAGE, filter, messages, delegateFactory));
+        return tab(request, model, MailboxPage.load(request, SHOWN_PAGE, filter, messages, delegateFactory), null);
     }
 
-    private static String tab(Model model, MailboxPage page) {
-        model.addAttribute("tab", "sent");
-        model.addAttribute("sentPage", page);
-        model.addAttribute("resourceStatusValues", ResourceStatus.values());
+    private static String tab(HttpServletRequest request, Model model, MailboxPage page, Detail detail) {
+        TypeListResult types = (TypeListResult) request.getSession().getAttribute(McedtConstants.SESSION_KEY_TYPE_LIST);
+        model.addAttribute("page", MailboxViewModel.sent(page, types, detail));
         return "mcedt/mailbox/index";
     }
 }

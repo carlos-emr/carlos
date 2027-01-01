@@ -26,6 +26,7 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
@@ -39,203 +40,39 @@
 
     Loaded via setupDxResearch from the patient encounter or demographic view.
 
-    Request Attributes (set by setupDxResearch; this request's own patient, never read from the
-    session, issue #4673):
-    - demographicNo: Patient ID
-    - providerNo: Current provider
-    - allDiagnostics: Patient's current diagnoses
-    - codingSystem: Available coding systems
-    - allQuickLists / allQuickListItems: Quick list data (via dxQuickList.jsp include)
+    Model Attribute (set by DxResearchController):
+    - page: immutable DxResearchViewModel containing patient, provider, flags,
+      diagnoses, coding systems, quick lists, and quick list items.
 
     Security:
     - Requires "_dxresearch" read privilege; write access controls editing
 
     @since 2006-01-01 (original OSCAR implementation)
 --%>
-
-
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_dxresearch" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_dxresearch");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-
-    boolean disable;
-    LoggedInInfo dxLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    // Check to see if the currently logged in role has write access, if not, disable input fields present in the page
-    if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-            dxLoggedInInfo, roleName$, "_dxresearch", "_dx.code", SecurityInfoManager.WRITE, null)) {
-        disable = false;
-    } else {
-        disable = true;
-    }
-
-    // Set a String based on the "disable" boolean for easy access to use html functionality of "disabled" attribute
-    String disabled = disable ? "disabled" : "";
-
-    boolean showQuicklist = false;
-
-    if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-            dxLoggedInInfo, roleName$, "_dxresearch", "_dx.quicklist", SecurityInfoManager.WRITE, null)) {
-        showQuicklist = true;
-    }
-
-    String user_no = (String) session.getAttribute("user");
-    String color = "";
-    int Count = 0;
-
-    pageContext.setAttribute("showQuicklist", showQuicklist);
-    pageContext.setAttribute("disable", disable);
-    pageContext.setAttribute("disabled", disabled);
-%>
-
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.title"/></title>
-
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <link rel="stylesheet" type="text/css" href="${pageContext.servletContext.contextPath}/oscarResearch/oscarDxResearch/dxResearch.css">
-
-        <script type="text/javascript">
-            //<!--
-
-            function setfocus() {
-                document.forms[0].xml_research1.focus();
-                document.forms[0].xml_research1.select();
-            }
-
-            var remote = null;
-
-            function rs(n, u, w, h, x) {
-                var args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-                remote = window.open(u, n, args);
-                if (remote != null) {
-                    if (remote.opener == null)
-                        remote.opener = self;
-                }
-                if (x == 1) {
-                    return remote;
-                }
-            }
-
-            function popPage(url) {
-                awnd = rs('', url, 400, 200, 1);
-                awnd.focus();
-            }
-
-            var awnd = null;
-
-            function ResearchScriptAttach() {
-                var t0 = encodeURIComponent(document.forms[0].xml_research1.value);
-                var t1 = encodeURIComponent(document.forms[0].xml_research2.value);
-                var t2 = encodeURIComponent(document.forms[0].xml_research3.value);
-                var t3 = encodeURIComponent(document.forms[0].xml_research4.value);
-                var t4 = encodeURIComponent(document.forms[0].xml_research5.value);
-                var codeType = document.forms[0].selectedCodingSystem.value;
-                var demographicNo = encodeURIComponent(document.forms[0].demographicNo.value);
-
-                awnd = rs('att', '${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchCodeSearch?codeType=' + codeType + '&xml_research1=' + t0 + '&xml_research2=' + t1 + '&xml_research3=' + t2 + '&xml_research4=' + t3 + '&xml_research5=' + t4 + '&demographicNo=' + demographicNo, 600, 600, 1);
-                awnd.focus();
-            }
-
-            function submitform(target, sysCode) {
-                document.forms[0].forward.value = target;
-
-                if (sysCode != '')
-                    document.forms[0].selectedCodingSystem.value = sysCode;
-
-                document.forms[0].submit()
-            }
-
-            function set(target) {
-                document.forms[0].forward.value = target;
-            }
-
-
-            function openNewPage(vheight, vwidth, varpage) {
-                var page = varpage;
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=no,menubars=no,toolbars=no,resizable=no,screenX=0,screenY=0,top=0,left=0";
-                var popup = window.open(varpage, "<fmt:message key="global.oscarComm"/>", windowprops);
-                popup.focus();
-            }
-
-            document.onkeypress = processKey;
-
-            function processKey(e) {
-                if (e == null) {
-                    e = window.event;
-                } else if (e.keyCode == 13 && e.target.tagName !== 'BUTTON') {
-                    ResearchScriptAttach();
-                }
-            }
-
-            function showdatebox(x) {
-                document.getElementById("startdatenew" + x).style.display = '';
-                document.getElementById("startdate1st" + x).style.display = 'none';
-            }
-
-            function update_date(did, demoNo, provNo) {
-                var startdate = document.getElementById("startdatenew" + did).value;
-                submitDxAction('', startdate, did, demoNo, provNo);
-            }
-
-            /** Submits a diagnosis research action via the hidden #dxResearchActionForm. */
-            function submitDxAction(status, startdate, did, demoNo, provNo) {
-                var form = document.getElementById('dxResearchActionForm');
-                form.elements['status'].value = status;
-                form.elements['startdate'].value = startdate || '';
-                form.elements['did'].value = did;
-                form.elements['demographicNo'].value = demoNo;
-                form.elements['providerNo'].value = provNo;
-                form.submit();
-            }
-
-            /** Navigates back to the opener window or browser history. */
-            function handleBackNavigation() {
-                try {
-                    if (window.opener && !window.opener.closed) {
-                        window.opener.location.reload();
-                        window.close();
-                    } else if (window.history.length > 1) {
-                        window.history.back();
-                    } else {
-                        window.close();
-                    }
-                } catch (e) {
-                    window.history.back();
-                }
-            }
-
-            //-->
-        </script>
-
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/oscarResearch/oscarDxResearch/dxResearch.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/dxresearch/dxResearch.js" defer="defer"/>
     </head>
 
-    <body onLoad="setfocus();">
-    <div class="wrapper">
+    <body>
+    <fmt:message key="oscarResearch.oscarDxResearch.btnCodeSearch" var="btnCodeSearchLabel"/>
+    <fmt:message key="ADD" var="btnAddLabel"/>
+    <fmt:message key="global.btnBack" var="btnBackLabel"/>
+    <div class="wrapper" data-start="dx-research"
+         data-code-search-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchCodeSearch">
 
         <%-- Page header matching search.jsp / report.jsp / tickler pattern --%>
         <div class="page-header-bar">
@@ -246,7 +83,7 @@
                 </svg>
                 &nbsp;<fmt:message key="global.disease"/>
             </h4>
-            <span><oscar:nameage demographicNo="${ demographicNo }"/></span>
+            <span><carlos:encode value="${page.patientNameAge}"/></span>
         </div>
 
         <table>
@@ -265,15 +102,14 @@
                                     <tr>
                                         <td>
                                             <div class="input-group">
-								<span class="input-group-text" id="basic-addon3">
-									<fmt:message key="oscarResearch.oscarDxResearch.codingSystem"/>
-								</span>
+                                                <span class="input-group-text" id="basic-addon3">
+                                                    <fmt:message key="oscarResearch.oscarDxResearch.codingSystem"/>
+                                                </span>
 
-                                                <select class="form-select" name="selectedCodingSystem"
-                                                            <%=disabled%>>
-                                                    <c:forEach var="codingSys" items="${codingSystem.codingSystems}">
+                                                <select class="form-select" name="selectedCodingSystem" ${page.disable ? 'disabled' : ''}>
+                                                    <c:forEach var="codingSys" items="${page.codingSystems}">
                                                         <option value="${carlos:forHtmlAttribute(codingSys)}">
-                                                            ${carlos:forHtml(codingSys)}
+                                                            <carlos:encode value="${codingSys}"/>
                                                         </option>
                                                     </c:forEach>
                                                 </select>
@@ -281,69 +117,64 @@
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td><input type="text" class="form-control" name="xml_research1"
-                                                    <%=disabled%> />
+                                        <td><input type="text" class="form-control" name="xml_research1" data-start="focus-and-select" ${page.disable ? 'disabled' : ''}/>
                                             <input type="hidden" name="demographicNo"
-                                                   value="${carlos:forHtmlAttribute(demographicNo)}">
+                                                   value="${carlos:forHtmlAttribute(page.demographicNo)}">
                                             <input type="hidden" name="providerNo"
-                                                   value="${carlos:forHtmlAttribute(providerNo)}"></td>
+                                                   value="${carlos:forHtmlAttribute(page.providerNo)}"></td>
                                     </tr>
                                     <tr>
-                                        <td><input type="text" class="form-control" name="xml_research2"
-                                                       <%=disabled%>/></td>
+                                        <td><input type="text" class="form-control" name="xml_research2" ${page.disable ? 'disabled' : ''}/></td>
                                     </tr>
                                     <tr>
-                                        <td><input type="text" class="form-control" name="xml_research3"
-                                                       <%=disabled%>/></td>
+                                        <td><input type="text" class="form-control" name="xml_research3" ${page.disable ? 'disabled' : ''}/></td>
                                     </tr>
                                     <tr>
-                                        <td><input type="text" class="form-control" name="xml_research4"
-                                                       <%=disabled%>/></td>
+                                        <td><input type="text" class="form-control" name="xml_research4" ${page.disable ? 'disabled' : ''}/></td>
                                     </tr>
                                     <tr>
-                                        <td><input type="text" class="form-control" name="xml_research5"
-                                                       <%=disabled%>/></td>
+                                        <td><input type="text" class="form-control" name="xml_research5" ${page.disable ? 'disabled' : ''}/></td>
                                     </tr>
                                     <tr>
                                         <td>
                                             <input type="hidden" name="forward" value="none"/>
-                                            <%if (!disable) { %>
-                                            <input type="button" name="codeSearch" class="btn btn-primary"
-                                                   value="<fmt:message key="oscarResearch.oscarDxResearch.btnCodeSearch"/>"
-                                                   onClick="javascript: ResearchScriptAttach();">
-
-                                            <input type="button" name="codeAdd" class="btn btn-primary"
-                                                   value="<fmt:message key="ADD"/>"
-                                                   onClick="javascript: submitform('','');">
-
-                                            <% } else { %>
-
-                                            <input type="button" name="button" class="btn btn-primary"
-                                                   value="<fmt:message key="oscarResearch.oscarDxResearch.btnCodeSearch"/>"
-                                                   onClick="javascript: ResearchScriptAttach();"
-                                                   <%=disabled%>>
-
-                                            <input type="button" name="button" class="btn btn-primary"
-                                                   value="<fmt:message key="ADD"/>"
-                                                   onClick="javascript: submitform('','');" <%=disabled%>>
-                                            <% } %>
+                                            <c:choose>
+                                                <c:when test="${not page.disable}">
+                                                    <input type="button" name="codeSearch" class="btn btn-primary"
+                                                           value="${carlos:forHtmlAttribute(btnCodeSearchLabel)}"
+                                                           data-on-click="dx-research.code-search">
+                                                    <input type="button" name="codeAdd" class="btn btn-primary"
+                                                           value="${carlos:forHtmlAttribute(btnAddLabel)}"
+                                                           data-on-click="dx-research.add">
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <input type="button" name="button" class="btn btn-primary"
+                                                           value="${carlos:forHtmlAttribute(btnCodeSearchLabel)}"
+                                                           data-on-click="dx-research.code-search"
+                                                           disabled>
+                                                    <input type="button" name="button" class="btn btn-primary"
+                                                           value="${carlos:forHtmlAttribute(btnAddLabel)}"
+                                                           data-on-click="dx-research.add"
+                                                           disabled>
+                                                </c:otherwise>
+                                            </c:choose>
                                         </td>
                                     </tr>
 
-                                        <%-- DX QUICK LIST - returns a table --%>
-                                    <c:if test="${showQuicklist == true}">
+                                    <%-- DX QUICK LIST - returns a table --%>
+                                    <c:if test="${page.showQuicklist}">
                                         <tr>
                                             <td>
                                                 <jsp:include page="dxQuickList.jsp">
                                                     <jsp:param value="false" name="disable"/>
-                                                    <jsp:param value="${ param.quickList }" name="quickList"/>
-                                                    <jsp:param value="${ demographicNo }" name="demographicNo"/>
-                                                    <jsp:param value="${ providerNo }" name="providerNo"/>
+                                                    <jsp:param value="${param.quickList}" name="quickList"/>
+                                                    <jsp:param value="${page.demographicNo}" name="demographicNo"/>
+                                                    <jsp:param value="${page.providerNo}" name="providerNo"/>
                                                 </jsp:include>
                                             </td>
                                         </tr>
                                     </c:if>
-                                        <%-- DX QUICK LIST --%>
+                                    <%-- DX QUICK LIST --%>
 
                                 </table>
 
@@ -357,56 +188,69 @@
                                         <th class="heading"><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.msgDiagnosis"/></th>
                                         <th class="heading"><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.msgFirstVisit"/></th>
                                         <th class="heading"><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.msgLastVisit"/></th>
-                                        <% if (!disable) { %>
-                                        <th class="heading"><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.msgAction"/></th>
-                                        <%} %>
+                                        <c:if test="${not page.disable}">
+                                            <th class="heading"><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.msgAction"/></th>
+                                        </c:if>
                                     </tr>
-                                    <c:forEach var="diagnotics" items="${allDiagnostics.dxResearchBeanVector}" varStatus="ctr">
-                                        <%-- end_date is the time of the last change; the list shows its day. --%>
-                                        <c:set var="lastChanged" value="${fn:substring(diagnotics.end_date, 0, 10)}"/>
+                                    <c:forEach var="diagnosis" items="${page.diagnoses}">
                                         <c:choose>
-                                            <c:when test="${diagnotics.status == 'A'}">
+                                            <c:when test="${diagnosis.status == 'A'}">
                                                 <tr>
-                                                    <td>${carlos:forHtml(diagnotics.type)}</td>
-                                                    <td class="notResolved">${carlos:forHtml(diagnotics.dxSearchCode)}</td>
-                                                    <td class="notResolved">${carlos:forHtml(diagnotics.description)}</td>
+                                                    <td><carlos:encode value="${diagnosis.type}"/></td>
+                                                    <td class="notResolved"><carlos:encode value="${diagnosis.dxSearchCode}"/></td>
+                                                    <td class="notResolved"><carlos:encode value="${diagnosis.description}"/></td>
                                                     <td class="notResolved">
-                                                        <a href="#" onclick="showdatebox(${diagnotics.dxResearchNo});">
-                                                            <div id="startdate1st${diagnotics.dxResearchNo}">
-                                                                ${carlos:forHtml(diagnotics.start_date)}
+                                                        <a href="#" data-on-click="dx-research.show-date-box"
+                                                           data-did="${carlos:forHtmlAttribute(diagnosis.dxResearchNo)}">
+                                                            <div id="startdate1st${carlos:forHtmlAttribute(diagnosis.dxResearchNo)}">
+                                                                <carlos:encode value="${diagnosis.startDate}"/>
                                                             </div>
-                                                            <input class="form-control" id="startdatenew${diagnotics.dxResearchNo}"
+                                                            <input class="form-control" id="startdatenew${carlos:forHtmlAttribute(diagnosis.dxResearchNo)}"
                                                                    type="text" name="start_date" size="8"
-                                                                   value="${carlos:forHtmlAttribute(diagnotics.start_date)}" style="display:none"/>
+                                                                   value="${carlos:forHtmlAttribute(diagnosis.startDate)}" style="display:none"/>
                                                         </a>
                                                     </td>
-                                                    <td class="notResolved">${carlos:forHtml(lastChanged)}</td>
-                                                    <c:if test="${not disable}">
+                                                    <td class="notResolved"><carlos:encode value="${diagnosis.lastChanged}"/></td>
+                                                    <c:if test="${not page.disable}">
                                                         <td class="notResolved">
-                                                            <a href="#" onclick="submitDxAction('C','','${diagnotics.dxResearchNo}','${demographicNo}','${providerNo}'); return false;">
+                                                            <a href="#" data-on-click="dx-research.resolve"
+                                                               data-did="${carlos:forHtmlAttribute(diagnosis.dxResearchNo)}"
+                                                               data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo)}"
+                                                               data-provider-no="${carlos:forHtmlAttribute(page.providerNo)}">
                                                                 <fmt:message key="oscarResearch.oscarDxResearch.dxResearch.btnResolve"/>
                                                             </a>
-                                                            <a href="#" onclick="if(confirm('Are you sure you would like to delete: ${carlos:forJavaScript(diagnotics.description)} ?')){submitDxAction('D','','${diagnotics.dxResearchNo}','${demographicNo}','${providerNo}');} return false;">
+                                                            <a href="#" data-on-click="dx-research.delete"
+                                                               data-confirm-text="${carlos:forHtmlAttribute(diagnosis.deleteConfirmMessage)}"
+                                                               data-did="${carlos:forHtmlAttribute(diagnosis.dxResearchNo)}"
+                                                               data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo)}"
+                                                               data-provider-no="${carlos:forHtmlAttribute(page.providerNo)}">
                                                                 <fmt:message key="oscarResearch.oscarDxResearch.dxResearch.btnDelete"/>
                                                             </a>
-                                                            <a href="#" onclick="update_date(${diagnotics.dxResearchNo}, ${demographicNo}, ${providerNo});">
+                                                            <a href="#" data-on-click="dx-research.update-date"
+                                                               data-did="${carlos:forHtmlAttribute(diagnosis.dxResearchNo)}"
+                                                               data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo)}"
+                                                               data-provider-no="${carlos:forHtmlAttribute(page.providerNo)}">
                                                                 <fmt:message key="oscarResearch.oscarDxResearch.dxResearch.btnUpdate"/>
                                                             </a>
                                                         </td>
                                                     </c:if>
                                                 </tr>
                                             </c:when>
-                                            <c:when test="${diagnotics.status == 'C'}">
+                                            <c:when test="${diagnosis.status == 'C'}">
                                                 <tr>
-                                                    <td>${carlos:forHtml(diagnotics.type)}</td>
-                                                    <td>${carlos:forHtml(diagnotics.dxSearchCode)}</td>
-                                                    <td>${carlos:forHtml(diagnotics.description)}</td>
-                                                    <td>${carlos:forHtml(diagnotics.start_date)}</td>
-                                                    <td>${carlos:forHtml(lastChanged)}</td>
-                                                    <c:if test="${not disable}">
+                                                    <td><carlos:encode value="${diagnosis.type}"/></td>
+                                                    <td><carlos:encode value="${diagnosis.dxSearchCode}"/></td>
+                                                    <td><carlos:encode value="${diagnosis.description}"/></td>
+                                                    <td><carlos:encode value="${diagnosis.startDate}"/></td>
+                                                    <td><carlos:encode value="${diagnosis.lastChanged}"/></td>
+                                                    <c:if test="${not page.disable}">
                                                         <td>
                                                             <fmt:message key="oscarResearch.oscarDxResearch.dxResearch.btnResolve"/> |
-                                                            <a href="#" onclick="if(confirm('Are you sure you would like to delete this?')){submitDxAction('D','','${diagnotics.dxResearchNo}','${demographicNo}','${providerNo}');} return false;">
+                                                            <a href="#" data-on-click="dx-research.delete"
+                                                               data-confirm-text="${carlos:forHtmlAttribute(diagnosis.deleteConfirmMessage)}"
+                                                               data-did="${carlos:forHtmlAttribute(diagnosis.dxResearchNo)}"
+                                                               data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo)}"
+                                                               data-provider-no="${carlos:forHtmlAttribute(page.providerNo)}">
                                                                 <fmt:message key="oscarResearch.oscarDxResearch.dxResearch.btnDelete"/>
                                                             </a>
                                                         </td>
@@ -422,8 +266,8 @@
                                      of the right column and moves down as more items are added --%>
                                 <div class="mt-2 text-end">
                                     <input type="button" class="btn btn-secondary"
-                                           value="<fmt:message key="global.btnBack"/>"
-                                           onclick="handleBackNavigation();">
+                                           value="${carlos:forHtmlAttribute(btnBackLabel)}"
+                                           data-on-click="dx-research.back">
                                 </div>
 
                             </td>
@@ -434,7 +278,7 @@
             </tr>
         </table>
     </div>
-    <form id="dxResearchActionForm" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarResearch/oscarDxResearch/dxResearchUpdate" style="display:none">
+    <form id="dxResearchActionForm" method="post" action="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchUpdate" style="display:none">
         <input type="hidden" name="status" value="">
         <input type="hidden" name="startdate" value="">
         <input type="hidden" name="did" value="">
@@ -443,4 +287,3 @@
     </form>
     </body>
 </html>
-

@@ -45,13 +45,14 @@
 
 
 
-<%@ page contentType="text/html; charset=UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
@@ -71,40 +72,8 @@
         - global.css (CARLOS design tokens and common classes)
     -->
 
-    <script>
-        function popupPage2(varpage, windowname, vheight, vwidth) {
-            // Provide default values for windowname, vheight, and vwidth incase popupPage2
-            // is called with only 1 or 2 arguments (must always specify varpage)
-            windowname = typeof (windowname) != 'undefined' ? windowname : 'apptProviderSearch';
-            vheight = typeof (vheight) != 'undefined' ? vheight : '700px';
-            vwidth = typeof (vwidth) != 'undefined' ? vwidth : '1024px';
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
-            var popup = window.open(page, windowname, windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-
-        function selectSlot(providerNo, year, month, day, startTime, endTime, duration) {
-            var queryString = '${pageContext.request.contextPath}/appointment/addappointment?provider_no=' + providerNo + '&year=' + year + '&month=' + month + '&day=' + day + '&start_time=' + startTime + '&end_time=' + endTime + '&duration=' + duration;
-            popupPage2(queryString, 'appointment', 800, 780);
-
-        }
-
-        function validate() {
-            var startTime = parseInt(document.forms["searchForm"].elements["startTime"].value);
-            var endTime = parseInt(document.forms["searchForm"].elements["endTime"].value);
-            if (startTime >= endTime) {
-                alert('Start time must be less than end time.');
-                return false;
-            }
-            return true;
-        }
-    </script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/appointment/appointmentsearch.js" defer="defer"/>
 </head>
 <body>
 
@@ -114,7 +83,8 @@
      ================================================================ -->
 <div class="container">
 <form name="searchForm" action="${pageContext.request.contextPath}/appointment/appointmentsearchResults" method="get"
-      onsubmit="return validate()">
+      data-on-submit="appointmentsearch.validate"
+      data-invalid-time-text="Start time must be less than end time.">
     <!-- ============================================================
          ALERT BANNER — hidden by default; shown via JavaScript when
          a server-side or client-side error needs to be surfaced.
@@ -128,7 +98,7 @@
         <span id="jsAlertText"></span>
         <button type="button"
                 class="btn-close"
-                onclick="this.closest('.alert').style.display='none'"
+                data-on-click="appointmentsearch.dismissAlert"
                 aria-label="Close"></button>
     </div>
 
@@ -214,13 +184,13 @@
 
                         <select name="startTime" id="startTime" class="form-select w-25">
                             <c:forEach var="hour" begin="0" end="23">
-                            <option value="${hour}" <c:if test="${hour eq form.startTime}">selected="selected"</c:if>>${hour lt 10 ? '0' : ''}${hour}:00</option>
+                            <option value="${carlos:forHtmlAttribute(hour)}" <c:if test="${hour eq form.startTime}">selected="selected"</c:if>>${hour lt 10 ? '0' : ''}<carlos:encode value="${hour}"/>:00</option>
                             </c:forEach>
                         </select>
                         &nbsp;<fmt:message key="appointment.searchnext.to"/>&nbsp;
                         <select name="endTime" id="endTime"  class="form-select w-25">
                             <c:forEach var="hour" begin="1" end="24">
-                            <option value="${hour}" <c:if test="${hour eq form.endTime}">selected="selected"</c:if>>${hour lt 10 ? '0' : ''}${hour}:00</option>
+                            <option value="${carlos:forHtmlAttribute(hour)}" <c:if test="${hour eq form.endTime}">selected="selected"</c:if>>${hour lt 10 ? '0' : ''}<carlos:encode value="${hour}"/>:00</option>
                             </c:forEach>
                         </select>
                     </div>
@@ -244,7 +214,7 @@
                         </label>
                         <select name="numberOfResults" id="numberOfResults" class="form-select w-50">
                             <c:forEach var="number" begin="1" end="10">
-                            <option value="${number}" <c:if test="${number eq form.numberOfResults}">selected="selected"</c:if>>${number}</option>
+                            <option value="${carlos:forHtmlAttribute(number)}" <c:if test="${number eq form.numberOfResults}">selected="selected"</c:if>><carlos:encode value="${number}"/></option>
                             </c:forEach>
                         </select>
                     </div>
@@ -255,24 +225,32 @@
                             <fmt:message key="global.btnSubmit"/>
                         </button>
                         &nbsp;&nbsp;
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="window.close();window.opener.location.reload();">
+                        <button type="button" class="btn btn-secondary btn-sm" data-on-click="appointmentsearch.back">
                             <fmt:message key="global.btnBack"/>
                         </button>
                     </div>
                     
                     <c:if test="${results ne null}">
                     <br>
-                    <table style="width:100%" class="table table-hover">
+                    <table style="width:100%" class="table table-hover"
+                           data-add-url="${pageContext.request.contextPath}/appointment/addappointment">
                         <tr>
                             <th style="width:20%"><fmt:message key="appointment.searchnext.date"/></th>
                             <th style="width:20%"><fmt:message key="appointment.searchnext.time"/></th>
                             <th style="width:60%"><fmt:message key="appointment.searchnext.provider"/></th>
                         </tr>
                         <c:forEach var="result" items="${results}">
-                        <tr
-                         onclick="selectSlot('${carlos:forJavaScriptAttribute(result.providerNo)}','${result.year}','${result.month}','${result.day}','${result.startTime}','${result.endTime}','${result.duration}');">
-                            <td>${result.year}-${result.month}-${result.day}</td>
-                            <td>${result.startTime}</td>
+                        <tr class="appointment-search-result"
+                            data-on-click="appointmentsearch.selectSlot"
+                            data-provider-no="${carlos:forHtmlAttribute(result.providerNo)}"
+                            data-year="${carlos:forHtmlAttribute(result.year)}"
+                            data-month="${carlos:forHtmlAttribute(result.month)}"
+                            data-day="${carlos:forHtmlAttribute(result.day)}"
+                            data-start-time="${carlos:forHtmlAttribute(result.startTime)}"
+                            data-end-time="${carlos:forHtmlAttribute(result.endTime)}"
+                            data-duration="${carlos:forHtmlAttribute(result.duration)}">
+                            <td><carlos:encode value="${result.year}"/>-<carlos:encode value="${result.month}"/>-<carlos:encode value="${result.day}"/></td>
+                            <td><carlos:encode value="${result.startTime}"/></td>
                             <td><carlos:encode value="${result.provider.formattedName}"/></td>
                         </tr>
                         </c:forEach>

@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.Detail;
+import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.ResourceStatus;
@@ -116,19 +117,25 @@ class SentFilesControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLeaveTheListAsItIs_whenTheDetailsOfAFileAreShown() throws Exception {
+        var row = new DetailData();
+        row.setResourceID(FILE_ID);
         var details = new Detail();
+        details.getData().add(row);
         when(service.info(List.of(FILE_ID))).thenReturn(details);
 
         new SentFilesController(factory).showDetails(request, "000123", model, messages);
 
-        assertThat(model.get("detail")).isSameAs(details);
+        var view = (MailboxViewModel) model.get("page");
+        assertThat(view.sent().details()).singleElement()
+                .satisfies(item -> assertThat(item.resourceId()).isEqualTo(FILE_ID.toString()));
         assertThat(shownFilter()).isEqualTo(SHOWN);
         verify(service).info(List.of(FILE_ID));
     }
 
     private ResourceFilterForm shownFilter() {
-        assertThat(model).containsEntry("tab", "sent");
-        return ((MailboxPage) model.get("sentPage")).filter();
+        var view = (MailboxViewModel) model.get("page");
+        assertThat(view.tab()).isEqualTo("sent");
+        return view.sent().filter();
     }
 
     private static ResourceResult answer(String code) {

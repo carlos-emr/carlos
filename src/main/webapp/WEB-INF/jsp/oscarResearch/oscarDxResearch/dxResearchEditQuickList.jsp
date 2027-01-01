@@ -26,6 +26,7 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
@@ -46,59 +47,30 @@
 
     @since 2006-01-01 (original OSCAR implementation)
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.title"/></title>
-        <script type="text/javascript">
-            function setfocus() {
-                window.focus();
-                window.resizeTo(700, 500);
-                document.forms[0].xml_research1.focus();
-                document.forms[0].xml_research1.select();
-            }
-
-            var remote = null;
-
-            function rs(n, u, w, h, x) {
-                var args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-                remote = window.open(u, n, args);
-                if (remote != null) {
-                    if (remote.opener == null)
-                        remote.opener = self;
-                }
-                if (x == 1) {
-                    return remote;
-                }
-            }
-
-            var awnd = null;
-
-            /** Opens the code search popup for the selected coding system and current field values. */
-            function ResearchScriptAttach() {
-                var t0 = encodeURIComponent(document.forms[0].xml_research1.value);
-                var t1 = encodeURIComponent(document.forms[0].xml_research2.value);
-                var t2 = encodeURIComponent(document.forms[0].xml_research3.value);
-                var t3 = encodeURIComponent(document.forms[0].xml_research4.value);
-                var t4 = encodeURIComponent(document.forms[0].xml_research5.value);
-                var codeType = document.forms[0].selectedCodingSystem.value;
-                awnd = rs('att', 'dxResearchCodeSearch?codeType=' + codeType + '&xml_research1=' + t0 + '&xml_research2=' + t1 + '&xml_research3=' + t2 + '&xml_research4=' + t3 + '&xml_research5=' + t4 + '&demographicNo=', 600, 600, 1);
-                awnd.focus();
-            }
-        </script>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/dxresearch/dxResearchEditQuickList.js" defer="defer"/>
     </head>
 
-    <body onload="setfocus()">
-    <div class="container" style="padding-top:10px;">
+    <body>
+    <fmt:message key="oscarResearch.oscarDxResearch.btnCodeSearch" var="btnCodeSearchLabel"/>
+    <fmt:message key="ADD" var="btnAddLabel"/>
+    <fmt:message key="REMOVE" var="btnRemoveLabel"/>
+    <fmt:message key="global.btnClose" var="btnCloseLabel"/>
+    <div class="container" style="padding-top:10px;"
+         data-start="dx-edit-quicklist"
+         data-code-search-url="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchCodeSearch">
 
         <%-- Page header matching search.jsp / report.jsp pattern --%>
         <div class="page-header-bar">
@@ -110,11 +82,11 @@
             </h4>
         </div>
 
-<c:if test="${not empty actionErrors}">
-    <div class="action-errors">
-        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-    </div>
-</c:if>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <form action="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchAddQuickListItems" method="post">
             <input type="hidden" name="quickListName" value="${carlos:forHtmlAttribute(quickListName)}"/>
@@ -124,10 +96,10 @@
                 <%-- Left panel: code entry and search --%>
                 <div style="flex:1; min-width:200px;">
                     <div class="mb-2">
-                        <label class="form-label"><fmt:message key="oscarResearch.oscarDxResearch.codingSystem"/></label>
+                        <label class="form-label" for="selectedCodingSystem"><fmt:message key="oscarResearch.oscarDxResearch.codingSystem"/></label>
                         <select class="form-select form-select-sm" name="selectedCodingSystem" id="selectedCodingSystem">
                             <c:forEach var="codingSys" items="${codingSystem.codingSystems}">
-                                <option value="${codingSys}">${codingSys}</option>
+                                <option value="${carlos:forHtmlAttribute(codingSys)}"><carlos:encode value="${codingSys}"/></option>
                             </c:forEach>
                         </select>
                     </div>
@@ -137,25 +109,25 @@
                     <input type="text" class="form-control form-control-sm mb-1" name="xml_research4"/>
                     <input type="text" class="form-control form-control-sm mb-1" name="xml_research5"/>
                     <input type="button" class="btn btn-primary btn-sm mt-1"
-                           value="<fmt:message key="oscarResearch.oscarDxResearch.btnCodeSearch"/>"
-                           onclick="ResearchScriptAttach();">
+                           value="${carlos:forHtmlAttribute(btnCodeSearchLabel)}"
+                           data-on-click="dx-edit-quicklist.code-search">
                 </div>
 
                 <%-- Center: add/remove buttons --%>
                 <div class="d-flex flex-column justify-content-center gap-2">
                     <input type="submit" class="btn btn-primary btn-sm"
-                           value="<fmt:message key="ADD"/> >>">
+                           value="${carlos:forHtmlAttribute(btnAddLabel)} >>">
                     <input type="submit" class="btn btn-secondary btn-sm"
-                           value="<< <fmt:message key="REMOVE"/>"
+                           value="<< ${carlos:forHtmlAttribute(btnRemoveLabel)}"
                            formaction="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchRemoveQuickListItems">
                 </div>
 
                 <%-- Right panel: current quick list items --%>
                 <div style="flex:1; min-width:200px;">
-                    <label class="form-label"><fmt:message key="oscarResearch.oscarDxResearch.quickListItemsOf"/> ${carlos:forHtml(quickListName)}</label>
+                    <label class="form-label"><fmt:message key="oscarResearch.oscarDxResearch.quickListItemsOf"/> <carlos:encode value="${quickListName}"/></label>
                     <select class="form-select" name="quickListItems" size="10" multiple="true">
                         <c:forEach var="qlItems" items="${allQuickListItems.dxQuickListItemsVector}">
-                            <option value="${carlos:forHtmlAttribute(qlItems.type)},${carlos:forHtmlAttribute(qlItems.dxSearchCode)}">${carlos:forHtml(qlItems.description)}</option>
+                            <option value="${carlos:forHtmlAttribute(qlItems.type)},${carlos:forHtmlAttribute(qlItems.dxSearchCode)}"><carlos:encode value="${qlItems.description}"/></option>
                         </c:forEach>
                     </select>
                 </div>
@@ -163,8 +135,8 @@
 
             <div style="margin-top:15px;">
                 <input type="button" class="btn btn-secondary"
-                       value="<fmt:message key="global.btnClose"/>"
-                       onclick="window.close()">
+                       value="${carlos:forHtmlAttribute(btnCloseLabel)}"
+                       data-on-click="close-window">
             </div>
         </form>
 

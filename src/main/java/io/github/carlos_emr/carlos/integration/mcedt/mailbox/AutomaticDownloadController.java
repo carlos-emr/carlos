@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.integration.mcedt.McedtNoticeException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getTypeList;
@@ -82,7 +83,7 @@ public class AutomaticDownloadController {
 
     /** Lists the files. The numbers that the Ministry gives them say in which order they are fetched. */
     @PostMapping(value = "/mcedt/kaiautodl", params = "!method")
-    public String start(HttpServletRequest request, PageMessages messages) {
+    public String start(HttpServletRequest request, Model model, PageMessages messages) {
         List<MailboxFile> files = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         List<String> serviceIds = ActionUtils.getServiceIds();
@@ -100,7 +101,7 @@ public class AutomaticDownloadController {
         files.sort(Comparator.comparing(MailboxFile::id));
         AutomaticDownload download = new AutomaticDownload(files, errors);
         request.getSession().setAttribute(SESSION_KEY, download); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-        return page(download, messages);
+        return page(download, model, messages);
     }
 
     /**
@@ -144,10 +145,11 @@ public class AutomaticDownloadController {
 
     @PostMapping("/mcedt/kaiautodlDownload")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    public String fetchNext(HttpServletRequest request, PageMessages messages) {
+    public String fetchNext(HttpServletRequest request, Model model, PageMessages messages) {
         AutomaticDownload download = (AutomaticDownload) request.getSession().getAttribute(SESSION_KEY);
         if (download == null) {
             messages.addError("resourceAction.download.listEnded");
+            model.addAttribute("page", AutomaticDownloadViewModel.empty());
             return PAGE;
         }
         // A page that is reloaded while its step runs asks for the step again, and a file must not be saved twice.
@@ -157,7 +159,7 @@ public class AutomaticDownloadController {
                 fetch(next, download, messages);
             }
         }
-        return page(download, messages);
+        return page(download, model, messages);
     }
 
     private void fetch(MailboxFile file, AutomaticDownload download, PageMessages messages) {
@@ -195,9 +197,10 @@ public class AutomaticDownloadController {
     }
 
     /** Every page repeats what the pages before it had to say, because each page but the last is replaced at once. */
-    private static String page(AutomaticDownload download, PageMessages messages) {
+    private static String page(AutomaticDownload download, Model model, PageMessages messages) {
         download.errors().forEach(messages::addErrorText);
         download.notices().forEach(messages::addNoteText);
+        model.addAttribute("page", AutomaticDownloadViewModel.of(download));
         return PAGE;
     }
 }

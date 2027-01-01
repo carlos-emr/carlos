@@ -11,7 +11,6 @@ import ca.ontario.health.edt.ResponseResult;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.ResourceFilterForm;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.io.File;
 import java.math.BigInteger;
 import java.nio.file.Files;
@@ -81,7 +80,7 @@ class MailboxPagesIntegrationTest {
 
     @Test
     void shouldOpenAtTheMenu_whenNoTabIsNamed() throws Exception {
-        Document page = tab("Menu", Map.of());
+        Document page = tab("Menu", Map.of("page", MailboxViewModel.menu()));
 
         assertThat(page.select("h1").eachText()).containsExactly("Welcome To MCEDT");
         assertThat(page.select("ul.tabNavigation a").eachAttr("href"))
@@ -93,7 +92,7 @@ class MailboxPagesIntegrationTest {
         File claim = file("HA123456.001");
         File other = file("FAKE & other.txt");
 
-        Document page = tab("Upload", Map.of("tab", "upload", "files", List.of(claim, other, file("OBECE123.TXT"))));
+        Document page = tab("Upload", Map.of("page", MailboxViewModel.upload(List.of(claim, other, file("OBECE123.TXT")))));
 
         assertThat(page.select("input.fileNames").eachAttr("value"))
                 .containsExactly("HA123456.001", "FAKE & other.txt", "OBECE123.TXT");
@@ -111,8 +110,7 @@ class MailboxPagesIntegrationTest {
         MailboxPage shown = list(new ResourceFilterForm("000123", "CL", null, 2),
                 sent(1, ResourceStatus.UPLOADED), sent(2, ResourceStatus.APPROVED));
 
-        Document page = tab("Sent", Map.of("tab", "sent", "sentPage", shown,
-                "resourceStatusValues", ResourceStatus.values()));
+        Document page = tab("Sent", Map.of("page", MailboxViewModel.sent(shown, null, null)));
 
         assertThat(page.select("input[type=checkbox][form=formDelete]").eachAttr("value")).containsExactly("1");
         assertThat(page.select("button[form=formSubmit]").eachAttr("value")).containsExactly("1");
@@ -131,9 +129,9 @@ class MailboxPagesIntegrationTest {
         file.setDescription("FAKE <claim>");
         var details = new Detail();
         details.getData().add(file);
+        MailboxPage shown = list(new ResourceFilterForm(null, null, null, 1), sent(57, ResourceStatus.UPLOADED));
 
-        Document page = tab("Sent", Map.of("tab", "sent", "detail", details, "resourceStatusValues", ResourceStatus.values(),
-                "sentPage", list(new ResourceFilterForm(null, null, null, 1), sent(57, ResourceStatus.UPLOADED))));
+        Document page = tab("Sent", Map.of("page", MailboxViewModel.sent(shown, null, details)));
 
         assertThat(page.getElementById("dialog").text()).contains("57", "FAKE <claim>");
         assertThat(page.select("tbody tr:has(button[form=formInfo])")).hasSize(1);
@@ -144,7 +142,7 @@ class MailboxPagesIntegrationTest {
         MailboxPage shown = list(new ResourceFilterForm("000456", null, ResourceStatus.DOWNLOADABLE, 1),
                 sent(8, ResourceStatus.DOWNLOADABLE));
 
-        Document page = tab("Download", Map.of("tab", "download", "downloadPage", shown));
+        Document page = tab("Download", Map.of("page", MailboxViewModel.download(shown)));
 
         Element form = page.selectFirst("form[action=/carlos/mcedt/downloadSelected]");
         assertThat(form.select("input[name=serviceId]").eachAttr("value")).containsExactly("000456");
@@ -159,12 +157,13 @@ class MailboxPagesIntegrationTest {
         assertThat(form.attr("enctype")).isEqualTo("multipart/form-data");
         assertThat(form.attr("method")).isEqualToIgnoringCase("post");
         assertThat(form.select("input[type=file]").eachAttr("name")).containsExactly("addUploadFile");
-        assertThat(form.select("button[type=submit]:not([onclick]):not([formaction])").eachText())
+        assertThat(form.select("button[type=submit]:not([onclick]):not([data-on-click]):not([formaction])").eachText())
                 .as("nothing but this button sends the file").containsExactly("Create");
         assertThat(form.select("[onsubmit], button:not([type]), input[type=submit]")).isEmpty();
         assertThat(form.select("button[type=button]")).singleElement().satisfies(cancel -> {
             assertThat(cancel.text()).isEqualTo("Cancel");
-            assertThat(cancel.attr("onclick")).isEqualTo("window.location.href = '/carlos/mcedt/upload';");
+            assertThat(cancel.attr("data-on-click")).isEqualTo("mcedt.addUpload.cancel");
+            assertThat(cancel.attr("data-href")).isEqualTo("/carlos/mcedt/upload");
         });
         assertThat(form.ownerDocument().select(".alert-danger").eachText()).containsExactly(FAULT);
     }
@@ -173,25 +172,25 @@ class MailboxPagesIntegrationTest {
     void shouldNameEveryField_forAScreenReader() throws Exception {
         MailboxPage shown = list(new ResourceFilterForm("000123", null, null, 1), sent(1, ResourceStatus.UPLOADED));
 
-        assertThat(spokenNames(tab("Upload", Map.of("tab", "upload", "files", List.of(file("FAKE & <1>.txt"))))))
+        assertThat(spokenNames(tab("Upload", Map.of("page", MailboxViewModel.upload(List.of(file("FAKE & <1>.txt")))))))
                 .containsExactly("Select file FAKE & <1>.txt", "Type of file FAKE & <1>.txt");
-        assertThat(spokenNames(tab("Sent", Map.of("tab", "sent", "sentPage", shown)))).containsExactly(
+        assertThat(spokenNames(tab("Sent", Map.of("page", MailboxViewModel.sent(shown, null, null))))).containsExactly(
                 "Billing Number:", "Resource Type:", "Status:", "Page #:", "Select file FAKE-1.txt");
-        assertThat(spokenNames(tab("Download", Map.of("tab", "download", "downloadPage", shown))))
+        assertThat(spokenNames(tab("Download", Map.of("page", MailboxViewModel.download(shown)))))
                 .containsExactly("Billing Number:", "Page #:", "Select file FAKE-1.txt");
-        assertThat(spokenNames(page("changepass.jsp", Map.of(), Map.of())))
+        assertThat(spokenNames(page("changepass.jsp", Map.of("page", new PasswordViewModel(null, false)), Map.of())))
                 .containsExactly("User Name:", "New Password:", "Confirm Password:");
     }
 
-    /** What the handler does is checked by scripts/enter-key-sends-no-claims.test.js. */
+    /** Verifies Enter suppression is wired on the container wrapping every file selection checkbox. */
     @Test
     void shouldCatchTheEnterKeyOnEveryBox_beforeItPressesAButton() throws Exception {
         MailboxPage shown = list(new ResourceFilterForm("000123", null, null, 1), sent(1, ResourceStatus.UPLOADED));
 
-        assertThat(tab("Upload", Map.of("tab", "upload", "files", List.of(file("FAKE-1.txt")))).select("[type=checkbox]"))
-                .isNotEmpty().allMatch(box -> box.closest("[onkeydown]") != null);
-        assertThat(tab("Sent", Map.of("tab", "sent", "sentPage", shown)).select("[type=checkbox]"))
-                .isNotEmpty().allMatch(box -> box.closest("[onkeydown]") != null);
+        assertThat(tab("Upload", Map.of("page", MailboxViewModel.upload(List.of(file("FAKE-1.txt"))))).select("[type=checkbox]"))
+                .isNotEmpty().allMatch(box -> box.closest("[data-on-keydown='mcedt.mailbox.blockEnter']") != null);
+        assertThat(tab("Sent", Map.of("page", MailboxViewModel.sent(shown, null, null))).select("[type=checkbox]"))
+                .isNotEmpty().allMatch(box -> box.closest("[data-on-keydown='mcedt.mailbox.blockEnter']") != null);
     }
 
     @Test
@@ -199,8 +198,7 @@ class MailboxPagesIntegrationTest {
         MailboxPage shown = list(new ResourceFilterForm("000123", null, null, 1), sent(1, ResourceStatus.DOWNLOADABLE));
 
         Document page = server.request(PAGES + "index.jsp").header("Accept-Language", "fr").render(request -> {
-            request.setAttribute("tab", "download");
-            request.setAttribute("downloadPage", shown);
+            request.setAttribute("page", MailboxViewModel.download(shown));
         }).assertOk().document();
 
         assertThat(page.select("input[name=resourceId]").eachAttr("aria-label"))
@@ -217,7 +215,7 @@ class MailboxPagesIntegrationTest {
 
     @Test
     void shouldMarkTheHeadingsOfTheColumns_inTheListsOfTheOutbox() throws Exception {
-        assertThat(tab("Upload", Map.of("tab", "upload", "files", List.of())).select("th[scope=col]").eachText())
+        assertThat(tab("Upload", Map.of("page", MailboxViewModel.upload(List.of()))).select("th[scope=col]").eachText())
                 .containsExactly("Select", "File Name", "Type", "Created on");
         assertThat(automaticUpload(new AutomaticUpload(List.of(), true)).select("th[scope=col]").eachText())
                 .containsExactly("File Name", "Created on", "Progress", "Status");
@@ -225,16 +223,19 @@ class MailboxPagesIntegrationTest {
 
     @Test
     void shouldGoBackToTheMenu_onlyAfterThePasswordWasChanged() throws Exception {
-        Document page = page("changepass.jsp", Map.of("userName", "FAKE-user"), Map.of());
+        Document page = page("changepass.jsp", Map.of("page", new PasswordViewModel("FAKE-user", false)), Map.of());
+        Element root = page.expectFirst("[data-start='mcedt.changepass']");
 
         assertThat(page.select("input.readonly").eachAttr("value")).containsExactly("FAKE-user");
         assertThat(page.selectFirst("form").attr("action")).isEqualTo("/carlos/mcedt/kaichpassChangePassword");
-        assertThat(page.html()).doesNotContain("changed successfully");
-        assertThat(page.html()).as("the server refuses it with the same text")
-                .contains("alert('" + SafeEncode.forJavaScript(
-                        "Your new password does not match the confirmed password. Please try again.") + "')");
-        assertThat(page("changepass.jsp", Map.of("passwordChanged", true), Map.of()).html())
-                .contains("changed successfully");
+        assertThat(root.attr("data-password-changed")).isEqualTo("false");
+        assertThat(root.attr("data-password-mismatch")).as("the server refuses it with the same text")
+                .isEqualTo("Your new password does not match the confirmed password. Please try again.");
+
+        Document changed = page("changepass.jsp", Map.of("page", new PasswordViewModel("FAKE-user", true)), Map.of());
+        Element changedRoot = changed.expectFirst("[data-start='mcedt.changepass']");
+        assertThat(changedRoot.attr("data-password-changed")).isEqualTo("true");
+        assertThat(changedRoot.attr("data-password-changed-message")).contains("changed successfully");
     }
 
     @Test
@@ -271,7 +272,7 @@ class MailboxPagesIntegrationTest {
     }
 
     private static Document automaticUpload(AutomaticUpload upload) throws Exception {
-        return page("autoUpload.jsp", Map.of(), Map.of("mcedtAutomaticUpload", upload));
+        return page("autoUpload.jsp", Map.of("page", AutomaticUploadViewModel.of(upload)), Map.of());
     }
 
     private static String nextStep(AutomaticUpload upload) throws Exception {
@@ -279,8 +280,9 @@ class MailboxPagesIntegrationTest {
     }
 
     private static Document automaticDownload(AutomaticDownload download, String... errors) throws Exception {
-        return page("autoDownload.jsp", Map.of("actionErrors", List.of(errors)),
-                Map.of("mcedtAutomaticDownload", download));
+        return page("autoDownload.jsp",
+                Map.of("actionErrors", List.of(errors), "page", AutomaticDownloadViewModel.of(download)),
+                Map.of());
     }
 
     @Test

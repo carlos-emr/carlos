@@ -111,9 +111,18 @@ class AppointmentSearchControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"dayOfWeek, 8", "dayOfWeek, monday", "startTime, x", "endTime, 9:00", "numberOfResults, many", "numberOfResults, 0"})
+    @CsvSource({"dayOfWeek, 8", "dayOfWeek, monday", "startTime, x", "endTime, 9:00",
+            "numberOfResults, many", "numberOfResults, 0", "numberOfResults, -1",
+            "numberOfResults, 2.5", "numberOfResults, 9999999999"})
     void shouldAnswerBadRequest_forAValueThatNoListOffers(String field, String value) throws Exception {
         assertThat(send("GET", RESULT, Map.of(field, value)).getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(schedules);
+    }
+
+    @Test
+    void shouldAnswerBadRequest_whenNumberOfResultsIsUnreadableOnTheForm() throws Exception {
+        assertThat(send("GET", FORM, Map.of("numberOfResults", "many")).getStatus()).isEqualTo(400);
 
         verifyNoInteractions(schedules);
     }

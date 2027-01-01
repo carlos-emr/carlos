@@ -103,8 +103,7 @@ public class DownloadController {
     }
 
     private static String tab(Model model, MailboxPage page) {
-        model.addAttribute("tab", "download");
-        model.addAttribute("downloadPage", page);
+        model.addAttribute("page", MailboxViewModel.download(page));
         return "mcedt/mailbox/index";
     }
 }

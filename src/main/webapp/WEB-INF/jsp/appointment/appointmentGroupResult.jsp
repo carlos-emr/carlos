@@ -41,6 +41,7 @@
 --%><%@ page contentType="text/html;charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:choose>
     <c:when test="${operation == 'ADD'}"><c:set var="text" value="appointment.appointmentgrouprecords.msgAdd"/></c:when>
@@ -49,7 +50,5 @@
 </c:choose>
 <h1><fmt:message key="${text}${stored ? 'Success' : 'Failure'}"/></h1>
 <c:if test="${stored}">
-<script>
-    <%@ include file="refreshScheduleAndClose.jspf" %>
-</script>
+<carlos:script src="/js/appointment/refreshScheduleAndClose.js" defer="defer"/>
 </c:if>

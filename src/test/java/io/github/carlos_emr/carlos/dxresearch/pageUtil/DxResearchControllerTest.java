@@ -17,13 +17,12 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService;
 import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService;
 import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService.Result;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -80,9 +79,13 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         when(registry.add(any(), anyInt(), anyString(), anyString())).thenReturn(true);
         when(registry.change(any(), anyInt(), anyInt(), anyString(), anyString())).thenReturn(Result.SAVED);
-        createAndRegisterMock(DxresearchDAO.class);
+        DxresearchDAO dxresearchDao = createAndRegisterMock(DxresearchDAO.class);
         quickLists = createAndRegisterMock(QuickListDao.class);
-        controller = new DxResearchController(rights, registry, quickListService, quickLists);
+        DemographicManager demographicManager = createAndRegisterMock(DemographicManager.class);
+        createAndRegisterMock(SecObjPrivilegeDao.class);
+        DxResearchViewModelAssembler assembler = new DxResearchViewModelAssembler(
+                dxresearchDao, quickLists, demographicManager, rights);
+        controller = new DxResearchController(rights, registry, quickListService, quickLists, assembler);
         pages = PageServletFixture.with(rights, DxResearchController.class, () -> controller);
     }
 
@@ -296,7 +299,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
 
         verify(rights).hasPrivilege(any(), eq("_dxresearch"), eq("r"), eq(String.valueOf(number)));
         verify(rights).hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(number)));
-        assertThat(request.getAttribute("demographicNo")).isEqualTo(number);
+        assertThat(((DxResearchViewModel) request.getAttribute("page")).demographicNo()).isEqualTo(number);
     }
 
     @Test
@@ -349,9 +352,10 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(request.getAttribute("demographicNo")).isEqualTo(PATIENT);
-        assertThat(request.getAttribute("allDiagnostics")).isInstanceOf(dxResearchBeanHandler.class);
-        assertThat(request.getAttribute("providerNo")).as("without one the signed-in user").isEqualTo("999998");
+        DxResearchViewModel page = (DxResearchViewModel) request.getAttribute("page");
+        assertThat(page.demographicNo()).isEqualTo(PATIENT);
+        assertThat(page.diagnoses()).isEmpty();
+        assertThat(page.providerNo()).as("without one the signed-in user").isEqualTo("999998");
     }
 
     @ParameterizedTest
@@ -368,8 +372,10 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(((dxQuickListItemsHandler) request.getAttribute("allQuickListItems")).getDxQuickListItemsVector())
-                .extracting(dxCodeSearchBean::getDxSearchCode).containsExactly("250");
+        DxResearchViewModel page = (DxResearchViewModel) request.getAttribute("page");
+        assertThat(page.quickListItems())
+                .extracting(DxResearchViewModel.QuickListItem::dxSearchCode).containsExactly("250");
+        assertThat(page.selectedQuickList()).isEqualTo(offered);
         verify(quickListService).noteUse("999998", offered);
     }
 
@@ -388,7 +394,9 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(((dxQuickListItemsHandler) request.getAttribute("allQuickListItems")).getDxQuickListItemsVector()).isEmpty();
+        DxResearchViewModel page = (DxResearchViewModel) request.getAttribute("page");
+        assertThat(page.quickListItems()).isEmpty();
+        assertThat(page.selectedQuickList()).isEmpty();
         verifyNoInteractions(quickListService);
     }
 

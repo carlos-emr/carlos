@@ -60,8 +60,7 @@ class PasswordScriptMessageEncodingUnitTest {
             "login/forcepasswordreset.jsp",
             "provider/providerchangepassword.jsp",
             "admin/securityaddarecord.jsp",
-            "admin/securityupdatesecurity.jsp",
-            "mcedt/mailbox/changepass.jsp");
+            "admin/securityupdatesecurity.jsp");
 
     @Test
     @DisplayName("should encode password, PIN and security record alert messages for their JavaScript strings")
@@ -89,6 +88,15 @@ class PasswordScriptMessageEncodingUnitTest {
                 .as(name)
                 .doesNotContain("<fmt:message")
                 .contains("alert('${carlos:forJavaScript("));
+
+        // mcedt/mailbox/changepass.jsp moved its script to js/mcedt/changepass.js and passes
+        // localized messages via HTML-attribute-encoded data-* attributes.
+        String changepass = readJsp("mcedt/mailbox/changepass.jsp");
+        assertThat(scriptBlock.matcher(changepass).find()).isFalse();
+        assertThat(changepass)
+                .contains("src=\"/js/mcedt/changepass.js\"")
+                .contains("data-password-required=\"${carlos:forHtmlAttribute(")
+                .contains("data-password-mismatch=\"${carlos:forHtmlAttribute(");
     }
 
     private static String readJsp(String relativePath) throws Exception {

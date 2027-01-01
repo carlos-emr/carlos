@@ -19,7 +19,6 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -73,7 +72,11 @@ class UpdateControllerUnitTest extends CarlosUnitTestBase {
         add(OTHER, "FAKE content");
 
         assertThat(waiting()).containsExactly(OTHER + " FAKE content");
-        assertThat(model.get("waitingIds")).isEqualTo(Set.of(BigInteger.valueOf(OTHER)));
+        var page = (McedtUpdateViewModel) model.get("page");
+        assertThat(page.items()).singleElement().satisfies(item -> {
+            assertThat(item.resourceId()).isEqualTo(Long.toString(OTHER));
+            assertThat(item.waiting()).isTrue();
+        });
         assertThat(messages.hasErrors()).isFalse();
     }
 

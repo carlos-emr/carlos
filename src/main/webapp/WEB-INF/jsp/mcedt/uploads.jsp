@@ -1,6 +1,7 @@
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    SPDX-License-Identifier: GPL-3.0-or-later
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
@@ -28,22 +29,19 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<!DOCTYPE html>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<c:set var="ctx" value="${pageContext.request.contextPath}"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <jsp:include page="head-includes.jsp"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/mcedt/uploads.js" defer="defer"/>
         <title>MCEDT: Upload</title>
-
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
     </head>
 
     <body>
@@ -52,48 +50,54 @@
 
             <h2>Create New Upload</h2>
 
-            <form action="${ctx}/mcedt/uploadsSendToMcedt" method="post" onsubmit="event.submitter.disabled = true;">
+            <form action="${pageContext.request.contextPath}/mcedt/uploadsSendToMcedt" method="post"
+                  data-on-submit="mcedt.uploads.lock">
 
                 <jsp:include page="messages.jsp"/>
 
                 <c:choose>
-                    <c:when test="${empty mcedtUploads}">
+                    <c:when test="${empty page.uploads}">
                         <p>Please add at least one file to the upload.</p>
 
                         <div>
-                            <a class="btn btn-secondary" href="${ctx}/mcedt/openAddUploadMailbox">Add File</a>
-                            <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/uploadsCancel">
+                            <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mcedt/openAddUploadMailbox">Add File</a>
+                            <button type="submit" class="btn btn-secondary"
+                                    formaction="${pageContext.request.contextPath}/mcedt/uploadsCancel">
                                 Cancel
                             </button>
                         </div>
 
                     </c:when>
                     <c:otherwise>
-                        <table class="table table-striped  table-sm">
+                        <table class="table table-striped table-sm">
                             <thead>
                             <tr>
-                                <th></th>
-                                <th>Resource Type</th>
-                                <th>Description</th>
+                                <th scope="col">Select</th>
+                                <th scope="col">Resource Type</th>
+                                <th scope="col">Description</th>
                             </tr>
                             </thead>
-                            <c:forEach var="u" items="${mcedtUploads}" varStatus="i">
+                            <tbody>
+                            <c:forEach var="u" items="${page.uploads}">
                                 <tr>
-                                    <td><input type="checkbox" value="${i.index}"
+                                    <td><input type="checkbox" value="${carlos:forHtmlAttribute(u.index)}"
+                                               aria-label="Select upload ${carlos:forHtmlAttribute(u.index)}"
                                                name="resourceId"/></td>
-                                    <td>${carlos:forHtml(u.resourceType)}</td>
-                                    <td>${carlos:forHtml(u.description)}</td>
+                                    <td><carlos:encode value="${u.resourceType}"/></td>
+                                    <td><carlos:encode value="${u.description}"/></td>
                                 </tr>
                             </c:forEach>
+                            </tbody>
                         </table>
 
                         <div>
                             <button type="submit" class="btn btn-secondary">Upload to MCEDT</button>
                             <button type="submit" class="btn btn-secondary"
-                                    formaction="${ctx}/mcedt/uploadsRemoveSelected">Remove Selected Files
+                                    formaction="${pageContext.request.contextPath}/mcedt/uploadsRemoveSelected">Remove Selected Files
                             </button>
-                            <a class="btn btn-secondary" href="${ctx}/mcedt/openAddUploadMailbox">Add More Files</a>
-                            <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/uploadsCancel">
+                            <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mcedt/openAddUploadMailbox">Add More Files</a>
+                            <button type="submit" class="btn btn-secondary"
+                                    formaction="${pageContext.request.contextPath}/mcedt/uploadsCancel">
                                 Cancel
                             </button>
                         </div>

@@ -1,6 +1,7 @@
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    SPDX-License-Identifier: GPL-3.0-or-later
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
@@ -28,23 +29,16 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<!DOCTYPE html>
-
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<c:set var="ctx" value="${pageContext.request.contextPath}"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <jsp:include page="head-includes.jsp"/>
         <title>MCEDT: Update Upload</title>
-
-        <base href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
     </head>
 
     <body>
@@ -52,7 +46,7 @@
         <div class="row">
             <h2>Update Upload</h2>
 
-            <form action="${ctx}/mcedt/updateAddRequest" method="post"
+            <form action="${pageContext.request.contextPath}/mcedt/updateAddRequest" method="post"
                   enctype="multipart/form-data">
 
             <jsp:include page="messages.jsp"/>
@@ -60,7 +54,7 @@
             <div class="mb-3">
                 <label for="resourceId">Upload ID</label>
                 <input type="text" name="resourceId" id="resourceId" readonly
-                       value="${carlos:forHtmlAttribute(param.resourceId)}"/>
+                       value="${carlos:forHtmlAttribute(page.resourceId)}"/>
             </div>
 
             <div class="mb-3">
@@ -71,7 +65,7 @@
             <div class="mb-3" style="margin-top: 1em;">
                 <div>
                     <button type="submit" class="btn btn-primary">Update</button>
-                    <a class="btn btn-secondary" href="${ctx}/mcedt/update">Cancel</a>
+                    <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mcedt/update">Cancel</a>
                 </div>
             </div>
             </form>

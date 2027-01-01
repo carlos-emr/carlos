@@ -65,14 +65,14 @@ public class PasswordController {
 
     @GetMapping(value = "/mcedt/kaichpass", params = "!method")
     public String show(Model model) {
-        model.addAttribute("userName", CarlosProperties.getInstance().getProperty("mcedt.service.user"));
-        return "mcedt/mailbox/changepass";
+        return render(model, false);
     }
 
     @PostMapping("/mcedt/kaichpassChangePassword")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     public String change(@RequestParam(required = false) String password,
             @RequestParam(required = false) String conPassword, Model model, PageMessages messages) {
+        boolean changed = false;
         if (StringUtils.isBlank(password)) {
             messages.addErrorText(messages.text("admin.securityrecord.formPassword") + " "
                     + messages.text("admin.securityrecord.msgIsRequired"));
@@ -81,8 +81,14 @@ public class PasswordController {
         } else {
             passwords.replace(password);
             delegateFactory.refreshDelegates();
-            model.addAttribute("passwordChanged", true);
+            changed = true;
         }
-        return show(model);
+        return render(model, changed);
+    }
+
+    private static String render(Model model, boolean passwordChanged) {
+        model.addAttribute("page",
+                new PasswordViewModel(CarlosProperties.getInstance().getProperty("mcedt.service.user"), passwordChanged));
+        return "mcedt/mailbox/changepass";
     }
 }

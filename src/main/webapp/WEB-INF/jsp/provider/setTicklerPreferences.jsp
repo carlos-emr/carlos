@@ -41,12 +41,15 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/provider/setTicklerPreferences.js" defer="defer"/>
     <%--    The global-head.jspf fragment provides:
         - Viewport meta tag for responsive design
         - global.js (legacy focus/refresh helpers)
@@ -81,7 +84,7 @@
             <c:if test="${ticklerPreferenceError}">
                 <div class="alert alert-danger" role="alert"><fmt:message key="provider.ticklerPreference.invalidAssignee"/></div>
             </c:if>
-            <form action="${pageContext.request.contextPath}/saveTicklerTaskAssignee" method="post">
+            <form action="${pageContext.request.contextPath}/saveTicklerTaskAssignee" method="post" data-start="provider.ticklerPreferences">
     <!-- ============================================================
          MAIN CONTENT WRAPPER — light background card to separate
          page content from the body background.
@@ -113,18 +116,18 @@
                     	<div class="form-check">
                         <input type="radio" id="taskAssigneeDefault" name="taskAssigneeMRP.value" 
                         value="default"
-                        <c:if test="${assignee == 'default'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="provider.setTicklerPreferences.defaultOption"/>
+                        <c:if test="${assignee == 'default'}">checked</c:if> data-on-change="provider.ticklerAssigneeChanged" /> <fmt:message key="provider.setTicklerPreferences.defaultOption"/>
 			</div>
 			<div class="form-check">
                     	<input type="radio" id="taskAssigneeMRP" name="taskAssigneeMRP.value" 
                     	title="<fmt:message key="provider.setTicklerPreferences.mrpDescription"/>"
                     	value="mrp"
-                        <c:if test="${assignee == 'mrp'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="tickler.ticklerMain.MRP"/>
+                        <c:if test="${assignee == 'mrp'}">checked</c:if> data-on-change="provider.ticklerAssigneeChanged" /> <fmt:message key="tickler.ticklerMain.MRP"/>
 			</div>
 			<div class="form-check">
                     	<input type="radio" id="taskAssigneeProvider" name="taskAssigneeMRP.value" 
                     	value="provider"
-                        <c:if test="${assignee != 'default' and assignee != 'mrp'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="provider.setTicklerPreferences.setProviderOption"/>
+                        <c:if test="${assignee != 'default' and assignee != 'mrp'}">checked</c:if> data-on-change="provider.ticklerAssigneeChanged" /> <fmt:message key="provider.setTicklerPreferences.setProviderOption"/>
 
                     	<input type="hidden" id="taskAssignee" name="taskAssigneeSelection.value" />
 			</div>
@@ -141,7 +144,7 @@
                         <div style="display:none;" id="taskAssigneeProviderContainer">
                             <label for="assigneeSelect"><fmt:message key="provider.setTicklerPreferences.providerDescription"/></label>
                             <br>
-                            <select id="assigneeSelect" onchange="updateTaskAssignee(this.value)" class="form-select form-select-sm" title="<fmt:message key='admin.jobs.choose'/>">
+                            <select id="assigneeSelect" data-on-change="provider.ticklerAssigneeSelect" class="form-select form-select-sm" title="<fmt:message key='admin.jobs.choose'/>">
                                 <option value=""><fmt:message key="admin.jobs.choose"/></option>
                                 <c:forEach var="colleague" items="${colleagues}">
                                     <option value="${carlos:forHtmlAttribute(colleague.providerNo)}"
@@ -156,7 +159,7 @@
                     <!-- Primary action -->
                     <div class="mb-2">
 			<input type="submit" class="btn btn-primary btn-sm" value=" <fmt:message key="global.btnSubmit"/>">
-                        <input type="button" class="btn btn-secondary btn-sm" value="<fmt:message key="global.btnCancel"/>" onclick="window.close();">
+                        <input type="button" class="btn btn-secondary btn-sm" value="<fmt:message key="global.btnCancel"/>" data-on-click="close-window">
                     </div>
 
                 </div><!-- end right column -->
@@ -173,35 +176,13 @@
 			<span id="AlertText"><fmt:message key="provider.ticklerPreference.savedMsg"/></span>
 			<button type="button"
 			class="btn-close"
-			onclick="this.closest('.alert').style.display='none'"
+			data-on-click="provider.dismissTicklerAlert"
 			aria-label="<fmt:message key="global.btnClose"/>"></button>
 		</div>
         <br/><br/>
-                <input type="button" class="btn btn-primary btn-sm" value="<fmt:message key="global.btnClose"/>" onclick="window.close();"/>
+                <input type="button" class="btn btn-primary btn-sm" value="<fmt:message key="global.btnClose"/>" data-on-click="close-window"/>
         </c:otherwise>
     </c:choose>
-
-    <c:if test="${not saved}">
-    <script>
-        function updateTaskAssignee(value) {
-            document.getElementById("taskAssignee").value = value;
-        }
-
-        function checkAssignee() {
-            const defaultSelected = document.getElementById("taskAssigneeDefault").checked;
-            const mrpSelected = document.getElementById("taskAssigneeMRP").checked;
-            const providerSelected = document.getElementById("taskAssigneeProvider").checked;
-            const select = document.getElementById("assigneeSelect");
-            document.getElementById("taskAssigneeDefaultContainer").style.display = defaultSelected ? "block" : "none";
-            document.getElementById("taskAssigneeMRPContainer").style.display = mrpSelected ? "block" : "none";
-            document.getElementById("taskAssigneeProviderContainer").style.display = providerSelected ? "block" : "none";
-            select.disabled = !providerSelected;
-            updateTaskAssignee(providerSelected ? select.value : mrpSelected ? "mrp" : "");
-        }
-
-        checkAssignee();
-    </script>
-    </c:if>
 
     </body>
 </html>

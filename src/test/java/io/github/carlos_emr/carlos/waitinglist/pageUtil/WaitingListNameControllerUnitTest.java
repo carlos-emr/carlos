@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
@@ -34,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -216,5 +218,30 @@ class WaitingListNameControllerUnitTest extends CarlosUnitTestBase {
         refused(400, request("POST", RENAME, "waitingListId", "", "name", "FAKE"));
         refused(400, request("POST", REMOVE, "waitingListId", ""));
         assertThat(pages.send(request("POST", REMOVE, "waitingListId", "abc")).getStatus()).isEqualTo(400);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void shouldGiveFeedback_whenCreateOrRenameNameIsBlank(String blank) throws Exception {
+        WaitingListNameDao listDao = mock(WaitingListNameDao.class);
+        WaitingListName existing = new WaitingListName();
+        existing.setId(3);
+        existing.setGroupNo("clinicA");
+        existing.setIsHistory("N");
+        when(listDao.lockForMembershipChange(3)).thenReturn(existing);
+        WaitingListNameService service = new WaitingListNameService(listDao, mock(WaitingListDao.class));
+
+        Outcome createOutcome = service.create("clinicA", blank, "999998");
+        Outcome renameOutcome = service.rename("clinicA", 3, blank);
+        assertThat(createOutcome).isEqualTo(Outcome.NO_NAME);
+        assertThat(renameOutcome).isEqualTo(Outcome.NO_NAME);
+
+        when(names.create("clinicA", blank, "999998")).thenReturn(createOutcome);
+        when(names.rename("clinicA", 3, blank)).thenReturn(renameOutcome);
+
+        assertThat(refused(400, request("POST", CREATE, "name", blank)).message()).isEqualTo("Enter a name.");
+        WaitingListNamesViewModel renameView = refused(400, request("POST", RENAME, "waitingListId", "3", "name", blank));
+        assertThat(renameView.message()).isEqualTo("Enter a name.");
+        assertThat(renameView.selectedId()).isEqualTo(3);
     }
 }

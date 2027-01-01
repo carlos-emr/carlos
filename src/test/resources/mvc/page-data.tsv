@@ -31,7 +31,7 @@ io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController	change
 io.github.carlos_emr.carlos.admin.web.VaccineLotController	lotnr:String prevention:String	-
 io.github.carlos_emr.carlos.appointment.gate.ViewEditAppointmentWriteController	appointment_no:String demographic_no:String	-
 io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentChangeController	number:int	-
-io.github.carlos_emr.carlos.appointment.web.AppointmentCardController	demographic_no:String number:int	-
+io.github.carlos_emr.carlos.appointment.web.AppointmentCardController	appointment_no:String demographic_no:String number:int	-
 io.github.carlos_emr.carlos.appointment.web.AppointmentGroupController	appointmentVersion:String appointment_date:String appointment_no:Integer appt_mc_number:String billing:String demographic_no:Integer end_time:String keyword:String location:String notes:String provider_no:String reason:String reasonCode:Integer remarks:String resources:String start_time:String status:String style:String type:String urgency:String	-
 io.github.carlos_emr.carlos.appointment.web.AppointmentSearchController	code:String dayOfWeek:String endTime:Integer numberOfResults:Integer provider_no:String startTime:Integer	-
 io.github.carlos_emr.carlos.appointment.web.RepeatBookingController	appointmentVersion:String appointment_date:String appointment_no:Integer appt_mc_number:String billing:String demographic_no:Integer endDate:String end_time:String everyNum:Integer everyUnit:String keyword:String location:String notes:String provider_no:String reason:String reasonCode:Integer remarks:String resources:String start_time:String status:String style:String type:String urgency:String	-
@@ -259,7 +259,7 @@ io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController	aesDecryptio
 io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController	failed:boolean run:Long	-
 io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController	categoryId:String demographicUnmatched:boolean draw:Integer eNotificationOnly:boolean hrmDocumentId:String length:Integer noSignOff:boolean providerNo:String providerUnmatched:boolean query:String reportClass:String start:Integer	-
 io.github.carlos_emr.carlos.integration.mcedt.ResourceController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-
-io.github.carlos_emr.carlos.integration.mcedt.UpdateController	content:MultipartFile	-
+io.github.carlos_emr.carlos.integration.mcedt.UpdateController	content:MultipartFile resourceId:String	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController	pageNo:Integer serviceId:String	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController	conPassword:String password:String	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-

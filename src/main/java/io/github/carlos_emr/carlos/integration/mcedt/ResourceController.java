@@ -43,6 +43,7 @@ import ca.ontario.health.edt.Faultexception;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.ResponseResult;
+import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -62,6 +63,7 @@ import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResou
 import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getTypeList;
 import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.removeDetails;
 import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.setDetails;
+import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_TYPE_LIST;
 
 /** The older MCEDT interface: the list of the files that the Ministry has, and what can be done with the ticked ones. */
 @Controller
@@ -84,9 +86,10 @@ public class ResourceController {
     public String show(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
             PageMessages messages) {
         ResourcePage list = getDetails(request);
+        TypeListResult types = (TypeListResult) request.getSession().getAttribute(SESSION_KEY_TYPE_LIST);
         try {
             EDTDelegate service = delegateFactory.getEDTDelegateInstance();
-            getTypeList(request, service, messages);
+            types = getTypeList(request, service, messages);
             if (list == null) {
                 Detail answer = service.list(filter.resourceType(), filter.status(), BigInteger.valueOf(filter.pageNo()));
                 list = answer == null ? null : ResourcePage.of(answer);
@@ -95,8 +98,7 @@ public class ResourceController {
         } catch (Exception e) {
             McedtMessageCreator.addFailure(messages, "resourceAction.getResourceList.fault", e);
         }
-        model.addAttribute("detail", list);
-        model.addAttribute("resourceStatusValues", ResourceStatus.values());
+        model.addAttribute("page", McedtIndexViewModel.of(list, types, ResourceStatus.values(), filter));
         return "mcedt/index";
     }
 
@@ -179,7 +181,7 @@ public class ResourceController {
         if (ids.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        model.addAttribute("detail", delegateFactory.getEDTDelegateInstance().info(ids));
+        model.addAttribute("page", McedtInfoViewModel.of(delegateFactory.getEDTDelegateInstance().info(ids)));
         return "mcedt/info";
     }
 }

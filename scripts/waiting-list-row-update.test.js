@@ -13,6 +13,8 @@ const { launchTestChromium } = require('./lib/test-chromium');
 
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp'), 'utf8')
   .replace(/<%--[\s\S]*?--%>/g, '');
+const carlosPageJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/carlosPage.js'), 'utf8');
+const waitingListJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/waitinglist/displayWaitingList.js'), 'utf8');
 const LIMIT = 255;
 
 function part(pattern) {
@@ -27,30 +29,36 @@ function fill(source, values = {}) {
     .replace(/<c:if test="\$\{noteRefusedHere\}">([\s\S]*?)<\/c:if>/g, (_, body) => (values.refused ? body : ''))
     .replace(/<c:if test="\$\{noteRefusedHere and page\.refused\.dateRefused\}">[\s\S]*?<\/c:if>/g, '')
     .replace(/<fmt:message key=(["'])(.*?)\1\/>/g, (_, quote, key) => key)
-    .replace(/<%=[^%]*NOTE_MAX_LENGTH\s*%>/g, String(LIMIT))
-    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
+    .replaceAll('${pageContext.request.contextPath}', '/carlos')
     .replaceAll('${ctr.index}', String(values.index))
-    .replace(/\$\{carlos:forJavaScript\((\w+)Message\)\}/g, (_, name) => `${name}: {0}`)
+    .replace(/\$\{carlos:forHtmlAttribute\((\w+)Message\)\}/g, (_, name) => `${name}: {0}`)
+    .replace(/\$\{carlos:forHtmlAttribute\(page\.noteMaxLength\)\}/g, String(LIMIT))
+    .replace(/\$\{fn:length\(page\.rows\)\}/g, String(TWO_ROWS.length))
+    .replace(/\$\{carlos:forHtmlAttribute\(([^)]*)\)\}/g, (_, expression) => {
+      if (/waitingListBean\.patient\b/.test(expression)) return values.patient ?? '';
+      if (/waitingListBean\.since\b/.test(expression)) return values.date ?? '';
+      return expression === 'page.listId' ? '7' : '';
+    })
     .replace(/\$\{([^}]*)\}/g, (_, expression) => {
       if (/waitingListBean\.note\b/.test(expression)) return values.note;
       if (/waitingListBean\.since\b/.test(expression)) return values.date;
       if (/waitingListBean\.patient\b/.test(expression)) return values.patient;
-      if (expression === 'page.rows.size()') return String(TWO_ROWS.length);
       return expression === 'page.listId' ? '7' : '';
     });
 }
 
 const row = [
-  /<input type="hidden" name="waitingListBean\[[^\n]*\/>/, /<input type="button"[^\n]*name="update_[\s\S]*?\);"\/>/,
-  /<textarea cols="45"[\s\S]*?<\/textarea>/, /<input type="text" name="waitingListBean\[[^\n]*\/>/,
+  /<input type="hidden" name="waitingListBean\[[^\n]*\/>/,
+  /<input type="button"[\s\S]*?name="update_[\s\S]*?\/>/,
+  /<textarea cols="45"[\s\S]*?<\/textarea>/,
+  /<input type="text" name="waitingListBean\[[^\n]*\/>/,
 ].map(part);
 const selectors = part(/<input type="hidden" name="demographicNumSelected"[\s\S]*?<input type="hidden" name="waitingListId"[^\n]*\/>/);
-const formTag = part(/<form action="[^\n]*\/waitinglist\/WaitingListEntryUpdate" method="post">/);
-const script = /<script type="text\/javascript">\s*function goToPage[\s\S]*?<\/script>/;
+const formTag = part(/<form action="[^\n]*\/waitinglist\/WaitingListEntryUpdate" method="post"[\s\S]*?>/);
 
 const page = (rows) => `<!DOCTYPE html><html><body>${fill(formTag)}
   ${fill(selectors)}${rows.map((values, index) => `<p>${row.map((source) => fill(source, { ...values, index })).join('')}</p>`).join('')}
-  </form>${fill(part(script))}</body></html>`;
+  </form><script>${carlosPageJs}</script><script>${waitingListJs}</script></body></html>`;
 
 const TWO_ROWS = [
   { patient: '101', note: 'FAKE note one', date: '2026-01-01' },

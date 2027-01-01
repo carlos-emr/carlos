@@ -26,6 +26,7 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
 <%--
@@ -40,26 +41,25 @@
 
     @since 2006-01-01 (original OSCAR implementation)
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.selectQuickList"/></title>
-        <script type="text/javascript">
-            function setfocus() {
-                window.focus();
-                window.resizeTo(450, 280);
-            }
-        </script>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/dxresearch/dxResearchPopupFocus.js" defer="defer"/>
     </head>
 
-    <body onload="setfocus()">
-    <div class="container pt-2">
+    <body>
+    <fmt:message key="global.btnContinue" var="btnContinueLabel"/>
+    <fmt:message key="global.btnClose" var="btnCloseLabel"/>
+    <div class="container pt-2" data-start="dx-popup-resize" data-width="450" data-height="280">
 
         <%-- Page header matching search.jsp / report.jsp pattern --%>
         <div class="page-header-bar">
@@ -83,10 +83,10 @@
 
             <div class="mt-3 d-flex gap-2">
                 <input type="submit" class="btn btn-primary" name="Button"
-                       value="<fmt:message key="global.btnContinue"/>"/>
+                       value="${carlos:forHtmlAttribute(btnContinueLabel)}"/>
                 <input type="button" class="btn btn-secondary" name="Button"
-                       value="<fmt:message key="global.btnClose"/>"
-                       onclick="window.close()">
+                       value="${carlos:forHtmlAttribute(btnCloseLabel)}"
+                       data-on-click="close-window">
             </div>
         </form>
 

@@ -46,17 +46,21 @@
     @since 2026-04-15 at this WEB-INF path (#1674); the page predates CARLOS
         (its header is dated 2007).
 --%>
-<!DOCTYPE html>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<fmt:message key="global.btnSave" var="btnSaveLabel"/>
+<fmt:message key="global.btnDelete" var="btnDeleteLabel"/>
+<fmt:message key="global.btnClose" var="btnCloseLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
-        <!-- Bootstrap -->
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 
         <title><fmt:message key='oscarwaitinglist.editWaitingListName.title'/></title>
 
@@ -77,13 +81,13 @@
                             <select name="waitingListId" id="selectedWL">
                                 <option value=""><fmt:message key='demographic.demographicaddrecordhtm.cbselectwaitinglist'/></option>
                                 <c:forEach var="list" items="${page.lists}">
-                                <option value="${list.id}"<c:if test="${list.id == page.selectedId}"> selected="selected"</c:if>><carlos:encode value="${list.name}"/>
+                                <option value="${carlos:forHtmlAttribute(list.id)}"<c:if test="${list.id == page.selectedId}"> selected="selected"</c:if>><carlos:encode value="${list.name}"/>
                                 </option>
                                 </c:forEach>
                             </select>
                             <fmt:message key="oscarwaitinglist.editWaitingListName.newName" var="newNameLabel"/>
-                            <input type="text" class="form-control d-inline-block w-auto" name="name" id="wlChangedName" aria-label="${carlos:forHtmlAttribute(newNameLabel)}" maxlength="${page.nameLimit}" value="${carlos:forHtmlAttribute(page.otherName)}">
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key='global.btnSave'/>">
+                            <input type="text" class="form-control d-inline-block w-auto" name="name" id="wlChangedName" aria-label="${carlos:forHtmlAttribute(newNameLabel)}" maxlength="${carlos:forHtmlAttribute(page.nameLimit)}" value="${carlos:forHtmlAttribute(page.otherName)}">
+                            <input type="submit" class="btn btn-secondary" value="${carlos:forHtmlAttribute(btnSaveLabel)}">
                         </div>
                     </fieldset>
                 </form>
@@ -92,8 +96,8 @@
                         <legend><fmt:message key='oscarMDS.search.formReportStatusNew'/></legend>
                         <label class="form-label" for="wlNewName"><fmt:message key='oscarwaitinglist.editWaitingListName.newName'/></label>
                         <div>
-                            <input type="text" class="form-control d-inline-block w-auto" name="name" id="wlNewName" maxlength="${page.nameLimit}" value="${carlos:forHtmlAttribute(page.newName)}">
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key='global.btnSave'/>">
+                            <input type="text" class="form-control d-inline-block w-auto" name="name" id="wlNewName" maxlength="${carlos:forHtmlAttribute(page.nameLimit)}" value="${carlos:forHtmlAttribute(page.newName)}">
+                            <input type="submit" class="btn btn-secondary" value="${carlos:forHtmlAttribute(btnSaveLabel)}">
                         </div>
                     </fieldset>
                 </form>
@@ -105,11 +109,11 @@
                             <select name="waitingListId" id="selectedWL2">
                                 <option value=""><fmt:message key='demographic.demographicaddrecordhtm.cbselectwaitinglist'/></option>
                                 <c:forEach var="list" items="${page.lists}">
-                                <option value="${list.id}"><carlos:encode value="${list.name}"/>
+                                <option value="${carlos:forHtmlAttribute(list.id)}"><carlos:encode value="${list.name}"/>
                                 </option>
                                 </c:forEach>
                             </select>
-                            <input type="submit" class="btn btn-warning" value="<fmt:message key='global.btnDelete'/>">
+                            <input type="submit" class="btn btn-warning" value="${carlos:forHtmlAttribute(btnDeleteLabel)}">
                         </div>
                     </fieldset>
                 </form>
@@ -117,8 +121,8 @@
         </div>
         <!-- end editWrapper -->
         <div>
-            <input type="button" class="btn btn-link" value="<fmt:message key='global.btnClose'/>"
-                   onClick="window.close();">
+            <input type="button" class="btn btn-link" value="${carlos:forHtmlAttribute(btnCloseLabel)}"
+                   data-on-click="close-window">
         </div>
 
     </body>

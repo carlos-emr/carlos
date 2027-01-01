@@ -60,15 +60,23 @@ class AppointmentCardControllerUnitTest {
     private static final String PRINT_PAGE = "/WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp";
 
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+    private final AppointmentCardViewModelAssembler cardAssembler = mock(AppointmentCardViewModelAssembler.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final Appointment appointment = new Appointment();
+    private final AppointmentCardViewModel cardPage = new AppointmentCardViewModel(
+            false, "Dr. FAKE Name", "Family", "1 Example St", "Toronto", "ON", "M5V 1A1",
+            "416-555-0100", "416-555-0101", "FAKE Patient", "Mon, 15 Mar 2027", "10:00 AM");
+    private final AppointmentReceiptViewModel receiptPage = new AppointmentReceiptViewModel("FAKE Printer", true, "11");
     private PageServletFixture pages;
 
     @BeforeEach
     void startServlet() {
         when(rights.hasPrivilege(any(), eq("_appointment"), any(), isNull())).thenReturn(true);
         when(appointments.find(11)).thenReturn(appointment);
-        pages = PageServletFixture.with(rights, AppointmentCardController.class, () -> new AppointmentCardController(appointments));
+        when(cardAssembler.assemble(appointment)).thenReturn(cardPage);
+        when(cardAssembler.assembleReceipt("999998", "11")).thenReturn(receiptPage);
+        pages = PageServletFixture.with(rights, AppointmentCardController.class,
+                () -> new AppointmentCardController(appointments, cardAssembler));
     }
 
     @AfterEach
@@ -85,13 +93,13 @@ class AppointmentCardControllerUnitTest {
     }
 
     @Test
-    void shouldGiveTheAppointmentToThePage_ofTheCard() throws Exception {
+    void shouldGiveTheCardViewModelToThePage_ofTheCard() throws Exception {
         MockHttpServletRequest request = pages.signedIn("GET", CARD);
         request.setParameter("appointment_no", "11");
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(CARD_PAGE);
 
-        assertThat(request.getAttribute("appointment")).isSameAs(appointment);
+        assertThat(request.getAttribute("page")).isSameAs(cardPage);
     }
 
     @ParameterizedTest
@@ -105,8 +113,12 @@ class AppointmentCardControllerUnitTest {
 
     @Test
     void shouldShowTheReceipt_inItsWindow() throws Exception {
-        assertThat(open("GET", "/appointment/printappointment", "appointment_no", "11").getForwardedUrl())
+        MockHttpServletRequest request = pages.signedIn("GET", "/appointment/printappointment");
+        request.setParameter("appointment_no", "11");
+
+        assertThat(pages.send(request).getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp/appointment/printappointment.jsp");
+        assertThat(request.getAttribute("page")).isSameAs(receiptPage);
     }
 
     @Test

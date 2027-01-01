@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McedtBaseHrefUnitTest {
 
     private static final String CONTEXT_RELATIVE_BASE =
-            "<base href=\"<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + \"/\") %>\">";
+            "<base href=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)}/\">";
 
     @Test
     void shouldUseContextRelativeBase_inMcedtPagesThatBuiltItFromHostHeader() throws Exception {
