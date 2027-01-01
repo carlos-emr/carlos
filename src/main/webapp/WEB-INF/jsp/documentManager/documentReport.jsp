@@ -488,7 +488,9 @@
         <oscar:nameage demographicNo="<%= moduleid %>"/>
         <%} %>
 
+        <% boolean canWriteEdoc = false; %>
         <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_edoc" rights="w">
+            <% canWriteEdoc = true; %>
             <jsp:include page="addDocument.jsp">
                 <jsp:param name="appointmentNo" value="<%=appointmentNo%>"/>
                 <jsp:param name="addDocument" value="${param.mode}"/>
@@ -529,9 +531,13 @@
 
                 Map<String, String> providerNames = EDocUtil.getDocumentProviderNames(categories);
                 boolean canDeleteOthers = false;
+                boolean canRestoreOthers = false;
             %>
             <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.edocdelete" rights="r">
                 <% canDeleteOthers = true; %>
+            </security:oscarSec>
+            <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.edocdelete" rights="w">
+                <% canRestoreOthers = true; %>
             </security:oscarSec>
             <%
                 for (int i = 0; i < categories.size(); i++) {
@@ -600,8 +606,10 @@
                             <thead>
                             <tr>
                                 <th>
-                                    <input class="tightCheckbox" type="checkbox" id="pdfCheck<%=i%>"
-                                           onclick="selectAll('pdfCheck<%=i%>','privateDocsDiv', 'tightCheckbox<%=i%>');"/>
+                                    <% if (canWriteEdoc) { %>
+                                        <input class="tightCheckbox" type="checkbox" id="pdfCheck<%=i%>"
+                                               onclick="selectAll('pdfCheck<%=i%>','privateDocsDiv', 'tightCheckbox<%=i%>');"/>
+                                    <% } %>
                                 </th>
                                 <th>
                                     <fmt:message key="dms.documentReport.msgContent"/>
@@ -642,7 +650,7 @@
                             %>
                             <tr>
                                 <td>
-                                    <% if (curdoc.isPDF()) {%>
+                                    <% if (canWriteEdoc && curdoc.isPDF()) {%>
                                     <input class="tightCheckbox<%=i%>" type="checkbox" name="docNo"
                                            id="docNo<%=curdoc.getDocId()%>" value="<%=curdoc.getDocId()%>"
                                            style="margin: 0; padding: 0;"/>
@@ -676,8 +684,8 @@
                                     <div style="white-space: nowrap;">
                                         <%
                                             boolean creator = user_no != null && user_no.equalsIgnoreCase(curdoc.getCreatorId());
-                                            if (creator || canDeleteOthers) {
-                                                if (curdoc.getStatus() == 'D') { %>
+                                            boolean deleted = curdoc.getStatus() == 'D';
+                                            if (deleted && (canRestoreOthers || (canWriteEdoc && creator))) { %>
                                         <a href="javascript:void(0);" onclick="submitDocAction('undelDocumentNo','<carlos:encode value='<%= String.valueOf(curdoc.getDocId()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= module %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= moduleid %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= viewstatus %>' context="javaScriptAttribute"/>');"
                                            class="btn btn-link" style="padding:0;"
                                            title="<fmt:message key="dms.documentReport.btnUnDelete"/>">
@@ -690,7 +698,7 @@
                                             </svg>
                                         </a>
                                         <%
-                                        } else { // curdoc get status
+                                        } else if (!deleted && canWriteEdoc && (creator || canDeleteOthers)) {
                                         %>
                                         <a style="color:red; padding:0;"
                                            href="javascript:void(0);" onclick="checkDelete('<carlos:encode value='<%= String.valueOf(curdoc.getDocId()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= module %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= moduleid %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= viewstatus %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= curdoc.getDescription() %>' context="javaScriptAttribute"/>');"
@@ -702,9 +710,8 @@
                                             </svg>
                                         </a>
                                         <% } %>
-                                        <% } %>
 
-                                        <% if (curdoc.getStatus() != 'D') {
+                                        <% if (canWriteEdoc && !deleted) {
                                             if (curdoc.getStatus() == 'H') { %>
                                         <a href="javascript:void(0)"
                                            onclick="popup1(450, 600, '<%= request.getContextPath() %>/documentManager/ViewAddEditHtml?editDocumentNo=<carlos:encode value='<%= String.valueOf(curdoc.getDocId()) %>' context="uriComponent"/>&function=<carlos:encode value='<%= module %>' context="uriComponent"/>&functionid=<carlos:encode value='<%= moduleid %>' context="uriComponent"/>', 'EditDoc')"
@@ -767,8 +774,10 @@
                 <input type="button" name="Button" class="btn btn-primary"
                         value="<fmt:message key='dms.documentReport.btnDoneClose'/>"
                         onclick="window.closeWindow()"/>
-                <input type="button" value="<fmt:message key='dms.documentReport.btnCombinePDF'/>" class="btn btn-secondary"
-                       onclick="return submitForm(this.form, '<rewrite:reWrite jspPage="/documentManager/combinePDFs" context="javaScriptAttribute"/>');"/>
+                <% if (canWriteEdoc) { %>
+                    <input type="button" value="<fmt:message key='dms.documentReport.btnCombinePDF'/>" class="btn btn-secondary"
+                           onclick="return submitForm(this.form, '<rewrite:reWrite jspPage="/documentManager/combinePDFs" context="javaScriptAttribute"/>');"/>
+                <% } %>
             </div>
 
         </form>
