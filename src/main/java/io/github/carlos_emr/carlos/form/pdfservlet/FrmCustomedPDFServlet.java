@@ -898,7 +898,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private String rxDate;
         private PdfPTable signatureFooter;
         private PdfPTable prescriberHeading;
-        private float patientTop = PATIENT_HEADER_TOP_OFFSET;
+        private float patientTop;
         private byte[] signatureImage;
         private final PdfPTable disclaimer = new PdfPTable(1);
         private Paragraph overflowDisclaimer;

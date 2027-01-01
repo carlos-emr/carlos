@@ -141,6 +141,10 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         var before = new Appointment();
         before.setAppointmentDate(Date.valueOf("2026-08-01"));
         before.setReason("VISIT-FIRST");
+        before.setProviderNo("999996");
+        var givenNameOnly = new Provider();
+        givenNameOnly.setFirstName("DANA");
+        when(providers.getProvider("999996")).thenReturn(givenNameOnly);
         var incomplete = new Appointment();
         incomplete.setProviderNo("999997");
         incomplete.setStartTime(java.sql.Time.valueOf("09:15:00"));
@@ -188,7 +192,7 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
             printer.printNotes(List.of(note), true);
         }
         assertThat(String.join("", pages(output))).contains("2026-08-01", "09:15", "2026-08-03", "11:20", "11:45",
-                "DOCTOR", "Priority: Unknown", "Status: Unknown", "Status: Active", "Status: Resolved")
+                "DANA", "DOCTOR", "Priority: Unknown", "Status: Unknown", "Status: Active", "Status: Resolved")
                 .containsSubsequence("VISIT-FIRST", "VISIT-PARTIAL", "VISIT-LAST", "TASK-PARTIAL", "TASK-LAST",
                         "Disease Registry", "CHART-END")
                 .doesNotContain("null");
